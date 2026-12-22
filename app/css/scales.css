@@ -1,0 +1,40 @@
+/* ---- drawing scale ----------------------------------------------------- */
+.sc-now { display: flex; flex-direction: column; gap: 2px; margin-bottom: 14px; }
+.sc-now b { font-size: 26px; line-height: 1.15; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.sc-facts { margin-bottom: 14px; border: 1px solid var(--line); border-radius: 12px; }
+.sc-row { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 10px; padding: 11px 14px; border-bottom: 1px solid var(--line); }
+.sc-row:last-child { border-bottom: 0; }
+.sc-row > div { display: flex; flex-direction: column; gap: 3px; overflow-wrap: anywhere; }
+.sheet-body .sc-hint { margin: 14px 0 10px; }
+
+/* The sheet in small. Later views lie over earlier ones, as they do on the sheet. */
+.sc-plan { position: relative; max-width: 100%; margin-top: 7px; border: 1px solid var(--line); border-radius: 4px; background: var(--soft); overflow: hidden; }
+.sc-plan span {
+  position: absolute; padding: 2px 5px; border: 1.5px solid var(--accent); border-radius: 2px; background: var(--panel);
+  font-size: 12px; font-weight: 700; line-height: 1.2; white-space: nowrap; overflow: hidden;
+}
+
+.sc-warn { display: flex; gap: 12px; margin-bottom: 14px; padding: 13px 14px 4px; border: 1px solid var(--danger); border-radius: 12px; }
+.sc-warn .ic { color: var(--danger); }
+.sc-warn > div { flex: 1; min-width: 0; }
+
+.sc-table { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.sc-line {
+  width: 100%; min-height: 48px; padding: 8px 14px; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.1fr) minmax(0, 1.4fr) 92px; gap: 4px 12px; align-items: center;
+  border: 0; border-bottom: 1px solid var(--line); background: var(--panel); text-align: left; font-variant-numeric: tabular-nums;
+}
+.sc-line:last-child { border-bottom: 0; }
+button.sc-line:active { background: var(--soft); }
+.sc-line[aria-current] { box-shadow: inset 3px 0 0 var(--accent); }
+.sc-head { min-height: 38px; background: var(--soft); color: var(--muted); font-size: 13px; font-weight: 600; }
+.sc-line:not(.sc-head) .sc-name { font-weight: 700; overflow-wrap: anywhere; }
+.sc-name small { display: block; font-weight: 500; font-size: 13px; }
+.sc-res { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; }
+.sc-res.none, .sc-head .sc-res { color: var(--muted); font-weight: 500; }
+.sc-res.differs { color: var(--danger); font-weight: 700; }
+@media (max-width: 720px) {
+  .sc-line { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) 80px; gap: 3px 10px; padding: 9px 12px; }
+  .sc-line .sc-name { grid-column: 1 / -1; }
+  .sc-head .sc-name { display: none; }
+  .sc-row { padding: 10px 12px; }
+}

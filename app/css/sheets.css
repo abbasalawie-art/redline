@@ -1,0 +1,49 @@
+/* ---- links between sheets ---------------------------------------------- */
+/* The page is always white paper, so what is drawn on it keeps the same blue in light and dark. */
+#links .lnk { fill: none; stroke: none; pointer-events: none; }
+#stage[data-tool="select"] #links .lnk { pointer-events: all; cursor: pointer; }
+@media (hover: hover) {
+  #stage[data-tool="select"] #links .lnk:hover { fill: rgba(37, 99, 235, .07); stroke: rgba(37, 99, 235, .7); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+}
+#links.show .lnk { fill: rgba(37, 99, 235, .2); stroke: #2563eb; stroke-width: 1.25px; vector-effect: non-scaling-stroke; animation: links-show 5s ease both; }
+#landed { pointer-events: none; }
+#landed > * { fill: rgba(37, 99, 235, .1); stroke: #2563eb; stroke-width: 4px; vector-effect: non-scaling-stroke; animation: links-landed 1.8s ease both; }
+@keyframes links-show { 0% { opacity: 0; } 8%, 80% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes links-landed { 0% { opacity: 0; } 12% { opacity: 1; } 35% { opacity: .45; } 55% { opacity: 1; } 100% { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) { #landed > * { animation-name: links-show; } }
+
+#linkback {
+  position: absolute; left: 12px; top: 12px; z-index: 6; display: flex; align-items: center; max-width: calc(100% - 24px);
+  border: 1px solid var(--line); border-radius: 14px; background: var(--panel); box-shadow: 0 4px 14px rgba(0, 0, 0, .25);
+}
+.linkback-go {
+  height: 46px; min-width: 0; padding: 0 6px 0 14px; display: inline-flex; align-items: center; gap: 8px;
+  border: 0; border-radius: 14px; background: transparent; font-weight: 700; white-space: nowrap;
+}
+.linkback-go span { max-width: min(46vw, 260px); overflow: hidden; text-overflow: ellipsis; }
+.linkback-go:active { background: var(--soft); }
+#linkback .tb.icon { color: var(--muted); }
+/* On a phone the hint and the Find bar take the whole width of the top: make room for them. */
+@media (max-width: 720px) {
+  #stage:has(> #hint:not([hidden])) #linkback { top: 84px; }
+  #stage:has(> #findbar:not([hidden])) #linkback { top: 74px; }
+}
+.link-address { max-height: 34vh; overflow-y: auto; font-weight: 500; line-height: 1.4; }
+
+/* ---- the Pages sheet: filter and list ----------------------------------- */
+.pages-find { position: sticky; top: 0; z-index: 2; margin: 0 -20px 12px; padding: 10px 20px; background: var(--panel); }
+.pages-find .row.tight { flex-wrap: nowrap; align-items: center; margin-bottom: 0; }
+.pages-find .line-in { flex: 1 1 auto; min-width: 0; -webkit-appearance: none; appearance: none; }
+.pages-find .seg { padding: 2px; }
+.pages-find .seg button { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; }
+.pages-find .pages-none { margin: 12px 2px 0; }
+.page-tile > span { overflow-wrap: anywhere; line-height: 1.25; }
+.page-grid.page-list { display: flex; flex-direction: column; gap: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.page-list .page-tile { flex-direction: row; gap: 12px; min-height: 48px; padding: 8px 14px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; text-align: left; }
+.page-list .page-tile:last-child { border-bottom: 0; }
+.page-list .page-tile::before { content: attr(data-n); flex: none; min-width: 26px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; text-align: right; }
+.page-list .page-tile canvas { display: none; }
+.page-list .page-tile > span { font-size: 15px; }
+.page-list .page-tile[aria-current="true"] { background: var(--soft); box-shadow: inset 4px 0 0 var(--accent); }
+.page-list .page-tile:active { background: var(--soft); }
