@@ -277,7 +277,7 @@ export function initTools(app) {
       else if (tool === 'sketch') {
         const mpp = app.scaleAt(page, [[p.x, p.y]]);
         if (!mpp) { g = { kind: 'none' }; app.ui.scaleSheet(); return app.ui.toast('Set the drawing scale first'); }
-        m = { ...base, mpp, mm: { ...app.prefs.tools.sketch.mm }, rot: 0, rect: { x: p.x, y: p.y, w: 0, h: 0 } };
+        m = { ...base, mpp, mm: { ...app.optionsOf('sketch').mm }, rot: 0, rect: { x: p.x, y: p.y, w: 0, h: 0 } };
         fitSketch(m);                                                      // a tap places the size last chosen
       } else m = { ...base, rect: { x: p.x, y: p.y, w: 0, h: 0 } };        // cloud, cloudplus, rect, ellipse
       if (MEASURE_TYPES.has(m.type)) m.mpp = app.scaleAt(page, [[p.x, p.y]]) || m.mpp;
@@ -467,13 +467,13 @@ export function initTools(app) {
 
   /** The count tool: each tap leaves a tick, and the ticks of one go add up to one count. */
   function addCount(e) {
-    const p = onPage(pagePt(e)), d = app.prefs.tools.count;
+    const p = onPage(pagePt(e)), d = app.optionsOf('count');
     let m = counting ? app.getMarkup(counting) : null;
     if (m && (m.type !== 'count' || m.page !== app.doc.pageIndex)) m = null;
     app.pushUndo();
     if (m) m.pts.push([r2(p.x), r2(p.y)]);
     else {
-      m = { id: newId(), page: app.doc.pageIndex, type: 'count', k: app.doc.pageInfo.k, color: d.color, size: d.size ?? 1, opacity: 1, label: d.label || '', pts: [[r2(p.x), r2(p.y)]] };
+      m = { id: newId(), page: app.doc.pageIndex, type: 'count', k: d.k || app.doc.pageInfo.k, color: d.color, size: d.size ?? 1, opacity: d.opacity ?? 1, label: d.label || '', ...(d.also || {}), pts: [[r2(p.x), r2(p.y)]] };
       app.markups.push(m);
       counting = m.id;
     }

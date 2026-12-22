@@ -345,7 +345,7 @@ export function initUI(app) {
     }
     if (!m && type === 'count') {
       // The running total, and what is being counted.
-      const c = app.tools.counting, label = c ? c.label : app.prefs.tools.count.label;
+      const c = app.tools.counting, label = c ? c.label : app.optionsOf('count').label;
       props.append(h('div', { class: 'tip strong' }, c ? `${c.label || 'Counted'}: ${c.pts.length}` : 'Tap each one to count it'),
         h('button', { class: 'prop', onclick: () => nameCount(c) }, h('span', { class: 'lbl' }, 'Counting'), label || 'not named'),
         c ? h('button', { class: 'prop', onclick: () => { app.tools.resetCount(); refresh(); toast('The next tap starts a new count'); } }, 'New count') : null);
@@ -381,12 +381,11 @@ export function initUI(app) {
 
   /** Say what a count is counting ("Downlights"). */
   function nameCount(m) {
-    const cur = m ? m.label : app.prefs.tools.count.label;
+    const cur = m ? m.label : app.optionsOf('count').label;
     const t = window.prompt('What are you counting? (e.g. Downlights)', cur || '');
     if (t == null) return;
     const label = app.font.clean(t.trim()).slice(0, 40);
-    app.prefs.tools.count.label = label;
-    store.savePrefs(app.prefs);
+    if (!app.toolsets.change('label', label)) { app.prefs.tools.count.label = label; store.savePrefs(app.prefs); }
     if (m) { app.pushUndo(); m.label = label; app.changed(); } else refresh();
   }
 

@@ -8,7 +8,7 @@ import { TOOL_NAME } from './ui.js';
 import { isoOf } from './foreign.js';
 
 const STATES = ['None', 'Accepted', 'Rejected', 'Cancelled', 'Completed'];
-const SIGN = { Accepted: 'check', Completed: 'check', Rejected: 'close', Cancelled: 'none' };
+const SIGN = new Map([['Accepted', 'check'], ['Completed', 'check'], ['Rejected', 'close'], ['Cancelled', 'none']]);
 const MOST = 200;             // notes shown on one markup
 const draw = d => `<svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 const BUBBLE = draw('M4 5h16v11h-9l-5 4v-4H4zM8 9h8M8 12h5'), RING = draw('M20.500 12a8.500 8.500 0 1 1-17 0 8.500 8.500 0 0 1 17 0zM8.500 12.300l2.500 2.500 4.700-5.300');
@@ -38,6 +38,8 @@ export function initRevuPanel(app) {
   /** Made by somebody else. (One of ours has an entry too once somebody has replied to it in Revu.) */
   const isTheirs = m => { const e = entryOf(m); return !!e && !e.own; };
   const kindOf = m => words(m.subj, 40) || (m.type === 'arrow' && m.head === 'none' ? 'Line' : m.type === 'stamp' ? words(m.name, 40) || 'Symbol' : TOOL_NAME[m.type] || 'Markup');
+  /** What to call it. For a count that is what was counted and how many: there is nowhere else in the bar for the number. */
+  const nameOf = m => (m.type === 'count' && Array.isArray(m.pts) ? `${words(m.label, 40) || kindOf(m)}: ${m.pts.length}` : kindOf(m));
   const byOf = m => words(m.by, 40);
   const stateOf = m => { const s = m.review ? words(m.review.state, 24) : ''; return s === 'None' ? '' : s; };
   const takesStatus = m => m.type !== 'pin';
@@ -47,8 +49,9 @@ export function initRevuPanel(app) {
   function notesOf(m) {
     const e = entryOf(m), list = (e && Array.isArray(e.notes) ? e.notes : []).filter(n => n && typeof n === 'object' && !isTick(n) && (n.state || isReply(n)));
     const time = n => new Date(n.at || 0).getTime() || 0;
-    const out = [...list].sort((a, b) => time(a) - time(b)), s = stateOf(m);
+    const out = [...list].sort((a, b) => time(a) - time(b)), s = stateOf(m), last = out.filter(n => n.state).pop();
     if (s && !list.some(n => n.state === s && n.at === m.review.at)) out.push({ by: m.review.by, at: m.review.at, state: s });
+    else if (!s && last && last.state !== 'None') out.push({ by: app.prefs.author, state: 'None' });          // taken off here
     return out;
   }
   /** More than the panel over the Status button already says. */
@@ -59,7 +62,8 @@ export function initRevuPanel(app) {
 
   /** Give these markups a status ('None' takes it off). One undo step. */
   function setStatus(ms, state) {
-    const list = ms.filter(m => takesStatus(m) && (state === 'None' ? m.review : stateOf(m) !== state));
+    if (app.editing) app.commitEdit();                 // closed later, the editor would take this step for its own
+    const list = ms.filter(m => app.getMarkup(m.id) && takesStatus(m) && (state === 'None' ? m.review : stateOf(m) !== state));
     if (!list.length) return;
     app.pushUndo();
     const at = new Date().toISOString();
@@ -69,6 +73,7 @@ export function initRevuPanel(app) {
 
   /** Make these the way they were in the file again. One undo step. Their status, group and picture are not part of that. */
   function putBack(ms) {
+    if (app.editing) app.commitEdit();                 // closed later, the editor would write what was typed over it again
     const list = ms.filter(canPutBack);
     if (!list.length) return;
     app.pushUndo();
@@ -77,6 +82,7 @@ export function initRevuPanel(app) {
       for (const k of Object.keys(m)) delete m[k];
       Object.assign(m, clone(e.was), keep);
       for (const k of ['review', 'group', 'pic']) if (m[k] === undefined) delete m[k];
+      if (!app.getMarkup(m.id)) app.markups.push(m);   // all its words had just been rubbed out, and it went with them
     }
     app.changed();
     app.ui.toast(list.length === 1 ? 'Put back as it was in the file' : `${list.length} markups put back as they were in the file`);
@@ -105,7 +111,7 @@ export function initRevuPanel(app) {
   /** The kind of markup, who made it and when. */
   function about(m) {
     const by = byOf(m) || (isTheirs(m) ? 'No name' : words(app.prefs.author, 40) || 'Made here'), made = when(isoOf(m.made));
-    return h('div', { class: 'rv-about' }, h('b', {}, kindOf(m)), h('span', {}, [by, made].filter(Boolean).join(', ')));
+    return h('div', { class: 'rv-about' }, h('b', {}, nameOf(m)), h('span', {}, [by, made].filter(Boolean).join(', ')));
   }
   /** A button for the options bar. Like act() in ui.js, but the label may hold words out of the PDF. */
   function button(pic, label, hint, onclick, cls = '') {
@@ -115,7 +121,7 @@ export function initRevuPanel(app) {
   }
   const readLabel = m => { const n = notesOf(m).filter(isReply).length; return n ? plural(n, 'reply', 'replies') : 'History'; };
 
-  /** The panel over the Status button. On a phone it also holds the other two buttons, which have no room in the bar there. */
+  /** The panel over the Status button. On a narrow screen it also holds the other two buttons, which have no room in the bar there. */
   function statusPanel(anchor, ids) {
     if (!pop.hidden && pop.dataset.key === 'review') return app.ui.closePop();
     pop.dataset.key = 'review';
@@ -140,7 +146,7 @@ export function initRevuPanel(app) {
     const list = ms.filter(takesStatus);
     if (!list.length) return out;
     const one = ms.length === 1 ? ms[0] : null, states = new Set(list.map(stateOf)), cur = states.size === 1 ? [...states][0] : '';
-    const status = button(SIGN[cur] || RING, cur || 'Status', cur ? `Status: ${cur}` : 'Status', () => statusPanel(status, ids));
+    const status = button(SIGN.get(cur) || RING, cur || 'Status', cur ? `Status: ${cur}` : 'Status', () => statusPanel(status, ids));
     if (cur) status.dataset.state = cur.toLowerCase();
     out.push(status);
     if (one && worthReading(one)) out.push(button(BUBBLE, readLabel(one), `Read: ${readLabel(one)}`, () => showReplies(app.getMarkup(one.id) || one), 'rv-wide'));
@@ -149,7 +155,7 @@ export function initRevuPanel(app) {
   }
 
   /** "Callout · A. Colleague" for a markup somebody else made; '' for one made here. */
-  const title = m => (m && (isTheirs(m) || byOf(m)) ? [kindOf(m), byOf(m)].filter(Boolean).join(' · ') : '');
+  const title = m => (m && (isTheirs(m) || byOf(m)) ? [nameOf(m), byOf(m)].filter(Boolean).join(' · ') : '');
 
   /** Its status and how many replies it has, for a row in the list; null if there is nothing to tell. */
   function chip(m) {

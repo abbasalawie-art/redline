@@ -118,10 +118,10 @@ export function thumb(a, size = 64, tint = null) {
   let body = '';
   for (const it of a.items) {
     if (it.t === 'text') {
-      body += `<text x="${r2(it.x)}" y="${r2(it.y + it.size * 0.36)}" font-size="${r2(it.size)}" text-anchor="middle" fill="${col(it.color || '#000000')}" font-family="Helvetica, Arial, sans-serif">${esc(it.s)}</text>`;
+      body += `<text x="${r2(it.x)}" y="${r2(it.y + it.size * 0.36)}" font-size="${r2(it.size)}" text-anchor="middle" fill="${col(it.color || '#000000')}"${it.opacity < 1 ? ` opacity="${r2(it.opacity)}"` : ''}${it.bold ? ' font-weight="bold"' : ''}${it.rot ? ` transform="rotate(${r2(it.rot)} ${r2(it.x)} ${r2(it.y)})"` : ''} font-family="Helvetica, Arial, sans-serif">${esc(it.s)}</text>`;
     } else {
       const d = it.d.map(c => (c[0] === 'Z' ? 'Z' : c[0] + c.slice(1).map(r2).join(' '))).join('');
-      body += `<path d="${d}" fill="${col(it.fill) || 'none'}" stroke="${col(it.stroke) || 'none'}" stroke-width="${r2(it.w || 0.5)}" stroke-linecap="round" stroke-linejoin="round"${it.eo ? ' fill-rule="evenodd"' : ''}${it.dash ? ` stroke-dasharray="${it.dash.join(' ')}"` : ''}/>`;
+      body += `<path d="${d}" fill="${col(it.fill) || 'none'}" stroke="${col(it.stroke) || 'none'}" stroke-width="${r2(Math.max(it.w || 0.5, Math.max(a.w, a.h) / 90))}" stroke-linecap="${/^(butt|square)$/.test(it.cap) ? it.cap : 'round'}" stroke-linejoin="${/^(miter|bevel)$/.test(it.join) ? it.join : 'round'}"${it.opacity < 1 ? ` opacity="${r2(it.opacity)}"` : ''}${it.eo ? ' fill-rule="evenodd"' : ''}${it.dash ? ` stroke-dasharray="${it.dash.join(' ')}"` : ''}/>`;
     }
   }
   const pad = Math.max(a.w, a.h) * 0.06;

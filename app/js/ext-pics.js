@@ -107,9 +107,13 @@ export function initExtPics(app) {
     if (!todo.length || !here()) return;
     const src = await open(doc), out = await PDFLib.PDFDocument.create({ updateMetadata: false });
     if (!here()) return;
-    const copier = PDFLib.PDFObjectCopier.for(src.context, out.context), pages = [];
+    const pages = [];
+    let copier = PDFLib.PDFObjectCopier.for(src.context, out.context);
     for (const [pic, { ref, turn }] of todo) {
-      try { lift(src, out, copier, ref, turn); pages.push(pic); } catch (e) { console.warn('no picture of a markup', e && e.message); }
+      try { lift(src, out, copier, ref, turn); pages.push(pic); } catch (e) {
+        console.warn('no picture of a markup', e && e.message);
+        copier = PDFLib.PDFObjectCopier.for(src.context, out.context);       // the old one takes what it broke off for copied
+      }
     }
     if (!pages.length) return;
     const pdf = await app.loadPdfjs(await out.save());

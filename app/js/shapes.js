@@ -254,12 +254,13 @@ export function stampItems(m, a, font) {
   for (const it of a.items) {
     if (it.t === 'text') {
       // Lettering turns with its symbol, as a tag does in CAD.
-      const size = it.size * ls, w = font.width(it.s, size), x = r.x + it.x * sx, y = r.y + it.y * sy;
-      items.push({ t: 'text', lines: [{ s: it.s, x: x - w / 2, y: y + size * 0.36 }], size, color: tint(it.color || '#000000'), opacity: m.opacity, rot: m.rot || 0, cx: c.x, cy: c.y });
+      // Some of it is turned within the symbol, about its own middle.
+      const size = it.size * ls, w = font.width(it.s, size, it.bold), [x, y] = f(it.x, it.y);
+      items.push({ t: 'text', lines: [{ s: it.s, x: x - w / 2, y: y + size * 0.36 }], size, color: tint(it.color || '#000000'), opacity: m.opacity * (it.opacity ?? 1), bold: !!it.bold, rot: (m.rot || 0) + (it.rot || 0), cx: x, cy: y });
     } else {
       items.push(path(G.mapPath(it.d, f), {
         stroke: tint(it.stroke), fill: tint(it.fill), w: Math.max(0.1, (it.w || 0.5) * ls),
-        opacity: m.opacity, join: it.join || 'round', cap: it.cap || 'round', eo: !!it.eo,
+        opacity: m.opacity * (it.opacity ?? 1), blend: it.blend || null, join: it.join || 'round', cap: it.cap || 'round', eo: !!it.eo,
         dash: it.dash ? it.dash.map(v => v * ls) : null,
       }));
     }

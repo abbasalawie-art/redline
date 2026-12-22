@@ -69,7 +69,7 @@ function content(items, font, gsName, picName) {
     s += 'q\n';
     if (it.opacity < 1 || it.blend) s += `/${gsName(it.opacity, it.blend)} gs\n`;
     if (it.t === 'path') {
-      if (it.stroke) s += `${rgbOps(it.stroke)} RG ${num(it.w)} w ${it.cap === 'round' ? 1 : 0} J ${it.join === 'round' ? 1 : 0} j\n`;
+      if (it.stroke) s += `${rgbOps(it.stroke)} RG ${num(it.w)} w ${{ round: 1, square: 2 }[it.cap] || 0} J ${{ round: 1, bevel: 2 }[it.join] || 0} j\n`;
       if (it.stroke && it.dash) s += `[${it.dash.map(num).join(' ')}] 0 d\n`;
       if (it.fill) s += `${rgbOps(it.fill)} rg\n`;
       for (const c of it.d) {

@@ -221,6 +221,7 @@ app.selectAll = () => {
   app.selectMany(app.markups.filter(m => m.page === app.doc.pageIndex).map(m => m.id));
 };
 app.setTool = t => {
+  app.toolsets.release();                 // a tool out of a Revu tool set goes back in the box
   if (app.editing) app.commitEdit();
   app.tools.cancelPending();
   app.ui.hint(null);
@@ -406,8 +407,10 @@ app.selectNext = dir => {
 
 // ---- styles -----------------------------------------------------------------
 /** The look a new markup gets on this page, from the tool's remembered options. */
+/** The options a tool draws with: those of a Revu tool while one is in hand (toolsets.js), otherwise the user's own. */
+app.optionsOf = tool => app.toolsets.styleFor(tool) || app.prefs.tools[tool] || {};
 app.newStyle = tool => {
-  const d = app.prefs.tools[tool], k = app.doc.pageInfo.k;
+  const d = app.optionsOf(tool), k = d.k || app.doc.pageInfo.k;
   const s = { k, color: d.color, opacity: d.opacity ?? 1, width: (d.width ?? 2) * k };
   if (FILL_TYPES.has(tool)) s.fill = d.fill ?? null;
   if (SHAPE_FILL_TYPES.has(tool)) s.fillOpacity = d.fillOpacity ?? 0.25;
@@ -416,6 +419,7 @@ app.newStyle = tool => {
   if (tool === 'sketch') { s.shape = d.shape || 'rect'; s.tag = d.tag !== false; }
   if (HEAD_TYPES.has(tool)) s.head = d.head;
   if (d.dash && d.dash !== 'solid' && (DASH_TYPES.has(tool) || tool === 'line')) s.dash = d.dash;
+  if (d.also) Object.assign(s, d.also);      // what only Revu's tools carry: bump size, margins, subject
   return s;
 };
 /** One markup's value for an option that several markups can share, or undefined where the option means nothing to it. */
@@ -452,9 +456,9 @@ app.propValue = key => {
     return vals.length && vals.every(v => v === vals[0]) ? vals[0] : null;
   }
   const m = app.selected();
-  if (key === 'dash') return (m ? m.dash : (app.prefs.tools[app.tool] || {}).dash) || 'solid';
+  if (key === 'dash') return (m ? m.dash : app.optionsOf(app.tool).dash) || 'solid';
   if (!m && app.tool === 'stamp' && key === 'markColor') return app.kit.currentTint() || app.prefs.tools.stamp.markColor;
-  if (!m) return (app.prefs.tools[app.tool] || {})[key] ?? null;
+  if (!m) return app.optionsOf(app.tool)[key] ?? null;
   if (key === 'width') return Math.round((m.width / m.k) * 100) / 100;
   if (key === 'fillOpacity') return m.fillOpacity ?? (m.type === 'area' ? 0.15 : 1);
   if (key === 'scale') return m.nw ? Math.round((m.rect.w / m.nw) * 100) / 100 : 1;
@@ -470,6 +474,7 @@ app.setProp = (key, value) => {
   if (key === 'sketchShape') key = 'shape';
   if (picks.length > 1) return setShared(app.picked(), key, value);
   const m = app.selected();
+  if (!m && app.toolsets.change(key, value)) return app.ui.refresh();       // a Revu tool in hand: not remembered as the user's own
   // A line is an arrow with no head: its options are remembered for the Line tool, not the Arrow tool.
   const type = m ? (m.type === 'arrow' && m.head === 'none' && key !== 'head' ? 'line' : m.type) : app.tool;
   if (!app.prefs.tools[type]) return;
@@ -832,7 +837,7 @@ async function start() {
   window.addEventListener('drop', async e => {
     e.preventDefault();
     const files = [...(e.dataTransfer?.files || [])];
-    const kit = files.find(x => /\.(redlinekit|json|btx)$/i.test(x.name));
+    const kit = files.find(x => /\.(redlinekit|json|btx|bpx)$/i.test(x.name));
     if (kit) return app.kit.importFile(kit);
     const i = files.findIndex(x => /pdf$/i.test(x.type) || /\.pdf$/i.test(x.name));
     if (i < 0) return;

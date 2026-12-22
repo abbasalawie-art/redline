@@ -56,7 +56,7 @@ export function initKit(app) {
     let a = assets.get(e.asset);
     if (!a && e.make) { assets.put(e.make); a = assets.get(e.asset) || e.make; }
     if (!a) { assets.load([e.asset]).then(() => app.ui.refresh()); return null; }
-    const d = stampPrefs(), k = app.doc.pageInfo.k, f = e.auto ? k : 1;
+    const d = stampPrefs(), k = app.doc.pageInfo.k, f = app.toolsets.factor(e, p) ?? (e.auto ? k : 1);      // drawn to scale in Revu: its true size here
     const nw = e.w * f, nh = e.h * f, w = nw * (d.scale || 1), hh = nh * (d.scale || 1);
     return {
       id: newId(), page: app.doc.pageIndex, type: 'stamp', k, sym: e.asset, name: e.tag ? `${e.tag} ${e.name}` : e.name, nw, nh,
@@ -105,7 +105,7 @@ export function initKit(app) {
    * if at least half of a group is drawn in the markup colour on the legend, all of it uses the second colour.
    */
   function needsSecond(e) {
-    if (!e || e.make) return false;                       // a text stamp always takes the markup colour itself
+    if (!e || e.make || e.revu) return false;                       // a text stamp always takes the markup colour itself
     const g = e.group || MY_GROUP;
     const drawn = lib.filter(x => (x.group || MY_GROUP) === g).map(x => assets.get(x.asset)).filter(a => a && a.kind === 'vec');
     if (!drawn.length) return clashes(assets.get(e.asset));
@@ -134,6 +134,7 @@ export function initKit(app) {
   }
 
   function choose(entry) {
+    if (entry.use) return app.toolsets.pick(entry);        // a tool out of a Revu set: switches to the matching tool with its look
     if (entry.make) assets.put(entry.make);
     stampPrefs().lib = entry.id;
     app.savePrefs();
@@ -152,9 +153,9 @@ export function initKit(app) {
   // ---- the tray -----------------------------------------------------------
   function tile(e, onclick, onremove) {
     const a = assets.get(e.asset) || e.make;
-    const t = h('button', { class: 'sym', title: e.name, 'aria-pressed': String(stampPrefs().lib === e.id && app.tool === 'stamp'), onclick: () => (editing && onremove ? onremove() : onclick()) },
+    const t = h('button', { class: 'sym', title: e.name, 'aria-pressed': String(e.use ? app.toolsets.holding(e) : stampPrefs().lib === e.id && app.tool === 'stamp'), onclick: () => (editing && onremove ? onremove() : onclick()) },
       h('span', { class: 'sym-pic', html: a ? assets.thumb(a, 54, tintFor(e)) : '' }),
-      h('span', { class: 'sym-name' }, e.tag ? h('b', {}, e.tag) : null, e.tag ? ` ${e.name}` : e.name));
+      h('span', { class: 'sym-name' }, e.tag ? h('b', {}, e.tag) : null, e.tag ? ` ${e.name}` : e.name), app.toolsets.badge(e));
     if (editing && onremove) t.append(h('span', { class: 'sym-x', html: icon('close', 16) }));
     return t;
   }
@@ -217,7 +218,7 @@ export function initKit(app) {
       }
       if (!lib.length && !q) {
         body.append(h('div', { class: 'note' }, h('b', {}, 'No symbols yet. '),
-          'Bring in a symbol set (a .redlinekit file) made from your legend, or cut your own sticker from any drawing with New sticker.'));
+          'Bring in a symbol set (a .redlinekit file) made from your legend or a tool set from Revu (a .btx file), or cut your own sticker from any drawing with New sticker.'));
       }
       if (q && body.children.length < 2) body.append(h('div', { class: 'empty' }, 'Nothing matches.'));
     };
@@ -348,13 +349,16 @@ export function initKit(app) {
       entries.push({ id: `${kitName}:${s.key || s.name}`, name: String(s.name || 'Symbol'), tag: s.tag ? String(s.tag) : '', group: String(s.group || kitName), asset: a.id, w: s.w, h: s.h, order: order++, kit: kitName, ...extra });
     }
     if (!entries.length) throw new Error('empty');
+    await putSet(kitName, entries);
+    return entries;
+  }
+  /** Put a set's entries in the tray. A newer copy of a set replaces the old one: what it no longer has leaves the tray. */
+  async function putSet(kitName, entries) {
     const ids = new Set(entries.map(e => e.id));
-    // A newer copy of a set replaces the old one: symbols it no longer has leave the tray.
     const stale = lib.filter(e => e.kit === kitName && !ids.has(e.id)).map(e => e.id);
     lib = [...lib.filter(e => !ids.has(e.id) && !stale.includes(e.id)), ...entries];
     await store.putLibrary(entries);
     if (stale.length) await store.removeLibrary(stale).catch(() => {});
-    return entries;
   }
 
   /**
@@ -381,6 +385,7 @@ export function initKit(app) {
 
   /** Bring in a .redlinekit file: a set of drawn symbols, usually cut from a legend. */
   async function importFile(file) {
+    if (app.toolsets.looksRight(file)) return app.toolsets.importFile(file);
     app.ui.busy('Adding symbols…');
     try {
       const entries = await addKit(JSON.parse(await file.text()), file.name.replace(/\.[^.]+$/, ''));
@@ -390,7 +395,7 @@ export function initKit(app) {
     } catch (err) {
       console.error(err);
       app.ui.busy(null);
-      app.ui.alert('That is not a symbol set', 'Choose a .redlinekit file.');
+      app.ui.alert('That is not a symbol set', 'Choose a .redlinekit file, or a tool set from Revu (.btx).');
     }
   }
   $('file-kit').addEventListener('change', ev => { const f = ev.target.files[0]; ev.target.value = ''; if (f) importFile(f); });
@@ -454,5 +459,5 @@ export function initKit(app) {
     lib = (await store.listLibrary()).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
     await assets.load(lib.map(e => e.asset));
   }
-  app.kit = { reload, favourite, picture, open, newStamp, newSignature, signaturePad, snip, currentButton, canTint, currentCanTint, currentTint, markupTint, rememberColour, modeSwitch, addFavourite, importFile, entries: () => lib, ready };
+  app.kit = { reload, favourite, picture, open, newStamp, newSignature, signaturePad, snip, currentButton, canTint, currentCanTint, currentTint, markupTint, rememberColour, modeSwitch, addFavourite, importFile, putSet, entries: () => lib, ready };
 }

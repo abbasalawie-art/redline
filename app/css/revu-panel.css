@@ -39,9 +39,12 @@
 .rv-count { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
 .rv-count .ic { width: 16px; height: 16px; }
 
-@media (max-width: 720px) {
-  .rv-wide { display: none; }
+/* A phone, or an iPad held upright: with all the buttons in the bar there would be no room left to reach the options. */
+@media (max-width: 1000px) {
+  .prop.rv-wide { display: none; }
   .rv-more { display: flex; }
+}
+@media (max-width: 720px) {
   /* Titles are left out on a phone, but whose markup this is has to be seen. */
   .prop-title.theirs {
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-width: 116px; padding: 0 4px 0 2px;
