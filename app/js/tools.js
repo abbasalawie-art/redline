@@ -168,6 +168,8 @@ export function initTools(app) {
       // With Shift or Ctrl held, a tap adds the markup to what is picked or takes it out.
       if (e.shiftKey || e.ctrlKey || e.metaKey) { app.toggleSelect(m.id); g = { kind: 'none' }; return; }
       const wasSel = app.sel === m.id;
+      // Someone else's markup, still as they made it: a tap picks it, but a drag that starts on it moves the page.
+      if (!app.picked().includes(m) && app.revu.isGhost(m)) return startPan(e, { pick: m.id });
       if (!app.picked().includes(m)) app.select(m.id);
       startMove(e, m, t.dataset.role || 'body', wasSel);
       return;
@@ -178,8 +180,14 @@ export function initTools(app) {
       return;
     }
     const field = !panOnly && t.closest && t.closest('[data-field]');
+    const link = !panOnly && t.closest && t.closest('[data-link]');
+    startPan(e, { deselect: !panOnly, field: field ? field.dataset.field : null, link: link ? link.dataset.link : null });
+  }
+
+  /** Drag to move the page. What a plain tap does instead: pick a markup, fill in a form field, follow a link, or let go. */
+  function startPan(e, tap) {
     const v = view();
-    g = { kind: 'pan', sx: e.clientX, sy: e.clientY, tx: v.tx, ty: v.ty, moved: false, deselect: !panOnly, field: field ? field.dataset.field : null };
+    g = { kind: 'pan', sx: e.clientX, sy: e.clientY, tx: v.tx, ty: v.ty, moved: false, ...tap };
   }
 
   /** Start dragging everything that is picked. `m` is the one under the finger. */
@@ -605,7 +613,9 @@ export function initTools(app) {
     g = null;
     switch (done.kind) {
       case 'pan':
-        if (!done.moved && done.field) app.forms.tap(done.field);
+        if (!done.moved && done.pick) app.select(done.pick);
+        else if (!done.moved && done.field) app.forms.tap(done.field);
+        else if (!done.moved && done.link && app.links && !app.picked().length) app.links.tap(done.link);
         else if (!done.moved && done.deselect) app.select(null);
         app.viewer.settle();
         break;

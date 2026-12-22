@@ -45,7 +45,11 @@ export function initPages(app) {
     const scales = {};
     for (const [k, v] of Object.entries(app.doc.scale.pages)) { const p = map(Number(k)); if (p >= 0) scales[p] = v; }
     app.doc.scale.pages = scales;
-    await app.replaceBytes(await pdf.save(), markups, at);
+    // The drawing's own scales and the markups made in Revu are listed by page as well.
+    const vps = app.doc.vps ? [] : null;
+    if (vps) app.doc.vps.forEach((v, k) => { const p = map(k); if (p >= 0) vps[p] = v; });
+    for (let k = 0; vps && k < pdf.getPageCount(); k++) vps[k] = vps[k] || null;
+    await app.replaceBytes(await pdf.save(), markups, at, { vps, revu: app.revu.remap(map, app.markups, markups) });
   }
 
   /** Turn the page in view clockwise by `quarters` quarter turns (3 = one turn anticlockwise). */
