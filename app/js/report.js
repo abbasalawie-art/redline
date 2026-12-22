@@ -19,11 +19,20 @@ function dataUrlBytes(url) {
 
 export function initReport(app) {
   const { h } = app.ui, assets = app.assets;
-  let filter = 'all';
+  let filter = 'all', who = 'all';
+  const MANY = 200;                       // rows shown at first in one list: a set from Revu can hold thousands
 
-  /** Everything on the drawing, sorted into what the list and the report show. */
-  function gather() {
-    const all = app.markups.slice().sort((a, b) => a.page - b.page);
+  /** Read from the file, not drawn here. */
+  const fromFile = m => !!app.revu.entryOf(m);
+  const author = m => m.by || (fromFile(m) ? '' : app.prefs.author || '');
+  const pageName = i => (app.sheets.named ? app.sheets.short(i) : `p ${i + 1}`);
+  /** What to call a markup: its own subject if it was given one, else the tool that makes it. */
+  const kindOf = m => m.subj || (m.type === 'arrow' && m.head === 'none' ? 'Line' : m.type === 'stamp' ? m.name || 'Symbol' : TOOL_NAME[m.type] || m.type);
+  const wordsOf = m => (m.type === 'pin' ? m.note : m.text) || m.says || '';
+
+  /** Everything on the drawing (or the part `keep` lets through), sorted into what the list and the report show. */
+  function gather(keep = () => true) {
+    const all = app.markups.filter(m => m.type !== 'legend' && keep(m)).sort((a, b) => a.page - b.page);
     const pins = all.filter(m => m.type === 'pin').sort((a, b) => a.n - b.n);
     const notes = all.filter(m => TEXT_TYPES.has(m.type) && (m.text || '').trim());
     const measures = all.filter(m => MEASURE_TYPES.has(m.type));
@@ -44,7 +53,7 @@ export function initReport(app) {
     return { all, pins, byStatus, notes, measures, stamps, tallies, rest, counts: sorted };
   }
   const pagesText = c => [...c.pages].sort((a, b) => a[0] - b[0]).map(([p, n]) => `p${p + 1}: ${n}`).join(', ');
-  const measureRow = m => { const q = measureOf(m); return m.type === 'area' ? [TOOL_NAME.area, q.label, `${q.length.toFixed(2)} m round`] : [m.type === 'path' ? 'Run' : 'Length', q.label, '']; };
+  const measureRow = m => { const q = measureOf(m); return m.type === 'sketch' ? ['To scale', q.label, `${(Math.round(q.area * 100) / 100)} m²`] : m.type === 'area' ? [TOOL_NAME.area, q.label, `${q.length.toFixed(2)} m round`] : [m.type === 'path' ? 'Run' : 'Length', q.label, '']; };
   const statusLine = m => (statusOf(m) === 'open' ? 'Open' : `${PIN_STATUS[statusOf(m)].label}${m.statusAt ? ` ${day(m.statusAt)}` : ''}`);
 
   // ---- the list -----------------------------------------------------------
@@ -52,11 +61,20 @@ export function initReport(app) {
     if (!app.doc) return;
     if (app.editing) app.commitEdit();
     app.tools.cancelPending();
-    const g = gather(), here = app.doc.pageIndex;
+    const theirs = app.markups.filter(fromFile).length;
+    if (!theirs || theirs === app.markups.length) who = 'all';
+    const g = gather(who === 'all' ? undefined : m => fromFile(m) === (who === 'file')), here = app.doc.pageIndex;
     const go = m => { app.ui.closeSheet(); app.reveal(m); };
     const row = (lead, main, m, extra) => h('button', { class: 'rowbtn', onclick: () => go(m) },
-      lead, h('span', { class: 'row-main' }, main || h('i', {}, 'no note')), extra || null, h('span', { class: 'row-p' }, `p ${m.page + 1}`));
+      lead, h('span', { class: 'row-main' }, main || h('i', {}, 'no note')), extra || null, m.review ? h('span', { class: 'row-ic' }, m.review.state) : null, h('span', { class: 'row-p' }, pageName(m.page)));
     const tag = t => h('span', { class: 'row-n' }, t);
+    /** The rows of one list, the first couple of hundred at once and the rest when asked for. */
+    const rows = (list, make) => {
+      const box = h('div', { class: 'rows' }, list.slice(0, MANY).map(make));
+      if (list.length > MANY) box.append(h('button', { class: 'btn slim', onclick: e => { e.currentTarget.remove(); box.append(...list.slice(MANY).map(make)); } }, `Show the other ${list.length - MANY}`));
+      return box;
+    };
+    const by = m => (fromFile(m) && author(m) ? h('span', { class: 'row-ic' }, author(m)) : null);
     const body = [];
 
     body.push(h('div', { class: 'row tight' },
@@ -65,6 +83,10 @@ export function initReport(app) {
       h('button', { class: 'btn slim', html: `${icon('pages', 20)}<span>Excel</span>`, onclick: () => build('xlsx') }),
       h('button', { class: 'btn slim', html: `${icon('edit', 20)}<span>Report details</span>`, onclick: details })));
 
+    if (theirs && theirs < app.markups.length) {
+      const chip = (id, label, n) => h('button', { 'aria-pressed': String(who === id), onclick: () => { who = id; open(); } }, `${label} ${n}`);
+      body.push(h('div', { class: 'seg wide' }, chip('all', 'All', app.markups.length), chip('here', 'Made here', app.markups.length - theirs), chip('file', 'From Revu', theirs)));
+    }
     if (!g.all.length) body.push(h('div', { class: 'empty' }, 'Nothing marked on this drawing yet.'));
 
     if (g.counts.length) {
@@ -79,18 +101,18 @@ export function initReport(app) {
       const chip = (id, label, n) => h('button', { 'aria-pressed': String(filter === id), onclick: () => { filter = id; open(); } }, `${label} ${n}`);
       body.push(h('h3', {}, `Pins · ${g.pins.length}`),
         h('div', { class: 'seg wide' }, chip('all', 'All', g.pins.length), ...STATUS_ORDER.map(s => chip(s, PIN_STATUS[s].label, g.byStatus[s].length))),
-        h('div', { class: 'rows' }, shown.map(m => row(
+        rows(shown, m => row(
           h('span', { class: 'row-n pin-dot', style: `--c:${pinColour(m)}` }, String(m.n)), firstLine(m.note), m,
-          h('span', { class: 'row-ic' }, statusOf(m) === 'open' ? '' : PIN_STATUS[statusOf(m)].label, photosOf(m).length ? h('span', { html: icon('camera', 18) }) : null)))));
+          h('span', { class: 'row-ic' }, statusOf(m) === 'open' ? '' : PIN_STATUS[statusOf(m)].label, photosOf(m).length ? h('span', { html: icon('camera', 18) }) : null))));
     }
     if (g.measures.length) {
-      body.push(h('h3', {}, `Measurements · ${g.measures.length}`), h('div', { class: 'rows' }, g.measures.map(m => { const r = measureRow(m); return row(tag(r[0]), `${r[1]}${r[2] ? ` · ${r[2]}` : ''}`, m); })));
+      body.push(h('h3', {}, `Measurements · ${g.measures.length}`), rows(g.measures, m => { const r = measureRow(m); return row(tag(m.subj || r[0]), `${r[1]}${r[2] ? ` · ${r[2]}` : ''}`, m, by(m)); }));
     }
     if (g.notes.length) {
-      body.push(h('h3', {}, `Notes · ${g.notes.length}`), h('div', { class: 'rows' }, g.notes.map(m => row(tag(TOOL_NAME[m.type]), firstLine(m.text), m))));
+      body.push(h('h3', {}, `Notes · ${g.notes.length}`), rows(g.notes, m => row(tag(kindOf(m)), firstLine(m.text), m, by(m))));
     }
     if (g.rest.length) {
-      body.push(h('h3', {}, `Other markups · ${g.rest.length}`), h('div', { class: 'rows' }, g.rest.map(m => row(tag(m.type === 'arrow' && m.head === 'none' ? 'Line' : TOOL_NAME[m.type] || m.type), ' ', m))));
+      body.push(h('h3', {}, `Other markups · ${g.rest.length}`), rows(g.rest, m => row(tag(kindOf(m)), firstLine(wordsOf(m)) || ' ', m, by(m))));
     }
     app.ui.openSheet('Markups', body, { wide: true });
   }
@@ -159,7 +181,8 @@ export function initReport(app) {
     app.ui.closeSheet();
     app.ui.busy('Building report…');
     try {
-      const g = gather(), r = app.prefs.report, job = app.doc.job;
+      // The site report is about what was found on site: markups that came with the file, still as they were, stay out of it.
+      const g = gather(kind === 'xlsx' ? undefined : m => !app.revu.isGhost(m)), r = app.prefs.report, job = app.doc.job;
       const drawing = app.doc.name.replace(/\.pdf$/i, '');
       const when = new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
       await assets.load(g.pins.flatMap(photosOf));
@@ -193,8 +216,9 @@ export function initReport(app) {
   }
 
   const countRows = g => g.counts.map(c => [c.name, c.kind === 'Counted' ? 'Counted on the drawing' : 'Symbol placed', c.total, pagesText(c)]);
-  const measureRows = g => g.measures.map(m => { const r = measureRow(m); return [r[0], `${r[1]}${r[2] ? ` (${r[2]})` : ''}`, m.page + 1]; });
-  const noteRows = g => g.notes.map(m => [m.page + 1, TOOL_NAME[m.type], m.text]);
+  const pageCell = i => (app.sheets.named ? app.sheets.short(i) : i + 1);
+  const measureRows = g => g.measures.map(m => { const r = measureRow(m); return [r[0], `${r[1]}${r[2] ? ` (${r[2]})` : ''}`, pageCell(m.page)]; });
+  const noteRows = g => g.notes.map(m => [pageCell(m.page), kindOf(m), m.text]);
   const picsOf = (m, snaps) => [snaps.get(m.id), ...photosOf(m).map(id => assets.get(id))].filter(Boolean);
 
   // ---- Word ---------------------------------------------------------------
@@ -208,7 +232,7 @@ export function initReport(app) {
       b.push({ h: `${PIN_STATUS[s].label} · ${list.length}`, level: 1 });
       for (const m of list) {
         b.push({ h: `${m.n}. ${firstLine(m.note) || 'No note'}`, level: 2 });
-        b.push({ p: `Page ${m.page + 1} · ${statusLine(m)}${restOf(m.note) ? `\n${restOf(m.note)}` : ''}`, muted: !restOf(m.note) });
+        b.push({ p: `${app.sheets.nameOf(m.page)} · ${statusLine(m)}${restOf(m.note) ? `\n${restOf(m.note)}` : ''}`, muted: !restOf(m.note) });
         const pics = picsOf(m, snaps);
         for (let i = 0; i < pics.length; i += 2) {
           const pair = pics.slice(i, i + 2).map(p => ({ img: p, width: p.w >= p.h ? 8 : 5.2 }));
@@ -226,10 +250,17 @@ export function initReport(app) {
   function excel({ g, head }) {
     const pages = [...new Set([...g.stamps, ...g.tallies].map(m => m.page))].sort((a, b) => a - b);
     return xlsx([
-      { name: 'Pins', widths: [6, 14, 14, 6, 60, 8], rows: [['No', 'Status', 'Status date', 'Page', 'Note', 'Photos'], ...g.pins.map(m => [m.n, PIN_STATUS[statusOf(m)].label, m.statusAt && statusOf(m) !== 'open' ? day(m.statusAt) : '', m.page + 1, m.note || '', photosOf(m).length])] },
-      { name: 'Counts', widths: [36, 22, 8, ...pages.map(() => 9)], rows: [['Item', 'How', 'Total', ...pages.map(p => `Page ${p + 1}`)], ...g.counts.map(c => [c.name, c.kind === 'Counted' ? 'Counted on the drawing' : 'Symbol placed', c.total, ...pages.map(p => c.pages.get(p) || 0)])] },
-      { name: 'Measurements', widths: [10, 12, 8, 14, 6], rows: [['Type', 'Value', 'Unit', 'Perimeter (m)', 'Page'], ...g.measures.map(m => { const q = measureOf(m); return m.type === 'area' ? ['Area', Math.round(q.area * 1000) / 1000, 'm²', Math.round(q.length * 1000) / 1000, m.page + 1] : [m.type === 'path' ? 'Run' : 'Length', Math.round(q.length * 1000) / 1000, 'm', '', m.page + 1]; })] },
+      { name: 'Pins', widths: [6, 14, 14, 6, 60, 8], rows: [['No', 'Status', 'Status date', 'Page', 'Note', 'Photos'], ...g.pins.map(m => [m.n, PIN_STATUS[statusOf(m)].label, m.statusAt && statusOf(m) !== 'open' ? day(m.statusAt) : '', pageCell(m.page), m.note || '', photosOf(m).length])] },
+      { name: 'Counts', widths: [36, 22, 8, ...pages.map(() => 9)], rows: [['Item', 'How', 'Total', ...pages.map(p => app.sheets.nameOf(p))], ...g.counts.map(c => [c.name, c.kind === 'Counted' ? 'Counted on the drawing' : 'Symbol placed', c.total, ...pages.map(p => c.pages.get(p) || 0)])] },
+      { name: 'Measurements', widths: [12, 12, 8, 14, 18, 12], rows: [['Type', 'Value', 'Unit', 'Perimeter (m)', 'Size', 'Page'], ...g.measures.map(m => {
+        const q = measureOf(m), r3 = v => Math.round(v * 1000) / 1000, p = pageCell(m.page);
+        if (m.type === 'area') return [m.subj || 'Area', r3(q.area), 'm²', r3(q.length), '', p];
+        if (m.type === 'sketch') return [m.subj || 'To scale', r3(q.area), 'm²', r3(q.length), q.label, p];
+        return [m.subj || (m.type === 'path' ? 'Run' : 'Length'), r3(q.length), 'm', '', '', p];
+      })] },
       { name: 'Notes', widths: [6, 12, 80], rows: [['Page', 'Markup', 'Note'], ...noteRows(g)] },
+      // One line for every markup, so a set marked up in Revu can be sorted and filtered here.
+      { name: 'All markups', widths: [12, 22, 60, 20, 14, 12], rows: [['Page', 'Markup', 'Words', 'Author', 'Status', 'From'], ...g.all.map(m => [pageCell(m.page), kindOf(m), wordsOf(m) || (measureOf(m) || {}).label || '', author(m), m.review ? m.review.state : m.type === 'pin' ? PIN_STATUS[statusOf(m)].label : '', fromFile(m) ? 'The PDF' : 'Redline'])] },
       { name: 'Details', widths: [16, 60], rows: [['Detail', 'Value'], ...head] },
     ]);
   }
@@ -297,7 +328,7 @@ export function initReport(app) {
         room(firstBlock(m));
         text(`${m.n}. ${firstLine(m.note) || 'No note'}`, { size: 12, f: bold, gap: 1 });
         if (restOf(m.note)) text(restOf(m.note), { gap: 1 });
-        text(`Page ${m.page + 1} · ${statusLine(m)}`, { size: 9.5, color: grey, gap: 5 });
+        text(`${app.sheets.nameOf(m.page)} · ${statusLine(m)}`, { size: 9.5, color: grey, gap: 5 });
         for (let i = 0; i < pics.length; i += 2) {
           const pair = pics.slice(i, i + 2), rowH = Math.max(...pair.map(hOf));
           room(rowH + 10);

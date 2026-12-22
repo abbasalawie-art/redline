@@ -1,0 +1,26 @@
+// The markups list and the Excel report with markups that came with the file.
+await T.fresh('/tests/test-features.pdf'); await T.wait(500);
+const { canon } = await import('/js/revu.js');
+app.setScale(0.0254 / 72 * 100, false);
+const base = i => ({ page: i % 3, k: 1, color: '#e11d2a', width: 1.5, opacity: 1 });
+const mk = (i, o) => ({ id: `x${i}`, ...base(i), ...o });
+const theirs = [];
+for (let i = 0; i < 260; i++) theirs.push(mk(i, { type: 'rect', rect: { x: 100 + i * 5, y: 200, w: 40, h: 30 }, by: 'A. Colleague', subj: i % 2 ? 'RCP query' : undefined, says: i % 2 ? 'Check the ceiling height' : '' }));
+theirs[1].review = { state: 'Accepted' };
+app.doc.revu = Object.fromEntries(theirs.map(m => [m.id, { ref: `${9000 + Number(m.id.slice(1))}R`, page: m.page, pure: canon(m) }]));
+const mine = [mk(900, { type: 'sketch', shape: 'rect', mm: { w: 600, h: 1200 }, mpp: 0.0254 / 72 * 100, fontSize: 10, rot: 0, rect: { x: 300, y: 500, w: 17, h: 34 } }), mk(901, { type: 'pin', n: 1, p: { x: 500, y: 500 }, note: 'Missing exit sign' })];
+app.markups = [...theirs, ...mine]; app.changed(); await T.wait(200);
+app.report.open(); await T.wait(150);
+const sheet = document.getElementById('sheet');
+ok(/From Revu 260/.test(sheet.textContent) && /Made here 2/.test(sheet.textContent), 'the filter shows both groups');
+ok(sheet.querySelectorAll('.rowbtn').length === 202, `long lists come in parts (${sheet.querySelectorAll('.rowbtn').length})`);
+ok(/A\. Colleague/.test(sheet.textContent) && /RCP query/.test(sheet.textContent) && /Accepted/.test(sheet.textContent), 'author, subject and status are there');
+await shot('list');
+[...sheet.querySelectorAll('.seg.wide button')].find(b => /Made here/.test(b.textContent)).click(); await T.wait(100);
+ok(sheet.querySelectorAll('.rowbtn').length === 2 && !/Colleague/.test(sheet.textContent), 'only what was made here');
+await shot('list-mine');
+[...sheet.querySelectorAll('.btn')].find(b => /Excel/.test(b.textContent)).click(); await T.wait(700);
+ok(T.saved.some(x => /xlsx$/.test(x.name)), 'Excel builds');
+app.report.open(); [...sheet.querySelectorAll('.btn')].find(b => /Word/.test(b.textContent)).click(); await T.wait(2500);
+ok(T.saved.some(x => /docx$/.test(x.name)), 'Word builds');
+return T.saved.map(x => [x.name, x.size]);
