@@ -3,6 +3,10 @@
 // No DOM in here: it runs the same in the browser and in Node tests.
 import { buildShapes, SUBJECT, textPad, photosOf, statusOf, pinColour, dashPattern, PIN_STATUS, assetIds } from './shapes.js';
 import { LINE_HEIGHT } from './text.js';
+import { nativeParts } from './native-measure.js';
+import { readForeign, refOf } from './foreign.js';
+import { keepOriginals, pdfDateOf } from './foreign-write.js';
+import { readScales } from './scales.js';
 
 const DATA_KEY = 'RedlineData';     // on the main markup: the full Redline record (JSON)
 const PART_KEY = 'RedlinePart';     // on a companion markup (the cloud of a cloud + text)
@@ -147,16 +151,18 @@ function fillForm(PDFLib, doc, values, font, flatten) {
  *   assets      get(id) → { id, kind: 'vec' | 'img', w, h, items | bytes + mime, alpha }
  *   form        { fieldName: value } answers typed into the PDF's form fields
  *   photoPages  add a page at the back for each pin's photo (default true)
+ *   registry    the markups the PDF came with (app.doc.revu, see foreign.js): what is in it but not in `markups` was deleted
  *   docId       the drawing's identity (hex); written as the PDF's ID if the file has none, so later saves stay recognisable
  */
 export async function exportPdf(PDFLib, baseBytes, markups, opts = {}) {
   const { PDFString, PDFHexString, PDFName } = PDFLib;
-  const { font, author = 'Redline', flatten = false, matrices = null, password, assets = null, form = null, photoPages = true, title = '', docId = null } = opts;
+  const { font, author = 'Redline', flatten = false, matrices = null, password, assets = null, form = null, photoPages = true, title = '', docId = null, registry = null } = opts;
   const doc = await loadDoc(PDFLib, baseBytes, password);
   const ctx = doc.context;
   if (docId && /^[0-9a-f]{8,}$/i.test(docId) && !ctx.trailerInfo.ID) ctx.trailerInfo.ID = ctx.obj([PDFHexString.of(docId), PDFHexString.of(docId)]);
   const pages = doc.getPages();
   const helv = ctx.register(ctx.obj({ Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica', Encoding: 'WinAnsiEncoding' }));
+  let helvBold = null;              // only in files that use it
   const gsRefs = new Map();
   const leads = new Map();          // group id → the markup that stands for the group
   const date = pdfDate(new Date());
@@ -192,25 +198,42 @@ export async function exportPdf(PDFLib, baseBytes, markups, opts = {}) {
     }
   }
 
+  // Markups the drawing came with: what was not touched stays as it is, the rest is moved, replaced or taken out.
+  const matrixOf = i => (matrices && matrices[i]) || viewToPdfMatrix(pages[i].getRotation().angle, pages[i].getCropBox());
+  const theirs = registry && Object.keys(registry).length || markups.some(m => m.review)
+    ? keepOriginals(PDFLib, doc, registry, markups.filter(m => pages[m.page]), { author, date, matrixOf, flat: flatten }) : null;
+  if (theirs) for (const [g, ref] of theirs.leads) leads.set(g, ref);
+  if (flatten) (theirs || keepOriginals(PDFLib, doc, null, [], { author, date, matrixOf, flat: true })).flatten();
+  const shared = new Map(), share = (key, make) => { if (!shared.has(key)) shared.set(key, ctx.register(make())); return shared.get(key); };
+
   for (const m of markups) {
     const page = pages[m.page];
     if (!page) continue;
-    const M = (matrices && matrices[m.page]) || viewToPdfMatrix(page.getRotation().angle, page.getCropBox());
+    const plan = theirs && theirs.plan.get(m.id);
+    if (plan === 'keep') { if (!flatten) theirs.finish(m, refOf(PDFLib, registry[m.id].ref), page, false); continue; }
+    const M = matrixOf(m.page);
     const rotation = ((page.getRotation().angle % 360) + 360) % 360;
     const shapes = buildShapes(m, font, assets);
-    const refs = shapes.parts.map(() => ctx.nextRef());
-    const mainIdx = shapes.parts.length - 1;
+    // Measurements and counts are written the way Revu writes its own; everything else part by part.
+    const parts = (!flatten && nativeParts(m, shapes, { font })) || shapes.parts;
+    const mainIdx = parts.some(p => p.main) ? parts.findIndex(p => p.main) : parts.length - 1;
+    const refs = parts.map((p, i) => (plan && i === mainIdx ? plan.ref : ctx.nextRef()));
     const colour = m.type === 'pin' ? pinColour(m) : m.color || m.tint || '#000000';
     // Grouped markups: the first one stands for the group and the rest point at it. Revu then moves them as one.
     let lead = null;
     if (m.group) { if (leads.has(m.group)) lead = leads.get(m.group); else leads.set(m.group, refs[mainIdx]); }
+    if (lead === refs[mainIdx]) lead = null;
+    const nm = i => (i === mainIdx ? m.id : `${m.id}-${i}`);
+    const made = /^D:[\d+\-'Zz]{4,30}$/.test(m.made || '') ? m.made : date;
 
-    shapes.parts.forEach((part, pi) => {
+    parts.forEach((part, pi) => {
       const lw = m.width || 0;
-      // Square / Circle: the markup's rectangle is the outer edge of the line.
-      const box = part.kind === 'rect' || part.kind === 'ellipse'
-        ? { x: part.rect.x - lw / 2, y: part.rect.y - lw / 2, w: part.rect.w + lw, h: part.rect.h + lw }
-        : part.bbox;
+      const grown = (r, by) => ({ x: r.x - by, y: r.y - by, w: r.w + 2 * by, h: r.h + 2 * by });
+      // The note of a Cloud+ has a line and a fill of its own.
+      const note = part.note || m, bw = part.kind === 'freetext' && note.border ? note.width : 0;
+      // Square, Circle and a text box without a leader: the markup's rectangle is the outer edge of the line.
+      const box = part.kind === 'rect' || part.kind === 'ellipse' ? grown(part.rect, lw / 2)
+        : part.kind === 'freetext' && !part.leader ? grown(part.textBox, bw / 2) : part.bbox;
       const rect = pdfRect(M, box);
 
       const gs = {}, xo = {};
@@ -243,6 +266,10 @@ export async function exportPdf(PDFLib, baseBytes, markups, opts = {}) {
         return name;
       });
       const resources = { Font: { Helv: helv } };
+      if (part.items.some(it => it.t === 'text' && it.bold)) {
+        helvBold = helvBold || ctx.register(ctx.obj({ Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica-Bold', Encoding: 'WinAnsiEncoding' }));
+        resources.Font.HelvB = helvBold;
+      }
       if (Object.keys(gs).length) resources.ExtGState = gs;
       if (Object.keys(xo).length) resources.XObject = xo;
       const ap = ctx.register(ctx.flateStream(`q\n${M.map(num4).join(' ')} cm\n${body}Q\n`, {
@@ -259,9 +286,9 @@ export async function exportPdf(PDFLib, baseBytes, markups, opts = {}) {
       const isMain = pi === mainIdx;
       const d = {
         Type: 'Annot', Rect: rect, P: page.ref, F: 4,
-        NM: PDFString.of(isMain ? m.id : `${m.id}-${pi}`),
-        T: PDFHexString.fromText(author),
-        M: PDFString.of(date), CreationDate: PDFString.of(date),
+        NM: PDFString.of(nm(pi)),
+        T: PDFHexString.fromText(m.by || author),
+        M: PDFString.of(date), CreationDate: PDFString.of(made),
         C: rgb(colour), AP: { N: ap },
       };
       if (m.opacity < 1) d.CA = m.opacity;
@@ -271,17 +298,31 @@ export async function exportPdf(PDFLib, baseBytes, markups, opts = {}) {
       const bs = pattern ? { W: lw, S: 'D', D: pattern } : { W: lw, S: 'S' };
       const verts = pts => pts.flatMap(p => tp(M, p[0], p[1])).map(r2);
       let subject = SUBJECT[m.type];
+      // How strongly a fill covers what is under it. Revu takes this figure as it is, whatever the strength of the line.
+      const strength = r2((m.opacity ?? 1) * (m.fillOpacity ?? 1));
+      if (m.mult && part.kind !== 'freetext') d.BM = 'Multiply';
 
-      if (part.kind === 'cloud') {
+      if (part.kind === 'native') {
+        // Revu's own kind of measurement: native-measure.js knows its keys.
+        const keys = part.keys({
+          PDFLib, ctx, P: (x, y) => tp(M, x, y).map(r2), rotation, rgb, index: pi, count: parts.length, share,
+          nm: i => (plan && i === mainIdx && plan.old.has('NM') ? textOfObj(plan.old.get('NM')) : nm(i)),
+        });
+        if (keys.Subj) subject = null;
+        Object.assign(d, keys);
+        for (const k of Object.keys(d)) if (d[k] === undefined || d[k] === null) delete d[k];
+        if (!isMain) { d.IRT = refs[mainIdx]; d.RT = 'Group'; }
+      } else if (part.kind === 'cloud') {
         d.Subtype = 'Polygon';
         d.Vertices = part.poly.flatMap(p => tp(M, p.x, p.y)).map(r2);
-        d.BS = bs; d.BE = { S: 'C', I: 2 }; d.IT = 'PolygonCloud';
-        if (m.fill) { d.IC = rgb(m.fill); d.FillOpacity = m.fillOpacity ?? 1; }
-        if (!isMain) { subject = 'Cloud'; d.IRT = lead || refs[mainIdx]; d.RT = 'Group'; }
+        d.BS = bs; d.BE = { S: 'C', I: m.bump ?? 2 }; d.IT = 'PolygonCloud';
+        if (m.fill) { d.IC = rgb(m.fill); d.FillOpacity = strength; }
+        // The cloud of a Cloud+ hangs on its note; /ITEx on both is what makes them one tool in Revu.
+        if (!isMain) { subject = 'Cloud'; d.ITEx = 'PolyText'; d.IRT = refs[mainIdx]; d.RT = 'Group'; }
       } else if (part.kind === 'rect' || part.kind === 'ellipse') {
         d.Subtype = part.kind === 'rect' ? 'Square' : 'Circle';
         d.BS = bs;
-        if (m.fill) { d.IC = rgb(m.fill); d.FillOpacity = m.fillOpacity ?? 1; }
+        if (m.fill) { d.IC = rgb(m.fill); d.FillOpacity = strength; }
       } else if (part.kind === 'line') {
         d.Subtype = 'Line';
         d.L = [...tp(M, part.p1.x, part.p1.y), ...tp(M, part.p2.x, part.p2.y)].map(r2);
@@ -295,8 +336,8 @@ export async function exportPdf(PDFLib, baseBytes, markups, opts = {}) {
         d.Vertices = verts(part.pts);
         d.BS = bs;
         if (part.measure) d.Contents = PDFHexString.fromText(part.measure);
-        if (part.kind === 'polygon' && part.measure) { d.IC = rgb(m.fill || colour); d.FillOpacity = m.fillOpacity ?? 0.15; }
-        else if (part.kind === 'polygon' && m.fill) { d.IC = rgb(m.fill); d.FillOpacity = m.fillOpacity ?? 1; }
+        if (part.kind === 'polygon' && part.measure) { d.IC = rgb(m.fill || colour); d.FillOpacity = r2((m.opacity ?? 1) * (m.fillOpacity ?? 0.15)); }
+        else if (part.kind === 'polygon' && m.fill) { d.IC = rgb(m.fill); d.FillOpacity = strength; }
         if (part.kind === 'polyline' && part.head && part.head !== 'none') {
           d.LE = ['None', LE_NAME[part.head]];
           if (part.head === 'closed' || part.head === 'dot') d.IC = rgb(colour);
@@ -315,43 +356,61 @@ export async function exportPdf(PDFLib, baseBytes, markups, opts = {}) {
         if (part.kind === 'stamp' && m.name) subject = m.name;
         if (part.kind === 'count' && m.label) subject = m.label;
       } else if (part.kind === 'freetext') {
-        const tb = part.textBox;
-        const tbRect = pdfRect(M, tb);
+        const tbRect = pdfRect(M, grown(part.textBox, bw / 2));
         d.Subtype = 'FreeText';
         d.Contents = PDFHexString.fromText(font.clean(m.text || ''));
         // Revu and Acrobat read the line colour from DA and the text colour from DS.
-        d.DA = PDFString.of(`${rgbOps(m.color)} rg /Helv ${num(m.fontSize)} Tf`);
-        const style = `font:Helvetica ${num(m.fontSize)}pt; text-align:left; margin:${num(textPad(m))}pt; line-height:${num(m.fontSize * LINE_HEIGHT)}pt; color:${m.textColor.toUpperCase()}`;
+        d.DA = PDFString.of(`${rgbOps(note.color)} rg /Helv ${num(m.fontSize)} Tf`);
+        // Revu puts its words at line width + margin + 1 from the edge of the box.
+        const margin = Math.max(0, textPad(m) - bw / 2 - 1);
+        const style = `font:${m.bold ? 'bold ' : ''}Helvetica ${num(m.fontSize)}pt; text-align:${m.talign || 'left'}; ${m.valign === 'middle' ? 'text-valign:middle; ' : ''}margin:${num(margin)}pt; line-height:${num(m.fontSize * LINE_HEIGHT)}pt; color:${m.textColor.toUpperCase()}`;
         d.DS = PDFString.of(style);
         // Revu takes the text colour from the rich-text version of the note.
         const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         const paras = font.clean(m.text || '').split('\n').map(t => `<p>${esc(t)}</p>`).join('');
         d.RC = PDFHexString.fromText(`<?xml version="1.0"?><body xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/" xfa:contentType="text/html" xfa:APIVersion="BluebeamPDFRevu:2018" xfa:spec="2.2.0" style="${style}" xmlns="http://www.w3.org/1999/xhtml">${paras}</body>`);
-        d.Q = 0;
-        d.BS = { W: m.border ? lw : 0, S: 'S' };
-        d.RD = [tbRect[0] - rect[0], tbRect[1] - rect[1], rect[2] - tbRect[2], rect[3] - tbRect[3]].map(v => Math.max(0, r2(v)));
+        d.Q = m.talign === 'center' ? 1 : m.talign === 'right' ? 2 : 0;
+        d.BS = { W: bw, S: 'S' };
+        delete d.CA;                                  // text and lines are always solid in Revu: only the fill can be see-through
+        if (part.leader) d.RD = [tbRect[0] - rect[0], tbRect[1] - rect[1], rect[2] - tbRect[2], rect[3] - tbRect[3]].map(v => Math.max(0, r2(v)));
         if (rotation) d.Rotate = rotation;
         delete d.C;                                   // on FreeText, C is the box fill
-        if (m.fill && m.type !== 'cloudplus') d.C = rgb(m.fill);
+        if (note.fill) { d.C = rgb(note.fill); d.FillOpacity = part.note ? 1 : strength; }
+        if (part.note) d.ITEx = 'PolyText';
         if (part.callout && part.leader) {
           d.IT = 'FreeTextCallout';
           d.CL = part.leader.flatMap(p => tp(M, p.x, p.y)).map(r2);
-          d.LE = LE_NAME[part.head];
-        } else if (!m.border) {
+          if (part.head !== 'none' || !part.note) d.LE = LE_NAME[part.head];
+        } else if (!m.border && !note.fill) {
           d.IT = 'FreeTextTypeWriter';
         }
       }
-      d.Subj = PDFHexString.fromText(subject);
+      if (m.says && isMain && !d.Contents) d.Contents = PDFHexString.fromText(m.says);
+      if (m.subj && isMain) subject = m.subj;
+      if (subject) d.Subj = PDFHexString.fromText(subject);
       if (isMain && lead) { d.IRT = lead; d.RT = 'Group'; }
+      if (isMain && m.cols) d.BSIColumnData = m.cols.map(t => PDFHexString.fromText(String(t || '')));
+      const oc = m.oc ? refOf(PDFLib, m.oc) : null, layer = oc && ctx.lookup(oc);
+      if (layer instanceof PDFLib.PDFDict && /^\/OC(G|MD)$/.test(String(layer.get(PDFName.of('Type'))))) d.OC = oc;
       if (isMain) {
         const record = { v: 1, m, fp: { d: date, r: rect } };
         d[DATA_KEY] = PDFHexString.fromText(JSON.stringify(record, roundJson));
       } else {
         d[PART_KEY] = PDFString.of(m.id);
       }
-      ctx.assign(refs[pi], ctx.obj(d));
-      page.node.addAnnot(refs[pi]);
+      const dict = ctx.obj(d);
+      if (plan && isMain) {
+        // Under its old number, in its old place among the others: replies, groups and pop-ups go on pointing at it.
+        for (const [k, v] of plan.old) dict.set(PDFName.of(k), v);
+        ctx.assign(refs[pi], dict);
+        return;
+      }
+      ctx.assign(refs[pi], dict);
+      const annots = plan && page.node.Annots();
+      const at = annots ? annots.indexOf(plan.ref) : -1;
+      if (at >= 0) annots.insert(pi < mainIdx ? at : at + (pi - mainIdx), refs[pi]); else page.node.addAnnot(refs[pi]);
     });
+    if (theirs && !flatten) theirs.finish(m, refs[mainIdx], page, true);
   }
 
   // A page at the back for each pin's photo, with its number and note.
@@ -395,11 +454,15 @@ export async function exportPdf(PDFLib, baseBytes, markups, opts = {}) {
   return doc.save();
 }
 
+const textOfObj = v => { try { return v.decodeText(); } catch { return ''; } };
+
 /**
- * Pull Redline's own markups out of a PDF so they can be edited again.
+ * Pull Redline's own markups out of a PDF so they can be edited again, and read everybody else's.
  * Returns { baseBytes, markups, assets, writable, secured, error }:
  *   baseBytes  the PDF without those markups and without the photo pages Redline added
  *   assets     pictures and symbols the markups use: [{ id, kind, w, h, items | bytes + mime, alpha }]
+ *   foreign    { markups, registry } made elsewhere: read, but left in the file (see foreign.js)
+ *   vps        the scales written into the drawing, page by page (see scales.js)
  *   writable   false if the file cannot be written to (viewing still works)
  *   secured    true if the author locked the PDF against changes (the export will be an unlocked copy)
  */
@@ -446,7 +509,17 @@ export async function importPdf(PDFLib, bytes, password) {
   const secured = !!doc.wasSecured;
   const store = doc.catalog.lookupMaybe(PDFName.of(ASSETS_KEY), PDFDict);
   const extra = pages.length - kept.length;
-  if (!found.length && !store && !extra) return { baseBytes: bytes, markups: [], assets: [], writable: true, secured };
+  // Before anything is taken out: a reply made in Revu to one of Redline's markups is found through that markup.
+  const ours = new Map([...owner].filter(([, id]) => ids.has(id)));
+  let foreign = { markups: [], registry: {} };
+  try { foreign = readForeign(PDFLib, doc, kept, { ours, taken: ids }); } catch (e) { console.warn('the markups in this PDF could not be read', e && e.message); }
+  for (const m of found) {
+    const e = foreign.registry[m.id], last = e && e.review;
+    if (last && m.type !== 'pin' && !(m.review && m.review.at >= last.at)) { if (last.state === 'None') delete m.review; else m.review = last; }
+    if (e) delete e.review;
+  }
+  const scales = () => { try { return readScales(PDFLib, doc); } catch (e) { console.warn('scales not read', e && e.message); return null; } };
+  if (!found.length && !store && !extra) return { baseBytes: bytes, markups: [], assets: [], foreign, vps: scales(), writable: true, secured };
 
   const doomed = new Set();         // objects only Redline's markups used
   const doom = ref => { if (ref instanceof PDFRef) doomed.add(ref); };
@@ -493,7 +566,8 @@ export async function importPdf(PDFLib, bytes, password) {
     if (!annots) continue;
     for (let i = annots.size() - 1; i >= 0; i--) {
       const d = annots.lookupMaybe(i, PDFDict);
-      if (!d || !ids.has(owner.get(d))) continue;
+      const up = d && d.get(PDFName.of('Subtype')) === PDFName.of('Popup') && ctx.lookup(d.get(PDFName.of('Parent')));
+      if (!d || !(ours.has(d) || (up && ours.has(up)))) continue;
       const ref = annots.get(i);
       const ap = d.lookupMaybe(PDFName.of('AP'), PDFDict);
       const n = ap && ap.get(PDFName.of('N'));
@@ -520,5 +594,6 @@ export async function importPdf(PDFLib, bytes, password) {
   }
   for (const ref of doomed) ctx.delete(ref);
 
-  return { baseBytes: await doc.save(), markups: found, assets, writable: true, secured };
+  const vps = scales();
+  return { baseBytes: await doc.save(), markups: found, assets, foreign, vps, writable: true, secured };
 }

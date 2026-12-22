@@ -242,12 +242,20 @@ app.deleteSelected = () => {
   app.changed();
 };
 app.nextPin = () => Math.max(0, ...app.markups.filter(m => m.type === 'pin').map(m => m.n || 0)) + 1;
-/** Copies of markups with ids of their own. Copies of a group are a group of their own; pins take the next numbers. */
+/**
+ * Copies of markups with ids of their own. Copies of a group are a group of their own; pins take the next numbers. A copy of
+ * something made in Revu is yours, not its author's; if Redline has no tool for it, the copy is a symbol with its picture.
+ */
+const THEIRS = ['by', 'made', 'review', 'cols', 'oc'];
 function copiesOf(list, page = null) {
   const groupIds = new Map();
   let pin = app.nextPin();
-  return list.map(m => {
-    const c = JSON.parse(JSON.stringify(m));
+  const able = list.filter(m => m.type !== 'ext' || (m.pic && assets.get(m.pic)));
+  if (able.length < list.length) app.ui.toast('Stamps and pictures from Revu cannot be copied until their picture is ready');
+  return able.map(m => {
+    let c = JSON.parse(JSON.stringify(m));
+    for (const k of THEIRS) delete c[k];
+    if (c.type === 'ext') { const { pic, why, ...rest } = c; c = { ...rest, type: 'stamp', sym: pic, name: c.subj || 'Picture', nw: c.rect.w, nh: c.rect.h, rot: c.rot || 0, tint: null }; }
     c.id = newId();
     if (page != null) c.page = page;
     if (c.group) { if (!groupIds.has(c.group)) groupIds.set(c.group, newId()); c.group = groupIds.get(c.group); }
@@ -262,6 +270,7 @@ app.duplicateSelected = () => {
   if (!src.length) return;
   app.pushUndo();
   const copies = copiesOf(src);
+  if (!copies.length) return app.dropUndo();
   for (const c of copies) translate(c, 14 * c.k, 14 * c.k);
   app.rescale(copies);
   app.markups.push(...copies);
@@ -278,6 +287,7 @@ app.paste = inPlace => {
   if (!clip.length || !app.doc) return;
   if (app.editing) app.commitEdit();
   const copies = copiesOf(clip, app.doc.pageIndex);
+  if (!copies.length) return;
   if (!inPlace) {
     const b = copies.map(c => app.shapesOf(c).bbox).reduce(unionBox), st = app.el.stage.getBoundingClientRect(), v = app.viewer.view, s = app.viewer.size;
     const cx = clamp((st.width / 2 - v.tx) / v.scale, 0, s.w), cy = clamp((st.height / 2 - v.ty) / v.scale, 0, s.h);
@@ -409,6 +419,8 @@ const sharedValue = (m, key) => {
   return undefined;
 };
 app.sharedValue = sharedValue;
+/** The note of a Cloud+ out of Revu may have a line of its own. A colour or width chosen here is for the whole of it. */
+function oneLine(m, key) { if (key === 'color') delete m.boxColor; if (key === 'width' && m.boxWidth) delete m.boxWidth; }
 function setShared(ms, key, value) {
   app.pushUndo();
   for (const m of ms) {
@@ -420,6 +432,7 @@ function setShared(ms, key, value) {
     } else if (key === 'width') m.width = value * m.k;
     else if (key === 'dash') { if (value === 'solid') delete m.dash; else m.dash = value; }
     else if (key === 'opacity') m.opacity = value;
+    oneLine(m, key);
   }
   app.changed();
 }
@@ -487,6 +500,7 @@ app.setProp = (key, value) => {
     m.rect = { x: cx - w / 2, y: cy - h / 2, w, h };
   } else m[key] = value;
   if (m.type === 'text' && key === 'textColor') m.color = value;
+  oneLine(m, key);
   app.changed();
   if (app.editing === m.id) app.editorReposition();
 };
@@ -498,10 +512,12 @@ app.scaleOf = i => (app.doc ? app.scales.ofPage(i) : null);
 /** At the given points ([[x, y], …]) on a page: a sheet can hold views at different scales. */
 app.scaleAt = (i, pts) => (app.doc ? app.scales.at(i, pts) : null);
 app.scaleFor = m => app.scaleAt(m.page, scalePoints(m));
+/** A measurement made in Revu keeps the scale it was made at, as it does there. */
+const theirScale = m => !!(app.revu.entryOf(m) || {}).ref;
 /** Measurements that were moved or reshaped, or whose page has a new scale: work them out again. */
 app.rescale = list => {
   for (const m of list) {
-    if (!MEASURE_TYPES.has(m.type)) continue;
+    if (!MEASURE_TYPES.has(m.type) || theirScale(m)) continue;
     const mpp = app.scaleFor(m);
     if (!mpp || mpp === m.mpp) continue;
     m.mpp = mpp;
@@ -512,7 +528,7 @@ app.rescale = list => {
 app.setScale = (mpp, allPages) => {
   const sc = app.doc.scale, here = app.doc.pageIndex;
   if (allPages) { sc.def = mpp; sc.pages = {}; } else if (mpp) sc.pages[here] = mpp; else delete sc.pages[here];
-  const list = app.markups.filter(m => MEASURE_TYPES.has(m.type) && (allPages || m.page === here) && (app.scaleFor(m) || m.mpp) !== m.mpp);
+  const list = app.markups.filter(m => MEASURE_TYPES.has(m.type) && !theirScale(m) && (allPages || m.page === here) && (app.scaleFor(m) || m.mpp) !== m.mpp);
   if (list.length) { app.pushUndo(); app.rescale(list); }
   app.changed();
 };
@@ -649,7 +665,8 @@ app.openBytes = (name, bytes, { handle = null, modified = 0 } = {}) => inTurn(as
     if (scaled.length) meta.scale = scalesFrom(scaled, imp.vps);
     meta.vps = imp.vps;
     // Markups made in Revu (or anywhere else): editable here, and left exactly as they are in the file until changed.
-    if (imp.foreign && imp.foreign.markups.length) { meta.markups = [...imp.foreign.markups, ...imp.markups]; meta.revu = imp.foreign.registry; }
+    const theirs = imp.foreign ? imp.foreign.markups : [];
+    if (imp.foreign) { meta.markups = [...theirs, ...imp.markups]; meta.revu = imp.foreign.registry; }
     await store.saveFile(meta.id, imp.baseBytes.buffer.slice(imp.baseBytes.byteOffset, imp.baseBytes.byteOffset + imp.baseBytes.byteLength)).catch(err => console.warn('could not keep a copy', err));
     if (changed) { closePdf(pdf); await showDoc(meta, imp.baseBytes); }
     else await showDoc(meta, imp.baseBytes, pdf);
@@ -658,9 +675,9 @@ app.openBytes = (name, bytes, { handle = null, modified = 0 } = {}) => inTurn(as
     if (!imp.writable) app.ui.alert('View only', 'Redline can show this PDF but cannot write markups into it. Re-save it from Revu, or print it to a new PDF, to mark it up.');
     else if (imp.secured) app.ui.alert('This PDF is locked by its author', 'Whoever made it set it to block changes. Redline can still add your markups, but the copy you export will not carry that lock. Only go ahead if you are allowed to mark up this drawing.');
     else if (replaces) app.ui.toast('Opened the newer copy of this drawing');
-    else if (imp.markups.length || meta.revu) {
-      const theirs = meta.revu ? imp.foreign.markups.length : 0, mine = imp.markups.length;
-      app.ui.toast(!theirs ? `${mine} Redline markups are editable again` : !mine ? `${theirs} ${theirs === 1 ? 'markup' : 'markups'} from Revu can be edited here` : `${mine + theirs} markups can be edited, ${theirs} of them from Revu`);
+    else if (imp.markups.length || theirs.length) {
+      const n = theirs.length, mine = imp.markups.length;
+      app.ui.toast(!n ? `${mine} Redline ${mine === 1 ? 'markup is' : 'markups are'} editable again` : !mine ? `${n} ${n === 1 ? 'markup' : 'markups'} from Revu can be edited here` : `${mine + n} markups can be edited, ${n} of them from Revu`);
     }
   } catch (e) {
     console.error(e);

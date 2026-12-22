@@ -1,7 +1,9 @@
 // Page tools: turn, move, add, merge, pull out and delete pages of the open drawing.
 import { icon } from './icons.js';
 import { rotateQuarter } from './shapes.js';
-import { loadDoc } from './pdf-export.js';
+import { newId } from './tools.js';
+import { loadDoc, importPdf } from './pdf-export.js';
+import { readScales } from './scales.js';
 
 const clone = o => JSON.parse(JSON.stringify(o));
 
@@ -31,9 +33,12 @@ export function initPages(app) {
     finally { app.ui.busy(null); }
   }
 
-  /** Save the edited PDF and carry markups and per-page scales over to the new page numbers. */
-  async function commit(pdf, map, at, edit) {
-    const markups = [];
+  /**
+   * Save the edited PDF and carry markups and per-page scales over to the new page numbers. `fresh(page)` picks the pages
+   * whose own markups have to be read again; `more` are markups that come with new pages.
+   */
+  async function commit(pdf, map, at, edit, { fresh = null, more = [] } = {}) {
+    let markups = [];
     for (const m of app.markups) {
       const p = map(m.page);
       if (p < 0) continue;
@@ -45,12 +50,14 @@ export function initPages(app) {
     const scales = {};
     for (const [k, v] of Object.entries(app.doc.scale.pages)) { const p = map(Number(k)); if (p >= 0) scales[p] = v; }
     app.doc.scale.pages = scales;
-    // The drawing's own scales and the markups made in Revu are listed by page as well.
-    const vps = app.doc.vps ? [] : null;
-    if (vps) app.doc.vps.forEach((v, k) => { const p = map(k); if (p >= 0) vps[p] = v; });
-    for (let k = 0; vps && k < pdf.getPageCount(); k++) vps[k] = vps[k] || null;
+    // The scales written into the drawing are read again: turning a page moves its views, and new pages bring their own.
+    let vps = null;
+    try { vps = readScales(PDFLib, pdf).map(v => v || []); } catch (e) { console.warn('scales not read', e && e.message); }
     await app.sheets.carryLabels(pdf, map);               // a sheet keeps its number when it moves
-    await app.replaceBytes(await pdf.save(), markups, at, { vps, revu: app.revu.remap(map, app.markups, markups) });
+    let revu = app.revu.remap(map, edit);
+    markups.push(...more);
+    if (fresh) { const r = app.revu.reread(pdf, fresh, markups, revu); markups = r.markups; revu = r.registry; }
+    await app.replaceBytes(await pdf.save(), markups, at, { vps, revu });
   }
 
   /** Turn the page in view clockwise by `quarters` quarter turns (3 = one turn anticlockwise). */
@@ -65,7 +72,7 @@ export function initPages(app) {
         rotateQuarter(m, pw, hh);
         if (m.at) m.at.x = Math.max(4, m.at.x - lw);        // a legend stays level: hang it from what is now its right-hand corner
       }
-    });
+    }, { fresh: p => p === i });
   });
 
   const move = d => run('Moving…', async () => {
@@ -105,9 +112,18 @@ export function initPages(app) {
     run('Adding pages…', async () => {
       const first = app.doc.pageCount;
       const pdf = await openDoc();
-      const src = await loadDoc(PDFLib, new Uint8Array(await f.arrayBuffer()));
+      // Redline's own markups in the other PDF come along as markups; the ones from Revu are read once their pages are in.
+      const bytes = new Uint8Array(await f.arrayBuffer()), imp = await importPdf(PDFLib, bytes);
+      for (const a of imp.assets) await app.assets.put(a);
+      const src = await loadDoc(PDFLib, imp.baseBytes), taken = new Set(app.markups.map(m => m.id)), groups = new Map();
       for (const p of await pdf.copyPages(src, src.getPageIndices())) pdf.addPage(p);
-      await commit(pdf, p => p, first);
+      const more = imp.markups.map(m => {
+        const c = { ...clone(m), page: m.page + first };
+        if (taken.has(c.id)) c.id = newId();
+        if (c.group) { if (!groups.has(c.group)) groups.set(c.group, newId()); c.group = groups.get(c.group); }
+        return c;
+      });
+      await commit(pdf, p => p, first, null, { fresh: p => p >= first, more });
       app.ui.toast(`${src.getPageCount()} ${src.getPageCount() === 1 ? 'page' : 'pages'} added at the end`);
     });
   });

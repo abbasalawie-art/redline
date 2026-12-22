@@ -195,7 +195,7 @@ function textOf(PDFLib, a, geo, R) {
   const pad = r2(W / 2 + margin + 1), align = (ds['text-align'] || '').toLowerCase();
   const m = {
     text, fontSize: r2(size), textColor: top.color || base.color || line, color: line,
-    border: W > 0, width: W || 1, pad, drop: ds.margin === undefined ? 0.17 : -0.054,      // seen on every one: no margin given, first line lower
+    border: W > 0, width: W || 1, pad, drop: /middle/i.test(ds['text-valign'] || '') ? 0.09 : ds.margin === undefined ? 0.17 : -0.054,      // seen on every one: no margin given, first line lower
     box: { align: 'l', ax: r2(box.x), ay: r2(box.y + pad + (size * 1.15) / 2), w: r2(box.w), h: r2(box.h) },
   };
   if (top.bold ?? base.bold) m.bold = true;
@@ -303,7 +303,7 @@ export function readAnnot(PDFLib, ctx, d, geo, kids = () => []) {
 
   if (sub === 'FreeText') {
     const clouds = kids(d).filter(k => { const c = reader(PDFLib, ctx, k); return c.name('Subtype') === 'Polygon' && (c.name('ITEx') === 'PolyText' || (c.sub('BE') && c.has(PART_KEY))); });
-    if (turn) return picture('turned text', clouds);
+    if (turn || mod360(a.num('Rotate', 0)) !== geo.rotation) return picture('turned text', clouds);
     if (a.has('Shape') || a.has('BE') || a.has('CLEx') || a.has('BsiCLAux')) return picture('a special text box', clouds);
     const t = textOf(PDFLib, a, geo, R);
     if (t.why) return picture(t.why, clouds);
@@ -331,6 +331,13 @@ export function readAnnot(PDFLib, ctx, d, geo, kids = () => []) {
   return picture({ Stamp: it === 'StampSnapshot' ? 'a snapshot' : 'a stamp', Text: 'a note', Highlight: 'highlighted text', StrikeOut: 'struck out text', Underline: 'underlined text', FileAttachment: 'an attached file' }[sub] || 'something Redline has no tool for');
 }
 
+/** The status that counts: the last one given, whichever list of statuses it is from. */
+function latest(notes) {
+  if (!notes) return null;
+  notes.sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : 0));
+  return notes.filter(n => n.state && n.model !== 'Marked').pop() || null;
+}
+
 // ---- a whole drawing -----------------------------------------------------------------
 
 /** The PDF's name for an object the way pdf.js writes it: "123R", or "123R2" for a later generation. */
@@ -340,13 +347,16 @@ export function refOf(PDFLib, id) { const t = /^(\d+)R(\d*)$/.exec(String(id || 
 
 /**
  * Every markup in the drawing that Redline did not make: { markups, registry }.
- * `pages` = the PDF pages in the order they will have, `skip(dict)` = true for what is dealt with already, `taken` = ids in use.
+ * `pages` = the PDF pages in the order they will have, `only(i)` = false for pages to pass over, `skip(ref, dict)` = true for
+ * what is dealt with already, `taken` = ids in use, `ours` = Redline's own annotations (dict → id), which are about to be
+ * taken out: replies made to those in Revu are noted as registry[id] = { own: true, page, notes, replies: ['12R'], review }.
  * Locked and hidden markups are left alone: they stay part of the page.
  */
-export function readForeign(PDFLib, doc, pages, { skip = () => false, taken = new Set() } = {}) {
+export function readForeign(PDFLib, doc, pages, { only = () => true, skip = () => false, taken = new Set(), ours = new Map() } = {}) {
   const { PDFName, PDFDict, PDFRef } = PDFLib, ctx = doc.context, markups = [], registry = {}, ids = new Set(taken);
   pages.forEach((page, index) => {
     let annots;
+    if (!only(index)) return;
     try { annots = page.node.Annots(); } catch { return; }
     if (!annots || !annots.size()) return;
     const geo = geoOf(page.getRotation().angle, page.getCropBox());
@@ -368,12 +378,12 @@ export function readForeign(PDFLib, doc, pages, { skip = () => false, taken = ne
       if (e.grouped) { const k = String(e.to); if (!children.has(k)) children.set(k, []); children.get(k).push(e.d); }
     }
     const kids = d => children.get(String(refsOf.get(d))) || [];
-    const owner = new Map();                 // annotation → id of the markup it is part of
+    const owner = new Map(ours);             // annotation → id of the markup it is part of
     const read = new Map(), part = new Set();
     for (const e of list) {
       if (markups.length + read.size >= MAX_MARKUPS) break;
       const f = e.r.num('F', 0);
-      if (skip(e.d) || (f & (HIDDEN | NO_VIEW | LOCKED)) || e.r.bool('Locked')) continue;
+      if (ours.has(e.d) || skip(refId(e.ref), e.d) || (f & (HIDDEN | NO_VIEW | LOCKED)) || e.r.bool('Locked')) continue;
       try {
         const got = readAnnot(PDFLib, ctx, e.d, geo, kids);
         if (!got) continue;
@@ -384,7 +394,8 @@ export function readForeign(PDFLib, doc, pages, { skip = () => false, taken = ne
     const mine = new Map();
     for (const [e, got] of read) {
       if (part.has(e.d)) continue;
-      const nm = e.r.text('NM').replace(/[^\w.-]/g, '').slice(0, 60);
+      let nm = e.r.text('NM').replace(/[^\w.-]/g, '').slice(0, 60);
+      if (nm in {}) nm = '';                       // a name JavaScript objects already use
       const id = nm && !ids.has(nm) ? nm : `${nm || 'a'}.${e.ref.objectNumber}`;
       if (ids.has(id)) continue;
       ids.add(id);
@@ -418,13 +429,21 @@ export function readForeign(PDFLib, doc, pages, { skip = () => false, taken = ne
       const state = e.r.text('State') || e.r.name('State'), model = e.r.text('StateModel') || e.r.name('StateModel'), text = e.r.text('Contents').replace(/\r\n?/g, '\n').trim();
       if (state) Object.assign(note, { state: state.slice(0, 80), model: model.slice(0, 80) });
       if (text) note.text = text.slice(0, 4000);
-      if (state || text) (registry[id].notes = registry[id].notes || []).push(note);
+      if (note.model === 'Marked') delete note.text;                 // Revu's tick box, not something somebody wrote
+      const mark = ours.has(up.d);
+      if (mark && !registry[id]) registry[id] = { own: true, page: index, replies: [] };
+      if (mark && ours.has((byRef.get(String(e.to)) || {}).d) && !ours.has(e.d)) registry[id].replies.push(refId(e.ref));
+      if ((note.state || note.text) && !ours.has(e.d)) (registry[id].notes = registry[id].notes || []).push(note);
+    }
+    for (const [id, e] of Object.entries(registry)) if (e.own && e.page === index) {
+      const last = latest(e.notes);
+      if (last) e.review = { state: last.state, by: last.by, at: last.at };
+      if (!e.replies.length) delete registry[id];
     }
     for (const m of mine.values()) {
       const e = registry[m.id];
       if (e.notes) {
-        e.notes.sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : 0));
-        const last = e.notes.filter(n => n.state && n.model !== 'Marked').pop();
+        const last = latest(e.notes);
         if (last && last.state !== 'None') m.review = { state: last.state, by: last.by, at: last.at };
       }
       e.was = JSON.parse(JSON.stringify(m));
