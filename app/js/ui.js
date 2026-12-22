@@ -308,7 +308,9 @@ export function initUI(app) {
         h('button', { class: 'chip col', html: `${icon('spreadV', 22)}<span>Space down</span>`, onclick: () => app.spread('down') }));
       openPop(lineUp, row);
     });
+    app.extPics.want(ms);
     props.append(h('div', { class: 'spacer' }), h('div', { class: 'actions' },
+      ...app.revuPanel.actions(ms),
       lineUp,
       oneGroup ? null : act('group', 'Group', () => app.group()),
       ms.some(m => m.group) ? act('ungroup', 'Ungroup', () => app.ungroup()) : null,
@@ -331,8 +333,8 @@ export function initUI(app) {
       // Sister tools behind one rail button.
       props.append(seg(type));
     } else {
-      const line = m && m.type === 'arrow' && m.head === 'none';
-      props.append(h('div', { class: 'prop-title' }, m && m.type === 'stamp' ? (m.name || 'Symbol') : m && m.type === 'pin' ? `Pin ${m.n}` : m && m.type === 'count' ? `${m.label || 'Count'}: ${m.pts.length}` : line ? 'Line' : TOOL_NAME[type] || ''));
+      const line = m && m.type === 'arrow' && m.head === 'none', theirs = app.revuPanel.title(m);
+      props.append(h('div', { class: theirs ? 'prop-title theirs' : 'prop-title' }, theirs ? theirs : m && m.type === 'stamp' ? (m.name || 'Symbol') : m && m.type === 'pin' ? `Pin ${m.n}` : m && m.type === 'count' ? `${m.label || 'Count'}: ${m.pts.length}` : line ? 'Line' : TOOL_NAME[type] || ''));
     }
     if (!m && type === 'stamp') props.append(app.kit.currentButton());
     if (!m && type === 'sig') props.append(h('button', { class: 'prop', onclick: () => app.kit.signaturePad() }, 'New signature'));
@@ -369,7 +371,7 @@ export function initUI(app) {
       if (m.type === 'pin') actions.push(act('camera', 'Note', () => app.pins.open(m)));
       if (m.type === 'count') actions.push(act('edit', 'Name', () => nameCount(m)), act('plus', 'Add more', () => { app.setTool('count'); app.tools.continueCount(m.id); refresh(); }));
       if (m.type === 'dim') actions.push(act('scale', 'Calibrate', () => app.scales.calibrate(m)));
-      actions.push(act('copy', 'Copy', () => app.duplicateSelected()), act('trash', 'Delete', () => app.deleteSelected(), 'danger'));
+      actions.push(...app.revuPanel.actions(m), act('copy', 'Copy', () => app.duplicateSelected()), act('trash', 'Delete', () => app.deleteSelected(), 'danger'));
     } else if (CAN_FAVOURITE.has(type)) {
       actions.push(act('star', 'Save', () => app.kit.addFavourite(type)));
     }

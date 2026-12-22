@@ -60,6 +60,7 @@ export function drawMarkup(g, shapes, { hit = true, ghost = false } = {}) {
           opacity: it.opacity < 1 ? it.opacity : null,
           transform: it.rot ? `rotate(${it.rot} ${r2(it.x + it.w / 2)} ${r2(it.y + it.h / 2)})` : null,
         });
+        if (it.blend) im.style.mixBlendMode = it.blend;
         if (a && a.url) { im.setAttribute('href', a.url); im.setAttributeNS(XLINK, 'xlink:href', a.url); }
         if (it.tint && g.ownerSVGElement) im.setAttribute('filter', `url(#${tintFilter(g.ownerSVGElement, it.tint)})`);
         g.appendChild(im);

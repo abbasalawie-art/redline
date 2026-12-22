@@ -8,7 +8,7 @@
 //   /Rotation is a turn made by the user, clockwise, and /Vertices are the points before it;
 //   a Cloud+ is a text box with a cloud that points back at it.
 import { SUBJECT, DASHES } from './shapes.js';
-import { readNative } from './native-measure.js';
+import { readNative, REVU_NAMES } from './native-measure.js';
 
 const HIDDEN = 2, NO_VIEW = 32, LOCKED = 128;          // bits of /F
 const NOT_MARKUPS = new Set(['Link', 'Widget', 'Popup', 'PrinterMark', 'TrapNet', 'Watermark', 'Screen', 'Movie', 'Sound', '3D', 'RichMedia', 'Redact']);
@@ -228,12 +228,17 @@ export function readAnnot(PDFLib, ctx, d, geo, kids = () => []) {
   const done = (m, also = []) => {
     const out = { ...m, ...extra };
     const usual = m.type === 'arrow' && m.head === 'none' ? 'Line' : SUBJECT[m.type];
-    if (subj && subj.toLowerCase() !== String(usual || '').toLowerCase()) out.subj = subj.slice(0, 200);
+    // Revu's name for the tool, or the name a count goes by, is no subject of its own: it has to follow when that is changed.
+    const plain = [usual, REVU_NAMES[m.perim ? 'perim' : m.type === 'sketch' ? m.shape : m.type], m.type === 'count' ? m.label : ''];
+    if (subj && !plain.some(t => t && t.toLowerCase() === subj.toLowerCase())) out.subj = subj.slice(0, 200);
     for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
     return { m: out, also };
   };
   const says = () => a.text('Contents').replace(/\r\n?/g, '\n').trim().slice(0, 4000) || undefined;
-  const picture = (why, also) => done({ type: 'ext', rect: viewRect(geo, R), rot: 0, opacity: 1, why, says: says() }, also);
+  // What belongs to it (the cloud of a text box, the later ticks of a count) is in its picture, so the picture is as large as all of it.
+  const around = also => [R, ...also.map(k => rectOf(reader(PDFLib, ctx, k))).filter(Boolean)]
+    .reduce((u, r) => [Math.min(u[0], r[0]), Math.min(u[1], r[1]), Math.max(u[2], r[2]), Math.max(u[3], r[3])]);
+  const picture = (why, also = []) => done({ type: 'ext', rect: viewRect(geo, around(also)), rot: 0, opacity: 1, why, says: says() }, also);
 
   const measured = /Dimension|SketchToScale|PolygonCount|PolygonVolume|PolygonRadius|PolyLineAngle|Polylength/i.test(it);
   if (measured) {

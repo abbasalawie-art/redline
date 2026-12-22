@@ -62,7 +62,7 @@ function content(items, font, gsName, picName) {
       // The picture's unit square (y up) onto its rectangle on the page (y down), then turned about its centre.
       const a = (it.rot * Math.PI) / 180, cs = Math.cos(a), sn = Math.sin(a), cx = it.x + it.w / 2, cy = it.y + it.h / 2;
       const R = [cs, sn, -sn, cs, cx - cx * cs + cy * sn, cy - cx * sn - cy * cs];
-      const gs = it.opacity < 1 ? `/${gsName(it.opacity, null)} gs\n` : '';
+      const gs = it.opacity < 1 || it.blend ? `/${gsName(it.opacity, it.blend || null)} gs\n` : '';
       s += `q\n${gs}${mul(R, [it.w, 0, 0, -it.h, it.x, it.y + it.h]).map(num4).join(' ')} cm\n/${name} Do\nQ\n`;
       continue;
     }

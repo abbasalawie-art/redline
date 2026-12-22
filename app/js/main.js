@@ -29,6 +29,8 @@ import { initRevu } from './revu.js';
 import { initToolsets } from './toolsets.js';
 import { initLegend } from './legend.js';
 import { initCarry } from './carry.js';
+import { initExtPics } from './ext-pics.js';
+import { initRevuPanel } from './revu-panel.js';
 
 const VERSION = '0.5.1';
 const asset = p => new URL(p, import.meta.url).href;
@@ -802,6 +804,8 @@ async function start() {
   initLayers(app);
   initSheets(app);
   initRevu(app);
+  initExtPics(app);
+  initRevuPanel(app);
   initTools(app);
   initEditor(app);
   initKit(app);

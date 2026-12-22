@@ -67,7 +67,7 @@ export function initReport(app) {
     const g = gather(who === 'all' ? undefined : m => fromFile(m) === (who === 'file')), here = app.doc.pageIndex;
     const go = m => { app.ui.closeSheet(); app.reveal(m); };
     const row = (lead, main, m, extra) => h('button', { class: 'rowbtn', onclick: () => go(m) },
-      lead, h('span', { class: 'row-main' }, main || h('i', {}, 'no note')), extra || null, m.review ? h('span', { class: 'row-ic' }, m.review.state) : null, h('span', { class: 'row-p' }, pageName(m.page)));
+      lead, h('span', { class: 'row-main' }, main || h('i', {}, 'no note')), extra || null, app.revuPanel.chip(m), h('span', { class: 'row-p' }, pageName(m.page)));
     const tag = t => h('span', { class: 'row-n' }, t);
     /** The rows of one list, the first couple of hundred at once and the rest when asked for. */
     const rows = (list, make) => {

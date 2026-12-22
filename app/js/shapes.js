@@ -197,6 +197,9 @@ const union = (a, b) => {
   return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
 };
 
+/** What a measurement says: its name, if it has one, and its value. */
+const saying = m => `${m.label ? `${m.label}: ` : ''}${measureOf(m).label}`;
+
 /** A measurement's text on a white patch, centred on (cx, cy). */
 function labelItems(m, font, s, cx, cy) {
   const size = m.fontSize, w = font.width(s, size), pad = size * 0.22;
@@ -205,7 +208,7 @@ function labelItems(m, font, s, cx, cy) {
     box,
     items: [
       path(G.rectPath(box), { fill: '#ffffff', opacity: 0.86 * m.opacity, role: 'label' }),
-      { t: 'text', lines: [{ s, x: cx - w / 2, y: cy + size * 0.36 }], size, color: m.color, opacity: m.opacity },
+      { t: 'text', lines: [{ s, x: cx - w / 2, y: cy + size * 0.36 }], size, color: m.textColor || m.color, opacity: m.opacity },
     ],
   };
 }
@@ -431,9 +434,16 @@ export function buildShapes(m, font, assets) {
     }
     case 'count': {
       // A tick on everything counted, and the total beside the last one.
-      const s = 5 * m.k * (m.size || 1), d = [];
-      for (const [x, y] of m.pts) d.push(['M', x - s, y - s * 0.05], ['L', x - s * 0.3, y + s * 0.7], ['L', x + s, y - s * 0.8]);
-      const items = [
+      const s = 5 * m.k * (m.size || 1), d = [], r = 1.21 * s;
+      // The other symbols Revu counts with, as wide as the tick.
+      const symbol = {
+        circle: (x, y) => G.circlePath(x, y, r),
+        diamond: (x, y) => [['M', x + r, y], ['L', x, y + r], ['L', x - r, y], ['L', x, y - r], ['Z']],
+        square: (x, y) => [['M', x - r, y - r], ['L', x + r, y - r], ['L', x + r, y + r], ['L', x - r, y + r], ['Z']],
+        triangle: (x, y) => [['M', x, y - r * 0.75], ['L', x + r * 0.866, y + r * 0.75], ['L', x - r * 0.866, y + r * 0.75], ['Z']],
+      }[m.tick];
+      for (const [x, y] of m.pts) d.push(...(symbol ? symbol(x, y) : [['M', x - s, y - s * 0.05], ['L', x - s * 0.3, y + s * 0.7], ['L', x + s, y - s * 0.8]]));
+      const items = symbol ? [path(d, { stroke: '#ffffff', w: s * 0.4, opacity: m.opacity }), path(d, { fill: m.color, opacity: m.opacity })] : [
         path(d, { stroke: '#ffffff', w: s * 0.8, opacity: m.opacity }),
         path(d, { stroke: m.color, w: s * 0.42, opacity: m.opacity }),
       ];
@@ -450,9 +460,9 @@ export function buildShapes(m, font, assets) {
       const r = m.rect, rot = m.rot || 0, c = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
       const flat = m.shape === 'ellipse' ? G.ellipsePath(r) : G.rectPath(r);
       const d = rot ? G.mapPath(flat, (x, y) => { const q = G.rotate({ x, y }, c, rot); return [q.x, q.y]; }) : flat;
-      const cs = G.rotatedCorners(r, rot), items = [], text = measureOf(m).label;
+      const cs = G.rotatedCorners(r, rot), items = [], text = saying(m);
       if (m.fill) items.push(path(d, { fill: m.fill, opacity: fillAlpha(m) }));
-      items.push(path(d, { stroke: m.color, w: m.width, opacity: m.opacity, join: 'miter', ...dashed(m) }));
+      items.push(...outline(m, d, { join: 'miter', ...dashed(m) }));
       const boxes = [];
       if (m.tag !== false) {
         const w = font.width(text, m.fontSize), box = G.ptsBounds(cs.map(p => [p.x, p.y]));
@@ -483,11 +493,14 @@ export function buildShapes(m, font, assets) {
     case 'dim': {
       const { p1, p2 } = m, len = Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1;
       const nx = -(p2.y - p1.y) / len, ny = (p2.x - p1.x) / len, t = 4 * m.k + m.width;
-      const d = [['M', p1.x, p1.y], ['L', p2.x, p2.y],
-        ['M', p1.x + nx * t, p1.y + ny * t], ['L', p1.x - nx * t, p1.y - ny * t],
-        ['M', p2.x + nx * t, p2.y + ny * t], ['L', p2.x - nx * t, p2.y - ny * t]];
-      const text = measureOf(m).label;
-      const at = besideSegment(p1, p2, font.width(text, m.fontSize), m.fontSize);
+      // Revu's lengths stand to the side of what they measure, with a thin line back to each point.
+      const off = m.off || 0, a = { x: p1.x - nx * off, y: p1.y - ny * off }, b = { x: p2.x - nx * off, y: p2.y - ny * off };
+      const d = [['M', a.x, a.y], ['L', b.x, b.y],
+        ['M', a.x + nx * t, a.y + ny * t], ['L', a.x - nx * t, a.y - ny * t],
+        ['M', b.x + nx * t, b.y + ny * t], ['L', b.x - nx * t, b.y - ny * t]];
+      if (off) d.push(['M', p1.x, p1.y], ['L', a.x, a.y], ['M', p2.x, p2.y], ['L', b.x, b.y]);
+      const text = saying(m);
+      const at = besideSegment(a, b, font.width(text, m.fontSize), m.fontSize);
       const lab = labelItems(m, font, text, at.x, at.y);
       const items = [path(d, { stroke: m.color, w: m.width, opacity: m.opacity, cap: 'butt' }), ...lab.items];
       parts.push({ kind: 'line', items, bbox: bounds(items, [lab.box]), p1, p2, head: 'none', measure: text });
@@ -497,10 +510,10 @@ export function buildShapes(m, font, assets) {
     case 'path':
     case 'area': {
       const closed = m.type === 'area';
-      const d = G.polyPath(m.pts, closed), text = measureOf(m).label;
+      const d = G.polyPath(m.pts, closed), text = saying(m);
       const items = [];
       if (closed) items.push(path(d, { fill: m.fill || m.color, opacity: m.opacity * (m.fillOpacity ?? 0.15) }));
-      items.push(path(d, { stroke: m.color, w: m.width, opacity: m.opacity, ...dashed(m) }));
+      items.push(...outline(m, d, dashed(m)));
       let at;
       if (closed) at = G.polyCentre(m.pts);
       else { const [a, b] = longestSegment(m.pts); at = besideSegment(a, b, font.width(text, m.fontSize), m.fontSize); }
@@ -512,7 +525,7 @@ export function buildShapes(m, font, assets) {
     }
   }
   // A shape used as a highlighter: the drawing shows through its colour.
-  if (m.mult) for (const p of parts) if (p.kind !== 'freetext') for (const it of p.items) if (it.t === 'path') it.blend = 'multiply';
+  if (m.mult) for (const p of parts) if (p.kind !== 'freetext') for (const it of p.items) if (it.t === 'path' || it.t === 'image') it.blend = 'multiply';
   const bbox = parts.map(p => p.bbox).reduce(union);
   return { parts, bbox, textBox, handles, k: m.k || 1 };
 }

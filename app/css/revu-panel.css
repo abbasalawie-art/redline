@@ -1,0 +1,50 @@
+/* Who made a markup, its review status and its replies (js/revu-panel.js) */
+:root { --rv-good: #1a7f45; }
+@media (prefers-color-scheme: dark) { :root { --rv-good: #5fd08c; } }
+
+/* A state: its word, with a dot of its colour. */
+.rv-state { --rv: var(--muted); display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-weight: 600; white-space: nowrap; }
+.rv-state::before { content: ""; width: 9px; height: 9px; flex: none; border-radius: 50%; background: var(--rv); }
+.rv-state[data-state="accepted"], .rv-state[data-state="completed"] { --rv: var(--rv-good); }
+.rv-state[data-state="rejected"] { --rv: var(--danger); }
+
+/* In the options bar */
+.prop.rv[data-state="accepted"] .ic, .prop.rv[data-state="completed"] .ic { color: var(--rv-good); }
+.prop.rv[data-state="rejected"] .ic { color: var(--danger); }
+.prop.rv[data-state="cancelled"] .ic { color: var(--muted); }
+.prop-title.theirs { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Over the Status button */
+.rv-panel { width: 340px; max-width: 100%; padding: 4px; }
+.rv-about { display: flex; flex-direction: column; gap: 2px; margin-bottom: 12px; line-height: 1.35; overflow-wrap: anywhere; }
+.rv-about span { color: var(--muted); }
+.rv-by { display: flex; flex-wrap: wrap; gap: 2px 8px; margin-top: 12px; color: var(--muted); font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.rv-more { display: none; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+
+/* The replies */
+.rv-first { margin-bottom: 14px; padding: 12px 14px; border-radius: 12px; background: var(--soft); }
+.rv-first .rv-about { margin-bottom: 0; }
+.rv-first .rv-text { margin-top: 8px; }
+.rv-notes { border: 1px solid var(--line); border-radius: 12px; }
+.rv-note { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.rv-note:last-child { border-bottom: 0; }
+.rv-who { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; overflow-wrap: anywhere; }
+.rv-who span { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.rv-set { margin-top: 6px; }
+.rv-text { margin-top: 6px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.sheet-body .rv-foot { margin: 14px 2px 0; }
+
+/* In the list of markups */
+.rv-chip { flex: none; display: inline-flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
+.rv-count { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+.rv-count .ic { width: 16px; height: 16px; }
+
+@media (max-width: 720px) {
+  .rv-wide { display: none; }
+  .rv-more { display: flex; }
+  /* Titles are left out on a phone, but whose markup this is has to be seen. */
+  .prop-title.theirs {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-width: 116px; padding: 0 4px 0 2px;
+    font-size: 12px; line-height: 1.25; white-space: normal; overflow-wrap: anywhere;
+  }
+}
