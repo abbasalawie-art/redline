@@ -6,6 +6,7 @@ import { TOOL_NAME } from './ui.js';
 import { canvasBytes } from './assets.js';
 
 const firstLine = s => String(s || '').split('\n')[0];
+const oneLine = s => String(s || '').slice(0, 600).replace(/\s+/g, ' ').trim();
 const restOf = s => String(s || '').split('\n').slice(1).join('\n').trim();
 const day = ts => new Date(ts).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 const STATUS_ORDER = ['open', 'rejected', 'fixed'];        // what still needs doing comes first
@@ -109,10 +110,10 @@ export function initReport(app) {
       body.push(h('h3', {}, `Measurements · ${g.measures.length}`), rows(g.measures, m => { const r = measureRow(m); return row(tag(m.subj || r[0]), `${r[1]}${r[2] ? ` · ${r[2]}` : ''}`, m, by(m)); }));
     }
     if (g.notes.length) {
-      body.push(h('h3', {}, `Notes · ${g.notes.length}`), rows(g.notes, m => row(tag(kindOf(m)), firstLine(m.text), m, by(m))));
+      body.push(h('h3', {}, `Notes · ${g.notes.length}`), rows(g.notes, m => row(tag(kindOf(m)), oneLine(m.text), m, by(m))));
     }
     if (g.rest.length) {
-      body.push(h('h3', {}, `Other markups · ${g.rest.length}`), rows(g.rest, m => row(tag(kindOf(m)), firstLine(wordsOf(m)) || ' ', m, by(m))));
+      body.push(h('h3', {}, `Other markups · ${g.rest.length}`), rows(g.rest, m => row(tag(kindOf(m)), oneLine(wordsOf(m)) || ' ', m, by(m))));
     }
     app.ui.openSheet('Markups', body, { wide: true });
   }
