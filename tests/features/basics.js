@@ -1,6 +1,7 @@
 await T.fresh('/tests/test-features.pdf');
 await T.wait(600);
 app.setScale(0.0254 / 72 * 100, false);
+if (innerWidth < 500) { app.viewer.setView({ scale: 1, tx: -185, ty: 20 }, { settle: true }); await T.wait(300); } // on a phone the whole sheet leaves these a few pixels wide
 for (const [tool, a] of [['rect', [200,200,300,260]], ['cloud', [330,200,430,260]], ['arrow', [460,200,560,260]], ['dim', [200,300,300,300]]]) { app.setTool(tool); T.drag(...a); await T.wait(80); }
 app.setTool('select');
 ok(app.markups.length === 4, `four markups drawn (${app.markups.map(m => m.type)})`);

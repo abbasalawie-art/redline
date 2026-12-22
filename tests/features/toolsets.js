@@ -7,13 +7,17 @@ const until = async (f, ms = 20000) => { for (let i = 0; i < ms / 40; i++) { if 
 const near = (a, b, e = 0.02) => Math.abs(a - b) < e;
 const revu = title => app.kit.entries().filter(e => e.revu && (!title || e.group === title));
 const idle = () => until(() => $('#busy').hidden && !($('#toast') || {}).busy);
-/** Give the app a file the way the picker does, and wait until it has been dealt with. */
-async function bring(body, name) {
+/** Give the app a file the way the picker does. */
+function give(body, name) {
   const file = body instanceof File ? body : new File([body], name);
   const dt = new DataTransfer();
   dt.items.add(file);
   $('#file-kit').files = dt.files;
   $('#file-kit').dispatchEvent(new Event('change', { bubbles: true }));
+}
+/** The same, and wait until it has been dealt with. */
+async function bring(body, name) {
+  give(body, name);
   await T.wait(30);
   await until(() => $('#busy').hidden);
   await T.wait(120);
@@ -102,7 +106,20 @@ T.tap(300, 420); T.tap(330, 430); T.tap(360, 440); await T.wait(100);
 m = app.markups.at(-1);
 ok(m.type === 'count' && m.pts.length === 3 && m.label === 'Type A' && m.color === '#008000' && m.k === 1, `counts ${m.pts.length} of ${m.label}`);
 await shot(`toolsets-count${tail}`);
-app.setTool('select');
+// Two counts one after the other: the taps go to the one in hand, not to the one before it.
+await pick('Sample Count'); T.tap(300, 520); T.tap(330, 520); await T.wait(80);
+const counts = () => app.markups.filter(x => x.type === 'count').map(x => `${x.label} ${x.pts.length} ${x.tick || 'tick'}`).join(', ');
+ok(counts() === 'Type A 3 tick, Type B 2 square', `another count starts by itself: ${counts()}`);
+$$('.prop.act').find(b => /My settings/.test(b.textContent)).click(); await T.wait(60);
+T.tap(360, 520); await T.wait(80);
+ok(app.markups.at(-1).pts.length === 1 && app.markups.at(-1).color === JSON.parse(own).count.color, 'and "My settings" starts one in your own colour');
+app.setTool('select'); app.select(null);
+
+// The options of a tool in hand: a text size that suits the sheet, and how a cloud is drawn, which is put back.
+await pick(nameOf('callout')); app.setProp('fontSize', 'auto');
+ok(app.propValue('fontSize') === 12 * app.doc.pageInfo.k, `Auto is ${app.propValue('fontSize')} pt on this sheet`);
+await pick(nameOf('cloud')); app.setProp('shape', 'poly'); app.setTool('select'); await T.wait(40);
+ok(JSON.stringify(app.prefs.tools) === own, 'drawing one cloud by its corners leaves your own Cloud as it was');
 
 // ---- true sizes -----------------------------------------------------------------------------------------
 app.setScale(R * 100, true); await T.wait(60);
@@ -119,7 +136,7 @@ app.setTool('select');
 await pick('Sample Fan');
 T.tap(560, 200); await T.wait(120);
 m = app.markups.at(-1);
-ok(m.type === 'stamp' && near(m.rect.w, 3.88058504800192 / (R * 50), 0.02), `a symbol from a set with a scale: 3881 mm is ${m.rect.w.toFixed(1)} pt at 1:50`);
+ok(m.type === 'stamp' && near(m.rect.w, (21 * 0.17639022945) / (R * 50), 0.02), `a symbol from a set with a scale: 3704 mm is ${m.rect.w.toFixed(1)} pt at 1:50`);
 await pick('Sample Box');
 T.tap(300, 250); await T.wait(120);
 m = app.markups.at(-1);
@@ -153,6 +170,18 @@ $$('#sheet button').find(b => b.textContent === 'Keep both').click();
 await going; await until(() => $('#busy').hidden); await T.wait(200); app.ui.closeSheet();
 ok(revu('Sample Tools').length === 8 && revu('Sample Tools 2').length === 3 && revu('Sample Tools 3').length === 1, 'and both can be kept');
 
+give(`<?xml version="1.0"?>${other}`, 'other.btx'); await T.wait(400); await until(() => $('#busy').hidden);
+ok(!/Keep both/.test(sheetText()) && revu('Sample Tools 3').length === 1 && !revu('Sample Tools 4').length, 'the one that was kept as well replaces itself, without asking again');
+app.ui.closeSheet();
+const pasted = async subj => setOf('My Tools', [await toolItem({ raw: box(subj), id: 'CopyItem' })]);
+await bring(await pasted('Panel'), 'a.btx'); app.ui.closeSheet();
+give(await pasted('Pit'), 'b.btx'); await until(() => /Keep both/.test(sheetText()), 3000);
+ok(/Keep both/.test(sheetText()) && revu('My Tools')[0].name === 'Panel', 'two sets of tools that Revu all calls "CopyItem" are not taken for one');
+app.ui.closeSheet(); await T.wait(100);
+const pic = revu('Sample Tools').find(e => app.assets.get(e.asset).kind === 'img').asset;
+await bring(await fixture('sample.btx')); app.ui.closeSheet();
+ok(revu('Sample Tools').some(e => e.asset === pic), 'a symbol made of a picture is the same symbol when it comes in again');
+
 // ---- names with markup in them, a profile with several sets ----------------------------------------------------
 const nasty = '<img src=x onerror="window.__hit=1"><b>Bold</b>';
 const esc = s => s.replace(/([()\\])/g, '\\$1');
@@ -181,8 +210,17 @@ await bring('', 'empty.btx'); ok(/not a Revu tool set/.test(sheetText()), 'so is
 await bring('<Profile><a/></Profile>', 'none.bpx'); ok(/no tool sets in that profile/.test(sheetText()), 'a profile without sets says so'); app.ui.closeSheet();
 await bring(await setOf('Nothing', []), 'nothing.btx'); ok(/That tool set is empty/.test(sheetText()), 'a set without tools says so'); app.ui.closeSheet();
 ok(app.kit.entries().length === count, 'and nothing in the tray changed');
+await bring(await setOf('Sample Tools', [`<ToolChestItem><Name>${/<Name>([^<]+)/.exec(whole)[1]}</Name><Type>AnnotationSquare</Type><Raw>78</Raw></ToolChestItem>`]), 'broken.btx');
+ok(/still there/.test(sheetText()) && revu('Sample Tools').length === 8, 'a copy in which nothing can be read does not take the place of a good one');
+app.ui.closeSheet();
+await bring(whole.slice(0, whole.length * 0.6), 'sample.btx');
+ok(/part of the way/.test(sheetText()) && revu('Sample Tools').length === 8, 'nor does half a file, and that is said');
+await shot(`toolsets-half${tail}`);
+app.ui.closeSheet();
+await bring(await setOf('Numbers', [await toolItem({ raw: box('Panel'), id: 'a' }), await toolItem({ raw: box('Panel'), id: 'b' }), await toolItem({ raw: box('Panel 1'), id: 'c' })]), 'n.btx'); app.ui.closeSheet();
+ok(new Set(revu('Numbers').map(e => e.name)).size === 3, `numbers do not make two of a name: ${revu('Numbers').map(e => e.name).join(', ')}`);
 await bring(whole.slice(0, whole.length * 0.6).replace('<Title>', '<Title>Half '), 'half.btx');
-ok(/could not be read/.test(sheetText()) || revu().some(e => /^Half/.test(e.group)), `a file cut short still gives what is whole: ${revu().filter(e => /^Half/.test(e.group)).length} tiles`);
+ok(/some of its tools may be missing/.test(sheetText()) && revu().some(e => /^Half/.test(e.group)), `a file cut short still gives what is whole: ${revu().filter(e => /^Half/.test(e.group)).length} tiles`);
 app.ui.closeSheet();
 
 // ---- a lot of tools, and a lot of megabytes ----------------------------------------------------------------------------

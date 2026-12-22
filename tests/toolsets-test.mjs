@@ -47,7 +47,7 @@ await test('the second fixture: a set with a scale, turned text, a tool without 
   const sets = fixture('sample2.btx'), got = become(sets);
   close(sets[0].mmPerPt, 176.39, 0.01, 'the scale of the set');
   const [fan, turned, count, lost] = got;
-  close(fan.uses[0].mm * fan.uses[0].w, 3880.6, 0.1, 'the real width of the fan in mm');
+  close(fan.uses[0].mm * fan.uses[0].w, 21 * 176.39, 0.1, 'the real width of the fan in mm: its box less the margin on both sides');
   const t = turned.uses[0].vec.items.find(i => i.t === 'text');
   assert.equal(t.rot, -90);
   assert.ok(Math.abs(t.x - 9) < 3 && Math.abs(t.y - 17.5) < 4, `in the middle of an 18 x 35 box: ${t.x}, ${t.y}`);
@@ -149,6 +149,73 @@ await test('a tool that needs a picture comes as a one page PDF', async () => {
   assert.ok(w >= 36 && h >= 24);
 });
 
+// ---- as Revu draws it -------------------------------------------------------------------------------------------
+const sizeOf = g => [g.uses[0].w, g.uses[0].h];
+await test('the line of a box, a circle and a text box runs inside its box', () => {
+  for (const sub of ['Square', 'Circle']) assert.deepEqual(sizeOf(only({ type: sub, raw: `<</Subtype/${sub}/Rect[0 0 100 50]/RD[2 2 2 2]/C[1 0 0]/BS<</W 4>>>>` })), [96, 46], sub);
+  for (const rd of ['', '/RD[1 1 1 1]']) assert.deepEqual(sizeOf(only({ type: 'FreeText', raw: `<</Subtype/FreeText/Rect[0 0 100 50]${rd}/C[1 1 1]/DA(1 0 0 rg)/Contents(a)/BS<</W 4>>>>` })), [100, 50], `a text box ${rd}`);
+});
+
+await test('/BE makes a cloud, whatever it is called; a round tag is round', () => {
+  const P = (it, more = '', mode = 'properties') => only({ mode, type: 'Polygon', raw: `<</Subtype/Polygon${it}/Rect[0 0 120 80]/Vertices[10 10 110 10 110 70 10 70]${BS}${more}>>` }), BE = '/BE<</S/C/I 2>>';
+  assert.deepEqual([P('/IT/PolygonCloud', BE), P('', BE), P('/IT/PolygonCloud')].map(g => g.uses[0].tool), ['cloud', 'cloud', 'polygon']);
+  assert.deepEqual(P('/IT/PolygonCloud', '', 'drawing').uses[0].vec.items[0].d.map(c => c[0]).join(''), 'MLLLZ');
+  assert.deepEqual(P('/IT/PolygonCloud', `${BE}/Invert true`).lost, ['its bumps turned inwards']);
+  const tag = (shape, mode) => only({ mode, type: 'FreeText', raw: `<</Subtype/FreeText/Shape/${shape}/Rect[0 0 30 30]/C[1 1 1]/DA(1 0 0 rg)/Contents(A1)/BS<</W 1>>>>` });
+  assert.equal(tag('Circle', 'drawing').uses[0].vec.items[0].d.map(c => c[0]).join(''), 'MCCCCZ');
+  assert.deepEqual([tag('Star', 'drawing').lost, tag('Circle', 'properties').lost], [['the outline round its words'], ['the outline round its words']]);
+});
+
+const plate = (body, more = '') => only({ type: 'BRXStamp', raw: '<</Subtype/Stamp/Rect[0 0 80 40]/AP<</N/BBObjPtr_F>>>>', resources: [{ id: 'F', data: stream(`/Subtype/Form/BBox[0 0 80 40]/Resources<<${more}>>`, body) }] }).uses[0];
+const helv = (more = '/BaseFont/Helvetica/Encoding/WinAnsiEncoding') => `/Font<</F<</Type/Font/Subtype/Type1${more}>>>>`;
+await test('colours that are not plain numbers take a picture, the rest stay line work', () => {
+  const ink = '/ColorSpace<</CS[/Separation/Black/DeviceCMYK<</FunctionType 2/Domain[0 1]/C0[0 0 0 0]/C1[0 0 0 1]/N 1>>]>>';
+  assert.deepEqual(plate('/CS cs 1 scn 0 0 20 20 re f', ink).why, ['colour']);
+  assert.deepEqual(plate('/CS CS 1 SCN 4 4 20 20 re S', ink).why, ['colour']);
+  assert.deepEqual(plate('/CS cs 1 scn 0 0 20 20 re f', '/ColorSpace<</CS[/Indexed/DeviceRGB 1<FFFFFFFF0000>]>>').why, ['colour']);
+  assert.deepEqual(plate('/CS cs 1 0 0 /P scn 0 0 40 40 re f', '/ColorSpace<</CS[/Pattern/DeviceRGB]>>/Pattern<</P<</PatternType 2>>>>').why, ['hatch']);
+  assert.equal(plate('/CS cs 1 scn 0 0 5 5 re n 1 0 0 rg 0 0 20 20 re f', ink).vec.items[0].fill, '#ff0000', 'an ink that is set and not used does no harm');
+  assert.equal(plate('1 0 0 rg /DeviceGray cs 0 0 20 20 re f').vec.items[0].fill, '#000000');
+  assert.equal(plate('/CS cs 1 0 0 scn 0 0 20 20 re f', '/ColorSpace<</CS[/CalRGB<</WhitePoint[1 1 1]>>]>>').vec.items[0].fill, '#ff0000');
+  assert.deepEqual(plate('/G gs 4 4 m 60 4 l S', '/ExtGState<</G<</D[[4 2]0]/LC 2>>>>').vec.items.map(i => [i.dash, i.cap]), [[[4, 2], 'square']]);
+});
+
+await test('words stand where they stood, and as they were', () => {
+  const words = (body, font) => { const u = plate(`BT /F 10 Tf ${body} ET`, font || helv()); return u.picture ? u.why.join() : u.vec.items.map(i => i.s).join('|'); };
+  assert.equal(words('5 20 Td [(PUMP)-300(ROOM)] TJ'), 'PUMP|ROOM', 'the gap stays a gap');
+  assert.equal(words('5 20 Td [(PU)20(MP)] TJ'), 'PUMP', 'a nudge between letters does not split a word');
+  assert.equal(words('12 TL 5 30 Td (One) Tj 0 0 (Two) "'), 'One|Two');
+  assert.equal(words('3 Tc 5 20 Td (Apart) Tj'), 'font');
+  assert.equal(words('50 Tz 5 20 Td (Squeezed) Tj'), 'font');
+  assert.equal(words('1 Tr 5 20 Td (Outline) Tj'), 'font');
+  assert.equal(words('5 20 Td (Narrow) Tj', helv('/BaseFont/ArialNarrow/Encoding/WinAnsiEncoding')), 'font');
+  assert.equal(words('5 20 Td (AAA) Tj', helv('/BaseFont/ABCDEF+Arial/Encoding<</Differences[65/X]>>')), 'font', 'a font that numbers its letters afresh');
+  assert.equal(words('5 20 Td (AAA) Tj', helv('/BaseFont/ABCDEF+Arial/Encoding<</Differences[65/A]>>')), 'AAA');
+  assert.deepEqual(plate('q 0 0 30 40 re W n BT /F 10 Tf 5 20 Td (Words that run on and on) Tj ET Q', helv()).why, ['clip']);
+  assert.equal(plate('q 0 20 80 20 re W n BT /F 10 Tf 5 25 Td (Seen) Tj 0 -24 Td (Hidden) Tj ET Q', helv()).vec.items.map(i => i.s).join(), 'Seen');
+});
+
+await test('a count with one of the marks Redline has keeps it, in the tray too, and is not called plainer', () => {
+  const C = style => only({ mode: 'properties', type: 'MeasureCount', raw: `<</Subtype/Polygon/IT/PolygonCount/Rect[0 0 18 18]/Vertices[0 0 18 0 18 18 0 18]/C[0 0 1]/CountStyle/${style}/CountScale 1/Label(A)>>` });
+  const drawn = ['Checkmark', 'Circle', 'Diamond', 'Square', 'Triangle'].map(s => { const g = C(s); assert.deepEqual(g.lost, [], s); return JSON.stringify(sample(g.uses[0], font).items); });
+  assert.equal(new Set(drawn).size, 5);
+  assert.match(C('Custom').lost.join(), /counts with a tick/);
+});
+
+await test('a big group keeps all its pieces, or says that it did not', () => {
+  const many = n => only({ raw: box(), kids: Array.from({ length: n }, (_, i) => ({ raw: box(), x: -i, index: i + 1 })) });
+  const g = many(500);
+  assert.deepEqual([g.uses[0].vec.items.length, g.lost], [501, []]);
+  assert.match(many(2100).lost.join(), /some of its pieces/);
+});
+
+await test('tools that Revu calls "CopyItem" are told apart by what is in them', () => {
+  const id = raw => T.read(setOf('S', [item({ id: 'CopyItem', raw })]))[0].items[0].id;
+  assert.equal(id(box('/Subj(A)')), id(box('/Subj(A)')));
+  assert.notEqual(id(box('/Subj(A)')), id(box('/Subj(B)')));
+  assert.equal(T.read(setOf('S', [item({ id: 'KEEP', raw: box() })]))[0].items[0].id, 'KEEP');
+});
+
 // ---- files that are not as they should be ------------------------------------------------------------------------------
 const whole = fs.readFileSync(new URL('sample.btx', import.meta.url), 'utf8');
 await test('anything else is refused in one way, and never with a crash', () => {
@@ -163,6 +230,12 @@ await test('a file cut short gives what is whole, wherever it is cut', () => {
     for (const g of become(sets)) { assert.ok(g.why || g.uses.length); read++; }
   }
   assert.ok(read > 50);
+});
+
+await test('a file cut short says so, and does not guess at the tool it was cut in', () => {
+  const s = setOf('S', [item({ raw: box(), id: 'a' }), item({ raw: box(), id: 'b', mode: 'properties' })]), at = s.lastIndexOf('<Mode>');
+  assert.deepEqual([T.read(s)[0].cut, T.read(s.slice(0, at))[0].cut], [false, true]);
+  assert.deepEqual(become(T.read(s.slice(0, at))).map(g => g.why || 'symbol'), ['symbol', 'could not be read'], 'without the word "properties" it would have come in as a copy');
 });
 
 await test('a file with bytes knocked out of it still reads, or says why not', () => {
@@ -196,6 +269,9 @@ await test('objects that hold themselves come to an end', () => {
   const many = `[${'/BBObjPtr_Y '.repeat(60)}]`;
   const h = only({ raw: box('/Junk/BBObjPtr_Y'), resources: [{ id: 'Y', data: many }] });
   assert.ok(h.why || h.uses.length);
+  // One big object, named twenty thousand times by a file of 1 kB.
+  const junk = `[${'[0 0 0 0 0 0 0 0] '.repeat(3000)}]`, state = plate(`${'/G gs '.repeat(20000)}0 0 9 9 re f`, `/ExtGState<</G<</ca 0.5/Junk ${junk}>>>>`);
+  assert.equal(state.vec.items[0].opacity, 0.5);
   assert.ok(performance.now() - t0 < 8000, `${Math.round(performance.now() - t0)} ms`);
 });
 

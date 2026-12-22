@@ -10,12 +10,13 @@
 // The second half puts what was read in the tray, and lends a tool its look for as long as it is in hand.
 import { readAnnot } from './foreign.js';
 import { buildShapes, fmtSize } from './shapes.js';
+import { circlePath } from './geometry.js';
 import { icon } from './icons.js';
 
 const PREFIX = 'BBObjPtr_';
 const PT_MM = 25.4 / 72;                                        // millimetres in a PDF point
 // Nothing a person makes comes near these. They stop a damaged or hostile file from using up the device.
-const MAX_FILE = 80e6, MAX_BLOB = 48e6, MAX_TOTAL = 400e6, MAX_NODES = 3e6, MAX_DEPTH = 60, MAX_TOOLS = 3000, MAX_PARTS = 400;
+const MAX_FILE = 80e6, MAX_BLOB = 48e6, MAX_TOTAL = 400e6, MAX_NODES = 3e6, MAX_DEPTH = 60, MAX_TOOLS = 3000, MAX_PARTS = 2000;
 const MAX_STEPS = 300000, MAX_PIECES = 4000, MAX_SIDE = 14400;
 
 // ---- XML ------------------------------------------------------------------------
@@ -46,7 +47,7 @@ export function xmlTree(text) {
       const tag = text.slice(lt + 2, gt).trim();
       let at = stack.length - 1;
       while (at > 0 && stack[at].tag !== tag) at--;
-      if (at > 0) stack.length = at;
+      if (at > 0) { stack[at].closed = true; stack.length = at; }
       continue;
     }
     const m = /^[\w:.-]{1,80}/.exec(text.slice(lt + 1, Math.min(gt, lt + 81)));
@@ -54,7 +55,7 @@ export function xmlTree(text) {
     if (++nodes > MAX_NODES || stack.length > MAX_DEPTH) throw new Error('not a tool set');
     const el = { tag: m[0], kids: [], text: '' };
     top.kids.push(el);
-    if (text[gt - 1] !== '/') stack.push(el);
+    if (text[gt - 1] !== '/') stack.push(el); else el.closed = true;
   }
   return root;
 }
@@ -184,11 +185,13 @@ export function makeToolsets(PDFLib) {
     return v > 0.001 && v < 1e7 ? v : null;
   }
   const num = s => { const v = parseFloat(s); return Number.isFinite(v) ? v : 0; };
-  /** One tool: its parts and the objects they lean on are unpacked only when it is asked for, so a long list opens quickly. */
+  /** One part of a tool, unpacked. */
   const readPart = el => ({ type: txt(el, 'Type').split('.').pop().replace(/^Annotation/, ''), x: num(txt(el, 'X')), y: num(txt(el, 'Y')), index: num(txt(el, 'Index')), raw: unpack(txt(el, 'Raw')) });
+  /** A number for what is in some bytes. */
+  const mark = b => { let n = 0x811c9dc5; for (let i = 0; i < b.length; i++) n = Math.imul(n ^ b[i], 0x01000193); return `${(n >>> 0).toString(36)}-${b.length}`; };
   /**
-   * → [{ title, mmPerPt, items: [{ id, mode, parts, resources }] }]: one set for a .btx, any number for a .bpx profile.
-   * An item that cannot be unpacked is { broken: true }.
+   * → [{ title, mmPerPt, cut, items: [{ id, mode, parts, resources }] }]: one set for a .btx, any number for a .bpx profile.
+   * An item that cannot be unpacked is { broken: true }. `cut` = the file ends before the set does.
    */
   function read(text) {
     if (text.length > MAX_FILE * 1.2) throw new Error('too big');
@@ -197,13 +200,14 @@ export function makeToolsets(PDFLib) {
     if (!sets.length) throw new Error('not a tool set');
     let count = 0;
     return sets.map(set => ({
-      title: unpackText(txt(set, 'Title')), mmPerPt: /^true$/i.test(txt(set, 'DoScale')) ? scaleText(txt(set, 'BaselineScale')) : null,
+      title: unpackText(txt(set, 'Title')), cut: !set.closed, mmPerPt: /^true$/i.test(txt(set, 'DoScale')) ? scaleText(txt(set, 'BaselineScale')) : null,
       items: all(set, 'ToolChestItem').map(el => {
-        if (++count > MAX_TOOLS) return { broken: true };
+        if (++count > MAX_TOOLS || !el.closed) return { broken: true };       // half a tool may have lost the word that says what it is
         try {
-          const kids = all(el, 'Child').slice(0, MAX_PARTS);
+          const kids = all(el, 'Child'), parts = [readPart(el), ...kids.slice(0, MAX_PARTS).map(readPart)], id = txt(el, 'Name').slice(0, 80);
           return {
-            id: txt(el, 'Name').slice(0, 80), mode: /^properties$/i.test(txt(el, 'Mode')) ? 'properties' : 'drawing', parts: [readPart(el), ...kids.map(readPart)],
+            // Revu calls every tool that was pasted into a set "CopyItem". Those are told apart by what is in them.
+            id: id && id !== 'CopyItem' ? id : `copy-${mark(parts[0].raw)}-${parts.length}`, mode: /^properties$/i.test(txt(el, 'Mode')) ? 'properties' : 'drawing', parts, short: kids.length > MAX_PARTS,
             resources: all(el, 'Resources').map(r => ({ id: unpackText(txt(r, 'ID')), data: unpack(txt(r, 'Data')) })),
           };
         } catch { return { broken: true }; }
@@ -375,7 +379,10 @@ export function makeToolsets(PDFLib) {
     // A turned box keeps its unturned self in /TempBBox (same centre as /Rect); /Rect is the upright box round the turned shape.
     const turn = st === 'Line' || !Number.isFinite(v.Rotation) ? 0 : (((v.Rotation + 180) % 360) + 360) % 360 - 180;
     const ub = turn && isNums(v.TempBBox, 4) ? v.TempBBox : rect;
-    const inner = isNums(v.RD, 4) ? [ub[0] + v.RD[0], ub[1] + v.RD[1], ub[2] - v.RD[2], ub[3] - v.RD[3]] : ub;
+    // /RD is room for a leader or a line. A text box without a leader fills its box, whatever /RD says.
+    const inner = isNums(v.RD, 4) && (st !== 'FreeText' || isNums(v.CL, 4)) ? [ub[0] + v.RD[0], ub[1] + v.RD[1], ub[2] - v.RD[2], ub[3] - v.RD[3]] : ub;
+    // The line runs inside that box: its middle is half its width in from the edge.
+    const in2 = Math.max(0, Math.min(w / 2, (inner[2] - inner[0]) * 0.45, (inner[3] - inner[1]) * 0.45)), edge = [inner[0] + in2, inner[1] + in2, inner[2] - in2, inner[3] - in2];
     const fill = colour(v.IC);
     const shape = (d, join = 'miter') => {
       if (v.Pattern) notes.add('hatch');
@@ -386,9 +393,12 @@ export function makeToolsets(PDFLib) {
       const s = linesOf(v.Contents).filter(Boolean), t = textStyle(v);
       s.forEach((ln, i) => items.push({ t: 'text', s: ln, x: x - textWidth(ln, t.size, t.bold) / 2, y: y + (s.length - 1 - i) * t.lh, size: t.size, color: t.text, bold: t.bold }));
     };
+    // It is /BE that makes a cloud, whatever /IT calls it.
+    const be = v.BE || {}, bumps = be.S === 'C';
     if (v.LineStyle) notes.add('line style');
-    if (st === 'Square') shape(poly(corners(inner), true));
-    else if (st === 'Circle') { shape(ellipse(...inner)); if (measured(part)) dimText((inner[0] + inner[2]) / 2, (inner[1] + inner[3]) / 2 - 4); }
+    if (bumps && v.Invert === true) notes.add('inwards');
+    if (st === 'Square') shape(bumps ? cloudPath(corners(edge), be.I) : poly(corners(edge), true), bumps ? 'round' : 'miter');
+    else if (st === 'Circle') { shape(ellipse(...edge)); if (measured(part)) dimText((inner[0] + inner[2]) / 2, (inner[1] + inner[3]) / 2 - 4); }
     else if (st === 'Line') {
       const [a, b] = pairs(isNums(v.L, 4) ? v.L : []), le = Array.isArray(v.LE) ? v.LE : ['None', 'None'];
       if (!b) throw new Error('no line');
@@ -409,7 +419,7 @@ export function makeToolsets(PDFLib) {
         shape(ellipse(pts[1][0] - r, pts[1][1] - r, pts[1][0] + r, pts[1][1] + r));
         items.push({ d: poly([pts[1], pts[2]], false), stroke: col, fill: null, w, opacity: alpha });
       } else {
-        const be = v.BE || {}, bumpy = closed && pts.length > 2 && (it === 'PolygonCloud' || be.S === 'C');
+        const bumpy = closed && pts.length > 2 && bumps;
         const d = bumpy ? cloudPath(pts, be.I) : isNums(v.Curves, 5) ? curved(pts, v.Curves, closed) : poly(pts, closed);
         if (closed) shape(d, bumpy ? 'round' : 'miter');
         else items.push({ d, stroke: col, fill: null, w, dash, opacity: alpha, blend, join: 'round', cap: dash ? 'butt' : 'round' });
@@ -422,11 +432,11 @@ export function makeToolsets(PDFLib) {
       if (d.length) items.push({ d, stroke: col, fill: null, w, opacity: alpha, blend, join: 'round', cap: 'round' });
     } else if (st === 'FreeText') {
       const t = textStyle(v), bg = colour(v.C), le = Array.isArray(v.LE) ? v.LE[0] : v.LE;
-      let d = poly(corners(inner), true);
+      let d = poly(corners(edge), true);
       if (v.Shape === 'Triangle') {                                                 // equal sides, its inner circle around the text box
         const cx = (inner[0] + inner[2]) / 2, cy = (inner[1] + inner[3]) / 2, r = Math.hypot(inner[2] - inner[0], inner[3] - inner[1]) / 2;
         d = poly([[cx - r * Math.sqrt(3), cy - r], [cx + r * Math.sqrt(3), cy - r], [cx, cy + 2 * r]], true);
-      }
+      } else if (v.Shape === 'Circle') d = ellipse(...edge); else if (v.Shape) notes.add('outline');
       if (isNums(v.CL, 4)) {
         const cl = pairs(v.CL), lw = Math.max(w, 1);
         items.push({ d: poly(cl, false), stroke: t.line, fill: null, w: lw, dash, opacity: alpha });
@@ -467,17 +477,42 @@ export function makeToolsets(PDFLib) {
     return inside;
   }
   const cp1252 = new TextDecoder('windows-1252');
+  const DIGITS = 'zero one two three four five six seven eight nine'.split(' ');
+  /** Do these bytes stand for other letters in this font than they usually do? Fonts cut down to the letters in use are often numbered afresh. */
+  function renumbered(font, name, bytes) {
+    const enc = font.Encoding, odd = c => c > 126 || c < 32;
+    if (!enc) return /^[A-Z]{6}\+/.test(name) || bytes.some(odd);
+    if (typeof enc === 'string') return enc !== 'WinAnsiEncoding' && bytes.some(odd);
+    if (enc.BaseEncoding !== 'WinAnsiEncoding' && bytes.some(odd)) return true;
+    const to = new Map();
+    let code = 0;
+    for (const x of Array.isArray(enc.Differences) ? enc.Differences : []) if (typeof x === 'number') code = x; else to.set(code++, String(x));
+    return bytes.some(c => {
+      const n = to.get(c), usual = cp1252.decode(new Uint8Array([c]));
+      if (n === undefined) return false;
+      return /^[A-Za-z]$/.test(n) ? n !== usual : DIGITS.includes(n) ? String(DIGITS.indexOf(n)) !== usual : /[A-Za-z0-9]/.test(usual);
+    });
+  }
+  /** Colours that are plain numbers of grey, RGB or CMYK. Inks with a name, tables and Lab have to be worked out: that takes a picture. */
+  const plainSpace = v => (typeof v === 'string' ? /^(Device(Gray|RGB|CMYK)|Cal(Gray|RGB)|G|RGB|CMYK|Pattern)$/.test(v) : Array.isArray(v) && /^(ICCBased|CalGray|CalRGB|DeviceGray|DeviceRGB|DeviceCMYK|Pattern)$/.test(v[0]));
   /** → { items, why }: `why` lists what line work cannot say. Empty = the line work is the whole picture. */
   function formItems(stream, ctx) {
     const items = [], why = new Set();
     let steps = 0, sums = 0;
+    // Each object is turned over once, however often it is named: a little file can name a big one a hundred thousand times.
+    const known = new Map(), spare = { n: 1e6 }, plainOf = o => { if (!known.has(o)) known.set(o, js(o, ctx, 0, spare)); return known.get(o); };
     const look = (d, k) => { const v = d instanceof PDFDict ? d.get(N(k)) : null; return v instanceof PDFRef ? ctx.lookup(v) : v || null; };
     function run(s, M, res0, g0, depth) {
-      const mtx = js(look(s.dict, 'Matrix'), ctx);
+      const mtx = plainOf(look(s.dict, 'Matrix'));
       M = mul(M, isNums(mtx, 6) ? mtx : [1, 0, 0, 1, 0, 0]);
       const res = look(s.dict, 'Resources') || res0, bytes = decode(s);
       let g = { ...g0, M }, d = [], cur = [0, 0], clip = false, tm = [1, 0, 0, 1, 0, 0], tl = tm;
-      const stack = [], pt = (x, y) => at(g.M, x, y);
+      const stack = [], spaces = new Map(), pt = (x, y) => at(g.M, x, y);
+      const oddSpace = v => {
+        const k = String(v && v.value);
+        if (!spaces.has(k)) spaces.set(k, !plainSpace(k) && !plainSpace(plainOf(look(look(res, 'ColorSpace'), k))));
+        return spaces.get(k);
+      };
       const paint = (fill, stroke, eo) => {
         const sc = Math.sqrt(Math.abs(g.M[0] * g.M[3] - g.M[1] * g.M[2])) || 1;
         if (clip) { if (d.length) g.clips = [...g.clips, ends(d)]; clip = false; }
@@ -489,7 +524,8 @@ export function makeToolsets(PDFLib) {
           const out = g.clips.map(c => pts.filter(p => !within(p, c, Math.max(0.5, (g.w * sc) / 2 + 0.1))).length);
           if (out.some(k => k === pts.length)) { d = []; return; }
           if (out.some(k => k > 0)) why.add('clip');
-          if (g.pattern && fill) why.add('hatch');
+          if ((g.pattern && fill) || (g.linePattern && stroke)) why.add('hatch');
+          if ((g.oddFill && fill) || (g.oddLine && stroke)) why.add('colour');
           const line = { w: Math.max(g.w * sc, 0.1), join: ['miter', 'round', 'bevel'][g.j] || 'miter', cap: ['butt', 'round', 'square'][g.J] || 'butt', dash: g.dash && g.dash.some(v => v > 0) ? g.dash.map(v => Math.abs(v) * sc) : null };
           const f = fill && { d, stroke: null, fill: g.fc, opacity: clear(g.ca), blend: g.blend, eo: eo ? 1 : 0 }, l = stroke && { d, stroke: g.sc, fill: null, opacity: clear(g.CA), blend: g.blend, ...line };
           if (f && l && !f.opacity && !l.opacity && !g.blend) items.push({ ...l, fill: g.fc, eo: f.eo });
@@ -509,15 +545,20 @@ export function makeToolsets(PDFLib) {
           case 'J': g.J = a[0]; break;
           case 'j': g.j = a[0]; break;
           case 'd': g.dash = isNums(args[0], 1) ? args[0] : null; break;
-          case 'RG': case 'G': case 'K': g.sc = colour(a) || g.sc; break;
-          case 'rg': case 'g': case 'k': g.fc = colour(a) || g.fc; g.pattern = false; break;
-          case 'SC': case 'SCN': if (a.length) g.sc = colour(a); break;
-          case 'sc': case 'scn': if (a.length) { g.fc = colour(a); g.pattern = false; } else g.pattern = true; break;
+          case 'RG': case 'G': case 'K': g.sc = colour(a) || g.sc; g.linePattern = g.oddLine = false; break;
+          case 'rg': case 'g': case 'k': g.fc = colour(a) || g.fc; g.pattern = g.oddFill = false; break;
+          case 'CS': g.oddLine = oddSpace(args[0]); g.sc = '#000000'; g.linePattern = false; break;
+          case 'cs': g.oddFill = oddSpace(args[0]); g.fc = '#000000'; g.pattern = false; break;
+          case 'SC': case 'SCN': if (a.length) g.sc = colour(a); g.linePattern = a.length < args.length; break;
+          case 'sc': case 'scn': if (a.length) g.fc = colour(a); g.pattern = a.length < args.length; break;       // a name among the numbers is a pattern's
           case 'gs': {
-            const gs = js(of('ExtGState'), ctx) || {};
+            const gs = plainOf(of('ExtGState')) || {};
             if (Number.isFinite(gs.ca)) g.ca = gs.ca;
             if (Number.isFinite(gs.CA)) g.CA = gs.CA;
             if (Number.isFinite(gs.LW)) g.w = gs.LW;
+            if (Number.isFinite(gs.LC)) g.J = gs.LC;
+            if (Number.isFinite(gs.LJ)) g.j = gs.LJ;
+            if (Array.isArray(gs.D)) g.dash = isNums(gs.D[0], 1) ? gs.D[0] : null;
             if (gs.BM) { const bm = [].concat(gs.BM)[0]; g.blend = bm === 'Multiply' ? 'multiply' : undefined; if (!/^(Multiply|Normal|Compatible)$/.test(bm)) why.add('mask'); }
             if (gs.SMask && gs.SMask !== 'None') why.add('mask');
             break;
@@ -547,26 +588,54 @@ export function makeToolsets(PDFLib) {
           case 'TD': g.tl = -a[1]; tm = tl = mul(tl, [1, 0, 0, 1, a[0], a[1]]); break;
           case 'T*': tm = tl = mul(tl, [1, 0, 0, 1, 0, -(g.tl || 0)]); break;
           case 'Tr': g.tr = a[0]; break;
-          case 'Tj': case 'TJ': case "'": {
-            const kind = g.font ? js(look(g.font, 'Subtype'), ctx) : null, base = String((g.font && js(look(g.font, 'BaseFont'), ctx)) || '');
-            if (name === "'") tm = tl = mul(tl, [1, 0, 0, 1, 0, -(g.tl || 0)]);
-            if (g.tr === 3) break;
-            if (!g.font || kind === 'Type0' || kind === 'Type3' || !/helv|arial/i.test(base)) { why.add('font'); break; }
-            const flat = args.flat(), s = flat.map(x => (x && x.bytes ? cp1252.decode(x.bytes) : '')).join(''), bold = /bold/i.test(base);
-            const T = mul(g.M, tm), size = g.fs * Math.hypot(T[2], T[3]), rot = r3((-Math.atan2(T[1], T[0]) * 180) / Math.PI);
-            if (T[0] * T[3] - T[1] * T[2] <= 0 || Math.abs(Math.hypot(T[0], T[1]) / Math.hypot(T[2], T[3]) - 1) > 0.02) why.add('font');       // mirrored or stretched
-            if (s.trim() && size > 0) items.push({ t: 'text', s, x: T[4], y: T[5], size, color: g.fc, opacity: clear(g.ca), bold, rot: Math.abs(rot) > 0.05 ? rot : 0 });
-            tm = mul(tm, [1, 0, 0, 1, textWidth(s, g.fs, bold) - (flat.reduce((x, y) => x + (typeof y === 'number' ? y : 0), 0) * g.fs) / 1000, 0]);
+          case 'Tc': g.tc = a[0] || 0; break;
+          case 'Tw': g.tw = a[0] || 0; break;
+          case 'Tz': g.tz = Number.isFinite(a[0]) ? a[0] / 100 : 1; break;
+          case 'Ts': g.ts = a[0] || 0; break;
+          case 'Tj': case 'TJ': case "'": case '"': {
+            const font = plainOf(g.font || null) || {}, base = String(font.BaseFont || '');
+            if (name === '"') { g.tw = a[0] || 0; g.tc = a[1] || 0; }
+            if (name === "'" || name === '"') tm = tl = mul(tl, [1, 0, 0, 1, 0, -(g.tl || 0)]);
+            if (g.tr >= 4) why.add('clip');                                         // letters that cut out what is drawn after them
+            if (g.tr === 3 || g.tr === 7) break;
+            if (g.tr) why.add('font');                                              // drawn as an outline
+            // Narrow, black and light cuts are not as wide as the letters Redline has.
+            if (!g.font || /^Type[03]$/.test(font.Subtype) || !/helv|arial/i.test(base) || /narrow|cond|black|round|exten|light|thin|-(bd)?cn/i.test(base)) { why.add('font'); break; }
+            if (g.pattern) why.add('hatch');
+            if (g.oddFill) why.add('colour');
+            const bold = /bold/i.test(base), fs = g.fs, stretch = g.tz ?? 1;
+            // The words, and how far along each starts: a gap in a TJ is often all there is to show a space.
+            const runs = [];
+            let x = 0;
+            for (const q of name === '"' ? args.slice(2) : args.flat()) {
+              if (typeof q === 'number') { x -= (q * fs) / 1000; continue; }
+              if (!q || !q.bytes) continue;
+              const s = cp1252.decode(q.bytes), last = runs[runs.length - 1], w = textWidth(s, fs, bold), room = (g.tc || 0) * s.length + (g.tw || 0) * (s.split(' ').length - 1);
+              if (renumbered(font, base, [...q.bytes]) || Math.abs(room) > 0.3 * Math.abs(fs)) why.add('font');       // other letters, or letters set apart
+              if (last && Math.abs(last.x + textWidth(last.s, fs, bold) - x) < 0.1 * Math.abs(fs)) last.s += s; else runs.push({ s, x });
+              x += w + room;
+            }
+            for (const r of runs) {
+              const T = mul(mul(g.M, tm), [stretch, 0, 0, 1, r.x * stretch, g.ts || 0]), size = fs * Math.hypot(T[2], T[3]), rot = r3((-Math.atan2(T[1], T[0]) * 180) / Math.PI);
+              if (T[0] * T[3] - T[1] * T[2] <= 0 || Math.abs(Math.hypot(T[0], T[1]) / Math.hypot(T[2], T[3]) - 1) > 0.02) why.add('font');       // mirrored or stretched
+              if (!r.s.trim() || !(size > 0)) continue;
+              // Words that run out of the box they were typed in are cut off there.
+              const long = textWidth(r.s, fs, bold), marks = [0, 0.5, 1].map(f => at(T, long * f, fs * 0.35)), out = g.clips.map(c => marks.filter(p => !within(p, c, size * 0.4)).length);
+              if (out.some(n => n === marks.length)) continue;
+              if (out.some(n => n > 0)) why.add('clip');
+              items.push({ t: 'text', s: r.s, x: T[4], y: T[5], size, color: g.fc, opacity: clear(g.ca), bold, rot: Math.abs(rot) > 0.05 ? rot : 0 });
+            }
+            tm = mul(tm, [1, 0, 0, 1, x * stretch, 0]);
             break;
           }
           case 'Do': {
             const o = of('XObject');
             if (!(o instanceof PDFRawStream)) break;
-            if (js(look(o.dict, 'Subtype'), ctx) === 'Image') why.add('image'); else if (depth < 12) run(o, g.M, res, { ...g }, depth + 1);
+            if (plainOf(look(o.dict, 'Subtype')) === 'Image') why.add('image'); else if (depth < 12) run(o, g.M, res, { ...g }, depth + 1);
             break;
           }
           case 'sh': why.add('mask'); break;
-          default: break;                                                            // colour spaces, marked content, text spacing: nothing to draw
+          default: break;                                                            // marked content and the like: nothing to draw
         }
       }
     }
@@ -726,7 +795,7 @@ export function makeToolsets(PDFLib) {
     if (plainKind) return plainKind;
     if (v.Subtype === 'Line') return it === 'LineDimension' ? 'dim' : 'arrow';
     if (v.Subtype === 'PolyLine') return /PolyLineDimension|Polylength|PolyLineSketchToScale/.test(it) || p.type.startsWith('Measure') ? 'path' : 'polyline';
-    if (v.Subtype === 'Polygon') return it === 'PolygonCloud' ? 'cloud' : it === 'PolygonDimension' || it === 'PolygonVolume' || it === 'PolygonSketchToScale' || p.type.startsWith('Measure') ? 'area' : 'polygon';
+    if (v.Subtype === 'Polygon') return (!it || it === 'PolygonCloud') && v.BE && v.BE.S === 'C' ? 'cloud' : it === 'PolygonDimension' || it === 'PolygonVolume' || it === 'PolygonSketchToScale' || p.type.startsWith('Measure') ? 'area' : 'polygon';
     return null;
   }
   /**
@@ -738,6 +807,8 @@ export function makeToolsets(PDFLib) {
     for (const k of ['Curves', 'Cutouts', 'CutoutsCurves', 'Rotation', 'Shape', 'CLEx', 'BsiCLAux', 'LL', 'LLE', 'LLO', 'RiseDrop', 'Slope', 'Depth', 'IRT', 'AP', 'MeasurementTypes']) d.delete(N(k));
     if (d.has(N('Pattern'))) { d.delete(N('Pattern')); lost.add('its hatch'); }
     if (d.has(N('LineStyle'))) { d.delete(N('LineStyle')); lost.add('its line type'); }
+    if (kind === 'text' && v.Shape) lost.add('the outline round its words');
+    if (kind === 'cloud' && v.Invert === true) lost.add(PLAINER.inwards);
     const bs = v.BS || {}, open = ['dim', 'path', 'arrow', 'polyline', 'pen'].includes(kind);
     const known = bs.S !== 'D' || DASHED.includes((isNums(bs.D, 1) ? bs.D : []).join(' '));
     if (!known || (kind === 'cloud' && bs.S === 'D')) lost.add('its dashes');
@@ -812,7 +883,7 @@ export function makeToolsets(PDFLib) {
   }
 
   // ---- one tool ---------------------------------------------------------------------------------------------
-  const PLAINER = { 'line style': 'its line type', piece: 'a piece that could not be read', hatch: 'its hatch' };
+  const PLAINER = { 'line style': 'its line type', piece: 'a piece that could not be read', hatch: 'its hatch', inwards: 'its bumps turned inwards', outline: 'the outline round its words' };
   /** Is there a colour in it that a person would miss? Greys and black are lines; more than one of them is shading. */
   function coloured(items) {
     const seen = new Set();
@@ -828,7 +899,7 @@ export function makeToolsets(PDFLib) {
     if (item.broken) return { name: '', why: 'could not be read' };
     const ctx = PDFContext.create(), { parts, lost: missing } = realise(item, ctx);
     if (!parts.length) return { name: '', why: 'could not be read' };
-    const one = parts[0], single = item.parts.length === 1, lost = new Set(missing ? ['a piece that could not be read'] : []);
+    const one = parts[0], single = item.parts.length === 1, lost = new Set([...(missing ? ['a piece that could not be read'] : []), ...(item.short ? ['some of its pieces, as there are too many'] : [])]);
     const kind = single ? kindOf(one) : null, name = nameOf(parts, kind === 'count' ? 'count' : kind || 'symbol');
     const no = why => ({ ...name, name: name.name || tidy(one.v.Subj), why });
     if (parts.some(p => p.v.BSILegend)) return no('Revu builds its legends from the drawing');
@@ -858,7 +929,7 @@ export function makeToolsets(PDFLib) {
           try { uses.push(symbol([one], ctx, set, lost)); } catch { /* the count is what matters */ }
           if (uses[1] && uses[1].vec) use.vec = uses[1].vec;
         }
-        if (kind === 'count' && one.v.CountStyle !== 'Checkmark') lost.add('its own mark, as Redline counts with a tick');
+        if (kind === 'count' && !COUNT_STYLES.includes(one.v.CountStyle)) lost.add('its own mark, as Redline counts with a tick');
         return { ...name, uses, lost: [...lost] };
       }
       if (kind !== 'sketch') return no('its look could not be read');
@@ -903,6 +974,8 @@ export function sample(use, font) {
     const r = Math.min(46 / s.mm.w, 34 / s.mm.h), w = Math.max(4, s.mm.w * r), h = Math.max(4, s.mm.h * r);
     Object.assign(m, { type: s.shape === 'ellipse' ? 'ellipse' : 'rect', rect: { x: (W - w) / 2, y: (H - h) / 2, w, h } });
   } else if (tool === 'count') {
+    const symbol = { circle: circlePath(30, 23, 14), diamond: [['M', 46, 23], ['L', 30, 39], ['L', 14, 23], ['L', 30, 7], ['Z']], square: [['M', 17, 10], ['L', 43, 10], ['L', 43, 36], ['L', 17, 36], ['Z']], triangle: [['M', 30, 8], ['L', 46, 37], ['L', 14, 37], ['Z']] }[s.also && s.also.tick];
+    if (symbol) return { w: W, h: H, items: [{ d: symbol, stroke: null, fill: s.color, w: 1, join: 'round', cap: 'round', eo: 0, dash: null }] };
     const t = [['M', 14, 23], ['L', 26, 35], ['L', 47, 9]];
     return { w: W, h: H, items: [{ d: t, stroke: s.color, fill: null, w: 7, join: 'round', cap: 'round', eo: 0, dash: null }] };
   }
@@ -934,17 +1007,23 @@ export function initToolsets(app) {
 
   /** The options `tool` draws with while something out of a Revu set is in hand: all of them, with `k` and `also`. Null = the user's own. */
   const styleFor = tool => (held && held.tool === tool ? { ...app.prefs.tools[tool], ...held.style } : null);
-  const release = () => { held = null; };
+  const release = () => {
+    if (held && held.shape) { app.prefs.tools.cloud.shape = held.shape; app.savePrefs(); }
+    held = null;
+  };
   /** An option was changed with the tool in hand: it counts for what is drawn next, and is not remembered. True if it was dealt with. */
   function change(key, value) {
-    if (!held || app.tool !== held.tool || (held.tool === 'cloud' && key === 'shape')) return false;
+    if (!held || app.tool !== held.tool) return false;
+    if (held.tool === 'cloud' && key === 'shape') { held.shape ||= app.prefs.tools.cloud.shape; return false; }        // how a cloud is drawn is read from the settings: put back when the tool goes
+    if (key === 'fontSize' && value === 'auto') value = (/^(dim|path|area|sketch)$/.test(held.tool) ? 10 : 12) * app.doc.pageInfo.k;       // a size that suits the sheet
     held.style[key] = value;
     if (held.tool === 'text' && key === 'textColor') held.style.color = value;
-    if (key === 'color' && held.style.also) delete held.style.also.boxColor;
+    if (held.style.also && (key === 'color' || key === 'width')) delete held.style.also[key === 'color' ? 'boxColor' : 'boxWidth'];       // chosen here, it is for the whole of a Cloud+
     return true;
   }
   function pick(entry) {
     app.ui.closeSheet();
+    if (!holding(entry)) app.tools.resetCount();    // the next tap counts something else
     app.setTool(entry.use.tool);                    // lets go of whatever was in hand
     held = { id: entry.id, name: shown(entry), set: entry.group, tool: entry.use.tool, style: copy(entry.use.style) };
     app.ui.refresh();
@@ -957,7 +1036,7 @@ export function initToolsets(app) {
     if (first) first.after(tip); else props.append(tip);
     // Saving it as a tool of their own would save half of it. Going back to their own settings is what is of use here.
     const save = actions.findIndex(b => b.textContent.trim() === 'Save');
-    actions.splice(save < 0 ? actions.length : save, save < 0 ? 0 : 1, act('undo', 'My settings', () => { release(); app.ui.refresh(); }));
+    actions.splice(save < 0 ? actions.length : save, save < 0 ? 0 : 1, act('settings', 'My settings', () => { release(); app.tools.resetCount(); app.ui.refresh(); }));
   });
 
   // ---- in the tray ------------------------------------------------------------------------
@@ -992,7 +1071,9 @@ export function initToolsets(app) {
       const cut = document.createElement('canvas');
       cut.width = x1 - x0 + 1; cut.height = y1 - y0 + 1;
       cut.getContext('2d').drawImage(canvas, -x0, -y0);
-      return { asset: await assets.fromCanvas(cut), w: cut.width / px, h: cut.height / px };
+      // Known by what is in it, as line work is: brought in again it is the same symbol, in the drawing and in a legend.
+      const png = await assets.canvasBytes(cut, 'image/png'), id = assets.hashId(`p${png.length.toString(36)}-`, Array.from(png, c => String.fromCharCode(c)).join(''));
+      return { asset: await assets.put({ id, kind: 'img', mime: 'image/png', w: cut.width, h: cut.height, bytes: png, alpha: true }), w: cut.width / px, h: cut.height / px };
     } finally { app.closePdf(pdf); }
   }
   const keep = vec => { const items = vec.items; return assets.put({ id: assets.hashId('v', JSON.stringify([vec.w, vec.h, items])), kind: 'vec', w: vec.w, h: vec.h, items }); };
@@ -1001,7 +1082,8 @@ export function initToolsets(app) {
   function nameAll(list) {
     const same = () => { const n = new Map(); for (const e of list) { const k = shown(e).toLowerCase(); n.set(k, [...(n.get(k) || []), e]); } return [...n.values()].filter(g => g.length > 1); };
     for (const g of same()) if (new Set(g.map(e => e.kind)).size > 1) for (const e of g) if (e.kind && !e.name.toLowerCase().endsWith(e.kind.toLowerCase())) e.name = `${e.name} ${e.kind}`.slice(0, 70);
-    for (const g of same()) g.forEach((e, i) => { e.name = `${e.name} ${i + 1}`; });
+    const used = new Set(list.map(e => shown(e).toLowerCase()));
+    for (const g of same()) { let n = 0; for (const e of g) { const name = e.name; do e.name = `${name} ${++n}`; while (used.has(shown(e).toLowerCase())); } }
   }
 
   /** One set → what goes in the tray, and what does not: { entries, left, plainer }. */
@@ -1037,21 +1119,21 @@ export function initToolsets(app) {
     return { entries, left, plainer };
   }
 
-  /** The tray's name for a set. A set that came in before under the same name is replaced, unless it is plainly another one. */
+  /**
+   * The tray's name for a set: { title, same }. `same` = this set came in before, whatever name it was kept under, and is replaced.
+   * Another set of the same name is only replaced if the user says so.
+   */
   async function placeFor(title, set, taken) {
-    const lib = app.kit.entries(), others = new Set(lib.filter(e => !e.revu).map(e => e.group || 'My stickers'));
-    const free = (t, own) => !others.has(t) && !taken.has(t) && (own || !lib.some(e => e.group === t));
-    const next = (base, own) => { if (free(base, own)) return base; for (let i = 2; ; i++) if (free(`${base} ${i}`, own)) return `${base} ${i}`; };
-    const base = others.has(title) ? `${title} (Revu)` : title, before = lib.filter(e => e.revu && e.group === base);
-    if (before.length && !taken.has(base)) {
-      const ids = new Set(set.items.map(i => i.id).filter(Boolean)), had = before.map(e => e.src).filter(Boolean);
-      if (ids.size && had.length && !had.some(id => ids.has(id))) {
-        const a = await app.ui.choose(`There is already a set called “${base}”`, 'The one in this file has none of the same tools in it.', ['Keep both', 'Replace it']);
-        if (a < 0) return null;
-        if (a === 0) return next(base, false);
-      }
+    const lib = app.kit.entries(), ids = new Set(set.items.map(i => i.id).filter(Boolean)), before = new Map();
+    for (const e of lib) if (e.revu && (e.from || e.group) === title && !taken.has(e.group)) before.set(e.group, before.get(e.group) || ids.has(e.src));
+    for (const [name, same] of before) if (same) return { title: name, same };
+    const next = base => { for (let i = 1; ; i++) { const t = i > 1 ? `${base} ${i}` : base; if (!taken.has(t) && !lib.some(e => (e.group || 'My stickers') === t)) return t; } };
+    if (before.size && ids.size) {
+      const [name] = before.keys(), a = await app.ui.choose(`There is already a set called “${name}”`, 'The one in this file has none of the same tools in it.', ['Keep both', 'Replace it']);
+      if (a < 0) return null;
+      if (a === 1) return { title: name };
     }
-    return next(base, true);
+    return { title: next(lib.some(e => !e.revu && (e.group || 'My stickers') === title) ? `${title} (Revu)` : title) };
   }
 
   const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -1070,15 +1152,22 @@ export function initToolsets(app) {
     const at = [...document.querySelectorAll('.kit h3')].find(x => x.textContent.startsWith(`${title} · `));
     if (at) at.scrollIntoView({ block: 'start' });
   }
-  function report(done) {
+  function report(all) {
+    const done = all.filter(d => !d.kept), notes = [];
+    for (const d of all) {
+      if (d.kept) notes.push(`The file stops part of the way through “${d.title}”, so the set in the tray was left as it was. Export it from Revu again.`);
+      else if (d.cut) notes.push(`The file stops part of the way through “${d.title}”, so some of its tools may be missing. Export it from Revu again.`);
+      else if (d.had && !d.came) notes.push(`The “${d.title}” that was in the tray before is still there.`);
+    }
+    if (!done.length) { app.ui.openSheet('Nothing to add', [...notes.map(t => h('p', {}, t)), h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => app.ui.closeSheet() }, 'OK'))]); return; }
     const total = done.reduce((n, d) => n + d.total, 0), came = done.reduce((n, d) => n + d.came, 0);
     const left = done.flatMap(d => d.left), plainer = done.flatMap(d => d.plainer), what = done.length === 1 ? `“${done[0].title}”` : plural(done.length, 'tool set');
-    if (!left.length && !plainer.length) {
+    if (!left.length && !plainer.length && !notes.length) {
       app.ui.toast(`${what} added: ${plural(came, 'tool')}`);
       if (app.doc) show(done[0].title);
       return;
     }
-    const body = [h('p', {}, came === 0 ? `None of the ${total} tools in ${what} can be used in Redline.` : left.length ? `${came} of the ${total} tools in ${what} are in the Symbols tray.` : `${what} is in the Symbols tray: ${plural(came, 'tool')}.`)];
+    const body = [h('p', {}, came === 0 ? `${total === 1 ? 'The one tool' : `None of the ${total} tools`} in ${what} can${total === 1 ? 'not' : ''} be used in Redline.` : left.length ? `${came} of the ${total} tools in ${what} are in the Symbols tray.` : `${what} is in the Symbols tray: ${plural(came, 'tool')}.`), ...notes.map(t => h('p', {}, t))];
     if (left.length) body.push(h('h3', {}, `Left out: ${left.length}`), reasons(left));
     if (plainer.length) body.push(h('h3', {}, `Drawn a little plainer: ${plainer.length}`), reasons(plainer));
     body.push(h('div', { class: 'row' }, came && app.doc ? h('button', { class: 'btn primary', onclick: () => { app.ui.closeSheet(); show(done.find(d => d.came).title); } }, 'Open symbols') : h('button', { class: 'btn primary', onclick: () => app.ui.closeSheet() }, 'OK')));
@@ -1111,22 +1200,24 @@ export function initToolsets(app) {
       for (const set of sets) {
         const given = app.font.clean(read().tidy(set.title)) || app.font.clean(read().tidy((file.name || '').replace(/\.[^.]+$/, ''))) || 'Tool set';
         app.ui.busy(null);
-        const title = await placeFor(given, set, taken);
-        if (!title) continue;
+        const place = await placeFor(given, set, taken);
+        if (!place) continue;
+        const { title } = place, had = app.kit.entries().some(e => e.revu && e.group === title);
         taken.add(title);
+        if (set.cut && place.same) { before += set.items.length; done.push({ title, kept: true }); continue; }        // half a file does not take the place of a whole one
         const tell = n => app.ui.busy(all > 20 ? `Adding ${before + n} of ${all}…` : 'Adding the tools…');
         tell(0);
         await pause();
         const kit = `revu:${title}`, out = await convertSet(set, title, kit, tell);
         before += set.items.length;
         let order = Date.now() + done.length * 1e4;
-        for (const e of out.entries) Object.assign(e, { kit, group: title, order: order++ });
-        await app.kit.putSet(kit, out.entries);
-        done.push({ title, total: set.items.length, came: new Set(out.entries.map(e => e.id.replace(/^(.*:\d+)(\.\d+)?$/, '$1'))).size, left: out.left, plainer: out.plainer });
+        for (const e of out.entries) Object.assign(e, { kit, group: title, order: order++, ...(title === given ? {} : { from: given }) });
+        if (out.entries.length) await app.kit.putSet(kit, out.entries);        // nothing came of it: what is in the tray stays
+        done.push({ title, had, cut: set.cut, total: set.items.length, came: new Set(out.entries.map(e => e.id.replace(/^(.*:\d+)(\.\d+)?$/, '$1'))).size, left: out.left, plainer: out.plainer });
       }
       app.ui.busy(null);
-      assets.sweep();
       if (done.length) { app.ui.refresh(); report(done); }
+      await assets.sweep();                         // before another file may start: its pictures are not in the tray yet
     } catch (err) {
       console.error(err);
       app.ui.busy(null);
