@@ -1,4 +1,10 @@
-# Test files are compared byte for byte: git must not touch their line ends.
-*.btx binary
+* text=auto eol=lf
 *.pdf binary
+*.png binary
+*.jpg binary
+*.pfb binary
+*.ttf binary
+*.icc binary
+*.wasm binary
+*.btx binary
 *.redlinekit binary
