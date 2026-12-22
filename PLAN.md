@@ -208,7 +208,8 @@ iPad app/
       carry.js          markups over to a new revision, and the check that follows
       scales.js         scales in the PDF and in the title block
       layers.js         the drawing's layers
-      sheets.js, links.js   sheet names; links between sheets
+      sheets.js, titleblock.js, links.js   sheet names, from the PDF or off the title blocks; links between sheets
+      ocg.js            layers a joined PDF forgot to list
       legend.js, legend-shape.js   the legend table and how it is drawn
       foreign.js        reads markups made in Revu
       foreign-write.js  leaves, moves or replaces them on export

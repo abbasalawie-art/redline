@@ -201,7 +201,7 @@ This cuts each row of a legend sheet (a vector PDF plotted from CAD) into a symb
 
 ### Sheets, links and layers
 
-- **Pages** and the page button show sheet names (E101, E102 and so on) where the PDF has them, and the list can be filtered by typing.
+- **Pages** and the page button show sheet names (E101, E102 and so on). They come from the PDF's bookmarks and page labels, or are read off the title blocks where it has none. The list can be filtered by typing.
 - **Links** in the PDF work: tap one to go to that sheet, and the arrow that appears takes you back. ⋯ › *Show links on this page* lights them up.
 - ⋯ › **Layers** lists the layers the drawing was plotted with. Switch them one by one, or **Hide the background** to leave only the services. This changes the view here and the pictures in a report; an exported PDF keeps every layer.
 
@@ -269,6 +269,7 @@ Writes every kind of markup onto a normal page and a rotated page, reads them ba
 | `tests/native-test.mjs` | lengths, areas, sketches and counts as Revu's own measurements |
 | `tests/toolsets-test.mjs` | Revu tool sets, damaged ones included |
 | `tests/scales-test.mjs`, `tests/carry-test.mjs` | scales in a PDF; lining up two revisions |
+| `tests/sheets-test.mjs` | sheet numbers read off title blocks; layers a joined PDF forgot to list |
 
 The app itself is tested in a browser of its own, with a script and pictures in `tests/out`:
 
