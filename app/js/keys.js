@@ -34,7 +34,7 @@ export function initKeys(app) {
 
   function textTool(border) {
     const d = app.prefs.tools.text;
-    if (app.tool === 'text' && !!d.border === border) return app.setTool('select');
+    if (app.tool === 'text' && !!app.optionsOf('text').border === border) return app.setTool('select');
     d.border = border; save();
     app.setTool('text');
   }

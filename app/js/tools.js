@@ -73,7 +73,7 @@ export function initTools(app) {
   };
   const touches = () => [...pointers.values()].filter(p => p.type === 'touch');
   /** Tools where each tap adds a corner. */
-  const tapsPoints = t => t === 'path' || t === 'area' || t === 'polyline' || t === 'polygon' || (t === 'cloud' && app.prefs.tools.cloud.shape === 'poly');
+  const tapsPoints = t => t === 'path' || t === 'area' || t === 'polyline' || t === 'polygon' || (t === 'cloud' && app.optionsOf('cloud').shape === 'poly');
   const coalesced = e => { const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : []; return evs.length ? evs : [e]; };
   const hereMarkups = () => app.markups.filter(m => m.page === app.doc.pageIndex);
   const r2 = n => Math.round(n * 100) / 100;
@@ -159,7 +159,8 @@ export function initTools(app) {
     const h = !panOnly && t.closest && t.closest('[data-handle]');
     const m0 = app.selected();
     if (h && m0) {
-      g = { kind: 'handle', id: h.dataset.handle, m: m0, orig: clone(m0), moved: false, sx: e.clientX, sy: e.clientY, start: pagePt(e) };
+      const start = pagePt(e), dx = Number(h.dataset.x) - start.x, dy = Number(h.dataset.y) - start.y;
+      g = { kind: 'handle', id: h.dataset.handle, m: m0, orig: clone(m0), moved: false, sx: e.clientX, sy: e.clientY, start, dx, dy };
       return;
     }
     const hit = !panOnly && t.closest && t.closest('[data-id]');
@@ -273,7 +274,7 @@ export function initTools(app) {
       else if (tool === 'callout') m = { ...base, tip: p, box: { ax: p.x, ay: p.y, align: 'l', w: null }, text: '' };
       else if (tool === 'text') m = { ...base, box: { ax: p.x, ay: p.y, align: 'l', w: null }, text: '' };
       else if (tool === 'pen' || tool === 'hl') m = { ...base, pts: [[p.x, p.y]] };
-      else if (tool === 'cloud' && app.prefs.tools.cloud.shape === 'free') { m = { ...base, pts: [[p.x, p.y]] }; free = true; }
+      else if (tool === 'cloud' && app.optionsOf('cloud').shape === 'free') { m = { ...base, pts: [[p.x, p.y]] }; free = true; }
       else if (tool === 'sketch') {
         const mpp = app.scaleAt(page, [[p.x, p.y]]);
         if (!mpp) { g = { kind: 'none' }; app.ui.scaleSheet(); return app.ui.toast('Set the drawing scale first'); }
@@ -591,7 +592,10 @@ export function initTools(app) {
           const f = Math.max(0.05, Math.hypot(q.x - c.x, q.y - c.y) / Math.max(1e-6, Math.hypot(g.start.x - c.x, g.start.y - c.y)));
           const w = Math.max(3, r.w * f), hh = Math.max(3, r.h * f);
           g.m.rect = { x: c.x - w / 2, y: c.y - hh / 2, w, h: hh };
-        } else dragHandle(g.m, g.id, g.id === 'rot' ? pagePt(e) : onPage(pagePt(e)), tb);
+        } else {
+          const p = pagePt(e);
+          dragHandle(g.m, g.id, g.id === 'rot' ? p : onPage({ x: p.x + g.dx, y: p.y + g.dy }), tb);
+        }
         if ((g.id === 'p1' || g.id === 'p2') && (g.m.type === 'arrow' || g.m.type === 'dim')) g.m[g.id] = snapLine(g.id === 'p1' ? g.m.p2 : g.m.p1, g.m[g.id]);
         app.renderOne(g.m);
         app.renderSelection();

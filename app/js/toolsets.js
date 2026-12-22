@@ -994,7 +994,6 @@ export function sample(use, font) {
 
 export function initToolsets(app) {
   const { h } = app.ui, assets = app.assets;
-  if (!document.querySelector('link[data-toolsets]')) document.head.append(h('link', { rel: 'stylesheet', href: new URL('../css/toolsets.css', import.meta.url).href, 'data-toolsets': '' }));
   let reader = null, held = null, busy = false;
   const read = () => (reader ||= makeToolsets(app.PDFLib));
   const shown = e => (e.tag ? `${e.tag} ${e.name}` : e.name);
@@ -1007,14 +1006,10 @@ export function initToolsets(app) {
 
   /** The options `tool` draws with while something out of a Revu set is in hand: all of them, with `k` and `also`. Null = the user's own. */
   const styleFor = tool => (held && held.tool === tool ? { ...app.prefs.tools[tool], ...held.style } : null);
-  const release = () => {
-    if (held && held.shape) { app.prefs.tools.cloud.shape = held.shape; app.savePrefs(); }
-    held = null;
-  };
+  const release = () => { held = null; };
   /** An option was changed with the tool in hand: it counts for what is drawn next, and is not remembered. True if it was dealt with. */
   function change(key, value) {
     if (!held || app.tool !== held.tool) return false;
-    if (held.tool === 'cloud' && key === 'shape') { held.shape ||= app.prefs.tools.cloud.shape; return false; }        // how a cloud is drawn is read from the settings: put back when the tool goes
     if (key === 'fontSize' && value === 'auto') value = (/^(dim|path|area|sketch)$/.test(held.tool) ? 10 : 12) * app.doc.pageInfo.k;       // a size that suits the sheet
     held.style[key] = value;
     if (held.tool === 'text' && key === 'textColor') held.style.color = value;

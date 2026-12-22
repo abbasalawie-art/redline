@@ -26,11 +26,6 @@ function when(at, time = false) {
 
 export function initRevuPanel(app) {
   const { h } = app.ui, pop = document.getElementById('pop');
-  if (!document.querySelector('link[data-css="revu-panel"]')) {
-    const link = document.createElement('link');
-    link.rel = 'stylesheet'; link.href = new URL('../css/revu-panel.css', import.meta.url).href; link.dataset.css = 'revu-panel';
-    document.head.append(link);
-  }
 
   // ---- what is known about a markup ---------------------------------------------
 

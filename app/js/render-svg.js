@@ -118,12 +118,20 @@ export function drawSelection(g, shapes, px, { editing = false } = {}) {
   const nw = at('nw'), se = at('se'), rot = at('rot');
   const span = nw && se ? Math.hypot(se.x - nw.x, se.y - nw.y) / px : Infinity;
   const narrow = nw && se && !rot && (se.x - nw.x) / px < 80, short = nw && se && !rot && (se.y - nw.y) / px < 80;
+  // Then the handles also stand clear of it, or they would cover it and a finger on its middle would stretch it instead of moving it.
+  const outX = narrow && short ? Math.max(0, 26 * px - (se.x - nw.x) / 2) : 0, outY = narrow && short ? Math.max(0, 26 * px - (se.y - nw.y) / 2) : 0;
+  const p1 = at('p1'), p2 = at('p2'), run = p1 && p2 ? Math.hypot(p2.x - p1.x, p2.y - p1.y) : 0, outP = p1 && p2 ? Math.max(0, 32 * px - run / 2) : 0;
   for (const h0 of shapes.handles) {
     if ((narrow && (h0.id === 'n' || h0.id === 's')) || (short && (h0.id === 'w' || h0.id === 'e'))) continue;
     // A small symbol keeps two corners and the turn handle, so there is still room to grab it and move it.
     if (rot && span < 70 && (h0.id === 'nw' || h0.id === 'sw' || h0.id === 'ne')) continue;
     const off = h0.id === 'bl' ? -12 * px : h0.id === 'br' ? 12 * px : 0;
     const h = { ...h0, x: h0.x + off };
+    if (outX || outY) { h.x += h.id.includes('w') ? -outX : outX; h.y += h.id.includes('n') ? -outY : outY; }
+    if (outP && (h.id === 'p1' || h.id === 'p2')) {
+      const s = h.id === 'p1' ? -outP : outP;
+      h.x += run ? ((p2.x - p1.x) / run) * s : s; h.y += run ? ((p2.y - p1.y) / run) * s : 0;
+    }
     if (rot && h.id !== 'rot') {
       // A symbol's corner handles stand just clear of it, so a small symbol can still be grabbed by its middle.
       const mx = (nw.x + se.x) / 2, my = (nw.y + se.y) / 2, len = Math.hypot(h0.x - mx, h0.y - my) || 1;
@@ -138,7 +146,8 @@ export function drawSelection(g, shapes, px, { editing = false } = {}) {
       const ex = mid.x + ((h0.x - mid.x) / len) * edge, ey = mid.y + ((h0.y - mid.y) / len) * edge;
       g.appendChild(el('line', { x1: r2(ex), y1: r2(ey), x2: r2(h.x), y2: r2(h.y), class: 'sel-box', 'stroke-width': r2(1.5 * px) }));
     }
-    const hg = el('g', { 'data-handle': h.id });
+    // The point it moves, which is not always where it is shown or where the finger lands: a drag allows for that, so nothing jumps.
+    const hg = el('g', { 'data-handle': h.id, 'data-x': h0.x, 'data-y': h0.y });
     hg.appendChild(el('circle', { cx: r2(h.x), cy: r2(h.y), r: r2((rot ? 13 : 20) * px), class: 'handle-hit' }));
     hg.appendChild(el('circle', { cx: r2(h.x), cy: r2(h.y), r: r2(7 * px), class: h.id === 'rot' ? 'handle turn' : 'handle', 'stroke-width': r2(2 * px) }));
     g.appendChild(hg);
