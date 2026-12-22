@@ -436,12 +436,12 @@ export function buildShapes(m, font, assets) {
       // A tick on everything counted, and the total beside the last one.
       const s = 5 * m.k * (m.size || 1), d = [], r = 1.21 * s;
       // The other symbols Revu counts with, as wide as the tick.
-      const symbol = {
+      const symbols = {
         circle: (x, y) => G.circlePath(x, y, r),
         diamond: (x, y) => [['M', x + r, y], ['L', x, y + r], ['L', x - r, y], ['L', x, y - r], ['Z']],
         square: (x, y) => [['M', x - r, y - r], ['L', x + r, y - r], ['L', x + r, y + r], ['L', x - r, y + r], ['Z']],
         triangle: (x, y) => [['M', x, y - r * 0.75], ['L', x + r * 0.866, y + r * 0.75], ['L', x - r * 0.866, y + r * 0.75], ['Z']],
-      }[m.tick];
+      }, symbol = Object.hasOwn(symbols, m.tick) ? symbols[m.tick] : null;
       for (const [x, y] of m.pts) d.push(...(symbol ? symbol(x, y) : [['M', x - s, y - s * 0.05], ['L', x - s * 0.3, y + s * 0.7], ['L', x + s, y - s * 0.8]]));
       const items = symbol ? [path(d, { stroke: '#ffffff', w: s * 0.4, opacity: m.opacity }), path(d, { fill: m.color, opacity: m.opacity })] : [
         path(d, { stroke: '#ffffff', w: s * 0.8, opacity: m.opacity }),

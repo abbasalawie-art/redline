@@ -118,8 +118,10 @@ export async function loadDoc(PDFLib, bytes, password) {
   }
 }
 
-// Coordinates are kept to a hundredth of a point. The drawing scale (mpp) is a small number that must stay exact.
-const roundJson = (k, v) => (typeof v === 'number' && k !== 'mpp' ? Math.round(v * 100) / 100 : v);
+// Coordinates are kept to a hundredth of a point; those of a measurement finer, since at 1:500 that hundredth is 2 mm.
+// The drawing scale (mpp) is a small number that must stay exact.
+const rounder = n => (k, v) => (typeof v === 'number' && k !== 'mpp' ? Math.round(v * n) / n : v);
+const roundJson = rounder(100), roundFine = rounder(1e5);
 const utf8 = s => new TextEncoder().encode(s);
 
 /** Write the form answers into the PDF's own fields. */
@@ -229,6 +231,8 @@ export async function exportPdf(PDFLib, baseBytes, markups, opts = {}) {
     let lead = null;
     if (m.group) { if (leads.has(m.group)) lead = leads.get(m.group); else leads.set(m.group, refs[mainIdx]); }
     if (lead === refs[mainIdx]) lead = null;
+    // Revu takes any count that points at another markup for more ticks of that one. It can stand for a group, not join one.
+    if (m.type === 'count' && parts[mainIdx].kind === 'native') lead = null;
     const nm = i => (i === mainIdx ? m.id : `${m.id}-${i}`);
     const made = /^D:[\d+\-'Zz]{4,30}$/.test(m.made || '') ? m.made : date;
 
@@ -399,8 +403,8 @@ export async function exportPdf(PDFLib, baseBytes, markups, opts = {}) {
       const oc = m.oc ? refOf(PDFLib, m.oc) : null, layer = oc && ctx.lookup(oc);
       if (layer instanceof PDFLib.PDFDict && /^\/OC(G|MD)$/.test(String(layer.get(PDFName.of('Type'))))) d.OC = oc;
       if (isMain) {
-        const record = { v: 1, m, fp: { d: date, r: rect } };
-        d[DATA_KEY] = PDFHexString.fromText(JSON.stringify(record, roundJson));
+        const record = { v: 1, m, fp: { d: date, r: rect, n: parts.length } };
+        d[DATA_KEY] = PDFHexString.fromText(JSON.stringify(record, m.mpp ? roundFine : roundJson));
       } else {
         d[PART_KEY] = PDFString.of(m.id);
       }
@@ -489,6 +493,21 @@ export async function importPdf(PDFLib, bytes, password) {
   };
   const kept = pages.filter(p => !p.node.get(PDFName.of(PAGE_KEY)));     // page numbers as they will be once our photo pages go
 
+  // A markup can be several annotations: a cloud and its note, each tick of a count. All of them must be as they were written,
+  // and no tick may have been added.
+  const written = new Map(), added = new Set();
+  for (const page of pages) {
+    const annots = page.node.Annots();
+    for (let i = 0; annots && i < annots.size(); i++) {
+      const d = annots.lookupMaybe(i, PDFDict);
+      if (!d) continue;
+      const part = textOf(d, PART_KEY);
+      if (part) { if (!d.has(PDFName.of('StateModel'))) written.set(part, [...(written.get(part) || []), textOf(d, 'M')]); }
+      else if (d.get(PDFName.of('IT')) === PDFName.of('PolygonCount') && !d.has(PDFName.of(DATA_KEY)) && d.get(PDFName.of('IRT')) instanceof PDFRef) added.add(d.get(PDFName.of('IRT')).toString());
+    }
+  }
+  const whole = (id, fp, ref) => { const list = written.get(id) || []; return list.every(t => t === fp.d) && (!fp.n || list.length === fp.n - 1) && !added.has(String(ref)); };
+
   pages.forEach(page => {
     const annots = page.node.Annots();
     if (!annots) return;
@@ -505,7 +524,7 @@ export async function importPdf(PDFLib, bytes, password) {
         const rect = d.lookup(PDFName.of('Rect')).asArray().map(n => n.asNumber());
         const same = textOf(d, 'M') === rec.fp.d && rect.every((v, k) => Math.abs(v - rec.fp.r[k]) < 0.5);
         const pageIdx = kept.indexOf(page);
-        if (!same || !rec.m || !rec.m.id || pageIdx < 0) continue;
+        if (!same || !rec.m || !rec.m.id || pageIdx < 0 || !whole(rec.m.id, rec.fp, annots.get(i))) continue;
         found.push({ ...rec.m, page: pageIdx });
         ids.add(rec.m.id);
         owner.set(d, rec.m.id);
@@ -567,6 +586,8 @@ export async function importPdf(PDFLib, bytes, password) {
     doc.catalog.delete(PDFName.of(ASSETS_KEY));
   }
 
+  const scaled = new Set();         // the scales measurements were written with; several may share one
+  const scaleOf = d => { const r = d instanceof PDFDict ? d.get(PDFName.of('Measure')) : null; return r instanceof PDFRef ? r : null; };
   for (const page of pages) {
     const annots = page.node.Annots();
     if (!annots) continue;
@@ -582,10 +603,16 @@ export async function importPdf(PDFLib, bytes, password) {
         if (s && s.dict) doomResources(s.dict.lookup(PDFName.of('Resources')));
         doom(n);
       }
+      if (scaleOf(d)) scaled.add(scaleOf(d));
       annots.remove(i);
       doom(ref);
     }
   }
+  for (const page of pages) {
+    const annots = page.node.Annots();
+    for (let i = 0; annots && i < annots.size(); i++) scaled.delete(scaleOf(annots.lookupMaybe(i, PDFDict)));
+  }
+  for (const ref of scaled) doom(ref);
 
   // Photo pages Redline added at the back.
   for (let i = pages.length - 1; i >= 0; i--) {

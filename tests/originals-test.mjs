@@ -132,5 +132,43 @@ ok(first.baseBytes === src && first.markups.length === 0 && F.markups.length ===
   const third = await importPdf(PDFLib, await save(back.baseBytes, [...back.foreign.markups, ...back.markups], back.foreign.registry));
   ok(third.markups[0].review.state === 'Completed' && third.foreign.registry.mine1.notes.length === 1, 'own markup: a later status from here counts, and is ours to change');
 }
+// 9. Redline's counts and lengths, changed by somebody else in part.
+{
+  const mpp = 100 * 0.0254 / 72, base = { page: 0, color: '#ff0000', width: 2, opacity: 1, k: 1 };
+  const tick = (id, y, more) => ({ ...base, id, type: 'count', label: 'GPO', pts: [[100, y], [200, y], [300, y], [400, y]], fontSize: 12, ...more });
+  const box = { ...base, id: 'box1', type: 'rect', rect: { x: 50, y: 50, w: 40, h: 40 }, fill: null, group: 'g1' };
+  const file = async ms => load(await save(src, ms, null)), nmOf = (doc, a) => reader(PDFLib, doc.context, a.d).text('NM');
+  const irtOf = (doc, a) => a.d.get(N('IRT')), byNM = (doc, id) => annotsOf(doc).find(a => nmOf(doc, a) === id);
+  let doc = await file([box, tick('c1', 100, { group: 'g1' }), tick('c2', 200, { group: 'g1' })]);
+  ok(!irtOf(doc, byNM(doc, 'c1')) && !irtOf(doc, byNM(doc, 'c2')), 'count: never hangs on another markup, or Revu takes it for more ticks of that one');
+  ok(annotsOf(doc).filter(a => String(irtOf(doc, a)) === String(byNM(doc, 'c1').ref)).length === 3, 'count: its own ticks still point at the first');
+  doc = await file([tick('c1', 100, { group: 'g1' }), box]);
+  ok(String(irtOf(doc, byNM(doc, 'box1'))) === String(byNM(doc, 'c1').ref), 'count: it can stand for a group');
+  ok((await importPdf(PDFLib, await doc.save())).markups.every(m => m.group === 'g1'), 'count: and here the group holds');
+
+  const ticksOf = d => annotsOf(d).filter(a => reader(PDFLib, d.context, a.d).name('IT') === 'PolygonCount');
+  const totals = async d => { const b = await importPdf(PDFLib, await d.save()); return { ours: b.markups.length, counts: b.foreign.markups.filter(m => m.type === 'count').map(m => m.pts.length) }; };
+  doc = await file([tick('c1', 100)]);
+  ok((await totals(doc)).ours === 1, 'count: untouched, it comes back as it was made');
+  ticksOf(doc)[2].d.set(N('M'), PDFString.of("D:20270301080000+11'00'"));
+  let t = await totals(doc); ok(t.ours === 0 && String(t.counts) === '4', `count: a later tick changed in Revu is noticed (${JSON.stringify(t)})`);
+  doc = await file([tick('c1', 100)]);
+  doc.getPage(0).node.Annots().remove(doc.getPage(0).node.Annots().indexOf(ticksOf(doc)[3].ref));
+  t = await totals(doc); ok(t.ours === 0 && String(t.counts) === '3', `count: a tick deleted in Revu is noticed (${JSON.stringify(t)})`);
+  doc = await file([tick('c1', 100)]);
+  { const last = ticksOf(doc)[3].d, extra = PDFLib.PDFDict.withContext(doc.context); for (const [k, v] of last.entries()) if (!/Redline/.test(String(k))) extra.set(k, v); extra.set(N('NM'), PDFString.of('ADDEDINREVUXXXXX')); doc.getPage(0).node.addAnnot(doc.context.register(extra)); }
+  t = await totals(doc); ok(t.ours === 0 && String(t.counts) === '5', `count: a tick added in Revu is noticed (${JSON.stringify(t)})`);
+
+  // Saved and opened over and over: nothing piles up and nothing drifts.
+  let ms = [500, 100, 1000].map((r, i) => ({ ...base, id: `d${i}`, type: 'dim', mpp: r * 0.0254 / 72, p1: { x: 100.123456, y: 100 + i }, p2: { x: 100.123456 + 0.333 / (r * 0.0254 / 72), y: 100 + i }, fontSize: 12 })), bytes = src, sizes = [], drift = 0;
+  for (let i = 0; i < 4; i++) {
+    const back = await importPdf(PDFLib, await save(bytes, ms, null));
+    bytes = back.baseBytes; ms = back.markups;
+    sizes.push((await load(bytes)).context.enumerateIndirectObjects().filter(([, o]) => o instanceof PDFDict && String(o.get(N('Type'))) === '/Measure').length);
+    for (const m of ms) drift = Math.max(drift, Math.abs(Math.hypot(m.p2.x - m.p1.x, m.p2.y - m.p1.y) * m.mpp * 1000 - 333));
+  }
+  ok(sizes.every(s => s === sizes[0]), `lengths: no scales are left behind (${sizes})`);
+  ok(drift < 0.05, `lengths: 333 mm stays 333 mm (off by ${drift.toFixed(4)})`);
+}
 console.log(`${n} checks, ${bad} failed`);
 process.exit(bad ? 1 : 0);

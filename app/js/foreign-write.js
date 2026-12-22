@@ -172,7 +172,7 @@ export function keepOriginals(PDFLib, doc, registry, markups, { author, date, ma
     const lost = a.grouped && gone.has(a.to), lead = m.group && leads.get(m.group);
     if (!lost && m.group === was.group) { if (lead === a.ref && was.group && [...all.values()].some(x => x.grouped && x.to === refId(a.ref) && gone.has(refId(x.ref)))) a.d.delete(N('GroupNesting')); continue; }
     single(a.d);
-    if (lead && lead !== a.ref) { a.d.set(N('IRT'), lead); a.d.set(N('RT'), N('Group')); }
+    if (lead && lead !== a.ref && a.r.name('IT') !== 'PolygonCount') { a.d.set(N('IRT'), lead); a.d.set(N('RT'), N('Group')); }
   }
   // Members Redline does not deal with (locked ones, say) that pointed at something now deleted stand on their own again.
   for (const a of all.values()) if (a.grouped && gone.has(a.to) && !gone.has(refId(a.ref)) && !flat && refId(a.d.get(N('IRT')) || PDFRef.of(0)) === a.to) single(a.d);
