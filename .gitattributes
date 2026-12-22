@@ -1,8 +1,4 @@
-* text=auto eol=lf
+# Test files are compared byte for byte: git must not touch their line ends.
+*.btx binary
 *.pdf binary
-*.png binary
-*.jpg binary
-*.pfb binary
-*.ttf binary
-*.icc binary
-*.wasm binary
+*.redlinekit binary
