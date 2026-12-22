@@ -1,0 +1,33 @@
+// Find, Retype and Text to Word read AutoCAD's own lettering (kept in the PDF as hidden notes).
+await T.fresh('/tests/test-features.pdf');
+await T.wait(700);
+const items = await app.search.itemsOf(0);
+const comms = items.filter(i => i.str === 'COMMS ROOM 101'), riser = items.filter(i => i.str === 'RISER CUPBOARD');
+ok(comms.length === 2 && riser.length === 2, 'both views of E101 give their CAD lettering');
+ok(comms[0].ang === 0 && Math.abs(riser[0].ang + Math.PI / 2) < 1e-9, 'level words are level, tall ones run up the page');
+app.search.open(); await T.wait(120);
+const input = document.querySelector('#sheet input[type=search]');
+input.value = 'riser cup';
+document.querySelector('#sheet .btn.primary').click();
+await T.wait(900);
+const rows = document.querySelectorAll('#sheet .rowbtn');
+ok(rows.length === 4, `found on every sheet (${rows.length})`);
+await shot('find-cad');
+rows[0].click(); await T.wait(700);
+const q = document.querySelector('.found.now');
+ok(!!q, 'the match is marked on the drawing');
+const b = q.getBBox();
+ok(b.height > b.width * 5, 'the mark stands upright over upright words');
+await shot('find-cad-page');
+// The rotated sheet: the same words must be marked where they are drawn.
+rows[3] && rows[3].click; app.search.step(-1); await T.wait(900);
+ok(app.doc.pageIndex === 2, 'steps to the turned sheet');
+await shot('find-cad-turned');
+app.goPage(0); await T.wait(500);
+const c = comms[0];
+app.setTool('retype'); T.tap(c.x + c.w / 2, c.base - c.size * 0.4); await T.wait(300);
+const m = app.markups.at(-1);
+ok(m && m.type === 'text' && m.text === 'COMMS ROOM 101', 'a tap retypes CAD lettering');
+app.commitEdit();
+await app.search.textToWord(); await T.wait(300);
+ok(T.saved.some(x => /docx$/.test(x.name)), 'Text to Word includes it');

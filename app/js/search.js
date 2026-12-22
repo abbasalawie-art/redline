@@ -9,6 +9,24 @@ import { docx, DOCX_MIME } from './office.js';
 
 const r2 = n => Math.round(n * 100) / 100;
 
+/**
+ * AutoCAD draws lettering in its own (SHX) fonts as plain lines, and leaves the words beside it in a hidden note with
+ * a box round them. Gives those words the same shape as typed text, or null for any other annotation.
+ */
+export function shxItem(a, vp) {
+  if (a.subtype !== 'Square' || !a.titleObj || a.titleObj.str !== 'AutoCAD SHX Text' || !Array.isArray(a.rect)) return null;
+  const str = ((a.contentsObj && a.contentsObj.str) || '').replace(/\s+/g, ' ').trim();
+  if (!str) return null;
+  const t = vp.transform, at = (x, y) => [t[0] * x + t[2] * y + t[4], t[1] * x + t[3] * y + t[5]];
+  const [ax, ay] = at(a.rect[0], a.rect[1]), [bx, by] = at(a.rect[2], a.rect[3]);
+  const x = Math.min(ax, bx), y = Math.min(ay, by), w = Math.abs(bx - ax), ht = Math.abs(by - ay);
+  if (!(w > 0) || !(ht > 0)) return null;
+  // The note does not say which way the words run. Taller than it is wide, with more than one letter: they run up the page.
+  if (str.length > 1 && ht > w * 1.2) { const size = w / 1.1; return { str, x: x + w - 0.24 * size, base: y + ht, w: ht, size, ang: -Math.PI / 2 }; }
+  const size = ht / 1.1;
+  return { str, x, base: y + ht - 0.24 * size, w, size, ang: 0 };
+}
+
 export function initSearch(app) {
   const { h } = app.ui, { pdfjs } = app;
   let cache = new Map();          // page index → [{ str, x, base, w, size, ang }] in page view units
@@ -30,6 +48,7 @@ export function initSearch(app) {
       const t = pdfjs.Util.transform(vp.transform, it.transform);
       list.push({ str: it.str, x: t[4], base: t[5], w: it.width, size: Math.hypot(t[2], t[3]) || it.height || 10, ang: Math.atan2(t[1], t[0]) });
     }
+    for (const a of await app.annotsOf(i, doc.pdf)) { const it = shxItem(a, vp); if (it) list.push(it); }
     if (app.doc === doc) cache.set(i, list);
     return list;
   }
@@ -110,7 +129,7 @@ export function initSearch(app) {
       results.slice(0, 300).forEach((r, i) => {
         const from = Math.round(r.a * r.text.length), to = Math.round(r.b * r.text.length);
         list.append(h('button', { class: 'rowbtn', onclick: () => { app.ui.closeSheet(); show(i); } },
-          h('span', { class: 'row-n' }, `p ${r.page + 1}`),
+          h('span', { class: 'row-n' }, app.sheets.short ? app.sheets.short(r.page) : `p ${r.page + 1}`),
           h('span', { class: 'row-main' }, r.text.slice(Math.max(0, from - 30), from), h('mark', {}, r.text.slice(from, to)), r.text.slice(to, to + 40))));
       });
     };
@@ -120,7 +139,7 @@ export function initSearch(app) {
       status.textContent = 'Looking…';
       results = await find(query, (done, of) => { status.textContent = `Looking… page ${done} of ${of}`; });
       at = -1;
-      status.textContent = results.length ? `${results.length} ${results.length === 1 ? 'match' : 'matches'}${results.length > 300 ? ', first 300 shown' : ''}.` : 'Nothing found. Words drawn as lines, and scanned pages, cannot be searched.';
+      status.textContent = results.length ? `${results.length} ${results.length === 1 ? 'match' : 'matches'}${results.length > 300 ? ', first 300 shown' : ''}.` : 'Nothing found. Scanned pages, and lettering the CAD program saved only as lines, cannot be searched.';
       paint();
       render();
       paintBar();
@@ -216,7 +235,7 @@ export function initSearch(app) {
       let words = 0;
       for (let i = 0; i < doc.pageCount; i++) {
         const paras = paragraphs(await itemsOf(i));
-        if (doc.pageCount > 1) blocks.push({ h: `Page ${i + 1}`, level: 1 });
+        if (doc.pageCount > 1) blocks.push({ h: app.sheets.nameOf(i), level: 1 });
         for (const p of paras) { blocks.push({ p }); words += p.split(/\s+/).length; }
         if (!paras.length) blocks.push({ p: '(no text on this page)', muted: true });
       }
