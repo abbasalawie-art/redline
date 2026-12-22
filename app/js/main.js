@@ -419,6 +419,7 @@ function setShared(ms, key, value) {
   app.changed();
 }
 app.propValue = key => {
+  if (key === 'sketchShape') key = 'shape';
   if (picks.length > 1) {
     // Several picked: the value they all share, or null when they differ.
     const vals = app.picked().map(m => sharedValue(m, key)).filter(v => v !== undefined);
@@ -440,6 +441,7 @@ app.propValue = key => {
   return m[key] ?? null;
 };
 app.setProp = (key, value) => {
+  if (key === 'sketchShape') key = 'shape';
   if (picks.length > 1) return setShared(app.picked(), key, value);
   const m = app.selected();
   // A line is an arrow with no head: its options are remembered for the Line tool, not the Arrow tool.

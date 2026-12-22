@@ -1,6 +1,6 @@
 // Everything around the drawing: tool rail, options bar, files, pages, export, settings.
 import { icon } from './icons.js';
-import { TEXT_TYPES, MEASURE_TYPES, DASH_TYPES, DASHES, measureOf, PIN_STATUS, statusOf, photosOf } from './shapes.js';
+import { TEXT_TYPES, MEASURE_TYPES, DASH_TYPES, DASHES, measureOf, fmtSize, PIN_STATUS, statusOf, photosOf } from './shapes.js';
 import * as store from './store.js';
 
 // The rail. An entry with several tools remembers which one was used last (`shows`: and wears that tool's icon and name),
@@ -16,7 +16,7 @@ const RAIL = [
   { id: 'arrow', label: 'Arrow', tools: ['arrow', 'line', 'polyline'], shows: true },
   { id: 'pen', label: 'Pen', tools: ['pen', 'eraser'], first: true },
   { id: 'hl', label: 'Highlight', tools: ['hl'] },
-  { id: 'rect', label: 'Shape', tools: ['rect', 'ellipse', 'polygon'], shows: true },
+  { id: 'rect', label: 'Shape', tools: ['rect', 'ellipse', 'polygon', 'sketch'], shows: true },
   null,
   { id: 'kit', label: 'Symbols', tools: ['stamp', 'sig', 'snip'], open: app => app.kit.open() },
   { id: 'pin', label: 'Pin', tools: ['pin'] },
@@ -30,7 +30,7 @@ for (const set of [
   [['select', 'Select'], ['lasso', 'Lasso']],
   [['arrow', 'Arrow'], ['line', 'Line'], ['polyline', 'Polyline']],
   [['pen', 'Pen'], ['eraser', 'Eraser']],
-  [['rect', 'Box'], ['ellipse', 'Ellipse'], ['polygon', 'Polygon']],
+  [['rect', 'Box'], ['ellipse', 'Ellipse'], ['polygon', 'Polygon'], ['sketch', 'To scale']],
 ]) for (const [t] of set) MODES[t] = set;
 // Length, Run, Area and Count share the Measure button.
 for (const t of ['dim', 'path', 'area', 'count']) MODES[t] = [['dim', 'Length'], ['path', 'Run'], ['area', 'Area'], ['count', 'Count']];
@@ -38,8 +38,9 @@ export const TOOL_NAME = {
   select: 'Select', cloud: 'Cloud', cloudplus: 'Cloud+', callout: 'Callout', text: 'Text', retype: 'Retype', arrow: 'Arrow', pen: 'Pen',
   hl: 'Highlight', rect: 'Box', ellipse: 'Ellipse', stamp: 'Symbol', pin: 'Pin', dim: 'Length', path: 'Run', area: 'Area', sig: 'Signature', snip: 'New sticker', count: 'Count',
   line: 'Line', polyline: 'Polyline', polygon: 'Polygon', eraser: 'Eraser', lasso: 'Lasso',
+  sketch: 'To scale', legend: 'Legend', ext: 'Markup',
 };
-const CAN_FAVOURITE = new Set(['cloud', 'cloudplus', 'callout', 'text', 'arrow', 'line', 'polyline', 'pen', 'hl', 'rect', 'ellipse', 'polygon', 'dim', 'path', 'area']);
+const CAN_FAVOURITE = new Set(['cloud', 'cloudplus', 'callout', 'text', 'arrow', 'line', 'polyline', 'pen', 'hl', 'rect', 'ellipse', 'polygon', 'sketch', 'dim', 'path', 'area']);
 const PLAIN_COLOUR = new Set(['pen', 'hl', 'arrow', 'line', 'polyline', 'pin', 'sig', 'many']);        // one colour, so it is just "Colour"
 const ALIGNS = [
   ['left', 'Left', 'alLeft'], ['centre', 'Centre', 'alCentre'], ['right', 'Right', 'alRight'],
@@ -62,6 +63,9 @@ const PIN_SIZES = [[0.75, 'Small'], [1, 'Medium'], [1.5, 'Large'], [2, 'Huge']];
 const CLOUD_SHAPES = [['box', 'Box'], ['poly', 'Corners'], ['free', 'Freehand']];
 const ROWS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20];
 const RATIOS = [10, 20, 25, 50, 100, 200, 250, 500, 1000];
+const SKETCH_SHAPES = [['rect', 'Box'], ['ellipse', 'Ellipse']];
+// Sizes that come up on electrical drawings, in mm: ceiling tiles, panels, boards, racks, pits.
+const SKETCH_SIZES = [[600, 600], [1200, 600], [1200, 300], [600, 300], [800, 800], [800, 1000], [1200, 1200], [2400, 1200]];
 export const MPP_PER_RATIO = 0.0254 / 72;       // metres per page point at 1:1
 
 const PROPS = {
@@ -85,11 +89,12 @@ const PROPS = {
   path: ['color', 'width', 'dash', 'fontSize'],
   area: ['color', 'fill', 'fillOpacity', 'width', 'dash', 'fontSize'],
   sig: ['color', 'width'],
-  retype: [], snip: [],
+  sketch: ['sketchShape', 'mm', 'color', 'fill', 'fillOpacity', 'width', 'dash', 'tag', 'opacity'],
+  retype: [], snip: [], legend: [], ext: [],
 };
 const LABEL = {
   color: 'Line', fill: 'Fill', fillOpacity: 'Fill', textColor: 'Text', width: 'Width', fontSize: 'Size', head: 'Arrow', border: 'Border',
-  opacity: 'Opacity', markColor: 'Colour', scale: 'Size', rot: 'Turn', size: 'Size', shape: 'Shape', status: 'Status', row: 'Row', dash: 'Style',
+  opacity: 'Opacity', markColor: 'Colour', scale: 'Size', rot: 'Turn', size: 'Size', shape: 'Shape', status: 'Status', row: 'Row', dash: 'Style', sketchShape: 'Shape', mm: 'True size', tag: 'Show size',
 };
 const TIPS = {
   retype: 'Tap a line of text to retype it. Or drag a box over anything to cover it and type on top.',
@@ -97,6 +102,7 @@ const TIPS = {
   stamp: '',
   pin: 'Tap where the photo or note belongs.',
   eraser: 'Rub over pen and highlighter marks to remove them.',
+  sketch: 'Tap to place one at its true size, or drag out a size.',
   lasso: 'Draw a loop round markups to pick them. Tap one to add it or take it out.',
 };
 
@@ -219,6 +225,7 @@ export function initUI(app) {
       for (const [c, name] of COLORS) grid.append(h('button', { class: 'chip swatch', 'aria-label': name, title: name, 'aria-pressed': String(val === c), onclick: () => pick(c) }, swatch(c)));
       return grid;
     }
+    if (key === 'mm') return sizePicker(val, pick);
     const row = h('div', { class: 'pop-row' });
     const chips = (list, label) => { for (const v of list) row.append(h('button', { class: 'chip', 'aria-pressed': String(val === v), onclick: () => pick(v) }, label(v))); };
     if (key === 'width') {
@@ -232,10 +239,26 @@ export function initUI(app) {
     else if (key === 'rot') chips(TURNS, v => `${v}°`);
     else if (key === 'size') for (const [v, name] of PIN_SIZES) row.append(h('button', { class: 'chip', 'aria-pressed': String(val === v), onclick: () => pick(v) }, name));
     else if (key === 'shape') for (const [v, name] of CLOUD_SHAPES) row.append(h('button', { class: 'chip', 'aria-pressed': String((val || 'box') === v), onclick: () => pick(v) }, name));
+    else if (key === 'sketchShape') for (const [v, name] of SKETCH_SHAPES) row.append(h('button', { class: 'chip', 'aria-pressed': String(val === v), onclick: () => pick(v) }, name));
     else if (key === 'status') for (const [v, st] of Object.entries(PIN_STATUS)) row.append(h('button', { class: 'chip', 'aria-pressed': String((val || 'open') === v), onclick: () => pick(v) }, st.color ? swatch(st.color) : null, st.label));
     else if (key === 'row') chips(ROWS, v => (v === 1 ? 'One at a time' : `${v} in a row`));
     else if (key === 'dash') for (const [id, d] of Object.entries(DASHES)) row.append(h('button', { class: 'chip col', 'aria-pressed': String(val === id), html: `${dashIcon(id)}<span>${d.label}</span>`, onclick: () => pick(id) }));
     return row;
+  }
+
+  /** The true size of a sketch: a usual one, or typed in millimetres. */
+  function sizePicker(val, pick) {
+    const grid = h('div', { class: 'pop-row wide' });
+    for (const [w, ht] of SKETCH_SIZES) grid.append(h('button', { class: 'chip', 'aria-pressed': String(!!val && val.w === w && val.h === ht), onclick: () => pick({ w, h: ht }) }, `${w} × ${ht}`));
+    const box = (id, v, label) => h('input', { type: 'text', inputmode: 'numeric', id, value: v ? String(Math.round(v)) : '', 'aria-label': label });
+    const w = box('sk-w', val && val.w, 'Width in millimetres'), ht = box('sk-h', val && val.h, 'Height in millimetres');
+    const use = () => {
+      const a = parseFloat(w.value), b = parseFloat(ht.value);
+      if (!(a > 0) || !(b > 0) || a > 1e6 || b > 1e6) return toast('Type both sizes in millimetres');
+      pick({ w: a, h: b });
+    };
+    for (const i of [w, ht]) i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); use(); } });
+    return h('div', { class: 'size-pick' }, grid, h('div', { class: 'row tight' }, w, h('span', {}, '×'), ht, h('span', { class: 'muted' }, 'mm'), h('button', { class: 'btn slim primary', onclick: use }, 'Use')));
   }
 
   function propButton(type, key) {
@@ -255,9 +278,11 @@ export function initUI(app) {
     else if (key === 'shape') b.append(lbl, (CLOUD_SHAPES.find(s => s[0] === (val || 'box')) || CLOUD_SHAPES[0])[1]);
     else if (key === 'status') { const st = PIN_STATUS[val] || PIN_STATUS.open; b.append(st.color ? swatch(st.color) : lbl, st.label); }
     else if (key === 'row') b.append(lbl, (val || 1) > 1 ? String(val) : 'Off');
-    else if (key === 'border') { b.append(lbl); b.setAttribute('aria-pressed', String(!!val)); }
+    else if (key === 'sketchShape') b.append(lbl, (SKETCH_SHAPES.find(x => x[0] === val) || SKETCH_SHAPES[0])[1]);
+    else if (key === 'mm') b.append(lbl, val ? fmtSize(val) : '');
+    else if (key === 'border' || key === 'tag') { b.append(lbl); b.setAttribute('aria-pressed', String(!!val)); }
     b.addEventListener('click', () => {
-      if (key === 'border') return app.setProp('border', !val);
+      if (key === 'border' || key === 'tag') return app.setProp(key, !val);
       if (!pop.hidden && pop.dataset.key === key) return closePop();
       pop.dataset.key = key;
       openPop(b, choices(key, type, val));
@@ -309,10 +334,10 @@ export function initUI(app) {
     }
     if (!m && type === 'stamp') props.append(app.kit.currentButton());
     if (!m && type === 'sig') props.append(h('button', { class: 'prop', onclick: () => app.kit.signaturePad() }, 'New signature'));
-    if (!m && MEASURE_TYPES.has(type)) props.append(h('button', { class: 'prop', onclick: scaleSheet, html: `${icon('scale', 22)}<span class="lbl">Scale</span>${scaleLabel(app.scaleOf(app.doc.pageIndex))}` }));
+    if (!m && MEASURE_TYPES.has(type)) props.append(h('button', { class: 'prop', onclick: () => app.ui.scaleSheet(), html: `${icon('scale', 22)}<span class="lbl">Scale</span>${app.scales.label(app.doc.pageIndex)}` }));
     if (m && MEASURE_TYPES.has(type)) {
       const q = measureOf(m);
-      props.append(h('div', { class: 'tip strong' }, type === 'area' ? `${q.label} · ${Math.round(q.length * 100) / 100} m round` : q.label));
+      props.append(h('div', { class: 'tip strong' }, type === 'area' ? `${q.label} · ${Math.round(q.length * 100) / 100} m round` : type === 'sketch' ? `${Math.round(q.area * 100) / 100} m²` : q.label));
     }
     if (!m && type === 'count') {
       // The running total, and what is being counted.
@@ -346,6 +371,7 @@ export function initUI(app) {
     } else if (CAN_FAVOURITE.has(type)) {
       actions.push(act('star', 'Save', () => app.kit.addFavourite(type)));
     }
+    app.emit('props', { m, type, props, actions, act });        // a feature can add its own buttons here
     if (actions.length) props.append(h('div', { class: 'spacer' }), h('div', { class: 'actions' }, actions));
   }
 
@@ -364,7 +390,7 @@ export function initUI(app) {
     const d = app.doc;
     document.body.dataset.doc = d ? '1' : '0';
     $('doc-name').textContent = d ? d.name : '';
-    $('page-label').textContent = d ? `${d.pageIndex + 1} / ${d.pageCount}` : '';
+    $('page-label').textContent = d ? app.sheets.label(d.pageIndex) : '';
     $('btn-prev').disabled = !d || d.pageIndex === 0;
     $('btn-next').disabled = !d || d.pageIndex >= d.pageCount - 1;
     $('btn-undo').disabled = !app.undoStack.length;
@@ -506,7 +532,7 @@ export function initUI(app) {
           const vp1 = page.getViewport({ scale: 1 });
           const vp = page.getViewport({ scale: Math.min(260 / vp1.width, 200 / vp1.height) });
           canvas.width = Math.round(vp.width); canvas.height = Math.round(vp.height);
-          await page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+          await page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport: vp, ...app.viewer.options(d.pdf) }).promise;
         } catch { /* skip this thumbnail */ }
       }
       running = false;
@@ -522,7 +548,7 @@ export function initUI(app) {
     for (let i = 0; i < d.pageCount; i++) {
       const tile = h('button', { class: 'page-tile', 'data-page': i, 'aria-current': String(i === d.pageIndex), onclick: () => { closeSheet(); app.goPage(i); } },
         h('canvas', { width: 4, height: 3 }),
-        h('span', {}, `Page ${i + 1}`, counts[i] ? h('span', { class: 'badge' }, `  · ${counts[i]}`) : null));
+        h('span', {}, app.sheets.nameOf(i), counts[i] ? h('span', { class: 'badge' }, `  · ${counts[i]}`) : null));
       grid.append(tile);
       io.observe(tile);
     }
@@ -609,20 +635,27 @@ export function initUI(app) {
   }
 
   // ---- more ---------------------------------------------------------------
+  // Features add their own lines with app.ui.addMore('drawing' | 'revisions' | 'files', { icon, title, text, onclick, when, order }).
+  // `text` may be a function; `when` hides the line while it returns false.
+  const more = { drawing: [], revisions: [], files: [] };
+  const MORE_HEADS = { drawing: 'This drawing', revisions: 'Revisions', files: 'Files and settings' };
+  function addMore(group, line) { more[group].push(line); more[group].sort((x, y) => (x.order ?? 50) - (y.order ?? 50)); }
   function moreSheet() {
     if (app.editing) app.commitEdit();
-    const item = (name, title, text, onclick) => h('button', { class: 'choice with-icon', onclick, html: `${icon(name, 26)}<span><b>${title}</b><span>${text}</span></span>` });
-    openSheet('More', [
-      item('list', 'Markups and report', 'Everything marked on this drawing, symbol counts, and the site report.', () => app.report.open()),
-      item('search', 'Find text', 'Search every page of the drawing for a word or a number.', () => app.search.open()),
-      item('scale', 'Drawing scale', `For measuring. This page: ${scaleLabel(app.scaleOf(app.doc.pageIndex))}.`, scaleSheet),
-      item('copy', 'Compare with another revision', 'Lay an older or newer PDF of this drawing over it to see what changed.', () => app.compare.start()),
-      item('doc', 'Text to Word', 'Copy the words out of this PDF into a Word file. Layout and pictures are not kept.', () => app.search.textToWord()),
-      item('edit', 'Keyboard shortcuts', 'The same keys as Revu. F1 shows this list at any time.', () => app.keys.help()),
-      item('download', 'Back up or restore', 'Save every drawing, photo and symbol on this device as one file, or bring one back.', () => app.backup.open()),
-      item('settings', 'Settings', 'Your name on markups, and Pencil and finger behaviour.', settingsSheet),
-    ]);
+    const item = l => h('button', { class: 'choice with-icon', onclick: l.onclick, html: `${icon(l.icon, 26)}<span><b>${l.title}</b><span>${typeof l.text === 'function' ? l.text() : l.text}</span></span>` });
+    openSheet('More', Object.keys(more).flatMap(g => {
+      const lines = more[g].filter(l => !l.when || l.when());
+      return lines.length ? [h('h3', { class: 'sheet-group' }, MORE_HEADS[g]), ...lines.map(item)] : [];
+    }));
   }
+  addMore('drawing', { order: 10, icon: 'list', title: 'Markups and report', text: 'Everything marked on this drawing, symbol counts, and the site report.', onclick: () => app.report.open() });
+  addMore('drawing', { order: 20, icon: 'search', title: 'Find text', text: 'Search every page of the drawing for a word or a number.', onclick: () => app.search.open() });
+  addMore('drawing', { order: 30, icon: 'scale', title: 'Drawing scale', text: () => `For measuring. This page: ${app.scales.label(app.doc.pageIndex)}.`, onclick: () => app.ui.scaleSheet() });
+  addMore('revisions', { order: 10, icon: 'copy', title: 'Compare with another revision', text: 'Lay an older or newer PDF of this drawing over it to see what changed.', onclick: () => app.compare.start() });
+  addMore('files', { order: 10, icon: 'doc', title: 'Text to Word', text: 'Copy the words out of this PDF into a Word file. Layout and pictures are not kept.', onclick: () => app.search.textToWord() });
+  addMore('files', { order: 20, icon: 'download', title: 'Back up or restore', text: 'Save every drawing, photo and symbol on this device as one file, or bring one back.', onclick: () => app.backup.open() });
+  addMore('files', { order: 30, icon: 'edit', title: 'Keyboard shortcuts', text: 'The same keys as Revu. F1 shows this list at any time.', onclick: () => app.keys.help() });
+  addMore('files', { order: 40, icon: 'settings', title: 'Settings', text: 'Your name on markups, and Pencil and finger behaviour.', onclick: settingsSheet });
 
   // ---- settings -----------------------------------------------------------
   async function settingsSheet() {
@@ -659,5 +692,5 @@ export function initUI(app) {
   $('btn-save').addEventListener('click', () => app.files.save());
   $('btn-fit').addEventListener('click', () => app.viewer.fit());
 
-  app.ui = { refresh, toast, hint, busy, alert, choose, showHome, openSheet, closeSheet, closePop, polyBar, deliver, scaleSheet, pagesSheet, exportSheet, settingsSheet, h };
+  app.ui = { refresh, toast, hint, busy, alert, choose, showHome, openSheet, closeSheet, closePop, polyBar, deliver, scaleSheet, pagesSheet, exportSheet, settingsSheet, addMore, openPop, icon, h };
 }

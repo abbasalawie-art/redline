@@ -1,5 +1,5 @@
 // Touch, Pencil and mouse handling: what a drag or a tap does in each tool.
-import { layoutText, translate, dragHandle, TEXT_TYPES } from './shapes.js';
+import { layoutText, translate, dragHandle, TEXT_TYPES, MEASURE_TYPES, fitSketch, roundMm } from './shapes.js';
 import { normRect, simplify, clamp, polyArea, polyLength, ptsBounds } from './geometry.js';
 import { MAX_SCALE } from './viewer.js';
 
@@ -265,7 +265,13 @@ export function initTools(app) {
       else if (tool === 'text') m = { ...base, box: { ax: p.x, ay: p.y, align: 'l', w: null }, text: '' };
       else if (tool === 'pen' || tool === 'hl') m = { ...base, pts: [[p.x, p.y]] };
       else if (tool === 'cloud' && app.prefs.tools.cloud.shape === 'free') { m = { ...base, pts: [[p.x, p.y]] }; free = true; }
-      else m = { ...base, rect: { x: p.x, y: p.y, w: 0, h: 0 } };          // cloud, cloudplus, rect, ellipse
+      else if (tool === 'sketch') {
+        const mpp = app.scaleAt(page, [[p.x, p.y]]);
+        if (!mpp) { g = { kind: 'none' }; app.ui.scaleSheet(); return app.ui.toast('Set the drawing scale first'); }
+        m = { ...base, mpp, mm: { ...app.prefs.tools.sketch.mm }, rot: 0, rect: { x: p.x, y: p.y, w: 0, h: 0 } };
+        fitSketch(m);                                                      // a tap places the size last chosen
+      } else m = { ...base, rect: { x: p.x, y: p.y, w: 0, h: 0 } };        // cloud, cloudplus, rect, ellipse
+      if (MEASURE_TYPES.has(m.type)) m.mpp = app.scaleAt(page, [[p.x, p.y]]) || m.mpp;
     }
     app.select(null);
     g = { kind: 'draw', tool, m, start: p, sx: e.clientX, sy: e.clientY, free, row: tool === 'stamp' ? Math.max(1, app.prefs.tools.stamp.row || 1) : 1, rowEnd: null, guides: null };
@@ -276,7 +282,7 @@ export function initTools(app) {
       g.guides = al.guides;
     }
     if (g.guides && g.guides.length) app.renderDrafts([m, ...guideMarkups(g.guides)]);
-    else if (m.pts || FOLLOW.has(tool)) app.renderDraft(free ? { ...m, type: 'pen' } : m);
+    else if (m.pts || FOLLOW.has(tool) || tool === 'sketch') app.renderDraft(free ? { ...m, type: 'pen' } : m);
   }
 
   function updateDraw(e) {
@@ -307,6 +313,13 @@ export function initTools(app) {
       m.box.align = Math.abs(dx) < Math.abs(dy) * 0.4 ? 'c' : dx < 0 ? 'r' : 'l';
     } else if (m.type === 'text') {
       m.box.ax = p.x; m.box.ay = p.y;
+    } else if (m.type === 'sketch') {
+      if (Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < 10) return;
+      // Dragged out from a corner: the true size follows the finger, in steps of 10 mm.
+      const a = g.start, size = v => roundMm(Math.abs(v) * m.mpp * 1000);
+      m.mm = { w: size(p.x - a.x), h: size(p.y - a.y) };
+      const w = m.mm.w / 1000 / m.mpp, h = m.mm.h / 1000 / m.mpp;
+      m.rect = { x: p.x < a.x ? a.x - w : a.x, y: p.y < a.y ? a.y - h : a.y, w, h };
     } else {
       m.rect = normRect(g.start, p);
     }
@@ -335,7 +348,7 @@ export function initTools(app) {
       if (m.rect.w * s < 12 || m.rect.h * s < 8) return app.ui.toast('Tap text to retype it, or drag a box to cover something');
       return app.retype.cover(m.rect);
     }
-    if (m.rect && !FOLLOW.has(tool) && (m.rect.w * s < 10 || m.rect.h * s < 10)) return app.ui.toast('Drag a box to draw');
+    if (m.rect && !FOLLOW.has(tool) && tool !== 'sketch' && (m.rect.w * s < 10 || m.rect.h * s < 10)) return app.ui.toast('Drag a box to draw');
     if ((tool === 'arrow' || tool === 'line' || tool === 'dim') && dragPx < 10) return app.ui.toast('Drag to draw');
     if (tool === 'callout' && dragPx < 14) {
       // Just a tap: put the note up and to the right of the point.
@@ -351,6 +364,7 @@ export function initTools(app) {
       if (m.pts.length < 2) m.pts.push([m.pts[0][0] + 0.1, m.pts[0][1]]);
       m.pts = simplify(m.pts, 0.6 / s).map(q => [Math.round(q[0] * 100) / 100, Math.round(q[1] * 100) / 100]);
     }
+    app.rescale([m]);
     app.pushUndo();
     app.markups.push(m);
     if (tool === 'cloudplus') {
@@ -413,6 +427,7 @@ export function initTools(app) {
     endPoly();
     if (!enough) return app.ui.toast(closed ? 'That needs at least three corners' : 'That needs at least two points');
     m.pts = m.pts.map(q => [Math.round(q[0] * 100) / 100, Math.round(q[1] * 100) / 100]);
+    app.rescale([m]);
     app.pushUndo();
     app.markups.push(m);
     if (!app.lock) app.setTool('select');
@@ -602,14 +617,14 @@ export function initTools(app) {
         break;
       case 'move':
         app.clearDraft();
-        if (done.moved) app.changed();
+        if (done.moved) { app.rescale(done.list); app.changed(); }              // it may now sit in a view at another scale
         else if (app.tool === 'lasso') app.toggleSelect(done.m.id);            // a tap with the lasso takes it out again
         else if (done.list.length > 1) app.select(done.m.id);                  // a tap on one of several picks just that one
         else if (done.wasSel && TEXT_TYPES.has(done.m.type) && done.role === 'box') app.startEdit(done.m);
         else if (done.wasSel && done.m.type === 'pin') app.pins.open(done.m);
         break;
       case 'handle':
-        if (done.moved) app.changed();
+        if (done.moved) { app.rescale([app.getMarkup(done.m.id) || done.m]); app.changed(); }
         break;
       case 'draw': g = done; finishDraw(e); g = null; break;
       case 'lasso': finishLasso(done); break;

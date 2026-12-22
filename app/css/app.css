@@ -405,3 +405,11 @@ table.keys td:last-child { text-align: right; font-weight: 700; white-space: now
   .chip { min-width: 44px; height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) { .spinner, #layer.loading::after { animation-duration: 2s; } }
+
+/* ---- true sizes and the More list ------------------------------------- */
+.size-pick { max-width: 340px; }
+.size-pick .pop-row.wide { flex-wrap: wrap; }
+.size-pick .row { align-items: center; margin-top: 8px; }
+.size-pick input { width: 76px; min-height: 40px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--soft); color: var(--ink); font: inherit; font-size: 16px; }
+.sheet-group { margin: 18px 2px 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.sheet-group:first-child { margin-top: 2px; }
