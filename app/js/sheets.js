@@ -1,6 +1,8 @@
 // Sheet names: what each page is called, read from the PDF's bookmarks and page labels. Also the filter box and the
 // list view of the Pages sheet, and it starts the links between sheets (links.js).
 import { initLinks, placeOf } from './links.js';
+import { numberSpot, numberAt, titleSpot, titleAt, spread } from './titleblock.js';
+import { wordsFrom } from './carry.js';
 
 const MAX_BOOKMARKS = 20000;      // more than any drawing set has: stops a broken file from going on for ever
 const MAX_DEPTH = 30;
@@ -9,10 +11,11 @@ const PHONE = matchMedia('(max-width: 720px)');
 
 // ---- reading a title --------------------------------------------------------
 const CLUTTER = /^(sheets?( and views)?|views?|models?( space)?|(paper ?)?layouts? ?\d*( ?\(\d+\))?|paper ?space|bookmarks?|drawings?|untitled|new bookmark|initial view|current view|default|page ?\d*|\d{1,2}|(rev|revision|issue)[ .:_-]*([a-z]|[a-z]?\d{1,2}))$/i;
-// E102, A-101, DA-12, H01, ME-2.01, E101A, and with a space only where it cannot be a word: DA 012.
-const CODE_FIRST = /^((?:[A-Z]{1,3}[-._]?|[A-Z]{1,2} (?=\d\d))\d{1,5}(?:[.-]\d{1,3})?[A-Z]{0,2})(?![A-Z0-9])/i;
-const CODE_INSIDE = /(?:^|[^A-Z0-9])([A-Z]{1,3}[-.]?\d{2,5}(?:[.-]\d{1,3})?[A-Z]?)(?![A-Z0-9])/i;       // PLANS-E102, 2134-E102
+// E102, A-101, DA-12, H01, ME-2.01, A-0-1010, E101A, and with a space only where it cannot be a word: DA 012.
+const CODE_FIRST = /^((?:[A-Z]{1,3}[-._]?|[A-Z]{1,2} (?=\d\d))(?:\d{1,2}[.-]\d{1,5}|\d{1,5}(?:[.-]\d{1,3})?)[A-Z]{0,2})(?![A-Z0-9])/i;
+const CODE_INSIDE = /(?:^|[^A-Z0-9])([A-Z]{1,3}[-.]?(?:\d{1,2}-\d{3,5}|\d{2,5}(?:[.-]\d{1,3})?)[A-Z]?)(?![A-Z0-9])/i;       // PLANS-E102, 2134-E102
 const NUMBER_FIRST = /^(\d{3,5}[A-Z]?|0\d)(?= *[-–:_] *\S)/i;                                          // 101 - GROUND FLOOR
+const JOB_FIRST = /^(?:\d{4,6}|\d{2}-\d{3})[-_](?=[A-Z]{1,3}[-._]?\d)/i;                                    // 2134-E102, 26-007-A-0-1010
 const NOT_A_CODE = /^(rev|no|pg|vp|iso|lot|fig)[-._ ]?\d/i;
 const key = s => String(s).toUpperCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
@@ -30,7 +33,7 @@ const isClutter = s => !/[\p{L}\p{N}]/u.test(s) || CLUTTER.test(s);
 export function readTitle(raw) {
   const text = tidy(raw), none = { text, code: '', score: 0 };
   if (isClutter(text)) return none;
-  const first = !NOT_A_CODE.test(text) && (CODE_FIRST.exec(text) || NUMBER_FIRST.exec(text)), inside = first ? null : CODE_INSIDE.exec(text);
+  const first = !NOT_A_CODE.test(text) && (CODE_FIRST.exec(text.replace(JOB_FIRST, '')) || NUMBER_FIRST.exec(text)), inside = first ? null : CODE_INSIDE.exec(text);
   const m = first || (inside && !NOT_A_CODE.test(inside[1]) ? inside : null);
   if (!m) return /\p{L}{2}/u.test(text) ? { text, code: '', score: 12 } : none;
   const code = m[1].trim(), rest = text.slice(text.indexOf(m[1]) + m[1].length), named = /\p{L}{3}/u.test(rest);
@@ -150,6 +153,45 @@ export async function readSheets(pdf, wanted = () => true) {
   return { names, codes, labels: labels || null };
 }
 
+const MOST_SHEETS = 200;          // a longer PDF than this is a specification, not a set of drawings
+/**
+ * Sheets that the bookmarks and labels do not name: read the number and title off the title block. `got` is what readSheets
+ * gave, `annotsOf(page)` the annotations (AutoCAD puts some of its lettering there). Gives the same as readSheets with the
+ * gaps filled, or null if there is nothing to add.
+ */
+export async function readTitleBlocks(pdf, got, annotsOf, wanted = () => true) {
+  const count = pdf.numPages, gaps = got.codes.map((c, i) => (c ? -1 : i)).filter(i => i >= 0);
+  if (!gaps.length || count < 3 || count > MOST_SHEETS) return null;
+  const pages = new Map(), read = async i => {
+    if (!pages.has(i)) {
+      const page = await pdf.getPage(i + 1), vp = page.getViewport({ scale: 1 }), text = await page.getTextContent();
+      pages.set(i, { words: wordsFrom(text.items, await annotsOf(i), vp.transform), w: vp.width, h: vp.height });
+      await pause();
+    }
+    return pages.get(i);
+  };
+  const some = [];
+  for (const i of spread(count)) { some.push([i, await read(i)]); if (!wanted()) return null; }
+  if (some.filter(([, p]) => Math.max(p.w, p.h) > 1000).length < some.length / 2) return null;       // letters and reports, not drawings
+  const spot = numberSpot(some.map(([, p]) => p));
+  if (!spot) return null;
+  // Where the bookmarks do have a number, the spot must say the same.
+  const known = some.filter(([i]) => got.codes[i]), same = known.filter(([i, p]) => { const n = numberAt(p, spot); return n && key(n) === key(got.codes[i]); });
+  if (same.length < known.length * 0.6) return null;
+  const words = titleSpot(some.map(([, p]) => p), spot), names = got.names.slice(), codes = got.codes.slice();
+  let any = false;
+  for (const i of gaps) {
+    const p = await read(i), code = numberAt(p, spot);
+    if (!wanted()) return null;
+    if (!code) continue;
+    const title = names[i] || calm(titleAt(p, words) || '');
+    codes[i] = code;
+    names[i] = title ? `${code} - ${title}` : code;
+    any = true;
+  }
+  return any ? { ...got, names, codes } : null;
+}
+
 /**
  * After pages have been added, moved or taken out: put the page labels back on the pages they belong to. In a PDF
  * they go by position, so without this a sheet would wear its neighbour's number. `map(old page)` gives the new one, or -1.
@@ -167,7 +209,7 @@ export function initSheets(app) {
   const { h, icon } = app.ui;
 
   let now = null;                 // what has been read of the open drawing: { names, codes, labels }
-  let ready = Promise.resolve();
+  let ready = Promise.resolve(), full = Promise.resolve();        // read from bookmarks and labels; from the sheets as well
 
   app.on('close', () => { now = null; });
   app.on('doc', doc => {
@@ -176,9 +218,17 @@ export function initSheets(app) {
     ready = readSheets(pdf, wanted).catch(e => { console.warn('sheet names not read', e && e.message); return null; }).then(got => {
       if (!got || !wanted()) return;
       now = got;
-      if (!got.names.some(Boolean)) return;
-      app.emit('sheets');
-      app.ui.refresh();
+      const tell = () => { app.emit('sheets'); app.ui.refresh(); };
+      if (got.names.some(Boolean)) tell();
+      // The rest is on the sheets themselves. That takes reading them, so the page in view is drawn first.
+      full = (async () => {
+        if (got.codes.every(Boolean)) return;
+        await new Promise(r => setTimeout(r, 1200));
+        const more = wanted() && await readTitleBlocks(pdf, got, i => app.annotsOf(i, pdf), wanted).catch(e => { console.warn('title blocks not read', e && e.message); return null; });
+        if (!more || !wanted()) return;
+        now = more;
+        tell();
+      })();
     });
   });
   PHONE.addEventListener('change', () => app.ui.refresh());
@@ -256,7 +306,9 @@ export function initSheets(app) {
     });
     paint();
     // Opened before the names had been read, or straight after the pages were changed: put them in when they come.
-    if (!now) ready.then(() => { if (grid.isConnected && app.doc === doc) { relabel(); filter(); } });
+    const again = () => { if (grid.isConnected && app.doc === doc) { relabel(); filter(); } };
+    if (!now) ready.then(again);
+    ready.then(() => full).then(again);
     return h('div', { class: 'pages-find' }, h('div', { class: 'row tight' }, input, seg), none);
   }
 
@@ -269,6 +321,8 @@ export function initSheets(app) {
     /** For pages.js, before it saves an edited set: keeps each sheet's number on its own page. */
     carryLabels: async (pdf, map) => { await ready; carryLabels(app.PDFLib, pdf, now && now.labels, map); },
     get ready() { return ready; },
+    /** Also the names read off the title blocks. */
+    get full() { return ready.then(() => full); },
     get named() { return !!now && now.names.some(Boolean); },
   };
   initLinks(app);

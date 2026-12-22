@@ -364,6 +364,8 @@ export function readForeign(PDFLib, doc, pages, { only = () => true, skip = () =
     if (!only(index)) return;
     try { annots = page.node.Annots(); } catch { return; }
     if (!annots || !annots.size()) return;
+    // A page measured in units of its own (very large sheets): its markups stay part of the page.
+    try { const uu = page.node.lookup(PDFName.of('UserUnit')); if (uu && uu.asNumber && uu.asNumber() !== 1) return; } catch { /* no such thing on this page */ }
     const geo = geoOf(page.getRotation().angle, page.getCropBox());
     const list = [], byRef = new Map(), children = new Map(), threads = [];
     for (let i = 0; i < annots.size(); i++) {
@@ -424,6 +426,7 @@ export function readForeign(PDFLib, doc, pages, { only = () => true, skip = () =
     }
     for (const [top, members] of groups) if (members.length > 1) for (const m of members) m.group = `g-${top.ref.objectNumber}`;
     // Replies and statuses belong to what they were made on, however long the chain.
+    const states = new Map();                  // on Redline's own markups: every status, those set here too
     for (const e of threads) {
       let up = byRef.get(String(e.to));
       const seen = new Set([e]);
@@ -438,10 +441,11 @@ export function readForeign(PDFLib, doc, pages, { only = () => true, skip = () =
       const mark = ours.has(up.d);
       if (mark && !registry[id]) registry[id] = { own: true, page: index, replies: [] };
       if (mark && ours.has((byRef.get(String(e.to)) || {}).d) && !ours.has(e.d)) registry[id].replies.push(refId(e.ref));
+      if (mark && note.state) (states.get(id) || states.set(id, []).get(id)).push(note);
       if ((note.state || note.text) && !ours.has(e.d)) (registry[id].notes = registry[id].notes || []).push(note);
     }
     for (const [id, e] of Object.entries(registry)) if (e.own && e.page === index) {
-      const last = latest(e.notes);
+      const last = latest(states.get(id));
       if (last) e.review = { state: last.state, by: last.by, at: last.at };
       if (!e.replies.length) delete registry[id];
     }

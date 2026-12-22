@@ -1,6 +1,6 @@
 # Redline
 
-Simple PDF markup for site work on iPad and iPhone. Clouds, callouts, arrows and text; your own legend symbols as stickers; numbered pins with site photos; measuring; form filling and signing; a site report in Word, PDF or Excel. Markups save as real PDF markups that Revu can edit.
+Simple PDF markup for site work on iPad, iPhone and PC. Clouds, callouts, arrows and text; your own legend symbols as stickers; numbered pins with site photos; measuring; form filling and signing; a site report in Word, PDF or Excel. Markups save as real PDF markups that Revu can edit, and markups made in Revu can be edited here.
 
 The plan, the feature breakdown and what is next are in [PLAN.md](PLAN.md).
 
@@ -120,10 +120,10 @@ Open `http://<this PC's IP address>:5173` in Safari on the iPad. This is for a l
 | Text | Tap and type. **Retype** covers existing words (see below). |
 | Arrow | Drag. The head is at the end of the drag. The options bar switches between **Arrow**, **Line** (no head) and **Polyline** (tap each point, then Done; it can have an arrowhead on its last point). The rail button shows whichever you used last. |
 | Pen, Highlight | Draw. **Eraser**, beside Pen in the options bar, rubs out parts of pen and highlighter strokes. |
-| Shape | **Box** and **Ellipse**: drag. **Polygon**: tap each corner, then Done (or tap the first corner again). |
+| Shape | **Box** and **Ellipse**: drag. **Polygon**: tap each corner, then Done (or tap the first corner again). **To scale**: a box or oval of a true size in millimetres, such as a 600 x 600 light or an 850 x 250 board. Tap to place it at the drawing's scale, or drag out a size. |
 | Symbols | Opens the tray. Pick a symbol, then tap the drawing to place it. It keeps placing until you pick another tool. With **Row** set to a number, drag a line and that many go down along it, evenly spaced. |
 | Pin | Tap. A numbered marker appears and a sheet opens for its status, a note and photos. |
-| Measure | Length (drag), Run (tap along a cable route, then Done), Area (tap the corners) or Count (tap each item). Length, Run and Area need the drawing scale, asked for the first time. |
+| Measure | Length (drag), Run (tap along a cable route, then Done), Area (tap the corners) or Count (tap each item). The scale comes from the PDF where it has one (see Measuring). |
 | Lock | Keeps the current tool on instead of dropping back to Select. |
 
 Tapping the tool that is already on turns it off and goes back to Select. A button with a small corner mark holds more than one tool: tap it, then pick the one you want at the left of the options bar (for example Arrow, Line or Polyline). On a phone the tool row scrolls sideways.
@@ -143,6 +143,21 @@ Tapping the tool that is already on turns it off and goes back to Select. A butt
 - With several picked, the options bar changes them together (**Colour**, **Width**, **Style**, **Opacity**) and offers **Line up**, **Group**, **Copy** and **Delete**.
 - **Line up** aligns them to the left, centre, right, top, middle or bottom of the space they take up, or spaces three or more evenly across or down.
 - **Group** ties them together: from then on a tap on one picks them all and they move as one. **Ungroup** lets them go. Revu sees the same group.
+
+### Markups made in Revu
+
+A PDF that was marked up in Revu opens with those markups ready to use. Tap one to pick it, then move it, change its colour, size or words, or delete it, as if it were made here.
+
+- **Untouched markups are left exactly as Revu made them.** One that was only moved keeps everything else about it. One that was changed is written back under the same identity, so its author, date, replies and groups stay with it.
+- **Status** gives a markup one of Revu's review states: Accepted, Rejected, Cancelled, Completed. Revu shows it with who set it and when. Several can be set at once.
+- **Replies** made in Revu can be read here, not written.
+- **Put it back** returns a markup to how it was in the file.
+- Stamps, snapshots, photos, turned text and boxes with several text styles have no tool here. They can be moved, deleted, copied and given a status, as a picture.
+- Locked and hidden markups are left alone.
+
+### Tool sets from Revu
+
+**Symbols › Symbol set** also takes a Revu tool set (`.btx`) or profile (`.bpx`); on a PC you can drop it on the window. In Revu: *Tool Chest › Manage Tool Sets › Export*. Each set gets its own section in the tray. A tool that is a symbol is placed like any other, at its true size if the set has a scale. A tool that is a style (a cloud, a callout, a count) switches to that tool with its look; **My settings** in the options bar goes back to your own. Whatever cannot be brought in is listed after the import.
 
 ### Symbols, stickers and stamps
 
@@ -178,7 +193,21 @@ This cuts each row of a legend sheet (a vector PDF plotted from CAD) into a symb
 
 ### Counting
 
-**Measure › Count**, then tap each item on the drawing: every downlight, every outlet. Each tap leaves a tick and the options bar shows the running total. **Counting** names what you are counting; **New count** starts another. Tap a finished count to move it, rename it, or **Add more**.
+**Measure › Count**, then tap each item on the drawing: every downlight, every outlet. Each tap leaves a tick and the options bar shows the running total. **Counting** names what you are counting; **New count** starts another. Tap a finished count to move it, rename it, or **Add more**. In Revu it arrives as Revu's own count.
+
+### Legend with counts
+
+⋯ › **Legend with counts** puts a table on the sheet: every symbol placed and everything counted, with how many of each. It keeps itself up to date as you mark up. The options bar sets whether it covers this sheet or the whole drawing, its size, and what each line is called.
+
+### Sheets, links and layers
+
+- **Pages** and the page button show sheet names (E101, E102 and so on) where the PDF has them, and the list can be filtered by typing.
+- **Links** in the PDF work: tap one to go to that sheet, and the arrow that appears takes you back. ⋯ › *Show links on this page* lights them up.
+- ⋯ › **Layers** lists the layers the drawing was plotted with. Switch them one by one, or **Hide the background** to leave only the services. This changes the view here and the pictures in a report; an exported PDF keeps every layer.
+
+### Moving to a new revision
+
+⋯ › **Bring markups to a new revision**, and choose the new PDF. Check which sheet goes where, then every markup is put on the new drawing. If the plan has moved on the sheet, the markups move with it. A bar then steps through them one by one: keep, move or delete. The old drawing stays as it was.
 
 ### Comparing two revisions
 
@@ -190,7 +219,11 @@ This cuts each row of a legend sheet (a vector PDF plotted from CAD) into a symb
 
 ### Measuring
 
-Set the scale printed on the sheet (⋯ › *Drawing scale*), for this page or every page. If the PDF is a reduced print or has no scale, draw a Length over a dimension you know, tap it, and tap **Calibrate**. Changing the scale updates the measurements already drawn.
+Drawings plotted from CAD usually carry their true scale, and Redline uses it. The title block is read as well: if it says something else (1:100 printed on a sheet plotted at 1:50) you are told before you measure. A sheet with several views at different scales measures each view at its own.
+
+Where the PDF has no scale, the one in the title block is offered. You can also set it yourself (⋯ › *Drawing scale*), for this page or every page. If the PDF is a reduced print, draw a Length over a dimension you know, tap it, and tap **Calibrate**. Changing the scale updates the measurements already drawn.
+
+In Revu, lengths, runs, areas, sketches to scale and counts arrive as Revu's own measurements, with their values in its columns.
 
 ### Forms and signing
 
@@ -202,7 +235,7 @@ Fillable PDFs show their fields tinted blue. In Select, tap a field to type, tic
 
 ### Finding, retyping and copying text
 
-- ⋯ › **Find text** searches every page. Matches are highlighted and the bar at the top steps through them.
+- ⋯ › **Find text** searches every page, including lettering AutoCAD draws as lines (SHX fonts), where the PDF was plotted with its hidden text. Matches are highlighted and the bar at the top steps through them.
 - **Text › Retype**: tap a line of typed text and it is covered with a white patch carrying the same words, ready to change. On drawings whose text is drawn as lines, drag a box instead to cover it and type on top. The old text is covered, not removed: this is not redaction.
 - ⋯ › **Text to Word** copies the words of the PDF into a Word file. Layout, tables and pictures are not kept.
 
@@ -227,17 +260,34 @@ kits/           symbol sets made from legends (private: git ignores this folder)
 node tests/export-test.mjs tests/test-2page.pdf tests/out/check.pdf
 ```
 
-Writes every kind of markup onto a normal page and a rotated page, reads them back, and checks nothing is lost: markups, symbols, photos, the drawing scale and the page count. `tests/secured-test.mjs` does the same on an author-locked PDF, and `tests/office-test.mjs` writes a sample Word and Excel file. `tests/harness.js` drives the running app from the browser console.
+Writes every kind of markup onto a normal page and a rotated page, reads them back, and checks nothing is lost: markups, symbols, photos, the drawing scale and the page count. `tests/secured-test.mjs` does the same on an author-locked PDF (it takes an input and an output file too), and `tests/office-test.mjs` writes a sample Word and Excel file.
+
+| | |
+|---|---|
+| `tests/foreign-test.mjs` | reads an invented PDF full of Revu-style markups and compares every field |
+| `tests/originals-test.mjs` | changes them and checks what is saved |
+| `tests/native-test.mjs` | lengths, areas, sketches and counts as Revu's own measurements |
+| `tests/toolsets-test.mjs` | Revu tool sets, damaged ones included |
+| `tests/scales-test.mjs`, `tests/carry-test.mjs` | scales in a PDF; lining up two revisions |
+
+The app itself is tested in a browser of its own, with a script and pictures in `tests/out`:
+
+```powershell
+node tests/drive.mjs tests/features/basics.js
+```
+
+Add `--phone` or `--dark`. There is one script for each feature in `tests/features`.
 
 ## Limits worth knowing
 
 - Text markups cannot be turned, and characters outside standard Latin become `?`.
-- Find and Retype only see typed text. CAD drawings often draw their text as lines.
+- Find sees typed text and AutoCAD's hidden SHX text. Lettering that is only lines, with nothing hidden behind it, cannot be found.
 - Stickers you cut yourself are pictures (sharp, but not line work). Symbol sets are line work.
-- A count is saved as one stamp carrying its total, not as Revu's own count markup.
+- Replies to a markup can be read but not written. Markups Redline has no tool for (stamps, snapshots, turned text) can be moved but not restyled.
+- A count cannot sit inside a Revu group unless it is the first in it: Revu would add its ticks to another count.
 - The eraser works on pen and highlighter strokes only, and what is left of a stroke becomes strokes of its own.
 - Dashes are drawn to suit the sheet size and the line width. If a markup is restyled in Revu, Revu redraws it with its own fixed dash lengths: the same line type, a little finer on a big sheet.
-- Measurements are saved as lines and shapes carrying the value as a comment, not as Revu's own measurement markups.
+- PDFs protected by a reader of their own (some standards) can only be opened in that reader.
 - A web app cannot appear in the iOS "Open in…" menu. Open PDFs from inside Redline.
 
 ## Libraries

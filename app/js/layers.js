@@ -7,6 +7,7 @@
 // Layers of a referenced drawing (an xref) carry its name: XREF-GROUND$0$A-WALL, or XREF-GROUND|A-WALL. Together the
 // xrefs are the background.
 import { icon } from './icons.js';
+import { FullConfig } from './ocg.js';
 
 const LINE = 46;              // height of a line in the list; the same number is in layers.css
 const SPARE = 8;              // lines kept ready above and below the part in view
@@ -118,16 +119,21 @@ export function initLayers(app) {
   // pdf.js asks its settings object about each layer as it goes along the drawing steps, so one that changed under way
   // would give half a picture of each. Every change therefore makes a settings object of its own, used by all pictures
   // of that PDF until the next change. The drawing steps pdf.js keeps hold every layer, so nothing old can show.
-  const made = new WeakMap();           // pdf → { set, settings }
+  const NONE = {}, made = new WeakMap();           // pdf → { set, settings }
+  /** pdf.js's own settings, with the layers this PDF forgot to list (ocg.js). */
+  async function configOf(pdf) {
+    const oc = await pdf.getOptionalContentConfig(), lost = app.doc && app.doc.pdf === pdf && app.doc.lost;
+    return lost ? new FullConfig(oc, lost) : oc;
+  }
   async function settingsFor(pdf, set) {
-    const oc = await pdf.getOptionalContentConfig();
+    const oc = await configOf(pdf);
     const map = new Map(Object.entries(set));
     for (const [id, g] of oc) { const on = map.get(nameOf(g)); if (on !== undefined) oc.setVisibility(id, !!on, false); }
     return oc;
   }
   function renderOptions(pdf) {
-    const set = app.doc && app.doc.layers;
-    if (!pdf || !set || !Object.keys(set).length) return {};
+    const set = (app.doc && app.doc.layers) || NONE, lost = app.doc && app.doc.pdf === pdf && app.doc.lost;
+    if (!pdf || (!lost && !Object.keys(set).length)) return {};
     let m = made.get(pdf);
     if (!m || m.set !== set) {
       m = { set, settings: settingsFor(pdf, set) };
@@ -153,7 +159,7 @@ export function initLayers(app) {
     paintChip();
     reading = (async () => {
       let oc = null;
-      try { oc = await pdf.getOptionalContentConfig(); } catch (e) { console.warn('layers not read', e && e.message); }
+      try { oc = await configOf(pdf); } catch (e) { console.warn('layers not read', e && e.message); }
       if (app.doc !== doc || doc.pdf !== pdf) return;
       all = collect(oc);
       groups = grouped(all);

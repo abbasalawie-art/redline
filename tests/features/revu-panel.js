@@ -90,6 +90,22 @@ if (get('STATES')) {
   ok(!!e && app.revu.isGhost(get('STATES')), 'put back after the page was turned: unchanged again');
 }
 
+// ---- one that cannot be copied does not spoil another that leans on the same things ---
+for (let deep = 700, seen = false; !seen && deep < 9000; deep = Math.round(deep * 1.25)) {
+  const doc = await L.PDFDocument.create(), pg = doc.addPage([842, 595]), c = doc.context;
+  const put = (id, x, n) => pg.node.addAnnot(c.register(c.obj({ Type: 'Annot', Subtype: 'Stamp', F: 4, Rect: [x, 400, x + 100, 450], NM: S.of(id), Subj: S.of('Stamp'), AP: { N: n } })));
+  let inner, last;
+  for (let i = 0; i < deep; i++) {
+    last = c.register(c.stream(flag(100, 50), { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 100, 50], Resources: last ? { XObject: { X: last } } : {} }));
+    if (i === Math.round(deep * 0.6)) inner = last;
+  }
+  put('DEEP', 50, last); put('INNER', 200, inner);
+  await app.openBytes('deep.pdf', await doc.save()); await T.wait(200);
+  await app.extPics.ready(app.markups);
+  seen = !app.assets.get(get('DEEP').pic);
+  if (seen) ok(!!app.assets.get(get('INNER').pic), `one that goes too deep to copy (${deep}) has no picture, the other has its own`);
+}
+
 // ---- a box with its cloud -------------------------------------------------------------
 {
   const doc = await L.PDFDocument.create(), pg = doc.addPage([842, 595]), c = doc.context;
@@ -133,7 +149,7 @@ await T.wait(300);
 // Put it back.
 app.select(stamp); await T.wait(100);
 const steps = app.undoStack.length;
-if (look === 'phone') { await press(button('Status')); await shot(`panel-status-changed-${look}`); await press(inPop('Put it back')); } else await press(button('Put back'));
+if (innerWidth <= 1000) { await press(button('Status')); await shot(`panel-status-changed-${look}`); await press(inPop('Put it back')); } else await press(button('Put back'));
 ok(app.revu.isGhost(get(stamp)) && get(stamp).rect.y === r0.y && app.undoStack.length === steps + 1, 'Put it back: as it was in the file, in one undo step');
 app.undo(); ok(!app.revu.isGhost(get(stamp)), 'undo brings the change back'); app.redo(); await T.wait(700);
 
@@ -172,6 +188,47 @@ ok(app.revuPanel.actions([get(plain), get(stamp)]).length === 2, 'several change
 app.revuPanel.putBack([get(plain), get(stamp), get('ours')]);
 ok(app.revu.isGhost(get(plain)) && app.revu.isGhost(get(stamp)) && get(plain).review.state === 'Completed', 'both are back, and keep their status');
 
+// ---- while its words are open -----------------------------------------------------------------
+{
+  const type = (id, words) => { app.select(id); app.startEdit(get(id)); app.el.editor.value = words; app.el.editor.dispatchEvent(new Event('input')); };
+  const id = 'CALLOUTCLOSEDXXX', was = get(id).text, n = app.undoStack.length, many = app.markups.length;
+  type(id, 'Typed over it'); app.revuPanel.putBack([get(id)]); if (app.editing) app.commitEdit();
+  ok(!app.editing && get(id).text === was && app.revu.isGhost(get(id)), 'put back while typing: the first words, not the typed ones');
+  app.undo(); ok(get(id).text === 'Typed over it', 'undo brings the typed ones back');
+  app.undo(); ok(get(id).text === was && app.undoStack.length === n, 'and undo again takes them off');
+  type(id, ''); app.revuPanel.putBack([get(id)]);
+  ok(get(id) && get(id).text === was && app.markups.length === many, 'put back after all its words were rubbed out');
+  while (app.undoStack.length > n) app.undo();
+  type(id, was); app.revuPanel.setStatus([get(id)], 'Accepted'); if (app.editing) app.commitEdit();
+  ok(app.undoStack.length === n + 1 && get(id).review.state === 'Accepted', 'a status while typing is a step of its own');
+  app.undo(); ok(!get(id).review && app.undoStack.length === n, 'and undo takes it off');
+  app.pushUndo();
+  app.markups.push({ id: 'empty', page: 0, type: 'text', k: 1, color: '#e11d2a', textColor: '#e11d2a', fontSize: 12, width: 1, border: false, fill: null, opacity: 1, box: { ax: 60, ay: 60, align: 'l', w: null }, text: '' });
+  app.changed(); app.select('empty'); app.startEdit(get('empty'), true);
+  app.revuPanel.setStatus([get('empty')], 'Accepted');
+  ok(!get('empty') && app.undoStack.length === n, 'an empty new note is gone, and leaves no step behind');
+  app.select(null);
+}
+// The number of a count is in its title: the bar shows it nowhere else.
+ok(app.revuPanel.title({ id: 'x', type: 'count', by: 'A. Colleague', label: 'Downlights', pts: [[1, 1], [2, 2]] }) === 'Downlights: 2 \u00b7 A. Colleague', 'a count says how many');
+// Taken off again: the history does not end with a status it no longer has.
+{
+  const id = 'CIRCLESTATUSXXXX', had = get(id).review.state;
+  const last = () => { app.revuPanel.showReplies(get(id)); const t = $$('.rv-note').pop().textContent; app.ui.closeSheet(); return t; };
+  const first = last(); app.revuPanel.setStatus([get(id)], 'None');
+  ok(first.endsWith(had) && last().endsWith('None'), `the history of one whose status was taken off: ${had}, then None`);
+  app.undo();
+}
+// Every option can be brought clear of the buttons on the right, whatever the width.
+if (wired && look !== 'phone') {
+  const id = 'CALLOUTCLOSEDXXX', E = app.revu.entryOf(get(id)), notes = E.notes;
+  E.notes = [{ by: 'A. Colleague', at: '2026-01-01T00:00:00Z', text: 'One' }, { by: 'A. Colleague', at: '2026-01-02T00:00:00Z', text: 'Two' }];
+  app.pushUndo(); get(id).box.ax += 5; app.changed(); app.revuPanel.setStatus([get(id)], 'Completed'); app.select(id); await T.wait(80);
+  const left = $('#props .actions').getBoundingClientRect().left - $('#props').getBoundingClientRect().left, widest = Math.max(...$$('#props > .prop').map(b => b.offsetWidth));
+  ok(left > widest, `room for the options beside the buttons (${Math.round(left)} for ${widest})`);
+  E.notes = notes; app.undo(); app.undo();
+}
+
 // ---- replies ----------------------------------------------------------------------------------
 const talked = app.markups.find(m => ((app.revu.entryOf(m) || {}).notes || []).some(n => n.text && !n.state));
 ok(!!talked, 'the drawing has a markup with a reply');
@@ -183,7 +240,7 @@ e.notes = [...e.notes,
   null, 7, { by: 5, at: {}, text: ['x'] },
   { by: 'A. Colleague', at: '2026-11-02T01:00:00.000Z', text: `A long one. ${'Lights in the corridor to be moved clear of the bulkhead. '.repeat(8)}` }];
 app.select(talked.id); app.ui.refresh(); await T.wait(60);
-if (look === 'phone') { await press(button('Status')); await shot(`panel-talked-${look}`); await press(inPop('4 replies')); } else await press(button('Read'));
+if (innerWidth <= 1000) { await press(button('Status')); await shot(`panel-talked-${look}`); await press(inPop('4 replies')); } else await press(button('Read'));
 await T.wait(150);
 const said = $$('.rv-note .rv-text').map(x => x.textContent);
 ok($('.sheet-head h2').textContent === 'Replies' && said.length === 4 && said[3].startsWith('A long one'), `the replies, newest last (${said.length})`);
@@ -197,6 +254,11 @@ ok(chip && /4/.test(chip.textContent) && app.revuPanel.chip(get(stamp)) === null
 get(plain).review = { state: '<b>Odd</b> state from another program', by: 3, at: 'x' };
 const odd = app.revuPanel.actions(get(plain))[0];
 ok(!odd.querySelector('b') && odd.textContent.startsWith('<b>Odd'), 'an unknown state is shown as plain words');
+for (const state of ['__proto__', 'constructor', 'toString']) {
+  get(plain).review = { state };
+  let said = ''; try { said = app.revuPanel.actions(get(plain))[0].textContent; } catch (x) { said = `stopped: ${x.message}`; }
+  ok(said === state, `a status called ${state} does no harm (${said})`);
+}
 delete get(plain).review;
 
 app.report.open(); await T.wait(200); if ($('.rv-chip')) $('.rv-chip').scrollIntoView({ block: 'center' }); await shot(`panel-list-${look}`); app.ui.closeSheet();

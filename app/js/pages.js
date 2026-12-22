@@ -1,4 +1,5 @@
 // Page tools: turn, move, add, merge, pull out and delete pages of the open drawing.
+import { lostLayers } from './ocg.js';
 import { icon } from './icons.js';
 import { rotateQuarter } from './shapes.js';
 import { newId } from './tools.js';
@@ -57,7 +58,7 @@ export function initPages(app) {
     let revu = app.revu.remap(map, edit);
     markups.push(...more);
     if (fresh) { const r = app.revu.reread(pdf, fresh, markups, revu); markups = r.markups; revu = r.registry; }
-    await app.replaceBytes(await saveDoc(pdf), markups, at, { vps, revu });
+    await app.replaceBytes(await saveDoc(pdf), markups, at, { vps, revu, lost: lostLayers(PDFLib, pdf) });
   }
 
   /** Turn the page in view clockwise by `quarters` quarter turns (3 = one turn anticlockwise). */

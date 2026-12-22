@@ -154,7 +154,7 @@ const metaOf = () => ({
   markups: app.markups, writable: app.doc.writable, srcSize: app.doc.srcSize, form: app.doc.form, scale: app.doc.scale, job: app.doc.job,
   dirty: !!app.doc.dirty, handle: app.doc.handle || undefined, fileTime: app.doc.fileTime || undefined,
   fp: app.doc.fp || undefined, changedAt: app.doc.changedAt || undefined,
-  vps: app.doc.vps || undefined, layers: app.doc.layers || undefined, revu: app.doc.revu || undefined, carried: app.doc.carried || undefined,
+  vps: app.doc.vps || undefined, layers: app.doc.layers || undefined, lost: app.doc.lost || undefined, revu: app.doc.revu || undefined, carried: app.doc.carried || undefined,
 });
 function saveNow() {
   clearTimeout(saveTimer);
@@ -585,6 +585,7 @@ async function showDoc(meta, bytes, pdf) {
     fp: meta.fp || null, changedAt: meta.changedAt || meta.updated || null,
     vps: meta.vps || null,          // the scaled views on each page, as the PDF gives them
     layers: meta.layers || null,    // layers switched on or off here: { name: true | false }
+    lost: meta.lost || null,        // layers the PDF has but does not list (ocg.js)
     revu: meta.revu || null,        // markups made elsewhere: { id: { ref, page, pure } }
     carried: meta.carried || null,  // markups brought over from an earlier revision and still to be looked at
   };
@@ -677,6 +678,7 @@ app.openBytes = (name, bytes, { handle = null, modified = 0 } = {}) => inTurn(as
     const scaled = imp.markups.filter(m => MEASURE_TYPES.has(m.type) && m.mpp);
     if (scaled.length) meta.scale = scalesFrom(scaled, imp.vps);
     meta.vps = imp.vps;
+    meta.lost = imp.lost;
     // Markups made in Revu (or anywhere else): editable here, and left exactly as they are in the file until changed.
     const theirs = imp.foreign ? imp.foreign.markups : [];
     if (imp.foreign) { meta.markups = [...theirs, ...imp.markups]; meta.revu = imp.foreign.registry; }
@@ -733,7 +735,7 @@ app.removeStored = async id => {
  * Swap the open drawing's pages for an edited set (pages turned, added, removed, moved).
  * The markups given are already on their new pages; undo history does not survive this.
  */
-app.replaceBytes = async (bytes, markups, pageIndex, { vps = null, revu = null } = {}) => {
+app.replaceBytes = async (bytes, markups, pageIndex, { vps = null, revu = null, lost = null } = {}) => {
   const doc = app.doc, old = doc.pdf;
   if (app.editing) app.commitEdit();
   app.tools.cancelPending({ discard: true });
@@ -741,7 +743,7 @@ app.replaceBytes = async (bytes, markups, pageIndex, { vps = null, revu = null }
   touched();
   doc.pdf = await loadPdfjs(bytes, doc);
   doc.pageCount = doc.pdf.numPages;
-  doc.vps = vps; doc.revu = revu;
+  doc.vps = vps; doc.revu = revu; doc.lost = lost;
   app.markups = markups;
   app.sel = null; app.undoStack = []; app.redoStack = [];
   app.viewer.setDocument(doc.pdf);

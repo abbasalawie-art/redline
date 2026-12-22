@@ -7,6 +7,7 @@ import { icon } from './icons.js';
 import { translate, rotateQuarter, MEASURE_TYPES } from './shapes.js';
 import { clamp, ptsBounds } from './geometry.js';
 import { newId } from './tools.js';
+import { numberSpot, numberAt, spread } from './titleblock.js';
 import * as store from './store.js';
 import * as assets from './assets.js';
 
@@ -21,7 +22,7 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const NOT_A_SHEET = /^(A[0-5]|(REV|PAGE|PG|UNIT|ROOM|TYPE|ITEM|BLDG|NOTE)\d.*)$/;
 /** The sheet number in a name or a line of text: "E-101 - Ground floor" gives "E101". Null if there is none. */
 export function sheetNo(text) {
-  const re = /(^|[^A-Za-z0-9])([A-Za-z]{1,4}[-.]?\d{1,5}(?:\.\d{1,3})?[A-Za-z]?)(?![A-Za-z0-9])/g;
+  const re = /(^|[^A-Za-z0-9])([A-Za-z]{1,4}[-.]?(?:\d{1,2}-\d{3,5}|\d{1,5}(?:\.\d{1,3})?)[A-Za-z]?)(?![A-Za-z0-9])/g;
   for (let m; (m = re.exec(tidyText(text))); ) {
     const no = m[2].toUpperCase().replace(/[-.]/g, '');
     if (!NOT_A_SHEET.test(no)) return no;
@@ -390,10 +391,22 @@ export function initCarry(app) {
   async function readNumbers(oldPdf, olds, newPdf, news, marked) {
     let want = matchPages(olds, news, marked).filter(r => r.how !== 'number' && r.how !== 'name').map(r => r.page);
     if (!want.length || (want.every(i => olds[i].no) && news.every(p => p.no))) return;
-    const number = async (pdf, i, skip) => { const s = await read(pdf, i); return numberInText(s.words, s.w, s.h, skip); };
+    // The number stands in the same place on every sheet of a set. Where that place cannot be found (one or two sheets,
+    // or a title block that is only lines), the largest number near the edge has to do.
+    const spotOf = async (pdf, first) => {
+      const pages = [];
+      for (const i of [...new Set([...first, ...spread(pdf.numPages)])].slice(0, 12)) pages.push(await read(pdf, i));
+      return numberSpot(pages);
+    };
+    const oldSpot = await spotOf(oldPdf, want.slice(0, 5)), newSpot = await spotOf(newPdf, []);
+    const spotFor = pdf => (pdf === oldPdf ? oldSpot || newSpot : newSpot || oldSpot);
+    const number = async (pdf, i, skip) => {
+      const s = await read(pdf, i), spot = spotFor(pdf), at = spot && numberAt(s, spot);
+      return spot ? at && (sheetNo(at) || at) : numberInText(s.words, s.w, s.h, skip);
+    };
     // A job number can look like a sheet number too. If two sheets of a set give the same answer, it is not the answer.
     const skip = new Set(), spare = olds.map((p, i) => i).filter(i => !want.includes(i)).slice(0, 2);
-    for (let round = 0; round < 3; round++) {
+    for (let round = 0; round < 3 && !oldSpot && !newSpot; round++) {
       const times = new Map();
       for (const i of [...want.slice(0, 6), ...spare]) { const no = await number(oldPdf, i, skip); if (no) times.set(no, (times.get(no) || 0) + 1); }
       const twice = [...times].filter(([, n]) => n > 1);

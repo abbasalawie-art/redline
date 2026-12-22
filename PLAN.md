@@ -135,12 +135,27 @@ Files:
 | **Retype** | Cover a line of text with a white patch carrying the same words, ready to change. Or cover any area and type on top. |
 | **Text to Word** | The words of a PDF as a plain Word file. |
 
+### v3 (built 22 Dec 2026)
+
+Ten things found by comparing Redline with Revu 21 and with what real drawing sets carry inside them.
+
+| Feature | What it does |
+|---|---|
+| **Scale from the PDF** | Uses the scale CAD writes into the PDF, view by view, and warns when the title block says something else. |
+| **CAD text in Find** | Finds lettering AutoCAD draws as lines, through the hidden text it adds. |
+| **Layers** | The drawing's own layers on and off; one tap hides the background. |
+| **Sheet names and links** | Pages by sheet number and title; links between sheets work, with a way back. |
+| **Sketch to scale** | Boxes and ovals of a true size in millimetres. |
+| **Edit Revu's markups** | Pick, move, change, delete, list and give a status to markups made in Revu. Untouched ones stay as they are in the file. |
+| **Revu's own measurements** | Lengths, runs, areas, sketches and counts are Revu measurements when exported, and Revu's are read back. |
+| **Revu tool sets** | `.btx` and `.bpx` files in the Symbols tray. |
+| **Legend with counts** | A table on the sheet of what is placed, always up to date. |
+| **Carry markups over** | Puts the markups on the next revision, moved with the plan, and steps through them. |
+
 ### Later
 
-- Edit markups that were made in Revu, not just show them.
 - Characters outside standard Latin, and text that turns. Both need an embedded font.
 - Stickers cut on the iPad as line work rather than pictures.
-- Compare / overlay two revisions.
 - App Store build (see section 2).
 
 ## 5. Screen layout
@@ -190,6 +205,18 @@ iPad app/
       office.js         writes Word and Excel files
       backup.js         backup and restore of everything on the device
       compare.js        compare two revisions
+      carry.js          markups over to a new revision, and the check that follows
+      scales.js         scales in the PDF and in the title block
+      layers.js         the drawing's layers
+      sheets.js, links.js   sheet names; links between sheets
+      legend.js, legend-shape.js   the legend table and how it is drawn
+      foreign.js        reads markups made in Revu
+      foreign-write.js  leaves, moves or replaces them on export
+      native-measure.js Revu's own measurements and counts, written and read
+      revu.js           which markups are still as they were in the file, and hiding the originals of the others
+      revu-panel.js     status and replies
+      ext-pics.js       pictures of the markups Redline has no tool for
+      toolsets.js       Revu tool sets
       files.js          PC: open a PDF from its folder, save back into it
       keys.js           keyboard shortcuts (Revu's)
       store.js          documents, pictures, the tray and settings on the device
@@ -227,8 +254,11 @@ Coordinates are in page points as displayed (top-left origin), converted to PDF 
 | Pen, Highlighter | Ink | Pen / Highlight |
 | Rectangle, Ellipse | Square, Circle | Rectangle / Ellipse |
 | Symbol, sticker, stamp | Stamp, subject = the symbol's name | Stamp (counts by subject) |
+| Legend | Stamp, comment = its lines | Stamp |
 | Pin | Stamp, comment = number and note | Stamp |
-| Length, Run, Area | Line, PolyLine, Polygon, comment = the value | Line / Polyline / Polygon |
+| Length, Run, Area | Line, PolyLine, Polygon with `/Measure` | Length / Polylength / Area measurement |
+| Sketch to scale | Polygon with `/Measure` | Sketch to scale |
+| Count | One Polygon for each tick, grouped | Count |
 | Signature | Ink | Pen |
 
 A dashed line is written with `/BS << /S /D /D [...] >>` using exactly one of Revu's six patterns (`[2 2]`, `[3 3]`, `[4 4]`, `[4 3 2 3]`, `[4 3 16 3]`, `[8 4 4 4]`): any other pattern and Revu calls the line solid. Grouped markups point at the first of the group with `/IRT` and `/RT /Group`.

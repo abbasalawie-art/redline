@@ -1,6 +1,7 @@
 // Writes markups into a PDF (as real, editable PDF markups, or flattened into the page)
 // and reads Redline's own markups back out of a PDF it saved earlier.
 // No DOM in here: it runs the same in the browser and in Node tests.
+import { lostLayers } from './ocg.js';
 import { buildShapes, SUBJECT, textPad, photosOf, statusOf, pinColour, dashPattern, PIN_STATUS, assetIds } from './shapes.js';
 import { LINE_HEIGHT } from './text.js';
 import { nativeParts } from './native-measure.js';
@@ -178,12 +179,18 @@ export async function exportPdf(PDFLib, baseBytes, markups, opts = {}) {
 
   if (form && Object.keys(form).length) fillForm(PDFLib, doc, form, font, flatten);
 
-  // Pictures first: embedding is the one step that has to wait.
+  // Markups the drawing came with: what was not touched stays as it is, the rest is moved, replaced or taken out.
+  const matrixOf = i => (matrices && matrices[i]) || viewToPdfMatrix(pages[i].getRotation().angle, pages[i].getCropBox());
+  const theirs = registry && Object.keys(registry).length || markups.some(m => m.review)
+    ? keepOriginals(PDFLib, doc, registry, markups.filter(m => pages[m.page]), { author, date, matrixOf, flat: flatten }) : null;
+  if (theirs) for (const [g, ref] of theirs.leads) leads.set(g, ref);
+
+  // Pictures next: embedding is the one step that has to wait. What stays in the file has its own in there already.
   const pics = new Map();           // asset id → { ref, mask }
   const tints = new Map();          // "id|#colour" → ref
   const used = new Map();           // asset id → asset (everything the markups lean on)
   for (const m of markups) {
-    if (!pages[m.page]) continue;
+    if (!pages[m.page] || (theirs && theirs.plan.get(m.id) === 'keep')) continue;
     for (const id of assetIds(m)) {
       const a = asset(id);
       if (a) used.set(id, a);
@@ -206,11 +213,6 @@ export async function exportPdf(PDFLib, baseBytes, markups, opts = {}) {
     }
   }
 
-  // Markups the drawing came with: what was not touched stays as it is, the rest is moved, replaced or taken out.
-  const matrixOf = i => (matrices && matrices[i]) || viewToPdfMatrix(pages[i].getRotation().angle, pages[i].getCropBox());
-  const theirs = registry && Object.keys(registry).length || markups.some(m => m.review)
-    ? keepOriginals(PDFLib, doc, registry, markups.filter(m => pages[m.page]), { author, date, matrixOf, flat: flatten }) : null;
-  if (theirs) for (const [g, ref] of theirs.leads) leads.set(g, ref);
   if (flatten) (theirs || keepOriginals(PDFLib, doc, null, [], { author, date, matrixOf, flat: true })).flatten();
   const shared = new Map(), share = (key, make) => { if (!shared.has(key)) shared.set(key, ctx.register(make())); return shared.get(key); };
 
@@ -473,6 +475,7 @@ const textOfObj = v => { try { return v.decodeText(); } catch { return ''; } };
  *   assets     pictures and symbols the markups use: [{ id, kind, w, h, items | bytes + mime, alpha }]
  *   foreign    { markups, registry } made elsewhere: read, but left in the file (see foreign.js)
  *   vps        the scales written into the drawing, page by page (see scales.js)
+ *   lost       layers in the file that its list of layers leaves out (see ocg.js)
  *   writable   false if the file cannot be written to (viewing still works)
  *   secured    true if the author locked the PDF against changes (the export will be an unlocked copy)
  */
@@ -544,7 +547,9 @@ export async function importPdf(PDFLib, bytes, password) {
     if (e) delete e.review;
   }
   const scales = () => { try { return readScales(PDFLib, doc); } catch (e) { console.warn('scales not read', e && e.message); return null; } };
-  if (!found.length && !store && !extra) return { baseBytes: bytes, markups: [], assets: [], foreign, vps: scales(), writable: true, secured };
+  let lost = null;
+  try { lost = lostLayers(PDFLib, doc); } catch (e) { console.warn('layers not looked for', e && e.message); }
+  if (!found.length && !store && !extra) return { baseBytes: bytes, markups: [], assets: [], foreign, vps: scales(), lost, writable: true, secured };
 
   const doomed = new Set();         // objects only Redline's markups used
   const doom = ref => { if (ref instanceof PDFRef) doomed.add(ref); };
@@ -628,5 +633,5 @@ export async function importPdf(PDFLib, bytes, password) {
   for (const ref of doomed) ctx.delete(ref);
 
   const vps = scales();
-  return { baseBytes: await saveDoc(doc), markups: found, assets, foreign, vps, writable: true, secured };
+  return { baseBytes: await saveDoc(doc), markups: found, assets, foreign, vps, lost, writable: true, secured };
 }

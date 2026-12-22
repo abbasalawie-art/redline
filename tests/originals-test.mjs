@@ -170,5 +170,27 @@ ok(first.baseBytes === src && first.markups.length === 0 && F.markups.length ===
   ok(sizes.every(s => s === sizes[0]), `lengths: no scales are left behind (${sizes})`);
   ok(drift < 0.05, `lengths: 333 mm stays 333 mm (off by ${drift.toFixed(4)})`);
 }
+// 10. A colleague's status on one of Redline's own markups, taken off here, stays off.
+{
+  const box = { id: 'mine1', page: 0, color: '#ff0000', width: 2, opacity: 1, k: 1, type: 'rect', rect: { x: 50, y: 50, w: 40, h: 40 }, fill: null };
+  const doc = await load(await save(src, [box], null)), ctx = doc.context, main = annotsOf(doc).find(a => reader(PDFLib, ctx, a.d).text('NM') === 'mine1');
+  doc.getPage(0).node.addAnnot(ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Text', F: 30, Rect: [0, 0, 18, 20], IRT: main.ref, NM: PDFString.of('COLLEAGUESTATUSX'), T: PDFString.of('A. Colleague'), StateModel: PDFString.of('Review'), State: PDFString.of('Completed'), M: PDFString.of("D:20260301080000+11'00'"), CreationDate: PDFString.of("D:20260301080000+11'00'") })));
+  let back = await importPdf(PDFLib, await doc.save()), m = back.markups[0];
+  ok(m && m.review && m.review.state === 'Completed' && m.review.by === 'A. Colleague', 'own markup: a colleague\'s status is read');
+  for (let i = 0; i < 3; i++) {
+    delete m.review;
+    back = await importPdf(PDFLib, await save(back.baseBytes, [m], back.foreign.registry)); m = back.markups[0];
+    ok(m && !m.review, `own markup: status taken off, saved and opened again (${i + 1}): still off (${JSON.stringify(m && m.review)})`);
+  }
+}
+
+// 11. Pictures made only to show a markup are not put into the file with it.
+{
+  const back = await importPdf(PDFLib, src), pic = { id: 'jPICTURE', kind: 'img', mime: 'image/png', w: 1, h: 1, alpha: true, bytes: Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), c => c.charCodeAt(0)) };
+  const ms = back.foreign.markups, ext = ms.filter(m => m.type === 'ext'), size = async list => (await exportPdf(PDFLib, src, list, { font, registry: back.foreign.registry, assets: new Map([[pic.id, pic]]), matrices: null })).length;
+  ok(ext.length > 0, 'there are pictures in the test file');
+  const before = await size(ms), seen = ms.map(m => (m.type === 'ext' ? { ...m, pic: pic.id } : m)), after = await size(seen);
+  ok(after === before, `looking at a stamp does not make the file larger (${before} and ${after})`);
+}
 console.log(`${n} checks, ${bad} failed`);
 process.exit(bad ? 1 : 0);
