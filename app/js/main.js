@@ -247,15 +247,21 @@ app.nextPin = () => Math.max(0, ...app.markups.filter(m => m.type === 'pin').map
  * something made in Revu is yours, not its author's; if Redline has no tool for it, the copy is a symbol with its picture.
  */
 const THEIRS = ['by', 'made', 'review', 'cols', 'oc'];
+/** A markup Redline has no tool for, as a symbol with its picture. Null while there is no picture; any other markup as it is. */
+app.asSymbol = m => {
+  if (m.type !== 'ext') return m;
+  if (!m.pic || !assets.get(m.pic)) return null;
+  const { pic, why, ...rest } = m;
+  return { ...rest, type: 'stamp', sym: pic, name: m.subj || 'Picture', nw: m.rect.w, nh: m.rect.h, rot: m.rot || 0, tint: null };
+};
 function copiesOf(list, page = null) {
   const groupIds = new Map();
   let pin = app.nextPin();
-  const able = list.filter(m => m.type !== 'ext' || (m.pic && assets.get(m.pic)));
+  const able = list.map(app.asSymbol).filter(Boolean);
   if (able.length < list.length) app.ui.toast('Stamps and pictures from Revu cannot be copied until their picture is ready');
   return able.map(m => {
-    let c = JSON.parse(JSON.stringify(m));
+    const c = JSON.parse(JSON.stringify(m));
     for (const k of THEIRS) delete c[k];
-    if (c.type === 'ext') { const { pic, why, ...rest } = c; c = { ...rest, type: 'stamp', sym: pic, name: c.subj || 'Picture', nw: c.rect.w, nh: c.rect.h, rot: c.rot || 0, tint: null }; }
     c.id = newId();
     if (page != null) c.page = page;
     if (c.group) { if (!groupIds.has(c.group)) groupIds.set(c.group, newId()); c.group = groupIds.get(c.group); }

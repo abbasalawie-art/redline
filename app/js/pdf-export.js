@@ -99,13 +99,19 @@ function content(items, font, gsName, picName) {
   return s;
 }
 
+// pdf-lib stops for the screen after every 100 objects read and 50 written. On a set with 100 000 objects those pauses are
+// most of the time it takes: 20 seconds instead of 2.
+const parseSpeed = 1500;
+/** The PDF as bytes. Packing the objects makes a smaller file, but past this many the time it takes grows out of hand (a minute at 130 000). */
+export const saveDoc = doc => doc.save({ objectsPerTick: 1500, useObjectStreams: doc.context.indirectObjects.size < 60000 });
+
 export async function loadDoc(PDFLib, bytes, password) {
   try {
-    return await PDFLib.PDFDocument.load(bytes, { updateMetadata: false });
+    return await PDFLib.PDFDocument.load(bytes, { updateMetadata: false, parseSpeed });
   } catch (e) {
     if (!/encrypt/i.test(String(e && e.message))) throw e;
     // "Secured" PDFs usually open without a password: unlock with the empty one unless one was given.
-    const doc = await PDFLib.PDFDocument.load(bytes, { updateMetadata: false, password: password || '' });
+    const doc = await PDFLib.PDFDocument.load(bytes, { updateMetadata: false, parseSpeed, password: password || '' });
     delete doc.context.trailerInfo.Encrypt;
     doc.wasSecured = true;
     return doc;
@@ -451,7 +457,7 @@ export async function exportPdf(PDFLib, baseBytes, markups, opts = {}) {
     }
     doc.catalog.set(PDFName.of(ASSETS_KEY), ctx.obj(dict));
   }
-  return doc.save();
+  return saveDoc(doc);
 }
 
 const textOfObj = v => { try { return v.decodeText(); } catch { return ''; } };
@@ -595,5 +601,5 @@ export async function importPdf(PDFLib, bytes, password) {
   for (const ref of doomed) ctx.delete(ref);
 
   const vps = scales();
-  return { baseBytes: await doc.save(), markups: found, assets, foreign, vps, writable: true, secured };
+  return { baseBytes: await saveDoc(doc), markups: found, assets, foreign, vps, writable: true, secured };
 }

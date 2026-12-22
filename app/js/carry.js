@@ -422,7 +422,6 @@ export function initCarry(app) {
     if (!app.doc) return;
     if (app.editing) app.commitEdit();
     if (!app.markups.length) return app.ui.toast('There are no markups on this drawing yet');
-    if (app.markups.every(m => m.type === 'ext')) return app.ui.alert('Nothing to bring over', 'The only markups here are stamps or pictures made in Revu. Those cannot be brought to another drawing yet.');
     pick.click();
   }
   pick.addEventListener('change', async e => {
@@ -461,8 +460,13 @@ export function initCarry(app) {
         app.ui.busy('Looking at the new revision…');
       }
 
-      const list = app.markups.filter(m => m.type !== 'ext');
+      // Stamps and the like from Revu go along as pictures. What only means something in the old file stays there: the
+      // layer a markup is on, and its columns.
+      if (app.extPics) await app.extPics.ready(app.markups.filter(m => m.type === 'ext'));
+      if (app.doc !== doc) return;
+      const list = app.markups.map(app.asSymbol).filter(Boolean).map(({ oc, cols, ...m }) => m);
       skipped = app.markups.length - list.length;
+      if (!list.length) { app.ui.busy(null); return app.ui.alert('Nothing to bring over', 'The only markups here are stamps or pictures made in Revu, and Redline could not make a picture of them.'); }
       const marked = [...new Set(list.map(m => m.page))].filter(p => p >= 0 && p < doc.pageCount).sort((a, b) => a - b);
       const [olds, news] = [await namesIn(doc.pdf), await namesIn(pdf)];
       await readNumbers(doc.pdf, olds, pdf, news, marked);
@@ -521,7 +525,7 @@ export function initCarry(app) {
         h('div', { class: 'file-out' }, file),
         h('p', { class: 'muted' }, `${guesses ? 'Check which sheet is which, the ones with a warning first.' : 'Check that each sheet goes to the right one.'} If the plan has moved on the sheet, the markups move with it.`),
         h('div', { class: 'carry-rows' }, rows.map(line)),
-        skipped ? h('p', { class: 'muted' }, `${plural(skipped, 'stamp or picture', 'stamps or pictures')} made in Revu cannot be brought over yet. ${skipped === 1 ? 'It stays' : 'They stay'} on the old drawing.`) : null,
+        skipped ? h('p', { class: 'muted' }, `${plural(skipped, 'stamp or picture', 'stamps or pictures')} made in Revu could not be read, so ${skipped === 1 ? 'it is' : 'they are'} left out. ${skipped === 1 ? 'It stays' : 'They stay'} on the old drawing.`) : null,
         h('p', { class: 'muted' }, 'The drawing you have open stays on this device as it is.'),
         h('div', { class: 'row' }, go, h('button', { class: 'btn', onclick: () => app.ui.closeSheet() }, 'Cancel')),
       ].filter(Boolean), { wide: true, onClose: () => resolve(answer) });

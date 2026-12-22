@@ -201,7 +201,7 @@ ok(near(c2.rect.w, 100) && near(c2.rect.x, 1684 - 807 - 100, 0.1) && near(c2.rec
 const lg = app.markups.find(m => m.type === 'legend');
 ok(lg && lg.page === 2 && lg.rows.length === 2 && lg.rows.every(r => r.n > 0 || r.count > 0) && near(lg.at.x, 1684 - 927, 0.1), `the legend came along and counts its new page (${lg && JSON.stringify(lg.rows.map(r => r.label))})`);
 const their = app.markups.find(m => m.color && m.type === 'rect' && near(Math.min(m.rect.w, m.rect.h), Math.min(box.rect.w, box.rect.h), 0.1) && m.page === 2 && m.rect.y > 1100);
-ok(their && !app.revu.isGhost(their) && !app.doc.revu, 'the box from the other program is an ordinary markup now');
+ok(their && !app.revu.isGhost(their) && !(app.doc.revu || {})[their.id], 'the box from the other program is an ordinary markup now');
 app.carry.stop();
 
 // ---- a different drawing altogether: nothing lines up, and it says so

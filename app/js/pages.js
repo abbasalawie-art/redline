@@ -2,7 +2,7 @@
 import { icon } from './icons.js';
 import { rotateQuarter } from './shapes.js';
 import { newId } from './tools.js';
-import { loadDoc, importPdf } from './pdf-export.js';
+import { loadDoc, importPdf, saveDoc } from './pdf-export.js';
 import { readScales } from './scales.js';
 
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -57,7 +57,7 @@ export function initPages(app) {
     let revu = app.revu.remap(map, edit);
     markups.push(...more);
     if (fresh) { const r = app.revu.reread(pdf, fresh, markups, revu); markups = r.markups; revu = r.registry; }
-    await app.replaceBytes(await pdf.save(), markups, at, { vps, revu });
+    await app.replaceBytes(await saveDoc(pdf), markups, at, { vps, revu });
   }
 
   /** Turn the page in view clockwise by `quarters` quarter turns (3 = one turn anticlockwise). */
@@ -135,10 +135,10 @@ export function initPages(app) {
     const keep = parseRange(text, d.pageCount);
     if (!keep) return app.ui.toast('Type page numbers like 2-5, 8');
     run('Building PDF…', async () => {
-      const pdf = await PDFLib.PDFDocument.load(await app.buildPdf({ photoPages: false }), { updateMetadata: false });
+      const pdf = await loadDoc(PDFLib, await app.buildPdf({ photoPages: false }));
       for (let i = pdf.getPageCount() - 1; i >= 0; i--) if (!keep.includes(i)) pdf.removePage(i);
       await app.sheets.carryLabels(pdf, i => keep.indexOf(i));
-      const bytes = await pdf.save();
+      const bytes = await saveDoc(pdf);
       reopen = () => {};
       app.ui.deliver(bytes, app.exportName('pages'), 'application/pdf', `${keep.length} ${keep.length === 1 ? 'page' : 'pages'}, with their markups still editable.`);
     });
