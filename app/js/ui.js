@@ -567,6 +567,7 @@ export function initUI(app) {
     app.tools.cancelPending();
     if (!app.doc.writable) return alert('This PDF cannot be saved to', 'Redline can show this file but cannot write markups into it. Try re-saving it from Revu or printing it to a new PDF first.');
     const n = app.markups.length, photos = app.markups.reduce((t, m) => t + (m.type === 'pin' ? photosOf(m).length : 0), 0);
+    const asWas = app.markups.filter(app.revu.isGhost).length;
     const withPhotos = h('input', { type: 'checkbox', id: 'exp-photos', checked: true });
     const run = async flatten => {
       busy('Building PDF…');
@@ -580,7 +581,8 @@ export function initUI(app) {
       } finally { busy(null); }
     };
     openSheet('Export', [
-      h('p', { class: 'muted' }, `${n} ${n === 1 ? 'markup' : 'markups'} on ${new Set(app.markups.map(m => m.page)).size || 0} of ${app.doc.pageCount} ${app.doc.pageCount === 1 ? 'page' : 'pages'}.`),
+      h('p', { class: 'muted' }, `${n} ${n === 1 ? 'markup' : 'markups'} on ${new Set(app.markups.map(m => m.page)).size || 0} of ${app.doc.pageCount} ${app.doc.pageCount === 1 ? 'page' : 'pages'}.${asWas ? ` ${asWas} came with the file and ${asWas === 1 ? 'is' : 'are'} unchanged: an editable copy keeps ${asWas === 1 ? 'it' : 'them'} exactly as Revu made ${asWas === 1 ? 'it' : 'them'}.` : ''}`),
+      Object.values(app.doc.layers || {}).includes(false) ? h('p', { class: 'muted' }, 'Layers you turned off are only hidden here. They are still in the exported file.') : null,
       photos ? h('label', { class: 'switch', for: 'exp-photos' }, withPhotos, h('span', {}, `Add a page at the back for each photo (${photos})`)) : null,
       h('button', { class: 'choice', onclick: () => run(false) }, h('b', {}, 'Editable markups'), h('span', {}, 'Best for sending to the office. Revu can move, restyle and reply to each markup.')),
       h('button', { class: 'choice', onclick: () => run(true) }, h('b', {}, 'Flattened'), h('span', {}, 'Markups are burnt into the page. Nobody can move or remove them.')),
