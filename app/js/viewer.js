@@ -20,7 +20,7 @@ export function createViewer(els, onView, hooks = {}) {
   const { stage, layer, base, detail, svg } = els;
   const view = { scale: 1, tx: 0, ty: 0 };
   let pdf = null, page = null, W = 1, H = 1, baseScale = 1, fitScale = 1;
-  let gen = 0, baseTask = null, detailTask = null, settleTimer = 0;
+  let gen = 0, baseTask = null, detailTask = null, overTask = null, settleTimer = 0;
   let pageIdx = 0, other = null;          // `other`: { pdf, map } a second PDF laid over this one, to show what changed
   const options = src => (hooks.options ? hooks.options(src) : {});
   const info = new Map();     // page index → { w, h, k, matrix }
@@ -98,8 +98,8 @@ export function createViewer(els, onView, hooks = {}) {
   }
 
   function cancelTasks() {
-    for (const t of [baseTask, detailTask]) { try { t && t.cancel(); } catch { /* already done */ } }
-    baseTask = detailTask = null;
+    for (const t of [baseTask, detailTask, overTask]) { try { t && t.cancel(); } catch { /* already done */ } }
+    baseTask = detailTask = overTask = null;
     clearTimeout(settleTimer);
   }
 
@@ -133,7 +133,8 @@ export function createViewer(els, onView, hooks = {}) {
     const octx = off.getContext('2d', { alpha: false, willReadFrequently: true });
     octx.fillStyle = '#fff';
     octx.fillRect(0, 0, off.width, off.height);
-    await op.render({ canvas: off, canvasContext: octx, viewport: op.getViewport(at), ...options(cmp.pdf) }).promise;
+    overTask = op.render({ canvas: off, canvasContext: octx, viewport: op.getViewport(at), ...options(cmp.pdf) });
+    await overTask.promise;
     if (other !== cmp) return;
     const A = ctx.getImageData(0, 0, canvas.width, canvas.height), B = octx.getImageData(0, 0, off.width, off.height).data, d = A.data;
     for (let i = 0; i < d.length; i += 4) {

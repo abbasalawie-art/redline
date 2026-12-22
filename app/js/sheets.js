@@ -165,7 +165,6 @@ export function carryLabels(PDFLib, pdf, labels, map) {
 // ---- in the app -------------------------------------------------------------
 export function initSheets(app) {
   const { h, icon } = app.ui;
-  document.head.append(h('link', { rel: 'stylesheet', href: new URL('../css/sheets.css', import.meta.url).href }));
 
   let now = null;                 // what has been read of the open drawing: { names, codes, labels }
   let ready = Promise.resolve();

@@ -280,7 +280,6 @@ const RATIOS = [10, 20, 25, 50, 100, 200, 250, 500, 1000];
 
 export function initScales(app) {
   const { h } = app.ui, $ = id => document.getElementById(id), wait = ms => new Promise(r => setTimeout(r, ms));
-  document.head.append(h('link', { rel: 'stylesheet', href: new URL('../css/scales.css', import.meta.url).href }));
 
   let toPdf = new Map();          // page → its view-to-PDF matrix, needed to tell which view a point is in
   let printed = new Map();        // page → promise of { said, paper, info }
@@ -690,7 +689,7 @@ export function initScales(app) {
     if (measuring()) onMeasure(true);
   });
   app.on('props', ({ type, actions, act }) => { if (MEASURE_TYPES.has(type) && warn(app.doc.pageIndex)) actions.unshift(act('warn', 'Check scale', () => ask(app.doc.pageIndex), 'danger')); });
-  app.ui.scaleSheet = open;
+  app.ui.scaleSheet = open;              // the name the tools and the options bar know it by
 
   app.scales = { ofPage, at, label, views, onMeasure: () => onMeasure(), open, ensure, warn, check, calibrate, printed: i => printedOf(i).then(p => p.said) };
 }

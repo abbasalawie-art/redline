@@ -133,7 +133,7 @@ export function initPins(app) {
           h('img', { src: a.url, alt: 'Photo for this pin' }),
           h('div', { class: 'row tight' },
             h('button', { class: 'btn slim', onclick: () => { keepNote(); redraw(a.id); } }, 'Draw on it'),
-            h('button', { class: 'btn slim danger', onclick: () => { keepNote(); edit(m, x => setPhotos(x, photosOf(x).filter(p => p !== a.id))); main(); } }, 'Remove'))))) : null,
+            h('button', { class: 'btn slim danger', onclick: () => { keepNote(); edit(m, x => setPhotos(x, photosOf(x).filter(p => p !== a.id))); main(); } }, 'Remove'))))) : '',
         h('div', { class: 'row' },
           h('button', { class: 'btn', html: `${icon('camera', 22)}<span>${photos.length ? 'Another photo' : 'Take photo'}</span>`, onclick: () => { keepNote(); $('file-camera').click(); } }),
           h('button', { class: 'btn', html: `${icon('photo', 22)}<span>Choose photo</span>`, onclick: () => { keepNote(); library.click(); } })),

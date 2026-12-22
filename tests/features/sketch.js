@@ -1,9 +1,11 @@
+const R = 0.0254 / 72;
+await T.fresh('/tests/test-features-b.pdf');           // its first sheet has no scale of its own
+await T.wait(600);
+app.setTool('sketch'); await T.wait(700);
+ok(!document.getElementById('sheet').hidden, 'no scale yet: something is asked first');
+app.ui.closeSheet();
 await T.fresh('/tests/test-features.pdf');
 await T.wait(600);
-const R = 0.0254 / 72;
-app.setTool('sketch'); await T.wait(100);
-ok(!document.getElementById('sheet').hidden, 'no scale yet: the scale sheet opens');
-app.ui.closeSheet();
 app.setScale(R * 100, false);
 app.setTool('sketch'); await T.wait(80);
 await shot('sketch-bar');

@@ -77,7 +77,7 @@ function content(items, font, gsName, picName) {
       const eo = it.eo ? '*' : '';
       s += it.fill && it.stroke ? `B${eo}\n` : it.fill ? `f${eo}\n` : 'S\n';
     } else {
-      s += `BT\n/Helv ${num(it.size)} Tf\n${rgbOps(it.color)} rg\n`;
+      s += `BT\n/${it.bold ? 'HelvB' : 'Helv'} ${num(it.size)} Tf\n${rgbOps(it.color)} rg\n`;
       let R = null;
       if (it.rot) {
         const a = (it.rot * Math.PI) / 180, cs = Math.cos(a), sn = Math.sin(a);
@@ -306,11 +306,11 @@ export async function exportPdf(PDFLib, baseBytes, markups, opts = {}) {
         d.InkList = part.strokes.map(verts);
         d.BS = bs;
         if (part.highlight) d.BM = 'Multiply';
-      } else if (part.kind === 'stamp' || part.kind === 'pin' || part.kind === 'count') {
+      } else if (part.kind === 'stamp' || part.kind === 'pin' || part.kind === 'count' || part.kind === 'legend') {
         d.Subtype = 'Stamp';
-        d.Name = part.kind === 'pin' ? 'Pin' : part.kind === 'count' ? 'Count' : 'Symbol';
+        d.Name = part.kind === 'pin' ? 'Pin' : part.kind === 'count' ? 'Count' : part.kind === 'legend' ? 'Legend' : 'Symbol';
         const state = part.kind === 'pin' && statusOf(m) !== 'open' ? ` (${PIN_STATUS[statusOf(m)].label})` : '';
-        const note = part.kind === 'pin' ? `${m.n}${state}${m.note ? `: ${m.note}` : ''}` : part.kind === 'count' ? part.total : (m.name || '');
+        const note = part.kind === 'pin' ? `${m.n}${state}${m.note ? `: ${m.note}` : ''}` : part.kind === 'count' ? part.total : part.kind === 'legend' ? part.text : (m.name || '');
         if (note) d.Contents = PDFHexString.fromText(note);
         if (part.kind === 'stamp' && m.name) subject = m.name;
         if (part.kind === 'count' && m.label) subject = m.label;

@@ -1,6 +1,6 @@
 // Typing into a text box: a real text field laid exactly over the markup.
 import { layoutText, textPad } from './shapes.js';
-import { LINE_HEIGHT } from './text.js';
+import { LINE_HEIGHT, ASCENT } from './text.js';
 
 export function initEditor(app) {
   const ta = app.el.editor;
@@ -15,8 +15,10 @@ export function initEditor(app) {
     // always laid out at 16 px or more and shrunk with a transform when zoomed out.
     const S = Math.max(v.scale, 16 / m.fontSize);
     const inner = m.box.w != null ? m.box.w - 2 * pad : m.fontSize * 18;
-    const at = app.viewer.toStage(tb.x, tb.y);
+    const at = app.viewer.toStage(tb.x, tb.lines[0].y - ASCENT * tb.size - pad);
     Object.assign(ta.style, {
+      fontWeight: m.bold ? 'bold' : 'normal',
+      textAlign: m.talign || 'left',
       fontSize: `${m.fontSize * S}px`,
       lineHeight: String(LINE_HEIGHT),
       padding: `${pad * S}px`,

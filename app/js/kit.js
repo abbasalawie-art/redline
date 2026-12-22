@@ -230,6 +230,7 @@ export function initKit(app) {
       h('button', { class: 'btn slim', html: `${icon('snip', 20)}<span>New sticker</span>`, onclick: () => { app.ui.closeSheet(); app.setTool('snip'); app.ui.hint('Drag a box around what you want as a sticker'); } }),
       h('button', { class: 'btn slim', html: `${icon('photo', 20)}<span>Picture</span>`, onclick: () => $('file-photo').click() }),
       h('button', { class: 'btn slim', html: `${icon('download', 20)}<span>Symbol set</span>`, onclick: () => $('file-kit').click() }),
+      h('button', { class: 'btn slim', html: `${icon('legend', 20)}<span>Add legend</span>`, onclick: () => app.legend.add() }),
       editBtn);
     draw();
     app.ui.openSheet('Symbols', [bar, body], { wide: true, onClose: () => { editing = false; } });

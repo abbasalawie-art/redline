@@ -49,6 +49,7 @@ export function initPages(app) {
     const vps = app.doc.vps ? [] : null;
     if (vps) app.doc.vps.forEach((v, k) => { const p = map(k); if (p >= 0) vps[p] = v; });
     for (let k = 0; vps && k < pdf.getPageCount(); k++) vps[k] = vps[k] || null;
+    await app.sheets.carryLabels(pdf, map);               // a sheet keeps its number when it moves
     await app.replaceBytes(await pdf.save(), markups, at, { vps, revu: app.revu.remap(map, app.markups, markups) });
   }
 
@@ -120,6 +121,7 @@ export function initPages(app) {
     run('Building PDF…', async () => {
       const pdf = await PDFLib.PDFDocument.load(await app.buildPdf({ photoPages: false }), { updateMetadata: false });
       for (let i = pdf.getPageCount() - 1; i >= 0; i--) if (!keep.includes(i)) pdf.removePage(i);
+      await app.sheets.carryLabels(pdf, i => keep.indexOf(i));
       const bytes = await pdf.save();
       reopen = () => {};
       app.ui.deliver(bytes, app.exportName('pages'), 'application/pdf', `${keep.length} ${keep.length === 1 ? 'page' : 'pages'}, with their markups still editable.`);

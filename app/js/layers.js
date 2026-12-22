@@ -68,7 +68,6 @@ function idsOn(page, OPS) {
 
 export function initLayers(app) {
   const { h } = app.ui, stage = app.el.stage;
-  document.head.append(h('link', { rel: 'stylesheet', href: new URL('../css/layers.css', import.meta.url).href }));
 
   let all = null, groups = [];          // the layers of app.doc and their groups; null while they are being read
   let reading = Promise.resolve();

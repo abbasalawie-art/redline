@@ -146,6 +146,8 @@ export function initKeys(app) {
     ['View', ['PageUp', 'Ctrl+Left'], 'Previous page', () => page(app.doc.pageIndex - 1)()],
     ['View', ['Home', 'Ctrl+Home'], 'First page', () => page(0)()],
     ['View', ['End', 'Ctrl+End'], 'Last page', () => page(app.doc.pageCount - 1)()],
+    ['View', ['Alt+Left'], 'Back to where a link was tapped', () => app.links.back()],
+    ['View', ['Alt+Right'], 'Forward again', () => app.links.forward()],
     ['View', ['Ctrl+F', 'Alt+1'], 'Search', () => app.search.open()],
     ['View', ['F3'], 'Next match', () => app.search.step(1)],
     ['View', ['Shift+F3'], 'Previous match', () => app.search.step(-1)],

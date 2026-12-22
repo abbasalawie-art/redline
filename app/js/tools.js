@@ -235,11 +235,12 @@ export function initTools(app) {
         const c = { x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps };
         for (const m of hereMarkups()) {
           if (m.type !== 'pen' && m.type !== 'hl') continue;
-          const left = eraseStroke(m.pts, c, r + m.width / 2);
-          if (!left) continue;
+          const strokes = [m.pts, ...(m.more || [])], cut = strokes.map(s => eraseStroke(s, c, r + m.width / 2));
+          if (!cut.some(Boolean)) continue;
+          const left = strokes.flatMap((s, j) => cut[j] || [s]);
           if (!g.hit) { g.hit = true; app.pushUndo(); }
           // What is left of the stroke becomes strokes of its own. Crumbs smaller than the line is wide are dropped.
-          const keep = left.filter(q => polyLength(q, false) > m.width * 0.6).map(q => ({ ...clone(m), id: newId(), pts: q.map(v => [r2(v[0]), r2(v[1])]) }));
+          const keep = left.filter(q => polyLength(q, false) > m.width * 0.6).map(q => ({ ...clone(m), more: undefined, id: newId(), pts: q.map(v => [r2(v[0]), r2(v[1])]) }));
           app.markups.splice(app.markups.indexOf(m), 1, ...keep);
           app.dropOne(m.id);
           for (const k of keep) app.renderOne(k);
@@ -450,6 +451,7 @@ export function initTools(app) {
     if (!poly) {
       const tool = app.tool;
       poly = { tool, closed: !OPEN.has(tool), m: { id: newId(), page: app.doc.pageIndex, type: tool, ...app.newStyle(tool), pts: [[p.x, p.y]] } };
+      if (MEASURE_TYPES.has(tool)) poly.m.mpp = app.scaleAt(poly.m.page, poly.m.pts) || poly.m.mpp;
       app.select(null);
       app.ui.polyBar(true);
       app.ui.hint(poly.closed ? 'Tap each corner, then Done' : tool === 'path' ? 'Tap along the run, then Done' : 'Tap each point, then Done');
@@ -615,8 +617,12 @@ export function initTools(app) {
       case 'pan':
         if (!done.moved && done.pick) app.select(done.pick);
         else if (!done.moved && done.field) app.forms.tap(done.field);
-        else if (!done.moved && done.link && app.links && !app.picked().length) app.links.tap(done.link);
-        else if (!done.moved && done.deselect) app.select(null);
+        else if (!done.moved && done.link && !app.picked().length) app.links.tap(done.link);
+        else if (!done.moved && done.deselect) {
+          const had = app.picked().length;
+          app.select(null);
+          if (!had) app.links.tapAt(e);                   // a finger that just missed a small link
+        }
         app.viewer.settle();
         break;
       case 'polytap':

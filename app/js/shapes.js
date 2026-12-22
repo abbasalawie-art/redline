@@ -50,7 +50,8 @@ export const pinColour = m => PIN_STATUS[statusOf(m)].color || m.color;
 /** A pin's photos. Older drawings kept a single one under `photo`. */
 export const photosOf = m => (Array.isArray(m.photos) ? m.photos : m.photo ? [m.photo] : []);
 
-export const textPad = m => Math.max(3, m.fontSize * 0.25);
+/** Room between the box and its words. A text box out of Revu brings its own (`pad`), so its lines break where they did there. */
+export const textPad = m => m.pad ?? Math.max(3, m.fontSize * 0.25);
 const fillAlpha = m => m.opacity * (m.fillOpacity ?? 1);
 const isWhite = c => /^#f{3}(f{3})?$/i.test(c || '');
 
@@ -77,7 +78,7 @@ export function fmtSize(mm) {
 export function assetIds(m) {
   if (m.type === 'stamp') return m.sym ? [m.sym] : [];
   if (m.type === 'pin') return photosOf(m);
-  if (m.type === 'legend') return (m.rows || []).map(r => r.sym).filter(Boolean);
+  if (m.type === 'legend') return (Array.isArray(m.rows) ? m.rows : []).map(r => r && r.sym).filter(Boolean);
   if (m.type === 'ext') return m.pic ? [m.pic] : [];
   return [];
 }
@@ -117,19 +118,26 @@ export function fitSketch(m) {
 /** A size taken off the sheet, in mm, to the nearest 10 (nearest 1 for small things). */
 export const roundMm = v => Math.max(1, v >= 200 ? Math.round(v / 10) * 10 : Math.round(v));
 
-/** Where the text box sits and how its text breaks. */
+/**
+ * Where the text box sits and how its text breaks. Beside the words and their size a text box may have:
+ * bold; talign 'center' | 'right'; valign 'middle'; and box.h, a height it does not go below.
+ */
 export function layoutText(m, font) {
-  const size = m.fontSize, pad = textPad(m), lh = size * LINE_HEIGHT;
+  const size = m.fontSize, pad = textPad(m), lh = size * LINE_HEIGHT, bold = !!m.bold;
   const fixed = m.box.w != null;
   const maxInner = Math.max(size, fixed ? m.box.w - 2 * pad : size * 18);
-  const strs = font.wrap(m.text || '', size, maxInner);
-  const inner = fixed ? maxInner : Math.max(size * 1.5, ...strs.map(s => font.width(s, size)));
-  const w = inner + 2 * pad, h = strs.length * lh + 2 * pad;
+  const strs = font.wrap(m.text || '', size, maxInner + 0.02, bold);
+  const inner = fixed ? maxInner : Math.max(size * 1.5, ...strs.map(s => font.width(s, size, bold)));
+  const need = strs.length * lh + 2 * pad, h = Math.max(need, m.box.h || 0);
+  const w = inner + 2 * pad;
   const x = m.box.align === 'r' ? m.box.ax - w : m.box.align === 'c' ? m.box.ax - w / 2 : m.box.ax;
   const y = m.box.ay - pad - lh / 2;
   return {
     x, y, w, h, pad, size, lh,
-    lines: strs.map((s, i) => ({ s, x: x + pad, y: y + pad + ASCENT * size + i * lh })),
+    lines: strs.map((s, i) => {
+      const spare = m.talign ? inner - font.width(s, size, bold) : 0;
+      return { s, x: x + pad + (m.talign === 'center' ? spare / 2 : m.talign === 'right' ? spare : 0), y: y + pad + (m.valign === 'middle' ? (h - need) / 2 : 0) + ASCENT * size + i * lh };
+    }),
   };
 }
 
@@ -137,9 +145,9 @@ const path = (d, o) => ({ t: 'path', d, stroke: null, fill: null, w: 1, opacity:
 
 function textBoxItems(m, tb) {
   const items = [], d = G.rectPath(tb);
-  if (m.fill) items.push(path(d, { fill: m.fill, opacity: m.opacity }));
+  if (m.fill) items.push(path(d, { fill: m.fill, opacity: fillAlpha(m) }));
   if (m.border) items.push(path(d, { stroke: m.color, w: m.width, opacity: m.opacity, join: 'miter' }));
-  items.push({ t: 'text', lines: tb.lines, size: tb.size, color: m.textColor, opacity: m.opacity });
+  items.push({ t: 'text', lines: tb.lines, size: tb.size, color: m.textColor, opacity: m.opacity, bold: !!m.bold });
   return items;
 }
 
@@ -156,7 +164,12 @@ function leaderItems(m, pts, head, dash = null) {
   return items;
 }
 
+/** What draws a shape's outline. Revu's shapes may have a width of 0, which means no outline at all. */
+const outline = (m, d, more = {}) => (m.width > 0 ? [path(d, { stroke: m.color, w: m.width, opacity: m.opacity, ...more })] : []);
+
+/** How big a cloud's bumps are. A cloud out of Revu keeps the size it had there (`bump`, Revu's own figure: about 4.3 points each). */
 export function bumpRadius(m) {
+  if (m.bump > 0) return G.clamp(4.32 * m.bump, 1, 200);
   const r = m.pts ? G.ptsBounds(m.pts) : m.rect;
   return G.clamp(Math.min(r.w, r.h) * 0.3, 3, 8.4 * m.k);
 }
@@ -273,7 +286,7 @@ export function buildShapes(m, font, assets) {
     const c = G.cloud(poly, bumpRadius(m));
     const items = [];
     if (m.fill) items.push(path(c.fill, { fill: m.fill, opacity: fillAlpha(m) }));
-    items.push(path(c.stroke, { stroke: m.color, w: m.width, opacity: m.opacity }));
+    items.push(...outline(m, c.stroke));
     parts.push({ kind: 'cloud', items, bbox: bounds(items), poly });
     if (m.pts) vertexHandles(m.pts); else rectHandles(m.rect);
     return c;
@@ -287,11 +300,11 @@ export function buildShapes(m, font, assets) {
       const c = cloudPart();
       if (m.box) {
         textBox = layoutText(m, font);
-        const lead = G.cloudLeader(c.tips, textBox);
-        const noteItems = textBoxItems({ ...m, fill: null }, textBox).map(it => ({ ...it, role: 'box' }));
+        const lead = m.lead ? null : G.cloudLeader(c.tips, textBox);
+        const noteItems = textBoxItems({ ...m, fill: m.boxFill || null, fillOpacity: 1 }, textBox).map(it => ({ ...it, role: 'box' }));
         let leader = null;
-        if (lead) {
-          leader = [lead.tip, lead.anchor];
+        if (lead || m.lead) {
+          leader = m.lead ? m.lead.map(p => ({ x: p[0], y: p[1] })) : [lead.tip, lead.anchor];
           noteItems.unshift(...leaderItems(m, leader, m.head));
         }
         parts.push({ kind: 'freetext', items: noteItems, bbox: bounds(noteItems, [textBox]), textBox, leader, head: m.head, callout: true });
@@ -301,7 +314,8 @@ export function buildShapes(m, font, assets) {
     }
     case 'callout': {
       textBox = layoutText(m, font);
-      const lead = G.calloutLeader(m.tip, textBox, 22 * m.k);
+      // `lead` = the knee and the end at the box as Revu had them, kept until the box or the tip is moved on its own.
+      const lead = m.lead ? { tip: m.tip, knee: { x: m.lead[0][0], y: m.lead[0][1] }, anchor: { x: m.lead[1][0], y: m.lead[1][1] } } : G.calloutLeader(m.tip, textBox, 22 * m.k);
       const items = textBoxItems(m, textBox).map(it => ({ ...it, role: 'box' }));
       let leader = null;
       if (lead) {
@@ -329,10 +343,11 @@ export function buildShapes(m, font, assets) {
     case 'pen':
     case 'hl': {
       const hl = m.type === 'hl';
-      const items = [path(G.inkPath(m.pts), {
+      const strokes = [m.pts, ...(m.more || [])];            // Revu can keep several strokes in one markup
+      const items = strokes.map(s => path(G.inkPath(s), {
         stroke: m.color, w: m.width, opacity: m.opacity, blend: hl ? 'multiply' : null, cap: hl ? 'butt' : 'round',
-      })];
-      parts.push({ kind: 'ink', items, bbox: bounds(items), strokes: [m.pts], highlight: hl });
+      }));
+      parts.push({ kind: 'ink', items, bbox: bounds(items), strokes, highlight: hl });
       break;
     }
     case 'sig': {
@@ -349,7 +364,7 @@ export function buildShapes(m, font, assets) {
       const d = m.type === 'rect' ? G.rectPath(m.rect) : G.ellipsePath(m.rect);
       const items = [];
       if (m.fill) items.push(path(d, { fill: m.fill, opacity: fillAlpha(m) }));
-      items.push(path(d, { stroke: m.color, w: m.width, opacity: m.opacity, join: 'miter', ...dashed(m) }));
+      items.push(...outline(m, d, { join: 'miter', ...dashed(m) }));
       parts.push({ kind: m.type, items, bbox: bounds(items), rect: m.rect });
       rectHandles(m.rect);
       break;
@@ -365,7 +380,7 @@ export function buildShapes(m, font, assets) {
     case 'polygon': {
       const d = G.polyPath(m.pts, true), items = [];
       if (m.fill) items.push(path(d, { fill: m.fill, opacity: fillAlpha(m) }));
-      items.push(path(d, { stroke: m.color, w: m.width, opacity: m.opacity, ...dashed(m) }));
+      items.push(...outline(m, d, dashed(m)));
       parts.push({ kind: 'polygon', items, bbox: bounds(items), pts: m.pts });
       vertexHandles(m.pts);
       break;
@@ -492,6 +507,8 @@ export function buildShapes(m, font, assets) {
       break;
     }
   }
+  // A shape used as a highlighter: the drawing shows through its colour.
+  if (m.mult) for (const p of parts) for (const it of p.items) if (it.t === 'path') it.blend = 'multiply';
   const bbox = parts.map(p => p.bbox).reduce(union);
   return { parts, bbox, textBox, handles, k: m.k || 1 };
 }
@@ -499,18 +516,19 @@ export function buildShapes(m, font, assets) {
 /** Move a markup. `what` = 'box' moves only the text box of a callout / cloud+. */
 export function translate(m, dx, dy, what) {
   const mv = p => { p.x += dx; p.y += dy; };
-  if (what === 'box' && m.box && (m.type === 'callout' || m.type === 'cloudplus')) { m.box.ax += dx; m.box.ay += dy; return; }
+  if (what === 'box' && m.box && (m.type === 'callout' || m.type === 'cloudplus')) { m.box.ax += dx; m.box.ay += dy; delete m.lead; return; }
   if (m.rect) mv(m.rect);
   if (m.box) { m.box.ax += dx; m.box.ay += dy; }
   if (m.tip) mv(m.tip);
   if (m.p) mv(m.p);
   if (m.at) mv(m.at);
   if (m.p1) { mv(m.p1); mv(m.p2); }
-  if (m.pts) for (const p of m.pts) { p[0] += dx; p[1] += dy; }
+  for (const list of [m.pts, m.lead, ...(m.more || [])]) if (list) for (const p of list) { p[0] += dx; p[1] += dy; }
 }
 
 /** Drag one handle to a new position. */
 export function dragHandle(m, id, p, tb) {
+  if (m.lead) delete m.lead;                                  // the line from the box finds its own way again
   if (id === 'tip') { m.tip = { x: p.x, y: p.y }; return; }
   if (id === 'p1' || id === 'p2') { m[id] = { x: p.x, y: p.y }; return; }
   if (id[0] === 'v' && m.pts) { m.pts[Number(id.slice(1))] = [p.x, p.y]; return; }
@@ -571,5 +589,8 @@ export function rotateQuarter(m, W, H) {
   if (m.type === 'sig') m.strokes = m.strokes.map(s => s.map(p => [1 - p[1], p[0]]));
   if (m.box) { const a = f({ x: m.box.ax, y: m.box.ay }); m.box.ax = a.x; m.box.ay = a.y; }
   for (const key of ['tip', 'p', 'at', 'p1', 'p2']) if (m[key]) m[key] = f(m[key]);
-  if (m.pts) m.pts = m.pts.map(p => [H - p[1], p[0]]);
+  const turn = list => list.map(p => [H - p[1], p[0]]);
+  if (m.pts) m.pts = turn(m.pts);
+  if (m.lead) m.lead = turn(m.lead);
+  if (m.more) m.more = m.more.map(turn);
 }

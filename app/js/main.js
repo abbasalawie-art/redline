@@ -263,6 +263,7 @@ app.duplicateSelected = () => {
   app.pushUndo();
   const copies = copiesOf(src);
   for (const c of copies) translate(c, 14 * c.k, 14 * c.k);
+  app.rescale(copies);
   app.markups.push(...copies);
   picks = copies.map(c => c.id);
   app.changed();
@@ -282,6 +283,7 @@ app.paste = inPlace => {
     const cx = clamp((st.width / 2 - v.tx) / v.scale, 0, s.w), cy = clamp((st.height / 2 - v.ty) / v.scale, 0, s.h);
     for (const c of copies) translate(c, cx - (b.x + b.w / 2), cy - (b.y + b.h / 2));
   }
+  app.rescale(copies);
   app.pushUndo();
   app.markups.push(...copies);
   if (app.tool !== 'select' && app.tool !== 'lasso') app.setTool('select');
@@ -295,6 +297,7 @@ app.nudge = (dx, dy) => {
   if (!ms.length) return;
   app.pushUndo();
   for (const m of ms) translate(m, dx, dy);
+  app.rescale(ms);
   app.changed();
 };
 /** Move what is picked in front of or behind the other markups on its page: 'up', 'down', 'front' or 'back'. */
@@ -353,6 +356,7 @@ app.align = how => {
     const dy = how === 'top' ? all.y - box.y : how === 'bottom' ? all.y + all.h - box.y - box.h : how === 'middle' ? all.y + all.h / 2 - box.y - box.h / 2 : 0;
     for (const m of members) translate(m, dx, dy);
   }
+  app.rescale(ps.flatMap(p => p.members));
   app.changed();
 };
 /** Space what is picked evenly between the two outermost: 'across' or 'down'. */
@@ -365,6 +369,7 @@ app.spread = dir => {
   const first = mid(ps[0]), step = (mid(ps[ps.length - 1]) - first) / (ps.length - 1);
   app.pushUndo();
   ps.forEach((p, i) => { const d = first + step * i - mid(p); for (const m of p.members) translate(m, ax === 'x' ? d : 0, ax === 'y' ? d : 0); });
+  app.rescale(ps.flatMap(p => p.members));
   app.changed();
 };
 app.selectNext = dir => {
@@ -388,7 +393,7 @@ app.newStyle = tool => {
   const s = { k, color: d.color, opacity: d.opacity ?? 1, width: (d.width ?? 2) * k };
   if (FILL_TYPES.has(tool)) s.fill = d.fill ?? null;
   if (SHAPE_FILL_TYPES.has(tool)) s.fillOpacity = d.fillOpacity ?? 0.25;
-  if (TEXT_TYPES.has(tool)) { s.textColor = d.textColor; s.fontSize = d.fontSize === 'auto' ? 12 * k : d.fontSize; s.border = !!d.border; }
+  if (TEXT_TYPES.has(tool)) { s.textColor = d.textColor; s.fontSize = d.fontSize === 'auto' ? 12 * k : d.fontSize; s.border = !!d.border; if (d.bold) s.bold = true; if (d.talign && d.talign !== 'left') s.talign = d.talign; }
   if (MEASURE_TYPES.has(tool)) { s.fontSize = d.fontSize === 'auto' ? 10 * k : d.fontSize; s.mpp = app.scaleOf(app.doc.pageIndex); }
   if (tool === 'sketch') { s.shape = d.shape || 'rect'; s.tag = d.tag !== false; }
   if (HEAD_TYPES.has(tool)) s.head = d.head;
@@ -474,6 +479,8 @@ app.setProp = (key, value) => {
   if (key === 'width') m.width = value * m.k;
   else if (key === 'status') { m.status = value; m.statusAt = Date.now(); }
   else if (key === 'dash') { if (value === 'solid') delete m.dash; else m.dash = value; }
+  else if (key === 'bold') { if (value) m.bold = true; else delete m.bold; }
+  else if (key === 'talign') { if (value === 'left') delete m.talign; else m.talign = value; }
   else if (key === 'fontSize') m.fontSize = value === 'auto' ? (MEASURE_TYPES.has(m.type) ? 10 : 12) * m.k : value;
   else if (key === 'scale') {
     const r = m.rect, cx = r.x + r.w / 2, cy = r.y + r.h / 2, w = (m.nw || r.w) * value, h = (m.nh || r.h) * value;

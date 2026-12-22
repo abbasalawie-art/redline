@@ -18,7 +18,6 @@ export const rowKey = r => (r.kind === 'count' ? `c|${r.color}|${r.label}` : `s|
 
 export function initLegend(app) {
   const { h } = app.ui, $ = id => document.getElementById(id);
-  document.head.append(h('link', { rel: 'stylesheet', href: new URL('../css/legend.css', import.meta.url).href }));
   let here = null;              // the page on screen: { page, w, h }
 
   // ---- counting -----------------------------------------------------------

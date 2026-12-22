@@ -62,17 +62,17 @@ const TURNS = [0, 45, 90, 135, 180, 225, 270, 315];
 const PIN_SIZES = [[0.75, 'Small'], [1, 'Medium'], [1.5, 'Large'], [2, 'Huge']];
 const CLOUD_SHAPES = [['box', 'Box'], ['poly', 'Corners'], ['free', 'Freehand']];
 const ROWS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20];
-const RATIOS = [10, 20, 25, 50, 100, 200, 250, 500, 1000];
 const SKETCH_SHAPES = [['rect', 'Box'], ['ellipse', 'Ellipse']];
 // Sizes that come up on electrical drawings, in mm: ceiling tiles, panels, boards, racks, pits.
 const SKETCH_SIZES = [[600, 600], [1200, 600], [1200, 300], [600, 300], [800, 800], [800, 1000], [1200, 1200], [2400, 1200]];
+const TEXT_ALIGNS = [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']];
 export const MPP_PER_RATIO = 0.0254 / 72;       // metres per page point at 1:1
 
 const PROPS = {
   cloud: ['shape', 'color', 'fill', 'fillOpacity', 'width', 'opacity'],
-  cloudplus: ['color', 'fill', 'fillOpacity', 'textColor', 'fontSize', 'width', 'head', 'opacity'],
-  callout: ['color', 'fill', 'textColor', 'fontSize', 'width', 'head', 'border', 'opacity'],
-  text: ['textColor', 'fontSize', 'fill', 'border'],
+  cloudplus: ['color', 'fill', 'fillOpacity', 'textColor', 'fontSize', 'bold', 'talign', 'width', 'head', 'opacity'],
+  callout: ['color', 'fill', 'textColor', 'fontSize', 'bold', 'talign', 'width', 'head', 'border', 'opacity'],
+  text: ['textColor', 'fontSize', 'bold', 'talign', 'fill', 'border'],
   arrow: ['color', 'width', 'head', 'dash', 'opacity'],
   line: ['color', 'width', 'dash', 'opacity'],
   polyline: ['color', 'width', 'head', 'dash', 'opacity'],
@@ -93,7 +93,7 @@ const PROPS = {
   retype: [], snip: [], legend: [], ext: [],
 };
 const LABEL = {
-  color: 'Line', fill: 'Fill', fillOpacity: 'Fill', textColor: 'Text', width: 'Width', fontSize: 'Size', head: 'Arrow', border: 'Border',
+  color: 'Line', fill: 'Fill', fillOpacity: 'Fill', textColor: 'Text', width: 'Width', fontSize: 'Size', head: 'Arrow', border: 'Border', bold: 'Bold', talign: 'Align',
   opacity: 'Opacity', markColor: 'Colour', scale: 'Size', rot: 'Turn', size: 'Size', shape: 'Shape', status: 'Status', row: 'Row', dash: 'Style', sketchShape: 'Shape', mm: 'True size', tag: 'Show size',
 };
 const TIPS = {
@@ -241,6 +241,7 @@ export function initUI(app) {
     else if (key === 'shape') for (const [v, name] of CLOUD_SHAPES) row.append(h('button', { class: 'chip', 'aria-pressed': String((val || 'box') === v), onclick: () => pick(v) }, name));
     else if (key === 'sketchShape') for (const [v, name] of SKETCH_SHAPES) row.append(h('button', { class: 'chip', 'aria-pressed': String(val === v), onclick: () => pick(v) }, name));
     else if (key === 'status') for (const [v, st] of Object.entries(PIN_STATUS)) row.append(h('button', { class: 'chip', 'aria-pressed': String((val || 'open') === v), onclick: () => pick(v) }, st.color ? swatch(st.color) : null, st.label));
+    else if (key === 'talign') for (const [v, name] of TEXT_ALIGNS) row.append(h('button', { class: 'chip', 'aria-pressed': String((val || 'left') === v), onclick: () => pick(v) }, name));
     else if (key === 'row') chips(ROWS, v => (v === 1 ? 'One at a time' : `${v} in a row`));
     else if (key === 'dash') for (const [id, d] of Object.entries(DASHES)) row.append(h('button', { class: 'chip col', 'aria-pressed': String(val === id), html: `${dashIcon(id)}<span>${d.label}</span>`, onclick: () => pick(id) }));
     return row;
@@ -277,12 +278,13 @@ export function initUI(app) {
     else if (key === 'size') b.append(lbl, (PIN_SIZES.find(s => s[0] === val) || [0, pct(val)])[1]);
     else if (key === 'shape') b.append(lbl, (CLOUD_SHAPES.find(s => s[0] === (val || 'box')) || CLOUD_SHAPES[0])[1]);
     else if (key === 'status') { const st = PIN_STATUS[val] || PIN_STATUS.open; b.append(st.color ? swatch(st.color) : lbl, st.label); }
+    else if (key === 'talign') b.append(lbl, (TEXT_ALIGNS.find(x => x[0] === val) || TEXT_ALIGNS[0])[1]);
     else if (key === 'row') b.append(lbl, (val || 1) > 1 ? String(val) : 'Off');
     else if (key === 'sketchShape') b.append(lbl, (SKETCH_SHAPES.find(x => x[0] === val) || SKETCH_SHAPES[0])[1]);
     else if (key === 'mm') b.append(lbl, val ? fmtSize(val) : '');
-    else if (key === 'border' || key === 'tag') { b.append(lbl); b.setAttribute('aria-pressed', String(!!val)); }
+    else if (key === 'border' || key === 'tag' || key === 'bold') { b.append(lbl); b.setAttribute('aria-pressed', String(!!val)); }
     b.addEventListener('click', () => {
-      if (key === 'border' || key === 'tag') return app.setProp(key, !val);
+      if (key === 'border' || key === 'tag' || key === 'bold') return app.setProp(key, !val);
       if (!pop.hidden && pop.dataset.key === key) return closePop();
       pop.dataset.key = key;
       openPop(b, choices(key, type, val));
@@ -366,7 +368,7 @@ export function initUI(app) {
       if (TEXT_TYPES.has(m.type) && m.box) actions.push(act('edit', 'Edit', () => app.startEdit(m)));
       if (m.type === 'pin') actions.push(act('camera', 'Note', () => app.pins.open(m)));
       if (m.type === 'count') actions.push(act('edit', 'Name', () => nameCount(m)), act('plus', 'Add more', () => { app.setTool('count'); app.tools.continueCount(m.id); refresh(); }));
-      if (m.type === 'dim') actions.push(act('scale', 'Calibrate', () => calibrateSheet(m)));
+      if (m.type === 'dim') actions.push(act('scale', 'Calibrate', () => app.scales.calibrate(m)));
       actions.push(act('copy', 'Copy', () => app.duplicateSelected()), act('trash', 'Delete', () => app.deleteSelected(), 'danger'));
     } else if (CAN_FAVOURITE.has(type)) {
       actions.push(act('star', 'Save', () => app.kit.addFavourite(type)));
@@ -542,7 +544,7 @@ export function initUI(app) {
       for (const en of entries) {
         if (!en.isIntersecting) continue;
         io.unobserve(en.target);
-        queue.push({ i: Number(en.target.dataset.page), canvas: en.target.querySelector('canvas') });
+        queue.push({ i: Number(en.target.parentNode.dataset.page), canvas: en.target });
       }
       pump();
     }, { root: null, rootMargin: '200px' });
@@ -551,9 +553,9 @@ export function initUI(app) {
         h('canvas', { width: 4, height: 3 }),
         h('span', {}, app.sheets.nameOf(i), counts[i] ? h('span', { class: 'badge' }, `  · ${counts[i]}`) : null));
       grid.append(tile);
-      io.observe(tile);
+      io.observe(tile.querySelector('canvas'));        // not shown in the list view, so not drawn either
     }
-    openSheet('Pages', [app.pagesTool.toolbar(pagesSheet), grid], { wide: true });
+    openSheet('Pages', [app.pagesTool.toolbar(pagesSheet), app.sheets.pagesHeader(grid), grid], { wide: true });
     const cur = grid.querySelector('[aria-current="true"]');
     if (cur) cur.scrollIntoView({ block: 'center' });
   }
@@ -584,55 +586,6 @@ export function initUI(app) {
       h('button', { class: 'choice', onclick: () => run(true) }, h('b', {}, 'Flattened'), h('span', {}, 'Markups are burnt into the page. Nobody can move or remove them.')),
       h('button', { class: 'choice', onclick: () => app.report.open() }, h('b', {}, 'Site report'), h('span', {}, 'A numbered list of pins, notes and photos, with symbol counts. Word, PDF or Excel.')),
     ]);
-  }
-
-  // ---- drawing scale ------------------------------------------------------
-  function scaleSheet() {
-    if (!app.doc) return;
-    const cur = app.scaleOf(app.doc.pageIndex);
-    let chosen = cur;
-    const custom = h('input', { type: 'text', inputmode: 'decimal', id: 'scale-custom', placeholder: 'e.g. 75', value: '' });
-    const chipRow = h('div', { class: 'pop-row wide' });
-    const paint = () => { for (const b of chipRow.children) b.setAttribute('aria-pressed', String(chosen != null && Math.abs(Number(b.dataset.n) * MPP_PER_RATIO - chosen) < 1e-9)); };
-    for (const n of RATIOS) chipRow.append(h('button', { class: 'chip', 'data-n': n, onclick: () => { chosen = n * MPP_PER_RATIO; custom.value = ''; paint(); } }, `1:${n}`));
-    paint();
-    custom.addEventListener('input', () => { const v = parseFloat(custom.value); if (v > 0) { chosen = v * MPP_PER_RATIO; paint(); } });
-    const apply = all => {
-      if (!chosen) return toast('Pick a scale first');
-      closeSheet();
-      app.setScale(chosen, all);
-      toast(`Scale ${scaleLabel(chosen)} on ${all ? 'every page' : 'this page'}`);
-    };
-    openSheet('Drawing scale', [
-      h('p', { class: 'muted' }, `This page: ${scaleLabel(cur)}. The scale is the one printed on the sheet, for a PDF at its full paper size.`),
-      chipRow,
-      h('div', { class: 'field' }, h('label', { for: 'scale-custom' }, 'Another scale, 1 to'), custom),
-      h('div', { class: 'row' },
-        h('button', { class: 'btn primary', onclick: () => apply(false) }, 'Use on this page'),
-        h('button', { class: 'btn', onclick: () => apply(true) }, 'Use on every page')),
-      h('p', { class: 'muted small' }, 'No scale on the sheet, or a reduced print? Draw a Length over a dimension you know, tap it, then tap Calibrate.'),
-    ]);
-  }
-
-  /** Set the scale from a line whose real length is known. */
-  function calibrateSheet(m) {
-    const pts = Math.hypot(m.p2.x - m.p1.x, m.p2.y - m.p1.y);
-    const input = h('input', { type: 'text', inputmode: 'decimal', id: 'cal-len', placeholder: 'e.g. 3.6' });
-    const apply = all => {
-      const metres = parseFloat(String(input.value).replace(',', '.'));
-      if (!(metres > 0) || !(pts > 0)) return toast('Type the real length in metres');
-      closeSheet();
-      app.setScale(metres / pts, all);
-      toast(`Scale set to ${scaleLabel(metres / pts)}`);
-    };
-    openSheet('Calibrate', [
-      h('p', {}, 'How long is this line in real life?'),
-      h('div', { class: 'field' }, h('label', { for: 'cal-len' }, 'Length in metres'), input),
-      h('div', { class: 'row' },
-        h('button', { class: 'btn primary', onclick: () => apply(false) }, 'Set for this page'),
-        h('button', { class: 'btn', onclick: () => apply(true) }, 'Set for every page')),
-    ]);
-    setTimeout(() => input.focus(), 50);
   }
 
   // ---- more ---------------------------------------------------------------
@@ -693,5 +646,5 @@ export function initUI(app) {
   $('btn-save').addEventListener('click', () => app.files.save());
   $('btn-fit').addEventListener('click', () => app.viewer.fit());
 
-  app.ui = { refresh, toast, hint, busy, alert, choose, showHome, openSheet, closeSheet, closePop, polyBar, deliver, scaleSheet, pagesSheet, exportSheet, settingsSheet, addMore, openPop, icon, h };
+  app.ui = { refresh, toast, hint, busy, alert, choose, showHome, openSheet, closeSheet, closePop, polyBar, deliver, pagesSheet, exportSheet, settingsSheet, addMore, openPop, icon, h };
 }

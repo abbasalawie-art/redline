@@ -343,7 +343,6 @@ const unite = (a, b) => { const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y); 
 
 export function initCarry(app) {
   const { h } = app.ui;
-  document.head.append(h('link', { rel: 'stylesheet', href: new URL('../css/carry.css', import.meta.url).href }));
   const pick = h('input', { type: 'file', id: 'carry-file', accept: 'application/pdf,.pdf', hidden: true });
   document.body.append(pick);
   const bar = h('div', { id: 'carrybar', class: 'stage-ui', hidden: true, role: 'group', 'aria-label': 'Markups brought over' });

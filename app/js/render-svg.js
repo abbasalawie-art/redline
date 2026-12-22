@@ -65,7 +65,7 @@ export function drawMarkup(g, shapes, { hit = true, ghost = false } = {}) {
         g.appendChild(im);
       } else {
         const t = el('text', {
-          class: 'mk-text', 'font-size': r2(it.size), fill: it.color, 'fill-opacity': it.opacity < 1 ? it.opacity : null,
+          class: 'mk-text', 'font-size': r2(it.size), 'font-weight': it.bold ? 'bold' : null, fill: it.color, 'fill-opacity': it.opacity < 1 ? it.opacity : null,
           transform: it.rot ? `rotate(${it.rot} ${r2(it.cx)} ${r2(it.cy)})` : null,
         });
         t.setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve');
