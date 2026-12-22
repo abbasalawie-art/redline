@@ -1,7 +1,7 @@
 // Pictures (photos, stickers) and drawn symbols that markups point at.
 // They are kept on the device once, by id, and held in memory while a drawing that uses them is open.
 import * as store from './store.js';
-import { photosOf } from './shapes.js';
+import { assetIds } from './shapes.js';
 
 const cache = new Map();      // id → { id, kind: 'vec' | 'img', w, h, items | bytes + mime, alpha, url }
 
@@ -34,10 +34,7 @@ export async function put(a) {
 /** Ids a set of markups leans on. */
 export function idsOf(markups) {
   const ids = new Set();
-  for (const m of markups || []) {
-    if (m.type === 'stamp' && m.sym) ids.add(m.sym);
-    if (m.type === 'pin') for (const id of photosOf(m)) ids.add(id);
-  }
+  for (const m of markups || []) for (const id of assetIds(m)) ids.add(id);
   return [...ids];
 }
 

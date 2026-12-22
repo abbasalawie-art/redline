@@ -59,7 +59,11 @@ export function initPages(app) {
     page.setRotation(PDFLib.degrees((page.getRotation().angle + 90 * quarters) % 360));
     await commit(pdf, p => p, i, m => {
       if (m.page !== i) return;
-      for (let q = 0, pw = w, hh = ph; q < quarters; q++, [pw, hh] = [hh, pw]) rotateQuarter(m, pw, hh);
+      const lw = m.type === 'legend' ? app.shapesOf(m).bbox.w : 0;
+      for (let q = 0, pw = w, hh = ph; q < quarters; q++, [pw, hh] = [hh, pw]) {
+        rotateQuarter(m, pw, hh);
+        if (m.at) m.at.x = Math.max(4, m.at.x - lw);        // a legend stays level: hang it from what is now its right-hand corner
+      }
     });
   });
 

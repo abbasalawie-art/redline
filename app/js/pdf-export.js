@@ -1,7 +1,7 @@
 // Writes markups into a PDF (as real, editable PDF markups, or flattened into the page)
 // and reads Redline's own markups back out of a PDF it saved earlier.
 // No DOM in here: it runs the same in the browser and in Node tests.
-import { buildShapes, SUBJECT, textPad, photosOf, statusOf, pinColour, dashPattern, PIN_STATUS } from './shapes.js';
+import { buildShapes, SUBJECT, textPad, photosOf, statusOf, pinColour, dashPattern, PIN_STATUS, assetIds } from './shapes.js';
 import { LINE_HEIGHT } from './text.js';
 
 const DATA_KEY = 'RedlineData';     // on the main markup: the full Redline record (JSON)
@@ -170,7 +170,7 @@ export async function exportPdf(PDFLib, baseBytes, markups, opts = {}) {
   const used = new Map();           // asset id → asset (everything the markups lean on)
   for (const m of markups) {
     if (!pages[m.page]) continue;
-    for (const id of [m.type === 'stamp' ? m.sym : null, ...(m.type === 'pin' ? photosOf(m) : [])]) {
+    for (const id of assetIds(m)) {
       const a = asset(id);
       if (a) used.set(id, a);
     }
@@ -185,8 +185,11 @@ export async function exportPdf(PDFLib, baseBytes, markups, opts = {}) {
     return rec;
   };
   for (const m of markups) {
-    const a = m.type === 'stamp' ? used.get(m.sym) : null;
-    if (a && a.kind === 'img') { try { await embedPic(a); } catch (e) { console.warn('picture not embedded', e && e.message); } }
+    if (m.type === 'pin') continue;                 // photos go on pages of their own, further down
+    for (const id of assetIds(m)) {
+      const a = used.get(id);
+      if (a && a.kind === 'img') { try { await embedPic(a); } catch (e) { console.warn('picture not embedded', e && e.message); } }
+    }
   }
 
   for (const m of markups) {

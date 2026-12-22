@@ -73,6 +73,15 @@ export function fmtSize(mm) {
   return `${f(mm.w)} × ${f(mm.h)} ${big ? 'm' : 'mm'}`;
 }
 
+/** The pictures and symbols a markup leans on, by asset id. */
+export function assetIds(m) {
+  if (m.type === 'stamp') return m.sym ? [m.sym] : [];
+  if (m.type === 'pin') return photosOf(m);
+  if (m.type === 'legend') return (m.rows || []).map(r => r.sym).filter(Boolean);
+  if (m.type === 'ext') return m.pic ? [m.pic] : [];
+  return [];
+}
+
 /** What a measuring markup measures, in metres and square metres. `mpp` = metres per page point. */
 export function measureOf(m) {
   const mpp = m.mpp || NaN;
@@ -495,6 +504,7 @@ export function translate(m, dx, dy, what) {
   if (m.box) { m.box.ax += dx; m.box.ay += dy; }
   if (m.tip) mv(m.tip);
   if (m.p) mv(m.p);
+  if (m.at) mv(m.at);
   if (m.p1) { mv(m.p1); mv(m.p2); }
   if (m.pts) for (const p of m.pts) { p[0] += dx; p[1] += dy; }
 }
@@ -560,6 +570,6 @@ export function rotateQuarter(m, W, H) {
   }
   if (m.type === 'sig') m.strokes = m.strokes.map(s => s.map(p => [1 - p[1], p[0]]));
   if (m.box) { const a = f({ x: m.box.ax, y: m.box.ay }); m.box.ax = a.x; m.box.ay = a.y; }
-  for (const key of ['tip', 'p', 'p1', 'p2']) if (m[key]) m[key] = f(m[key]);
+  for (const key of ['tip', 'p', 'at', 'p1', 'p2']) if (m[key]) m[key] = f(m[key]);
   if (m.pts) m.pts = m.pts.map(p => [H - p[1], p[0]]);
 }
