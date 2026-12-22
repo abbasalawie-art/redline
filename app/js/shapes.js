@@ -2,19 +2,20 @@
 // The screen (SVG) and the saved PDF are both drawn from this same list.
 import * as G from './geometry.js';
 import { LINE_HEIGHT, ASCENT } from './text.js';
+import { legendParts, dragLegend } from './legend-shape.js';
 
 export const TEXT_TYPES = new Set(['cloudplus', 'callout', 'text']);
 export const RECT_TYPES = new Set(['cloud', 'cloudplus', 'rect', 'ellipse']);
 export const HEAD_TYPES = new Set(['cloudplus', 'callout', 'arrow', 'polyline']);
-export const FILL_TYPES = new Set(['cloud', 'cloudplus', 'callout', 'text', 'rect', 'ellipse', 'area', 'polygon']);
-export const SHAPE_FILL_TYPES = new Set(['cloud', 'cloudplus', 'rect', 'ellipse', 'area', 'polygon']);   // these fills can be see-through
-export const MEASURE_TYPES = new Set(['dim', 'path', 'area']);
+export const FILL_TYPES = new Set(['cloud', 'cloudplus', 'callout', 'text', 'rect', 'ellipse', 'area', 'polygon', 'sketch']);
+export const SHAPE_FILL_TYPES = new Set(['cloud', 'cloudplus', 'rect', 'ellipse', 'area', 'polygon', 'sketch']);   // these fills can be see-through
+export const MEASURE_TYPES = new Set(['dim', 'path', 'area', 'sketch']);           // these need the drawing's scale
 export const POLY_TYPES = new Set(['path', 'area', 'polyline', 'polygon']);          // drawn by tapping points
 
 // Line types. These are Revu's six dashed styles, pattern for pattern (its "Dashed 1" to "Dashed 6", in that order):
 // Revu only knows a line as dashed when the pattern in the file is exactly one of its own, and it draws dashes with
 // square ends. On screen and in the exported picture the pattern grows with the sheet and with a thick line.
-export const DASH_TYPES = new Set(['arrow', 'polyline', 'polygon', 'rect', 'ellipse', 'path', 'area']);
+export const DASH_TYPES = new Set(['arrow', 'polyline', 'polygon', 'rect', 'ellipse', 'path', 'area', 'sketch']);
 export const DASHES = {
   solid: { label: 'Solid', pattern: null },
   dot: { label: 'Dotted', pattern: [2, 2] },
@@ -35,7 +36,7 @@ export const SUBJECT = {
   cloud: 'Cloud', cloudplus: 'Cloud+', callout: 'Callout', text: 'Text Box', arrow: 'Arrow',
   pen: 'Pen', hl: 'Highlight', rect: 'Rectangle', ellipse: 'Ellipse',
   stamp: 'Symbol', pin: 'Pin', dim: 'Length', path: 'Cable run', area: 'Area', sig: 'Signature', count: 'Count',
-  polyline: 'Polyline', polygon: 'Polygon',
+  polyline: 'Polyline', polygon: 'Polygon', sketch: 'Sketch to Scale', legend: 'Legend', ext: 'Markup',
 };
 
 // A pin is open until it is dealt with. Fixed and not-accepted pins take their own colour, so a glance at the sheet shows what is left.
@@ -65,6 +66,13 @@ export function fmtArea(m2) {
   return `${m2.toFixed(m2 < 100 ? 2 : 1)} m²`;
 }
 
+/** "600 × 600 mm", or in metres once a side is 10 m or more. */
+export function fmtSize(mm) {
+  const big = Math.max(mm.w, mm.h) >= 10000;
+  const f = v => (big ? String(Math.round(v / 10) / 100) : String(Math.round(v)));
+  return `${f(mm.w)} × ${f(mm.h)} ${big ? 'm' : 'mm'}`;
+}
+
 /** What a measuring markup measures, in metres and square metres. `mpp` = metres per page point. */
 export function measureOf(m) {
   const mpp = m.mpp || NaN;
@@ -74,8 +82,31 @@ export function measureOf(m) {
     const area = G.polyArea(m.pts) * mpp * mpp, length = G.polyLength(m.pts, true) * mpp;
     return { area, length, label: fmtArea(area) };
   }
+  if (m.type === 'sketch') {
+    const w = m.mm.w / 1000, h = m.mm.h / 1000, a = w / 2, b = h / 2;
+    const round = m.shape === 'ellipse';
+    // Round an ellipse: Ramanujan's formula, exact for a circle.
+    const length = round ? Math.PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b))) : 2 * (w + h);
+    return { area: round ? Math.PI * a * b : w * h, length, label: fmtSize(m.mm) };
+  }
   return null;
 }
+
+/** The points that decide which of a sheet's scaled views a measurement belongs to. */
+export function scalePoints(m) {
+  if (m.p1) return [[m.p1.x, m.p1.y], [m.p2.x, m.p2.y]];
+  if (m.pts) return m.pts;
+  if (m.type === 'sketch') return [[m.rect.x + m.rect.w / 2, m.rect.y + m.rect.h / 2]];
+  return m.rect ? [[m.rect.x, m.rect.y], [m.rect.x + m.rect.w, m.rect.y + m.rect.h]] : [];
+}
+/** Make a sketch the size on the sheet that its true size comes to, about its centre. */
+export function fitSketch(m) {
+  if (!m.mpp) return;
+  const r = m.rect, w = m.mm.w / 1000 / m.mpp, h = m.mm.h / 1000 / m.mpp;
+  m.rect = { x: r.x + (r.w - w) / 2, y: r.y + (r.h - h) / 2, w, h };
+}
+/** A size taken off the sheet, in mm, to the nearest 10 (nearest 1 for small things). */
+export const roundMm = v => Math.max(1, v >= 200 ? Math.round(v / 10) * 10 : Math.round(v));
 
 /** Where the text box sits and how its text breaks. */
 export function layoutText(m, font) {
@@ -174,7 +205,7 @@ function longestSegment(pts) {
 }
 
 /** A symbol's drawing, moved, scaled and turned into place on the page. */
-function stampItems(m, a, font) {
+export function stampItems(m, a, font) {
   const r = m.rect, c = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
   if (!a) {
     // The picture is not on this device: show where it goes.
@@ -386,6 +417,41 @@ export function buildShapes(m, font, assets) {
       parts.push({ kind: 'count', items, bbox: bounds(items, [pill]), total: text });
       break;
     }
+    case 'sketch': {
+      // A box or ellipse of a true size, at the drawing's scale. Turned about its centre; its size tag stays level.
+      const r = m.rect, rot = m.rot || 0, c = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+      const flat = m.shape === 'ellipse' ? G.ellipsePath(r) : G.rectPath(r);
+      const d = rot ? G.mapPath(flat, (x, y) => { const q = G.rotate({ x, y }, c, rot); return [q.x, q.y]; }) : flat;
+      const cs = G.rotatedCorners(r, rot), items = [], text = measureOf(m).label;
+      if (m.fill) items.push(path(d, { fill: m.fill, opacity: fillAlpha(m) }));
+      items.push(path(d, { stroke: m.color, w: m.width, opacity: m.opacity, join: 'miter', ...dashed(m) }));
+      const boxes = [];
+      if (m.tag !== false) {
+        const w = font.width(text, m.fontSize), box = G.ptsBounds(cs.map(p => [p.x, p.y]));
+        const inside = rot % 90 === 0 && box.w > w * 1.15 && box.h > m.fontSize * 2;
+        const lab = labelItems(m, font, text, c.x, inside ? c.y : box.y + box.h + m.fontSize * 0.85);
+        items.push(...lab.items); boxes.push(lab.box);
+      }
+      parts.push({ kind: 'sketch', items, bbox: bounds(items, boxes), rect: r, rot, shape: m.shape, corners: cs, measure: text });
+      ['nw', 'ne', 'se', 'sw'].forEach((id, i) => handles.push({ id, x: cs[i].x, y: cs[i].y }));
+      const top = G.rotate({ x: c.x, y: r.y - 16 * (m.k || 1) }, c, rot);
+      handles.push({ id: 'rot', x: top.x, y: top.y });
+      break;
+    }
+    case 'legend': {
+      // A table of what has been placed and counted (legend-shape.js).
+      const L = legendParts(m, font, assets, { path, stampItems });
+      parts.push({ kind: 'legend', items: L.items, bbox: L.box, hit: G.rectPath(L.box), text: L.text });
+      handles.push({ id: 'se', x: L.box.x + L.box.w, y: L.box.y + L.box.h });
+      break;
+    }
+    case 'ext': {
+      // A markup made in Revu that Redline has no tool for (a stamp, a snapshot, a photo): its own picture, moved as it is.
+      const items = stampItems({ ...m, tint: null }, assets && m.pic ? assets.get(m.pic) : null, font);
+      const cs = G.rotatedCorners(m.rect, m.rot || 0), box = G.ptsBounds(cs.map(p => [p.x, p.y]));
+      parts.push({ kind: 'ext', items, bbox: { x: box.x - 1, y: box.y - 1, w: box.w + 2, h: box.h + 2 }, hit: [['M', cs[0].x, cs[0].y], ['L', cs[1].x, cs[1].y], ['L', cs[2].x, cs[2].y], ['L', cs[3].x, cs[3].y], ['Z']] });
+      break;
+    }
     case 'dim': {
       const { p1, p2 } = m, len = Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1;
       const nx = -(p2.y - p1.y) / len, ny = (p2.x - p1.x) / len, t = 4 * m.k + m.width;
@@ -446,7 +512,19 @@ export function dragHandle(m, id, p, tb) {
     m.box.ax = m.box.align === 'r' ? right : m.box.align === 'c' ? (left + right) / 2 : left;
     return;
   }
-  if (m.type === 'stamp') {
+  if (m.type === 'legend') return dragLegend(m, id, p);
+  if (m.type === 'sketch' && id !== 'rot') {
+    // A corner of a sketch to scale: the opposite corner stays put, turned or not, and the true size follows.
+    const r = m.rect, rot = m.rot || 0, c = { x: r.x + r.w / 2, y: r.y + r.h / 2 }, q = G.rotate(p, c, -rot);
+    const west = id.includes('w'), north = id.includes('n'), fx = west ? r.x + r.w : r.x, fy = north ? r.y + r.h : r.y;
+    const size = v => roundMm(Math.max(0, v) * m.mpp * 1000);
+    m.mm = { w: size(west ? fx - q.x : q.x - fx), h: size(north ? fy - q.y : q.y - fy) };
+    const w = m.mm.w / 1000 / m.mpp, h = m.mm.h / 1000 / m.mpp;
+    const mid = G.rotate({ x: fx + (west ? -w : w) / 2, y: fy + (north ? -h : h) / 2 }, c, rot);
+    m.rect = { x: mid.x - w / 2, y: mid.y - h / 2, w, h };
+    return;
+  }
+  if (m.type === 'stamp' || m.type === 'sketch') {
     const r = m.rect, c = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
     if (id === 'rot') {
       let deg = (Math.atan2(p.y - c.y, p.x - c.x) * 180) / Math.PI + 90;
@@ -474,7 +552,7 @@ export function dragHandle(m, id, p, tb) {
 export function rotateQuarter(m, W, H) {
   const f = p => ({ x: H - p.y, y: p.x });
   if (m.rect) { const a = f({ x: m.rect.x, y: m.rect.y + m.rect.h }); m.rect = { x: a.x, y: a.y, w: m.rect.h, h: m.rect.w }; }
-  if (m.type === 'stamp') {
+  if (m.type === 'stamp' || m.type === 'sketch' || m.type === 'ext') {
     // The picture keeps its own shape and turns with the page instead.
     const r = m.rect, c = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
     m.rect = { x: c.x - r.h / 2, y: c.y - r.w / 2, w: r.h, h: r.w };

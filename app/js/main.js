@@ -2,7 +2,7 @@
 import * as pdfjs from '../vendor/pdfjs/pdf.min.mjs';
 import * as PDFLib from '../vendor/pdf-lib/pdf-lib.esm.min.js';
 import { makeFont } from './text.js';
-import { buildShapes, translate, TEXT_TYPES, FILL_TYPES, HEAD_TYPES, SHAPE_FILL_TYPES, MEASURE_TYPES, DASH_TYPES, statusOf, pinColour } from './shapes.js';
+import { buildShapes, translate, TEXT_TYPES, FILL_TYPES, HEAD_TYPES, SHAPE_FILL_TYPES, MEASURE_TYPES, DASH_TYPES, statusOf, pinColour, scalePoints, fitSketch } from './shapes.js';
 import { el, drawMarkup, drawSelection, drawPicked, setAssets } from './render-svg.js';
 import { createViewer } from './viewer.js';
 import { exportPdf, importPdf } from './pdf-export.js';
@@ -22,6 +22,13 @@ import { initFiles } from './files.js';
 import { initKeys } from './keys.js';
 import { initBackup } from './backup.js';
 import { initCompare } from './compare.js';
+import { initScales, scalesFrom } from './scales.js';
+import { initLayers } from './layers.js';
+import { initSheets } from './sheets.js';
+import { initRevu } from './revu.js';
+import { initToolsets } from './toolsets.js';
+import { initLegend } from './legend.js';
+import { initCarry } from './carry.js';
 
 const VERSION = '0.5.1';
 const asset = p => new URL(p, import.meta.url).href;
@@ -49,6 +56,7 @@ const TOOL_DEFAULTS = {
   path: { color: BLUE, width: 1.5, fontSize: 'auto', opacity: 1 },
   area: { color: BLUE, fill: null, fillOpacity: 0.15, width: 1.5, fontSize: 'auto', opacity: 1 },
   sig: { color: '#111111', width: 1, opacity: 1 },
+  sketch: { shape: 'rect', mm: { w: 600, h: 600 }, color: BLUE, fill: null, fillOpacity: 0.25, width: 1.5, fontSize: 'auto', tag: true, opacity: 1 },
 };
 
 const $ = id => document.getElementById(id);
@@ -67,6 +75,24 @@ const app = {
 };
 window.redline = app;     // handy for testing from the console
 setAssets(assets);
+
+// Things modules can listen for: 'doc' (a drawing has just become app.doc, or its pages were edited; nothing drawn yet),
+// 'page' (a page is up, markups drawn), 'change' (markups changed, about to be redrawn), 'close' (no drawing is open),
+// 'props' (the options bar is being filled: { m, type, props, actions, act }).
+const heard = new Map();
+app.on = (name, fn) => { heard.set(name, [...(heard.get(name) || []), fn]); };
+app.emit = (name, ...args) => { for (const fn of heard.get(name) || []) { try { fn(...args); } catch (e) { console.error(e); } } };
+
+/** The PDF's own annotations on a page, as pdf.js reads them. Read once per page and kept while that PDF is in use. */
+const annotCache = new WeakMap();
+app.annotsOf = (i, pdf = app.doc && app.doc.pdf) => {
+  if (!pdf) return Promise.resolve([]);
+  if (!annotCache.has(pdf)) annotCache.set(pdf, new Map());
+  const pages = annotCache.get(pdf);
+  if (!pages.has(i)) pages.set(i, pdf.getPage(i + 1).then(p => p.getAnnotations({ intent: 'display' })).catch(e => { console.warn('annotations not read', e && e.message); return []; }));
+  return pages.get(i);
+};
+
 app.savePrefs = () => store.savePrefs(app.prefs);
 {
   // The L key used to turn the Arrow tool into a line by taking its head off. Line is now a tool of its own.
@@ -92,7 +118,8 @@ app.renderOne = m => {
   let g = groups.get(m.id);
   if (!g) { g = el('g', { 'data-id': m.id }); groups.set(m.id, g); app.el.marks.appendChild(g); }
   g.classList.toggle('editing', app.editing === m.id);
-  drawMarkup(g, app.shapesOf(m));
+  // A markup made in Revu that has not been changed here is already in the picture of the page: only its grab areas are needed.
+  drawMarkup(g, app.shapesOf(m), { ghost: app.revu.isGhost(m) });
 };
 /** Take one markup off the screen: it has been removed or replaced. */
 app.dropOne = id => { const g = groups.get(id); if (g) { g.remove(); groups.delete(id); } };
@@ -125,6 +152,7 @@ const metaOf = () => ({
   markups: app.markups, writable: app.doc.writable, srcSize: app.doc.srcSize, form: app.doc.form, scale: app.doc.scale, job: app.doc.job,
   dirty: !!app.doc.dirty, handle: app.doc.handle || undefined, fileTime: app.doc.fileTime || undefined,
   fp: app.doc.fp || undefined, changedAt: app.doc.changedAt || undefined,
+  vps: app.doc.vps || undefined, layers: app.doc.layers || undefined, revu: app.doc.revu || undefined, carried: app.doc.carried || undefined,
 });
 function saveNow() {
   clearTimeout(saveTimer);
@@ -134,7 +162,7 @@ const scheduleSave = () => { clearTimeout(saveTimer); saveTimer = setTimeout(sav
 app.saveSoon = scheduleSave;
 
 const touched = () => { if (app.doc) { app.doc.dirty = true; app.doc.changedAt = Date.now(); } };
-app.changed = () => { touched(); app.renderAll(); app.ui.refresh(); scheduleSave(); };
+app.changed = () => { touched(); app.emit('change'); app.renderAll(); app.ui.refresh(); scheduleSave(); };
 /** Something other than a markup changed (a form answer): remember it, and that the drawing now differs from its file. */
 app.touch = () => { touched(); app.ui.refresh(); scheduleSave(); };
 /** The drawing as it stands has just been written to a file or exported. */
@@ -142,7 +170,8 @@ app.markSaved = size => { if (!app.doc) return; app.doc.dirty = false; if (size)
 app.saveNow = saveNow;
 app.pushUndo = () => {
   app.undoStack.push(JSON.stringify(app.markups));
-  if (app.undoStack.length > 100) app.undoStack.shift();
+  // A drawing with hundreds of markups makes long steps: keep the last hundred, or fewer if they take up too much room.
+  if (app.undoStack.length > 100 || (app.undoStack.length > 10 && app.undoStack.length * app.undoStack[app.undoStack.length - 1].length > 4e7)) app.undoStack.shift();
   app.redoStack.length = 0;
 };
 app.dropUndo = () => { app.undoStack.pop(); };
@@ -200,7 +229,7 @@ app.setTool = t => {
   if (t !== 'select' && t !== 'lasso') app.sel = null;
   app.renderSelection();
   app.ui.refresh();
-  if (MEASURE_TYPES.has(t) && app.doc && !app.scaleOf(app.doc.pageIndex)) app.ui.scaleSheet();
+  if (MEASURE_TYPES.has(t) && app.doc) app.scales.onMeasure();
 };
 app.deleteSelected = () => {
   if (!picks.length) return;
@@ -361,6 +390,7 @@ app.newStyle = tool => {
   if (SHAPE_FILL_TYPES.has(tool)) s.fillOpacity = d.fillOpacity ?? 0.25;
   if (TEXT_TYPES.has(tool)) { s.textColor = d.textColor; s.fontSize = d.fontSize === 'auto' ? 12 * k : d.fontSize; s.border = !!d.border; }
   if (MEASURE_TYPES.has(tool)) { s.fontSize = d.fontSize === 'auto' ? 10 * k : d.fontSize; s.mpp = app.scaleOf(app.doc.pageIndex); }
+  if (tool === 'sketch') { s.shape = d.shape || 'rect'; s.tag = d.tag !== false; }
   if (HEAD_TYPES.has(tool)) s.head = d.head;
   if (d.dash && d.dash !== 'solid' && (DASH_TYPES.has(tool) || tool === 'line')) s.dash = d.dash;
   return s;
@@ -406,6 +436,7 @@ app.propValue = key => {
   if (key === 'mode' && m.type === 'stamp') return m.tint ? 'markup' : 'design';
   if (key === 'markColor' && m.type === 'stamp') return m.tint || app.prefs.tools.stamp.markColor;
   if (key === 'size') return m.size ?? 1;
+  if (key === 'tag') return m.tag !== false;
   return m[key] ?? null;
 };
 app.setProp = (key, value) => {
@@ -422,6 +453,14 @@ app.setProp = (key, value) => {
     if (!m) return app.ui.refresh();
     app.pushUndo();
     m.tint = key === 'markColor' ? value : value === 'design' ? null : app.kit.markupTint(m.sym);
+    return app.changed();
+  }
+  if (m && type === 'sketch' && key === 'mm') {
+    // A true size typed for one sketch is that sketch's own; the tool keeps the size it had.
+    if (!value) return;
+    app.pushUndo();
+    m.mm = { w: value.w, h: value.h };
+    fitSketch(m);
     return app.changed();
   }
   // Taking the head off one arrow does not turn the Arrow tool into a line tool.
@@ -444,13 +483,28 @@ app.setProp = (key, value) => {
 };
 
 // ---- drawing scale ----------------------------------------------------------
-/** Metres per page point on a page, or null if no scale has been set. */
-app.scaleOf = i => (app.doc ? (app.doc.scale.pages[i] ?? app.doc.scale.def ?? null) : null);
+// Metres per page point. Scales set by hand win; otherwise the PDF's own views (doc.vps) say. See scales.js.
+/** For a page as a whole, or null if it has no scale (or its views differ and none has been chosen). */
+app.scaleOf = i => (app.doc ? app.scales.ofPage(i) : null);
+/** At the given points ([[x, y], …]) on a page: a sheet can hold views at different scales. */
+app.scaleAt = (i, pts) => (app.doc ? app.scales.at(i, pts) : null);
+app.scaleFor = m => app.scaleAt(m.page, scalePoints(m));
+/** Measurements that were moved or reshaped, or whose page has a new scale: work them out again. */
+app.rescale = list => {
+  for (const m of list) {
+    if (!MEASURE_TYPES.has(m.type)) continue;
+    const mpp = app.scaleFor(m);
+    if (!mpp || mpp === m.mpp) continue;
+    m.mpp = mpp;
+    if (m.type === 'sketch') fitSketch(m);       // its true size stays; what it takes up on the sheet changes
+  }
+};
+/** Set the scale by hand for the page in view or every page, or with null go back to what the PDF says. */
 app.setScale = (mpp, allPages) => {
   const sc = app.doc.scale, here = app.doc.pageIndex;
-  if (allPages) { sc.def = mpp; sc.pages = {}; } else sc.pages[here] = mpp;
-  const touched = app.markups.filter(m => MEASURE_TYPES.has(m.type) && (allPages || m.page === here) && m.mpp !== mpp);
-  if (touched.length) { app.pushUndo(); for (const m of touched) m.mpp = app.scaleOf(m.page); }
+  if (allPages) { sc.def = mpp; sc.pages = {}; } else if (mpp) sc.pages[here] = mpp; else delete sc.pages[here];
+  const list = app.markups.filter(m => MEASURE_TYPES.has(m.type) && (allPages || m.page === here) && (app.scaleFor(m) || m.mpp) !== m.mpp);
+  if (list.length) { app.pushUndo(); app.rescale(list); }
   app.changed();
 };
 
@@ -491,6 +545,10 @@ async function showDoc(meta, bytes, pdf) {
     // dirty = it has changes that are not in any file yet. Drawings from before this was tracked count as changed if marked up.
     dirty: meta.dirty ?? (meta.markups || []).length > 0, handle: meta.handle || null, fileTime: meta.fileTime || null,
     fp: meta.fp || null, changedAt: meta.changedAt || meta.updated || null,
+    vps: meta.vps || null,          // the scaled views on each page, as the PDF gives them
+    layers: meta.layers || null,    // layers switched on or off here: { name: true | false }
+    revu: meta.revu || null,        // markups made elsewhere: { id: { ref, page, pure } }
+    carried: meta.carried || null,  // markups brought over from an earlier revision and still to be looked at
   };
   doc.pdf = pdf || await loadPdfjs(bytes, doc);
   doc.pageCount = doc.pdf.numPages;
@@ -508,6 +566,7 @@ async function showDoc(meta, bytes, pdf) {
   app.viewer.setDocument(doc.pdf);
   app.search.reset();
   app.forms.reset();
+  app.emit('doc', doc);
   app.ui.showHome(false);
   app.ui.closeSheet();
   await app.goPage(doc.pageIndex);
@@ -578,7 +637,10 @@ app.openBytes = (name, bytes, { handle = null, modified = 0 } = {}) => inTurn(as
     };
     // Measurements carry the scale they were made at: pick the drawing scale back up from them.
     const scaled = imp.markups.filter(m => MEASURE_TYPES.has(m.type) && m.mpp);
-    if (scaled.length) meta.scale = { def: scaled[0].mpp, pages: Object.fromEntries(scaled.map(m => [m.page, m.mpp])) };
+    if (scaled.length) meta.scale = scalesFrom(scaled, imp.vps);
+    meta.vps = imp.vps;
+    // Markups made in Revu (or anywhere else): editable here, and left exactly as they are in the file until changed.
+    if (imp.foreign && imp.foreign.markups.length) { meta.markups = [...imp.foreign.markups, ...imp.markups]; meta.revu = imp.foreign.registry; }
     await store.saveFile(meta.id, imp.baseBytes.buffer.slice(imp.baseBytes.byteOffset, imp.baseBytes.byteOffset + imp.baseBytes.byteLength)).catch(err => console.warn('could not keep a copy', err));
     if (changed) { closePdf(pdf); await showDoc(meta, imp.baseBytes); }
     else await showDoc(meta, imp.baseBytes, pdf);
@@ -587,7 +649,10 @@ app.openBytes = (name, bytes, { handle = null, modified = 0 } = {}) => inTurn(as
     if (!imp.writable) app.ui.alert('View only', 'Redline can show this PDF but cannot write markups into it. Re-save it from Revu, or print it to a new PDF, to mark it up.');
     else if (imp.secured) app.ui.alert('This PDF is locked by its author', 'Whoever made it set it to block changes. Redline can still add your markups, but the copy you export will not carry that lock. Only go ahead if you are allowed to mark up this drawing.');
     else if (replaces) app.ui.toast('Opened the newer copy of this drawing');
-    else if (imp.markups.length) app.ui.toast(`${imp.markups.length} Redline markups are editable again`);
+    else if (imp.markups.length || meta.revu) {
+      const theirs = meta.revu ? imp.foreign.markups.length : 0, mine = imp.markups.length;
+      app.ui.toast(!theirs ? `${mine} Redline markups are editable again` : !mine ? `${theirs} ${theirs === 1 ? 'markup' : 'markups'} from Revu can be edited here` : `${mine + theirs} markups can be edited, ${theirs} of them from Revu`);
+    }
   } catch (e) {
     console.error(e);
     app.ui.alert('That file would not open', e && e.name === 'PasswordException' ? 'A password is needed to open it.' : 'It may not be a PDF, or it may be damaged.');
@@ -617,6 +682,7 @@ app.removeStored = async id => {
     closePdf(app.doc.pdf);
     app.doc = null; app.markups = []; app.sel = null; app.undoStack = []; app.redoStack = [];
     app.prefs.lastDoc = null; store.savePrefs(app.prefs);
+    app.emit('close');
     app.renderAll();
     app.forms.reset();
     app.ui.refresh();
@@ -628,7 +694,7 @@ app.removeStored = async id => {
  * Swap the open drawing's pages for an edited set (pages turned, added, removed, moved).
  * The markups given are already on their new pages; undo history does not survive this.
  */
-app.replaceBytes = async (bytes, markups, pageIndex) => {
+app.replaceBytes = async (bytes, markups, pageIndex, { vps = null, revu = null } = {}) => {
   const doc = app.doc, old = doc.pdf;
   if (app.editing) app.commitEdit();
   app.tools.cancelPending({ discard: true });
@@ -636,11 +702,13 @@ app.replaceBytes = async (bytes, markups, pageIndex) => {
   touched();
   doc.pdf = await loadPdfjs(bytes, doc);
   doc.pageCount = doc.pdf.numPages;
+  doc.vps = vps; doc.revu = revu;
   app.markups = markups;
   app.sel = null; app.undoStack = []; app.redoStack = [];
   app.viewer.setDocument(doc.pdf);
   app.search.reset();
   app.forms.reset();
+  app.emit('doc', doc);
   await store.saveFile(doc.id, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)).catch(err => console.warn('could not keep the new pages', err));
   await app.goPage(clamp(pageIndex, 0, doc.pageCount - 1));
   saveNow();
@@ -661,6 +729,7 @@ app.goPage = async i => {
   app.renderAll();
   app.forms.render();
   app.search.render();
+  app.emit('page', doc.pageIndex);
   app.ui.refresh();
   scheduleSave();
 };
@@ -682,6 +751,7 @@ app.buildPdf = async ({ flatten = false, photoPages = true, markups = app.markup
   return exportPdf(PDFLib, bytes, markups, {
     font: app.font, author: app.prefs.author || 'Redline', flatten, matrices, password: app.doc.password,
     assets, form: app.doc.form, photoPages, title: app.doc.name.replace(/\.pdf$/i, ''), docId: app.doc.fp,
+    registry: app.doc.revu,
   });
 };
 app.exportName = (suffix = 'markup', ext = 'pdf') => {
@@ -691,8 +761,15 @@ app.exportName = (suffix = 'markup', ext = 'pdf') => {
 
 // ---- start ------------------------------------------------------------------
 async function start() {
-  app.viewer = createViewer(app.el, () => { app.renderSelection(); if (app.editing) app.editorReposition(); });
+  app.viewer = createViewer(app.el, () => { app.renderSelection(); if (app.editing) app.editorReposition(); }, {
+    options: pdf => ({ ...app.layers.renderOptions(pdf), ...app.revu.renderOptions(pdf) }),
+    prepare: (pdf, i) => app.revu.prepare(pdf, i),
+  });
   initUI(app);
+  initScales(app);
+  initLayers(app);
+  initSheets(app);
+  initRevu(app);
   initTools(app);
   initEditor(app);
   initKit(app);
@@ -705,6 +782,9 @@ async function start() {
   initKeys(app);
   initBackup(app);
   initCompare(app);
+  initToolsets(app);
+  initLegend(app);
+  initCarry(app);
   app.ui.refresh();
 
   $('file').addEventListener('change', async e => {
@@ -716,7 +796,7 @@ async function start() {
   window.addEventListener('drop', async e => {
     e.preventDefault();
     const files = [...(e.dataTransfer?.files || [])];
-    const kit = files.find(x => /\.(redlinekit|json)$/i.test(x.name));
+    const kit = files.find(x => /\.(redlinekit|json|btx)$/i.test(x.name));
     if (kit) return app.kit.importFile(kit);
     const i = files.findIndex(x => /pdf$/i.test(x.type) || /\.pdf$/i.test(x.name));
     if (i < 0) return;

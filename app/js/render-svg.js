@@ -28,8 +28,11 @@ function tintFilter(svg, colour) {
   return id;
 }
 
-/** Fill group `g` with the markup's shapes. With `hit`, add fat invisible grab areas. */
-export function drawMarkup(g, shapes, { hit = true } = {}) {
+/**
+ * Fill group `g` with the markup's shapes. With `hit`, add fat invisible grab areas.
+ * `ghost`: only the grab areas, for a markup that the picture of the page already shows.
+ */
+export function drawMarkup(g, shapes, { hit = true, ghost = false } = {}) {
   g.textContent = '';
   const hits = [];
   for (const part of shapes.parts) {
@@ -46,8 +49,10 @@ export function drawMarkup(g, shapes, { hit = true } = {}) {
           'stroke-dasharray': it.stroke && it.dash ? it.dash.map(r2).join(' ') : null,
         });
         if (it.blend) p.style.mixBlendMode = it.blend;
-        g.appendChild(p);
+        if (!ghost) g.appendChild(p);
         if (hit && !part.hit && it.role !== 'label') hits.push(el('path', { d, class: it.fill ? 'hit hit-fill' : 'hit', 'data-role': it.role || 'body' }));
+      } else if (ghost) {
+        continue;
       } else if (it.t === 'image') {
         const a = assets && assets.get(it.asset);
         const im = el('image', {

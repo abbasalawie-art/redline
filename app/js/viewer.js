@@ -12,12 +12,17 @@ const invert = ([a, b, c, d, e, f]) => {
   return [d / det, -b / det, -c / det, a / det, (c * f - d * e) / det, (b * e - a * f) / det];
 };
 
-export function createViewer(els, onView) {
+/**
+ * `hooks.options(pdf)` gives extra settings for drawing a page of that PDF (layers off, single annotations hidden);
+ * `hooks.prepare(pdf, pageIndex)` is waited for just before a page is drawn.
+ */
+export function createViewer(els, onView, hooks = {}) {
   const { stage, layer, base, detail, svg } = els;
   const view = { scale: 1, tx: 0, ty: 0 };
   let pdf = null, page = null, W = 1, H = 1, baseScale = 1, fitScale = 1;
   let gen = 0, baseTask = null, detailTask = null, settleTimer = 0;
-  let pageIdx = 0, other = null;          // `other`: a second PDF laid over this one, to show what changed
+  let pageIdx = 0, other = null;          // `other`: { pdf, map } a second PDF laid over this one, to show what changed
+  const options = src => (hooks.options ? hooks.options(src) : {});
   const info = new Map();     // page index → { w, h, k, matrix }
 
   const stageSize = () => ({ w: stage.clientWidth, h: stage.clientHeight });
@@ -103,7 +108,10 @@ export function createViewer(els, onView) {
     const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: !!other });
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    const task = page.render({ canvas, canvasContext: ctx, viewport: page.getViewport(at), annotationMode: FORMS_ON_TOP });
+    const my = gen, p = page;
+    if (hooks.prepare) await hooks.prepare(pdf, pageIdx);
+    if (my !== gen || p !== page) return;
+    const task = page.render({ canvas, canvasContext: ctx, viewport: page.getViewport(at), annotationMode: FORMS_ON_TOP, ...options(pdf) });
     if (which === 'base') baseTask = task; else detailTask = task;
     await task.promise;
     if (other) await overlay(ctx, canvas, at);
@@ -114,15 +122,18 @@ export function createViewer(els, onView) {
    * What both have goes grey, what only this drawing has goes blue, what only the other has goes red.
    */
   async function overlay(ctx, canvas, at) {
-    const cmp = other, n = cmp.numPages === 1 ? 1 : pageIdx + 1;
-    if (n > cmp.numPages) return;
-    const op = await cmp.getPage(n);
+    const cmp = other;
+    // Which of its pages goes over this one, and how far its drawing has to move to line up.
+    const to = cmp.map ? cmp.map(pageIdx) : { page: cmp.pdf.numPages === 1 ? 0 : pageIdx };
+    if (!to || to.page < 0 || to.page >= cmp.pdf.numPages) return;
+    const op = await cmp.pdf.getPage(to.page + 1);
+    if (to.dx || to.dy) at = { ...at, offsetX: (at.offsetX || 0) + (to.dx || 0) * at.scale, offsetY: (at.offsetY || 0) + (to.dy || 0) * at.scale };
     const off = document.createElement('canvas');
     off.width = canvas.width; off.height = canvas.height;
     const octx = off.getContext('2d', { alpha: false, willReadFrequently: true });
     octx.fillStyle = '#fff';
     octx.fillRect(0, 0, off.width, off.height);
-    await op.render({ canvas: off, canvasContext: octx, viewport: op.getViewport(at) }).promise;
+    await op.render({ canvas: off, canvasContext: octx, viewport: op.getViewport(at), ...options(cmp.pdf) }).promise;
     if (other !== cmp) return;
     const A = ctx.getImageData(0, 0, canvas.width, canvas.height), B = octx.getImageData(0, 0, off.width, off.height).data, d = A.data;
     for (let i = 0; i < d.length; i += 4) {
@@ -136,13 +147,21 @@ export function createViewer(els, onView) {
     ctx.putImageData(A, 0, 0);
   }
 
-  /** Lay another PDF over this one (or pass null to stop), and redraw. */
-  function setCompare(pdfOrNull) {
-    other = pdfOrNull;
+  /** Draw the page again as it stands now. What is on screen stays until the new picture is ready. */
+  function refresh() {
     if (!page) return;
     gen++;
     cancelTasks();
     renderBase().catch(err => console.warn('page render', err));
+  }
+
+  /**
+   * Lay another PDF over this one (or pass null to stop), and redraw. `map(pageIndex)` can say which of its pages
+   * belongs there and by how many points to shift it: { page, dx, dy }, or null for none.
+   */
+  function setCompare(pdfOrNull, map = null) {
+    other = pdfOrNull ? { pdf: pdfOrNull, map } : null;
+    refresh();
   }
 
   async function renderBase() {
@@ -232,7 +251,8 @@ export function createViewer(els, onView) {
     canvas.width = Math.max(1, Math.round(r.w * pxPerPt));
     canvas.height = Math.max(1, Math.round(r.h * pxPerPt));
     const viewport = p.getViewport({ scale: pxPerPt, offsetX: -r.x * pxPerPt, offsetY: -r.y * pxPerPt });
-    await p.render({ canvas, canvasContext: canvas.getContext('2d'), viewport, background }).promise;
+    if (hooks.prepare) await hooks.prepare(source, index);
+    await p.render({ canvas, canvasContext: canvas.getContext('2d'), viewport, background, ...options(source) }).promise;
     return canvas;
   }
 
@@ -251,7 +271,7 @@ export function createViewer(els, onView) {
   }
 
   return {
-    view, setView, fit, fitWidth, actualSize, zoomAt, setCompare, toPage, toStage, settle, showPage, setDocument, pageInfo, resized, renderRegion,
+    view, setView, fit, fitWidth, actualSize, zoomAt, setCompare, refresh, options, toPage, toStage, settle, showPage, setDocument, pageInfo, resized, renderRegion,
     get size() { return { w: W, h: H }; },
     get fitScale() { return fitScale; },
   };
