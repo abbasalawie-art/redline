@@ -30,7 +30,7 @@ export function sheetNo(text) {
   return null;
 }
 
-const CLUTTER = /^(layout ?\d*|model|sheets and views|sheet ?\d*|page ?\d*|untitled|\d{0,2})$/i;
+const CLUTTER = /^(layout ?\d*|model|sheets and views|sheet ?\d*|page ?\d*|untitled|\d{0,2}|(rev|revision|issue)[ .:_-]*([a-z]|[a-z]?\d{1,2})|(\[\d{1,3}\])?\W*)$/i;
 /** A name with everything that changes from one issue to the next taken off, for comparing. */
 const bare = s => tidyText(s).toUpperCase().replace(/[[(]?\b(REV|REVISION|ISSUE)\b[ .:_-]*[A-Z0-9]{1,3}\b[\])]?/g, '').replace(/[^A-Z0-9]/g, '');
 

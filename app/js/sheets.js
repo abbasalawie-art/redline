@@ -8,7 +8,7 @@ const AT_ONCE = 25;               // bookmarks looked up together before the pag
 const PHONE = matchMedia('(max-width: 720px)');
 
 // ---- reading a title --------------------------------------------------------
-const CLUTTER = /^(sheets?( and views)?|views?|models?( space)?|(paper ?)?layouts? ?\d*( ?\(\d+\))?|paper ?space|bookmarks?|drawings?|untitled|new bookmark|initial view|current view|default|page ?\d*|\d{1,2})$/i;
+const CLUTTER = /^(sheets?( and views)?|views?|models?( space)?|(paper ?)?layouts? ?\d*( ?\(\d+\))?|paper ?space|bookmarks?|drawings?|untitled|new bookmark|initial view|current view|default|page ?\d*|\d{1,2}|(rev|revision|issue)[ .:_-]*([a-z]|[a-z]?\d{1,2}))$/i;
 // E102, A-101, DA-12, H01, ME-2.01, E101A, and with a space only where it cannot be a word: DA 012.
 const CODE_FIRST = /^((?:[A-Z]{1,3}[-._]?|[A-Z]{1,2} (?=\d\d))\d{1,5}(?:[.-]\d{1,3})?[A-Z]{0,2})(?![A-Z0-9])/i;
 const CODE_INSIDE = /(?:^|[^A-Z0-9])([A-Z]{1,3}[-.]?\d{2,5}(?:[.-]\d{1,3})?[A-Z]?)(?![A-Z0-9])/i;       // PLANS-E102, 2134-E102
@@ -19,7 +19,7 @@ const key = s => String(s).toUpperCase().replace(/[^\p{L}\p{N}]+/gu, '');
 /** Text from the PDF on one line, without control marks, file endings or the layout name AutoCAD hangs on the end. */
 function tidy(raw) {
   let s = typeof raw === 'string' ? raw.slice(0, 400) : '';
-  s = s.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]+/g, ' ').replace(/\s+/g, ' ').trim();
+  s = s.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]+/g, ' ').replace(/\s+/g, ' ').replace(/^ ?\[\d{1,3}\](?= ?\W*\w)|^ ?\[\d{1,3}\] ?(?=\W*$)/, '').trim();      // Revu's "[1] " for a second set of labels
   if (/\.(dwg|pdf|dgn|rvt)$/i.test(s)) s = s.replace(/^.*[\\/]/, '').replace(/\.\w{3}$/, '');
   return s.replace(/[\s\-–_:]+(layout ?\d+|model)$/i, '').slice(0, 120).trim();
 }
