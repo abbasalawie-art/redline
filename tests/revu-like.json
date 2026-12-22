@@ -1,0 +1,1041 @@
+[
+ {
+  "nm": "SQUAREFILLEDXXXX",
+  "page": 1,
+  "subj": "Rectangle",
+  "want": "edit",
+  "type": "rect",
+  "rect": {
+   "x": 26,
+   "y": 50,
+   "w": 96,
+   "h": 62
+  },
+  "width": 2,
+  "color": "#0000FF",
+  "fill": "#80FFFF",
+  "fillOpacity": 0.3,
+  "opacity": 1,
+  "dash": null,
+  "locked": false
+ },
+ {
+  "nm": "SQUARELOCKEDXXXX",
+  "page": 1,
+  "subj": "Rectangle",
+  "want": "edit",
+  "type": "rect",
+  "rect": {
+   "x": 164,
+   "y": 50,
+   "w": 96,
+   "h": 62
+  },
+  "width": 1,
+  "color": "#FF0000",
+  "fill": null,
+  "fillOpacity": 1,
+  "opacity": 1,
+  "dash": [
+   3,
+   3
+  ],
+  "locked": true
+ },
+ {
+  "nm": "CIRCLESTATUSXXXX",
+  "page": 1,
+  "subj": "Ellipse",
+  "want": "edit",
+  "type": "ellipse",
+  "rect": {
+   "x": 306,
+   "y": 50,
+   "w": 88,
+   "h": 62
+  },
+  "width": 2,
+  "color": "#008000",
+  "fill": "#FFFF00",
+  "fillOpacity": 0.2,
+  "opacity": 1,
+  "dash": [
+   4,
+   3,
+   16,
+   3
+  ],
+  "locked": false
+ },
+ {
+  "nm": "STATUSONEPENDING",
+  "page": 1,
+  "subj": "Set to Pending",
+  "want": "thread",
+  "state": "Pending",
+  "model": "BSI_SAMPLESTATEMODEL",
+  "of": "CIRCLESTATUSXXXX"
+ },
+ {
+  "nm": "STATUSTWOCLOSEDX",
+  "page": 1,
+  "subj": "Set to Closed",
+  "want": "thread",
+  "state": "Closed",
+  "model": "BSI_SAMPLESTATEMODEL",
+  "of": "CIRCLESTATUSXXXX"
+ },
+ {
+  "nm": "SQUARETURNEDXXXX",
+  "page": 1,
+  "subj": "Rectangle",
+  "want": "picture",
+  "why": "turned by an angle that is not a multiple of 90"
+ },
+ {
+  "nm": "ARCQUARTERXXXXXX",
+  "page": 1,
+  "subj": "Arc",
+  "want": "picture",
+  "why": "arc"
+ },
+ {
+  "nm": "SQUAREQUARTERTUR",
+  "page": 1,
+  "subj": "Rectangle",
+  "want": "edit",
+  "type": "rect",
+  "rect": {
+   "x": 747,
+   "y": 43,
+   "w": 34,
+   "h": 76
+  },
+  "width": 2,
+  "color": "#008000",
+  "fill": "#008000",
+  "fillOpacity": 1,
+  "opacity": 0.6,
+  "dash": null,
+  "locked": false
+ },
+ {
+  "nm": "LINEPLAINXXXXXXX",
+  "page": 1,
+  "subj": "Line",
+  "want": "edit",
+  "type": "arrow",
+  "p1": [
+   24,
+   216
+  ],
+  "p2": [
+   130,
+   170
+  ],
+  "head": "none",
+  "width": 1.5,
+  "color": "#008000",
+  "dash": null
+ },
+ {
+  "nm": "ARROWCLOSEDXXXXX",
+  "page": 1,
+  "subj": "Arrow",
+  "want": "edit",
+  "type": "arrow",
+  "p1": [
+   164,
+   170
+  ],
+  "p2": [
+   264,
+   214
+  ],
+  "head": "closed",
+  "width": 1,
+  "color": "#FF0000",
+  "dash": null
+ },
+ {
+  "nm": "LINEBOTHHEADSXXX",
+  "page": 1,
+  "subj": "Line",
+  "want": "picture",
+  "why": "arrowheads at both ends"
+ },
+ {
+  "nm": "POLYLINEOPENHEAD",
+  "page": 1,
+  "subj": "PolyLine",
+  "want": "edit",
+  "type": "polyline",
+  "pts": [
+   [
+    440,
+    166
+   ],
+   [
+    488,
+    166
+   ],
+   [
+    488,
+    212
+   ],
+   [
+    540,
+    212
+   ]
+  ],
+  "head": "open",
+  "width": 1.5,
+  "color": "#0000FF",
+  "fill": null,
+  "fillOpacity": 1,
+  "opacity": 1,
+  "dash": [
+   4,
+   4
+  ]
+ },
+ {
+  "nm": "POLYGONFILLEDXXX",
+  "page": 1,
+  "subj": "Polygon",
+  "want": "edit",
+  "type": "polygon",
+  "pts": [
+   [
+    580,
+    220
+   ],
+   [
+    600,
+    162
+   ],
+   [
+    658,
+    170
+   ],
+   [
+    678,
+    216
+   ]
+  ],
+  "width": 1,
+  "color": "#800080",
+  "fill": "#FF80FF",
+  "fillOpacity": 0.5,
+  "opacity": 1,
+  "dash": null
+ },
+ {
+  "nm": "POLYLINETURNEDXX",
+  "page": 1,
+  "subj": "PolyLine",
+  "want": "edit",
+  "type": "polyline",
+  "pts": [
+   [
+    779,
+    151
+   ],
+   [
+    779,
+    231
+   ],
+   [
+    749,
+    231
+   ]
+  ],
+  "head": "none",
+  "width": 2,
+  "color": "#FF8000",
+  "fill": null,
+  "fillOpacity": 1,
+  "opacity": 1,
+  "dash": null
+ },
+ {
+  "nm": "CLOUDPLAINXXXXXX",
+  "page": 1,
+  "subj": "Cloud",
+  "want": "edit",
+  "type": "cloud",
+  "rect": {
+   "x": 32,
+   "y": 276,
+   "w": 84,
+   "h": 52
+  },
+  "width": 1,
+  "color": "#FF0000",
+  "fill": "#FFFF00",
+  "fillOpacity": 0.3
+ },
+ {
+  "nm": "CLOUDPLUSTEXTXXX",
+  "page": 1,
+  "subj": "Cloud+",
+  "want": "edit",
+  "type": "cloudplus",
+  "rect": {
+   "x": 170,
+   "y": 278,
+   "w": 90,
+   "h": 50
+  },
+  "box": {
+   "x": 310,
+   "y": 280,
+   "w": 100,
+   "h": 27.8
+  },
+  "text": "Move this pit 300 mm\nclear of the footing",
+  "lines": [
+   "Move this pit 300 mm",
+   "clear of the footing"
+  ],
+  "fontSize": 8,
+  "textColor": "#FF0000",
+  "color": "#FF0000",
+  "width": 1.5,
+  "border": false,
+  "tip": [
+   264.3076923076923,
+   295.6923076923077
+  ],
+  "knee": [
+   290.2,
+   293.9
+  ],
+  "anchor": [
+   310,
+   293.9
+  ],
+  "head": "none",
+  "partner": "CLOUDPLUSCLOUDXX"
+ },
+ {
+  "nm": "CALLOUTCLOSEDXXX",
+  "page": 1,
+  "subj": "Callout",
+  "want": "edit",
+  "type": "callout",
+  "box": {
+   "x": 468,
+   "y": 264,
+   "w": 88,
+   "h": 29.4
+  },
+  "text": "Confirm the cable size here",
+  "lines": [
+   "Confirm the cable",
+   "size here"
+  ],
+  "fontSize": 8,
+  "textColor": "#0000FF",
+  "color": "#0000FF",
+  "fill": "#FFFF00",
+  "border": true,
+  "width": 0.5,
+  "tip": [
+   442,
+   338
+  ],
+  "knee": [
+   456,
+   278.7
+  ],
+  "anchor": [
+   468,
+   278.7
+  ],
+  "head": "closed"
+ },
+ {
+  "nm": "CALLOUTTWOLEADER",
+  "page": 1,
+  "subj": "Callout",
+  "want": "picture",
+  "why": "more than one leader"
+ },
+ {
+  "nm": "POLYLINECURVEDXX",
+  "page": 1,
+  "subj": "PolyLine",
+  "want": "picture",
+  "why": "curved sides"
+ },
+ {
+  "nm": "TEXTBOXPLAINXXXX",
+  "page": 1,
+  "subj": "Text Box",
+  "want": "edit",
+  "type": "text",
+  "box": {
+   "x": 20,
+   "y": 376,
+   "w": 116,
+   "h": 47.8
+  },
+  "text": "Provide a second outlet at bench height. Match the finish.\nSee note 4",
+  "lines": [
+   "Provide a second outlet at",
+   "bench height. Match the",
+   "finish.",
+   "See note 4"
+  ],
+  "fontSize": 8,
+  "textColor": "#0000FF",
+  "color": "#FF0000",
+  "fill": "#FFFFFF",
+  "border": true,
+  "width": 1
+ },
+ {
+  "nm": "TEXTBOXCENTREDXX",
+  "page": 1,
+  "subj": "Text Box",
+  "want": "edit",
+  "type": "text",
+  "box": {
+   "x": 158,
+   "y": 376,
+   "w": 116,
+   "h": 60
+  },
+  "text": "ZONE A\nHeld for review",
+  "lines": [
+   "ZONE A",
+   "Held for review"
+  ],
+  "fontSize": 10,
+  "textColor": "#800080",
+  "color": "#800080",
+  "fill": "#FFFF00",
+  "border": true,
+  "width": 2
+ },
+ {
+  "nm": "TEXTBOXSTYLESXXX",
+  "page": 1,
+  "subj": "Text Box",
+  "want": "picture",
+  "why": "several styles in one box"
+ },
+ {
+  "nm": "TYPEWRITERNOTEXX",
+  "page": 1,
+  "subj": "Typewriter",
+  "want": "edit",
+  "type": "text",
+  "box": {
+   "x": 434,
+   "y": 386,
+   "w": 116,
+   "h": 24.6
+  },
+  "text": "Typed straight on the page",
+  "lines": [
+   "Typed straight on the page"
+  ],
+  "fontSize": 9,
+  "textColor": "#0000FF",
+  "color": "#0000FF",
+  "fill": null,
+  "border": false,
+  "width": 1
+ },
+ {
+  "nm": "TEXTBOXTURNEDXXX",
+  "page": 1,
+  "subj": "Text Box",
+  "want": "picture",
+  "why": "turned text"
+ },
+ {
+  "nm": "GROUPPARENTXXXXX",
+  "page": 1,
+  "subj": "Panel",
+  "want": "edit",
+  "type": "rect",
+  "rect": {
+   "x": 714,
+   "y": 378,
+   "w": 104,
+   "h": 64
+  },
+  "width": 1,
+  "color": "#008000",
+  "fill": null,
+  "fillOpacity": 1,
+  "opacity": 1,
+  "dash": null,
+  "locked": false
+ },
+ {
+  "nm": "GROUPCHILDTEXTXX",
+  "page": 1,
+  "subj": "Text Box",
+  "want": "edit",
+  "type": "text",
+  "box": {
+   "x": 720,
+   "y": 384,
+   "w": 60,
+   "h": 17.2
+  },
+  "text": "DB-1",
+  "lines": [
+   "DB-1"
+  ],
+  "fontSize": 8,
+  "textColor": "#008000",
+  "color": "#008000",
+  "fill": null,
+  "border": false,
+  "width": 1
+ },
+ {
+  "nm": "GROUPCHILDLINEXX",
+  "page": 1,
+  "subj": "Line",
+  "want": "edit",
+  "type": "arrow",
+  "p1": [
+   714,
+   410
+  ],
+  "p2": [
+   818,
+   410
+  ],
+  "head": "none",
+  "width": 1,
+  "color": "#008000",
+  "dash": null
+ },
+ {
+  "nm": "PENTWOSTROKESXXX",
+  "page": 1,
+  "subj": "Pen",
+  "want": "edit",
+  "type": "pen",
+  "strokes": [
+   [
+    [
+     28,
+     504
+    ],
+    [
+     37,
+     511.05
+    ],
+    [
+     46,
+     512.76
+    ],
+    [
+     55,
+     507.85
+    ],
+    [
+     64,
+     500.02
+    ],
+    [
+     73,
+     495.2
+    ],
+    [
+     82,
+     497.05
+    ],
+    [
+     91,
+     504.15
+    ],
+    [
+     100,
+     511.14
+    ],
+    [
+     109,
+     512.73
+    ],
+    [
+     118,
+     507.71
+    ],
+    [
+     127,
+     499.88
+    ]
+   ],
+   [
+    [
+     28,
+     540
+    ],
+    [
+     37,
+     544.7
+    ],
+    [
+     46,
+     545.84
+    ],
+    [
+     55,
+     542.56
+    ],
+    [
+     64,
+     537.34
+    ],
+    [
+     73,
+     534.13
+    ],
+    [
+     82,
+     535.36
+    ],
+    [
+     91,
+     540.1
+    ],
+    [
+     100,
+     544.76
+    ],
+    [
+     109,
+     545.82
+    ]
+   ]
+  ],
+  "width": 1.25,
+  "color": "#FF00FF"
+ },
+ {
+  "nm": "HIGHLIGHTERPENXX",
+  "page": 1,
+  "subj": "Highlight",
+  "want": "edit",
+  "type": "hl",
+  "strokes": [
+   [
+    [
+     166,
+     500
+    ],
+    [
+     192,
+     500
+    ],
+    [
+     218,
+     501
+    ],
+    [
+     244,
+     500.5
+    ],
+    [
+     266,
+     500
+    ]
+   ]
+  ],
+  "width": 12,
+  "color": "#FFFF00"
+ },
+ {
+  "nm": "HIGHLIGHTWORDSXX",
+  "page": 1,
+  "subj": "Highlight",
+  "want": "picture",
+  "why": "tied to page text"
+ },
+ {
+  "nm": "STAMPTURNEDXXXXX",
+  "page": 1,
+  "subj": "Stamp",
+  "want": "picture",
+  "why": "stamp"
+ },
+ {
+  "nm": "SNAPSHOTTURNEDXX",
+  "page": 1,
+  "subj": "Snapshot",
+  "want": "picture",
+  "why": "snapshot"
+ },
+ {
+  "nm": "IMAGEPLACEDXXXXX",
+  "page": 1,
+  "subj": "Image",
+  "want": "picture",
+  "why": "image"
+ },
+ {
+  "nm": "ATTACHMENTFILEXX",
+  "page": 1,
+  "subj": "File Attachment",
+  "want": "picture",
+  "why": "file attachment"
+ },
+ {
+  "nm": "STRIKEOUTWORDSXX",
+  "page": 1,
+  "subj": "Strikethrough",
+  "want": "picture",
+  "why": "tied to page text",
+  "guess": true
+ },
+ {
+  "nm": "UNDERLINEWORDSXX",
+  "page": 1,
+  "subj": "Underline",
+  "want": "picture",
+  "why": "tied to page text",
+  "guess": true
+ },
+ {
+  "nm": "SQUIGGLYWORDSXXX",
+  "page": 1,
+  "subj": "Squiggly",
+  "want": "picture",
+  "why": "tied to page text",
+  "guess": true
+ },
+ {
+  "nm": "NOTESTICKYXXXXXX",
+  "page": 1,
+  "subj": "Note",
+  "want": "picture",
+  "why": "sticky note",
+  "guess": true
+ },
+ {
+  "nm": "REDACTMARKXXXXXX",
+  "page": 1,
+  "subj": "Redaction",
+  "want": "picture",
+  "why": "redaction mark",
+  "guess": true
+ },
+ {
+  "nm": "REPLYWORDSXXXXXX",
+  "page": 1,
+  "subj": "Note",
+  "want": "thread",
+  "reply": "Agreed, will change",
+  "of": "SQUAREFILLEDXXXX",
+  "guess": true
+ },
+ {
+  "nm": "STATUSACCEPTEDXX",
+  "page": 1,
+  "subj": "Set to Accepted",
+  "want": "thread",
+  "state": "Accepted",
+  "model": "Review",
+  "of": "SQUAREFILLEDXXXX",
+  "guess": true
+ },
+ {
+  "nm": "PAGETWOSQUAREXXX",
+  "page": 2,
+  "subj": "Rectangle",
+  "want": "edit",
+  "type": "rect",
+  "rect": {
+   "x": 26,
+   "y": 50,
+   "w": 96,
+   "h": 52
+  },
+  "width": 2,
+  "color": "#FF0000",
+  "fill": "#FFFF00",
+  "fillOpacity": 0.5,
+  "opacity": 1,
+  "dash": null,
+  "locked": false
+ },
+ {
+  "nm": "PAGETWOCIRCLEXXX",
+  "page": 2,
+  "subj": "Ellipse",
+  "want": "edit",
+  "type": "ellipse",
+  "rect": {
+   "x": 164,
+   "y": 50,
+   "w": 96,
+   "h": 52
+  },
+  "width": 1,
+  "color": "#0000FF",
+  "fill": null,
+  "fillOpacity": 1,
+  "opacity": 1,
+  "dash": null,
+  "locked": false
+ },
+ {
+  "nm": "PAGETWOARROWXXXX",
+  "page": 2,
+  "subj": "Arrow",
+  "want": "edit",
+  "type": "arrow",
+  "p1": [
+   302,
+   106
+  ],
+  "p2": [
+   402,
+   58
+  ],
+  "head": "open",
+  "width": 1.5,
+  "color": "#FF0000",
+  "dash": null
+ },
+ {
+  "nm": "PAGETWOPOLYLINEX",
+  "page": 2,
+  "subj": "PolyLine",
+  "want": "edit",
+  "type": "polyline",
+  "pts": [
+   [
+    440,
+    56
+   ],
+   [
+    488,
+    106
+   ],
+   [
+    540,
+    66
+   ]
+  ],
+  "head": "none",
+  "width": 2,
+  "color": "#008000",
+  "fill": null,
+  "fillOpacity": 1,
+  "opacity": 1,
+  "dash": null
+ },
+ {
+  "nm": "PAGETWOPOLYGONXX",
+  "page": 2,
+  "subj": "Polygon",
+  "want": "edit",
+  "type": "polygon",
+  "pts": [
+   [
+    580,
+    110
+   ],
+   [
+    626,
+    50
+   ],
+   [
+    678,
+    110
+   ]
+  ],
+  "width": 1,
+  "color": "#0000FF",
+  "fill": "#80FFFF",
+  "fillOpacity": 1,
+  "opacity": 0.4,
+  "dash": null
+ },
+ {
+  "nm": "PAGETWOPENXXXXXX",
+  "page": 2,
+  "subj": "Pen",
+  "want": "edit",
+  "type": "pen",
+  "strokes": [
+   [
+    [
+     718,
+     96
+    ],
+    [
+     734,
+     60
+    ],
+    [
+     754,
+     98
+    ],
+    [
+     778,
+     62
+    ],
+    [
+     814,
+     94
+    ]
+   ]
+  ],
+  "width": 2,
+  "color": "#800080"
+ },
+ {
+  "nm": "PAGETWOTEXTXXXXX",
+  "page": 2,
+  "subj": "Text Box",
+  "want": "edit",
+  "type": "text",
+  "box": {
+   "x": 20,
+   "y": 156,
+   "w": 116,
+   "h": 38.6
+  },
+  "text": "This page is stored on its side, so /Rotate is 90",
+  "lines": [
+   "This page is stored on its",
+   "side, so /Rotate is 90"
+  ],
+  "fontSize": 8,
+  "textColor": "#FF0000",
+  "color": "#FF0000",
+  "fill": "#FFFFFF",
+  "border": true,
+  "width": 1
+ },
+ {
+  "nm": "PAGETWORIGHTXXXX",
+  "page": 2,
+  "subj": "Text Box",
+  "want": "edit",
+  "type": "text",
+  "box": {
+   "x": 158,
+   "y": 156,
+   "w": 116,
+   "h": 28.4
+  },
+  "text": "Right hand side\n(second line)",
+  "lines": [
+   "Right hand side",
+   "(second line)"
+  ],
+  "fontSize": 8,
+  "textColor": "#0000FF",
+  "color": "#0000FF",
+  "fill": null,
+  "border": true,
+  "width": 1
+ },
+ {
+  "nm": "PAGETWOCALLOUTXX",
+  "page": 2,
+  "subj": "Callout",
+  "want": "edit",
+  "type": "callout",
+  "box": {
+   "x": 314,
+   "y": 152,
+   "w": 84,
+   "h": 18.2
+  },
+  "text": "Raise to 2400",
+  "lines": [
+   "Raise to 2400"
+  ],
+  "fontSize": 8,
+  "textColor": "#000000",
+  "color": "#FF0000",
+  "fill": null,
+  "border": true,
+  "width": 1,
+  "tip": [
+   310,
+   230
+  ],
+  "knee": [
+   356,
+   186.2
+  ],
+  "anchor": [
+   356,
+   170.2
+  ],
+  "head": "open"
+ },
+ {
+  "nm": "PAGETWOCLOUDXXXX",
+  "page": 2,
+  "subj": "Cloud",
+  "want": "edit",
+  "type": "cloud",
+  "rect": {
+   "x": 448,
+   "y": 168,
+   "w": 84,
+   "h": 48
+  },
+  "width": 1,
+  "color": "#0000FF",
+  "fill": null,
+  "fillOpacity": 1
+ },
+ {
+  "nm": "TEXTPLUSPAGETWOX",
+  "page": 2,
+  "subj": "Cloud+",
+  "want": "edit",
+  "type": "cloudplus",
+  "rect": {
+   "x": 584,
+   "y": 168,
+   "w": 80,
+   "h": 48
+  },
+  "box": {
+   "x": 716,
+   "y": 176,
+   "w": 92,
+   "h": 18.6
+  },
+  "text": "Check level here",
+  "lines": [
+   "Check level here"
+  ],
+  "fontSize": 8,
+  "textColor": "#FF0000",
+  "color": "#FF0000",
+  "width": 1,
+  "border": false,
+  "tip": [
+   668.2666666666667,
+   187.55555555555554
+  ],
+  "knee": [
+   696.2,
+   185.3
+  ],
+  "anchor": [
+   716,
+   185.3
+  ],
+  "head": "none",
+  "partner": "PAGETWOPLUSCLOUD"
+ }
+]

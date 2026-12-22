@@ -120,7 +120,8 @@ export const roundMm = v => Math.max(1, v >= 200 ? Math.round(v / 10) * 10 : Mat
 
 /**
  * Where the text box sits and how its text breaks. Beside the words and their size a text box may have:
- * bold; talign 'center' | 'right'; valign 'middle'; and box.h, a height it does not go below.
+ * bold; talign 'center' | 'right'; valign 'middle'; box.h, a height it does not go below; and drop, how much lower
+ * than usual its first line sits (× the text size), so that a note out of Revu keeps its lines where they were.
  */
 export function layoutText(m, font) {
   const size = m.fontSize, pad = textPad(m), lh = size * LINE_HEIGHT, bold = !!m.bold;
@@ -128,7 +129,8 @@ export function layoutText(m, font) {
   const maxInner = Math.max(size, fixed ? m.box.w - 2 * pad : size * 18);
   const strs = font.wrap(m.text || '', size, maxInner + 0.02, bold);
   const inner = fixed ? maxInner : Math.max(size * 1.5, ...strs.map(s => font.width(s, size, bold)));
-  const need = strs.length * lh + 2 * pad, h = Math.max(need, m.box.h || 0);
+  // Revu's own boxes fit their words a little closer than Redline's: keep their height as long as the words are inside.
+  const need = strs.length * lh + 2 * pad, h = m.box.h >= strs.length * lh + pad + 1 ? m.box.h : need;
   const w = inner + 2 * pad;
   const x = m.box.align === 'r' ? m.box.ax - w : m.box.align === 'c' ? m.box.ax - w / 2 : m.box.ax;
   const y = m.box.ay - pad - lh / 2;
@@ -136,7 +138,7 @@ export function layoutText(m, font) {
     x, y, w, h, pad, size, lh,
     lines: strs.map((s, i) => {
       const spare = m.talign ? inner - font.width(s, size, bold) : 0;
-      return { s, x: x + pad + (m.talign === 'center' ? spare / 2 : m.talign === 'right' ? spare : 0), y: y + pad + (m.valign === 'middle' ? (h - need) / 2 : 0) + ASCENT * size + i * lh };
+      return { s, x: x + pad + (m.talign === 'center' ? spare / 2 : m.talign === 'right' ? spare : 0), y: y + pad + (m.valign === 'middle' ? Math.max(0, h - need) / 2 : 0) + (ASCENT + (m.drop || 0)) * size + i * lh };
     }),
   };
 }
@@ -301,13 +303,15 @@ export function buildShapes(m, font, assets) {
       if (m.box) {
         textBox = layoutText(m, font);
         const lead = m.lead ? null : G.cloudLeader(c.tips, textBox);
-        const noteItems = textBoxItems({ ...m, fill: m.boxFill || null, fillOpacity: 1 }, textBox).map(it => ({ ...it, role: 'box' }));
+        // The note's own line: Revu gives it a colour, width and fill apart from the cloud's (width 0 = no border).
+        const note = { ...m, color: m.boxColor || m.color, width: m.boxWidth ?? m.width, border: m.border && m.boxWidth !== 0, fill: m.boxFill || null, fillOpacity: 1 };
+        const noteItems = textBoxItems(note, textBox).map(it => ({ ...it, role: 'box' }));
         let leader = null;
         if (lead || m.lead) {
           leader = m.lead ? m.lead.map(p => ({ x: p[0], y: p[1] })) : [lead.tip, lead.anchor];
-          noteItems.unshift(...leaderItems(m, leader, m.head));
+          noteItems.unshift(...leaderItems({ ...note, width: note.width || 1 }, leader, m.head));
         }
-        parts.push({ kind: 'freetext', items: noteItems, bbox: bounds(noteItems, [textBox]), textBox, leader, head: m.head, callout: true });
+        parts.push({ kind: 'freetext', items: noteItems, bbox: bounds(noteItems, [textBox]), textBox, leader, head: m.head, callout: true, note });
         boxHandles(textBox);
       }
       break;
@@ -508,7 +512,7 @@ export function buildShapes(m, font, assets) {
     }
   }
   // A shape used as a highlighter: the drawing shows through its colour.
-  if (m.mult) for (const p of parts) for (const it of p.items) if (it.t === 'path') it.blend = 'multiply';
+  if (m.mult) for (const p of parts) if (p.kind !== 'freetext') for (const it of p.items) if (it.t === 'path') it.blend = 'multiply';
   const bbox = parts.map(p => p.bbox).reduce(union);
   return { parts, bbox, textBox, handles, k: m.k || 1 };
 }
