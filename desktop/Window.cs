@@ -169,7 +169,7 @@ namespace Redline
             web.WebMessageReceived += Heard;
             web.ProcessFailed += Failed;
             web.DocumentTitleChanged += delegate { string t = web.DocumentTitle; Text = string.IsNullOrWhiteSpace(t) || t.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? "Redline" : t; };
-            await web.AddScriptToExecuteOnDocumentCreatedAsync(Resource.Text("page.js").Replace("#VERSION#", Program.Version));
+            await web.AddScriptToExecuteOnDocumentCreatedAsync(Resource.Text("page.js").Replace("#VERSION#", Program.Version).Replace("#KIT#", File.Exists(kit) ? "yes" : "no"));
             Go();
         }
 

@@ -434,7 +434,7 @@ $script:live = $null; $say = Join-Path $Work 'live.txt'
 function Start-Live([string]$folder) {
   $pfx = Join-Path $Work 'live.pfx'
   if (-not (Test-Path $pfx)) {
-    $rsa = [Security.Cryptography.RSA]::Create(); $rsa.KeySize = 2048
+    $rsa = New-Object Security.Cryptography.RSACng 2048
     $r = New-Object Security.Cryptography.X509Certificates.CertificateRequest 'CN=abbasalawie-art.github.io', $rsa, ([Security.Cryptography.HashAlgorithmName]::SHA256), ([Security.Cryptography.RSASignaturePadding]::Pkcs1)
     $c = $r.CreateSelfSigned([DateTimeOffset]::Now.AddDays(-1), [DateTimeOffset]::Now.AddDays(2))
     [IO.File]::WriteAllBytes($pfx, $c.Export('Pfx', 'test'))
@@ -495,7 +495,10 @@ $checks['older'] = {
     [void](Invoke-Page ($js + "app.ui.closeSheet(); await cloud(); await key('e', 'KeyE', 2); await click(button('Editable markups')); await until(() => button('Download')); await click(button('Download')); ok(await said('Saved to older.pdf'), 'an export goes through the window of the program'); app.ui.closeSheet(); await cloud();"))
     Check ((Quit-Redline) -eq 0 -and (Test-Path $out)) 'it closes when asked'
     [void](Start-Redline)
-    [void](Invoke-Page ($js + "ok(await opened('E602.pdf') && app.markups.length === 2, 'with the last change kept (' + app.markups.length + ')'); app.saveNow = async () => { throw new Error('no'); };"))
+    [void](Invoke-Page ($js + "ok(await opened('E602.pdf') && app.markups.length === 2, 'with the last change kept (' + app.markups.length + ')'); await until(() => !app.doc.handle, 3000); await cloud();"))
+    Check ((Quit-Redline) -eq 0) 'closed'
+    [void](Start-Redline)
+    [void](Invoke-Page ($js + "ok(await opened('E602.pdf') && app.markups.length === 3, 'and so on after a restart, though the file is one the web engine keeps no link to (' + app.markups.length + ')'); app.saveNow = async () => { throw new Error('no'); };"))
     Check ((Quit-Redline) -eq 1) 'and asks when it could not be kept'
     Set-Answers 'Close anyway'; [void](Quit-Redline)
   } finally { Stop-Live }
