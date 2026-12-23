@@ -31,24 +31,35 @@ export function initReport(app) {
   const kindOf = m => m.subj || (m.type === 'arrow' && m.head === 'none' ? 'Line' : m.type === 'stamp' ? m.name || 'Symbol' : TOOL_NAME[m.type] || m.type);
   const wordsOf = m => (m.type === 'pin' ? m.note : m.text) || m.says || '';
 
+  /**
+   * A markup that was given a status. Somebody looked at it and decided: that belongs in the report, whether or not the markup
+   * itself is in it. Left out is a status that came with the PDF, unless it was given on another device: under the name in
+   * Settings, or as "Redline" where there was no name.
+   */
+  const judged = m => {
+    if (!m.review) return false;
+    const was = ((app.revu.entryOf(m) || {}).was || {}).review;
+    return !was || was.state !== m.review.state || was.at !== m.review.at || (!!m.review.by && [app.prefs.author, 'Redline'].includes(m.review.by));
+  };
+
   /** Everything on the drawing (or the part `keep` lets through), sorted into what the list and the report show. */
   function gather(keep = () => true) {
     const all = app.markups.filter(m => m.type !== 'legend' && keep(m)).sort((a, b) => a.page - b.page);
     const pins = all.filter(m => m.type === 'pin').sort((a, b) => a.n - b.n);
     const notes = all.filter(m => TEXT_TYPES.has(m.type) && (m.text || '').trim());
     const measures = all.filter(m => MEASURE_TYPES.has(m.type));
-    const stamps = all.filter(m => m.type === 'stamp');
+    const stamps = all.filter(m => m.type === 'stamp' || (m.type === 'ext' && m.why === 'a stamp'));       // those from Revu too, as in the legend
     const tallies = all.filter(m => m.type === 'count');
     const rest = all.filter(m => !['pin', 'stamp', 'count'].includes(m.type) && !MEASURE_TYPES.has(m.type) && !(TEXT_TYPES.has(m.type) && (m.text || '').trim()));
-    // name → { total, pages: Map(page → n), kind }: placed symbols and things ticked off with the count tool
+    // name → { total, pages: Map(page → n), kind, of: the markups }: placed symbols and things ticked off with the count tool
     const counts = new Map();
-    const add = (name, kind, page, n) => {
-      const key = `${kind}|${name}`, c = counts.get(key) || { name, kind, total: 0, pages: new Map() };
-      c.total += n; c.pages.set(page, (c.pages.get(page) || 0) + n);
+    const add = (name, kind, m, n) => {
+      const key = `${kind}|${name}`, c = counts.get(key) || { name, kind, total: 0, pages: new Map(), of: [] };
+      c.total += n; c.pages.set(m.page, (c.pages.get(m.page) || 0) + n); c.of.push(m);
       counts.set(key, c);
     };
-    for (const m of stamps) add(m.name || 'Symbol', 'Symbol', m.page, 1);
-    for (const m of tallies) add(m.label || 'Counted', 'Counted', m.page, m.pts.length);
+    for (const m of stamps) add(m.type === 'ext' ? m.subj || 'Stamp' : m.name || 'Symbol', 'Symbol', m, 1);
+    for (const m of tallies) add(m.label || 'Counted', 'Counted', m, m.pts.length);
     const sorted = [...counts.values()].sort((a, b) => a.kind.localeCompare(b.kind) * -1 || a.name.localeCompare(b.name));
     const byStatus = Object.fromEntries(STATUS_ORDER.map(s => [s, pins.filter(m => statusOf(m) === s)]));
     return { all, pins, byStatus, notes, measures, stamps, tallies, rest, counts: sorted };
@@ -136,7 +147,7 @@ export function initReport(app) {
       logoBox.textContent = '';
       logoBox.append(r.logo ? h('img', { src: r.logo, alt: 'Logo' }) : h('span', { class: 'muted' }, 'No logo'),
         h('button', { class: 'btn slim', onclick: () => pick.click() }, r.logo ? 'Change logo' : 'Choose logo'),
-        r.logo ? h('button', { class: 'btn slim danger', onclick: () => { r.logo = null; app.savePrefs(); paintLogo(); } }, 'Remove') : null, pick);
+        r.logo ? h('button', { class: 'btn slim danger', onclick: () => { r.logo = null; app.savePrefs(); paintLogo(); } }, 'Remove') : '', pick);
     };
     pick.addEventListener('change', async e => {
       const f = e.target.files[0];
@@ -184,6 +195,11 @@ export function initReport(app) {
     try {
       // The site report is about what was found on site: markups that came with the file, still as they were, stay out of it.
       const g = gather(kind === 'xlsx' ? undefined : m => !app.revu.isGhost(m)), r = app.prefs.report, job = app.doc.job;
+      // But how many there are of a thing is how many are on the drawing, as in the list and the legend: once one is in the report, all are counted.
+      g.counts = gather().counts.filter(c => g.counts.some(x => x.kind === c.kind && x.name === c.name));
+      g.stamps = g.counts.filter(c => c.kind === 'Symbol').flatMap(c => c.of);
+      g.judged = kind === 'xlsx' ? [] : app.markups.filter(m => judged(m) && !g.notes.includes(m)).sort((a, b) => a.page - b.page);       // notes have it with their words
+      const told = new Set([...g.judged, ...g.counts.flatMap(c => c.of)]), left = kind === 'xlsx' ? 0 : app.markups.filter(m => app.revu.isGhost(m) && !told.has(m)).length;
       const drawing = app.doc.name.replace(/\.pdf$/i, '');
       const when = new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
       await assets.load(g.pins.flatMap(photosOf));
@@ -197,7 +213,8 @@ export function initReport(app) {
       const summary = [
         g.pins.length ? `${plural(g.pins.length, 'pin')} (${STATUS_ORDER.filter(s => g.byStatus[s].length).map(s => `${g.byStatus[s].length} ${PIN_STATUS[s].label.toLowerCase()}`).join(', ')})` : '0 pins',
         plural(photos, 'photo'), plural(g.stamps.length, 'symbol'), plural(g.measures.length, 'measurement'),
-      ].join(' · ');
+        ...(g.judged.length ? [`${plural(g.judged.length, 'markup')}${allTheirs(g) ? ' from the PDF' : ''} given a status`] : []),
+      ].join(' · ') + (left ? `. ${plural(left, 'markup')} that came with the PDF ${left === 1 ? 'is' : 'are'} not in this report. Excel lists them.` : '');
       const head = [
         ['Drawing', drawing], ['Job number', job.number], ['Site', job.address], ['Date', when], ['Prepared by', app.prefs.author], ['Company', r.company],
       ].filter(x => x[1]);
@@ -219,7 +236,11 @@ export function initReport(app) {
   const countRows = g => g.counts.map(c => [c.name, c.kind === 'Counted' ? 'Counted on the drawing' : 'Symbol placed', c.total, pagesText(c)]);
   const pageCell = i => (app.sheets.named ? app.sheets.short(i) : i + 1);
   const measureRows = g => g.measures.map(m => { const r = measureRow(m); return [r[0], `${r[1]}${r[2] ? ` (${r[2]})` : ''}`, pageCell(m.page)]; });
-  const noteRows = g => g.notes.map(m => [pageCell(m.page), kindOf(m), m.text]);
+  const noteRows = g => g.notes.map(m => [pageCell(m.page), `${kindOf(m)}${m.review ? ` (${m.review.state})` : ''}`, m.text]);
+  const judgedRows = g => g.judged.map(m => [pageCell(m.page), kindOf(m), wordsOf(m) || (measureOf(m) || {}).label || '', m.review.state, [m.review.by, m.review.at ? day(m.review.at) : ''].filter(Boolean).join(', ')]);
+  const allTheirs = g => g.judged.every(m => !(app.revu.entryOf(m) || { own: true }).own);
+  const judgedTitle = g => (allTheirs(g) ? 'Status of markups that came with the PDF' : 'Status of markups');
+  const JUDGED = ['Page', 'Markup', 'Words', 'Status', 'Set by'];
   const picsOf = (m, snaps) => [snaps.get(m.id), ...photosOf(m).map(id => assets.get(id))].filter(Boolean);
 
   // ---- Word ---------------------------------------------------------------
@@ -244,6 +265,7 @@ export function initReport(app) {
     if (g.counts.length) b.push({ h: 'Counts', level: 1 }, { table: [['Item', 'How', 'Count', 'Where'], ...countRows(g)], header: true, widths: [6.5, 4, 2, 4] });
     if (g.measures.length) b.push({ h: 'Measurements', level: 1 }, { table: [['Type', 'Value', 'Page'], ...measureRows(g)], header: true, widths: [5, 9, 2.5] });
     if (g.notes.length) b.push({ h: 'Notes on the drawing', level: 1 }, { table: [['Page', 'Markup', 'Note'], ...noteRows(g)], header: true, widths: [2, 3, 11.5] });
+    if (g.judged.length) b.push({ h: judgedTitle(g), level: 1 }, { table: [JUDGED, ...judgedRows(g)], header: true, widths: [2, 3, 6, 2.3, 3.2] });
     return docx(b, { title, author: app.prefs.author || 'Redline' });
   }
 
@@ -308,11 +330,14 @@ export function initReport(app) {
     const cache = new Map();
     const embed = async im => { if (!cache.has(im)) cache.set(im, await (im.mime === 'image/png' ? pdf.embedPng(im.bytes) : pdf.embedJpg(im.bytes))); return cache.get(im); };
 
+    let under = y;                       // the table is as wide as the page, so it starts below the logo
     if (logo) {
       const lh = Math.min(54, (150 * logo.h) / logo.w), lw = (lh * logo.w) / logo.h;
       page.drawImage(await embed(logo), { x: W - M - lw, y: H - M - lh, width: lw, height: lh });
+      under -= lh + 6;
     }
     text(title, { size: 24, f: bold, gap: 6, width: W - 2 * M - 170 });
+    y = Math.min(y, under);
     table(head, [3, 13], false);
     text(summary, { gap: 8 });
 
@@ -345,6 +370,7 @@ export function initReport(app) {
     if (g.counts.length) { heading('Counts', 15); table([['Item', 'How', 'Count', 'Where'], ...countRows(g)], [7, 4.5, 2, 4]); }
     if (g.measures.length) { heading('Measurements', 15); table([['Type', 'Value', 'Page'], ...measureRows(g)], [4, 9, 2]); }
     if (g.notes.length) { heading('Notes on the drawing', 15); table([['Page', 'Markup', 'Note'], ...noteRows(g)], [1.5, 3, 12]); }
+    if (g.judged.length) { heading(judgedTitle(g), 15); table([JUDGED, ...judgedRows(g)], [1.5, 3, 6.5, 2.3, 3.2]); }
     return pdf.save();
   }
 

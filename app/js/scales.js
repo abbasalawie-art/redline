@@ -1,7 +1,7 @@
 // The scale of a drawing: read from the PDF's own views where it has them, or set by hand, and checked against the
 // title block, which is wrong often enough to matter (a wrong scale means wrong quantities).
 import { scaleLabel, MPP_PER_RATIO } from './ui.js';
-import { MEASURE_TYPES, fitSketch } from './shapes.js';
+import { MEASURE_TYPES, fitSketch, scalePoints } from './shapes.js';
 import { loadDoc } from './pdf-export.js';
 
 // ---- the views in the PDF ---------------------------------------------------
@@ -99,9 +99,7 @@ export function scalesFrom(measures, vps) {
   const viewsOn = i => (Array.isArray(vps) && Array.isArray(vps[i]) ? vps[i] : []);
   const pages = {};
   for (const m of got) if (!viewsOn(m.page).some(v => near(v.mpp, m.mpp, 1e-4))) pages[m.page] = m.mpp;
-  const anyViews = Array.isArray(vps) && vps.some((v, i) => viewsOn(i).length);
-  const agree = got.length > 0 && got.every(m => m.mpp === got[0].mpp);
-  return { def: !anyViews && agree ? got[0].mpp : null, pages };
+  return { def: null, pages };
 }
 
 // ---- what the sheet says ----------------------------------------------------
@@ -121,6 +119,10 @@ const SHOWN = /\b(AS\s+(SHOWN|NOTED|INDICATED|STATED)|VARIES|VARIOUS)\b/;
 const NTS = /(^|[^A-Z])N\.?\s?T\.?\s?S\.?(?![A-Z])|\bNOT\s+TO\s+SCALE\b/;
 const isLabel = t => /\bSCALES?\b/.test(t.replace(NOT_LABEL, ' '));
 
+/** The words of "SCALE @ A1 (HALF SIZE @ A3)": they say what a sheet on the second paper is, so a second scale there is for another view. */
+const REDUCED = /\b(HALF|HALVED|REDUC\w*)\b|\b50\s?%/;
+/** Two scales and two paper sizes that come to the same drawing, as in "1:100/1:200 @ A1/A3": one scale for each size, in that order. `t`: the words around them. */
+function pairUp(a, b, p, q, t) { if (!REDUCED.test(t) && !NTS.test(t) && near(b.ratio / a.ratio, 2 ** ((q[1] - p[1]) / 2), 0.02)) { a.paper = p; b.paper = q; } }
 /** Every "1:100" in a line, each with the paper it is for if that is said: "1:100 @ A1", "A3 @ 1:200", "1:50, 1:20 (A1)". */
 export function ratiosIn(text) {
   const t = String(text).toUpperCase(), marks = [];
@@ -136,7 +138,12 @@ export function ratiosIn(text) {
   const between = (a, b) => t.slice(a.to, b.from), joins = s => /^[\s@(),;:=/–-]*(AT|ON|FOR|ISO|SHEET|SIZE)?[\s@(:]*$/.test(s), lists = s => /^[\s,;&/+)–-]*(AND)?\s*$/.test(s);
   // Paper named first ("A1 @ 1:100") only counts when the line says it is about scale: "DETAIL A1 1:20" is a name.
   const first = marks[0].is && (t.includes('@') || isLabel(t));
-  marks.forEach((x, i) => { const p = marks[first ? i - 1 : i + 1]; if (x.ratio && p && p.is && joins(first ? between(p, x) : between(x, p))) x.paper = p.is; });
+  // The sizes may also stand together, after the scales or before them ("SCALE @ A1/A3 1:100/1:200"). A third scale beside them: no telling.
+  for (let i = 0; i + 4 <= marks.length; i++) {
+    const four = marks.slice(i, i + 4), [a, b] = four.filter(x => x.ratio), [p, q] = four.filter(x => x.is), beside = [marks[i - 1], marks[i + 4]].some(x => x && x.ratio);
+    if (b && q && !beside && (a === four[0] || first || !VIEW_WORDS.test(t)) && four.every((x, k) => !k || joins(between(four[k - 1], x)) || lists(between(four[k - 1], x)))) pairUp(a, b, p.is, q.is, t);
+  }
+  marks.forEach((x, i) => { const p = marks[first ? i - 1 : i + 1]; if (x.ratio && !x.paper && p && p.is && joins(first ? between(p, x) : between(x, p))) x.paper = p.is; });
   // One paper size for a list of scales belongs to all of them.
   for (let i = marks.length - 2; i >= 0; i--) { const a = marks[i], b = marks[i + 1]; if (a.ratio && b.ratio && !a.paper && b.paper && lists(between(a, b))) a.paper = b.paper; }
   return marks.filter(x => x.ratio).map(({ ratio, paper }) => ({ ratio, paper }));
@@ -216,7 +223,7 @@ export function findPrinted(items, W, H) {
     if (!label || !list.some(r => r.paper)) {
       // SCALE is usually an item of its own, and may carry the paper size ("SCALE @ A1"); so may the item after the figure.
       const head = labels.reduce((best, x) => { const d = heads(x, l); return d < (best ? best.d : Infinity) ? { x, d } : best; }, null);
-      if (head) { label = true; const p = paperIn(head.x.t); if (p) for (const r of list) r.paper ??= p; }
+      if (head) { label = true; const p = paperIn(head.x.t), two = head.x.t.match(/\bA\s?[0-4]\b/g) || []; if (list.length === 2 && two.length === 2) pairUp(...list, ...two.map(paperIn), `${head.x.t} ${l.t}`); if (p) for (const r of list) r.paper ??= p; }
       const after = list.length && !list.some(r => r.paper) && lines.find(x => x.q === l.q && x !== l && Math.abs(x.v - l.v) < 0.6 * l.size && x.u0 >= l.u1 - l.size && x.u0 - l.u1 < 8 * l.size && /^[@(\s]*(AT\s+)?(ISO\s*)?A\s?[0-4]\)?$/.test(x.t));
       if (after) for (const r of list) r.paper = paperIn(after.t);
     }
@@ -304,8 +311,27 @@ export function initScales(app) {
     const m = toPdf.get(i);
     if (!m) { learn(i); return null; }              // not looked at yet: better no answer than a wrong one
     const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    const votes = new Map();
+    for (const p of pts) { const w = viewAt(vs, ...put(m, p[0], p[1])); if (w) votes.set(w.mpp, (votes.get(w.mpp) || 0) + 1); }
     const v = viewAt(vs, ...put(m, (Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2));
-    return v ? v.mpp : null;
+    if (!votes.size) return v ? v.mpp : null;
+    const most = Math.max(...votes.values()), top = [...votes.keys()].filter(k => votes.get(k) === most);
+    return v && top.includes(v.mpp) ? v.mpp : top[0];
+  }
+  /** The different scales of the views a measurement runs through, or none when one scale does for the whole sheet. */
+  function across(i, pts) {
+    const m = toPdf.get(i), vs = views(i);
+    if (!m || byHand(i) || common(i)) return [];
+    return distinct(pts.map(p => viewAt(vs, ...put(m, p[0], p[1]))).filter(Boolean));
+  }
+  const remarks = new Map();       // measurement → what was last said about it, so that it is said once
+  /** Say so when it cannot be told which scale is right for a measurement: it runs through several views, or is in none. */
+  function remark(m, mpp) {
+    if (m.type === 'sketch' || !(mpp || m.mpp) || !toPdf.has(m.page)) return;
+    const c = mpp ? across(m.page, scalePoints(m)) : [], used = scaleLabel(mpp || m.mpp);
+    const say = c.length > 1 ? `This crosses views at ${andList(c.map(v => scaleLabel(v.mpp)))}. Measured at ${used}.` : !mpp && ofPage(m.page) ? `Outside the views on this sheet: measured at ${used}` : '';
+    if (say && remarks.get(m.id) !== say) app.ui.toast(say);
+    remarks.set(m.id, say);
   }
   function label(i) {
     if (byHand(i)) return scaleLabel(byHand(i));
@@ -382,9 +408,13 @@ export function initScales(app) {
   }
   /** Is what is printed also the scale on this paper? */
   function asPrinted(p) { const here = ratiosHere(p.said, p.paper); return p.said.list.every(s => here.some(r => near(r, s.ratio, 0.005))); }
+  /** The printed scales on this paper, or none when that cannot be told: a paper size is named, and this sheet is no size we know. */
+  const sureHere = p => (p && p.said && p.said.title && (p.paper || !(p.said.list || []).some(s => s.paper)) ? ratiosHere(p.said, p.paper) : []);
   /** What is plotted against what is printed: 'ok', 'differs', or 'none' when there is nothing to compare. */
   function verdict(i, p) {
-    const same = p.said && p.said.title ? agrees(p.said, p.paper, views(i)) : null;
+    // Nothing plotted, but a scale set by hand that is also the one printed: those two were compared as well.
+    const plain = !views(i).length && byHand(i) && !conflict(i) && sureHere(p).some(r => near(r * MPP_PER_RATIO, byHand(i), 0.02));
+    const same = plain || (p.said && p.said.title ? agrees(p.said, p.paper, views(i)) : null);
     return conflict(i) || same === false ? 'differs' : same ? 'ok' : 'none';
   }
 
@@ -394,10 +424,21 @@ export function initScales(app) {
    */
   function conflict(i) {
     const d = distinct(views(i)), hand = byHand(i), many = d.length > 1, p = known.get(i);
-    if (!d.length) return null;
+    if (!d.length) {
+      // Nothing plotted to go by: a scale set by hand against what is printed on the sheet. As with views, it has to fit all of it.
+      const here = hand ? sureHere(p) : [];
+      const other = here.filter(r => !near(r * MPP_PER_RATIO, hand, 0.02));
+      if (!other.length) return null;
+      return {
+        key: `hand ${scaleLabel(hand)} / says ${p.said.text}`, keep: `Keep ${scaleLabel(hand)}`,
+        say: `${app.doc.scale.pages[i] ? 'This page is' : 'Every page is'} set to ${scaleLabel(hand)} but the title block says ${saidHere(p).replace(/,$/, '')}. Measurements use ${scaleLabel(hand)}.`,
+        use: other.slice(0, 2).map(r => ({ label: `Use ${ratioText(r)}`, go: () => setHand(r * MPP_PER_RATIO, false) })),
+      };
+    }
     const plotted = plottedAt(d);
     if (hand) {
-      if (d.some(v => near(v.mpp, hand, 0.02))) return null;
+      // It has to fit all the views. Chosen here for a sheet with several, it has been asked about already (setHand settles that).
+      if (d.every(v => near(v.mpp, hand, 0.02))) return null;
       return {
         key: `hand ${scaleLabel(hand)} / ${plotted}`, keep: `Keep ${scaleLabel(hand)}`,
         say: `${app.doc.scale.pages[i] ? 'This page is' : 'Every page is'} set to ${scaleLabel(hand)} but this sheet is plotted at ${plotted}. Measurements use ${scaleLabel(hand)}.`,
@@ -411,35 +452,46 @@ export function initScales(app) {
       use: ratiosHere(p.said, p.paper).slice(0, 2).map(r => ({ label: `Use ${ratioText(r)}`, go: () => setHand(r * MPP_PER_RATIO, false) })),
     };
   }
-  const settled = (i, c) => ((app.doc.scale.settled || {})[i] === c.key);
+  const settled = (i, c) => { const a = (app.doc.scale.settled || {})[i]; return !!a && (a.key || a) === c.key; };
   const warn = i => { const c = app.doc ? conflict(i) : null; return !!c && !settled(i, c); };
   /** The user has seen what differs on this page and chosen: do not ask again. */
   function settle(i) {
     const c = conflict(i);
-    if (c) { app.doc.scale.settled = { ...(app.doc.scale.settled || {}), [i]: c.key }; app.saveNow(); }
+    if (c) { app.doc.scale.settled = { ...(app.doc.scale.settled || {}), [i]: { key: c.key, page: app.doc.pageInfo.ref } }; app.saveNow(); }       // page: its own number in the PDF, by which the sheet is known again when it has been moved (main.js)
     repaint();
   }
 
   // ---- changing it ----------------------------------------------------------
-  function setHand(mpp, all) {
-    const i = app.doc.pageIndex;
+  async function setHand(mpp, all) {
+    const doc = app.doc, i = doc.pageIndex, d = distinct(views(i)), hand = byHand(i), to = scaleLabel(mpp);
+    // Other sheets with several views, a scale of their own set by hand, or measurements at another scale: a scale for every page changes those as well.
+    const drawn = new Set(app.markups.filter(m => MEASURE_TYPES.has(m.type) && m.mpp && !near(m.mpp, mpp, 0.02) && !app.theirScale(m)).map(m => m.page));
+    // It is asked when there is one of those. What it names is how many sheets are at another scale in all.
+    const away = all ? Array.from({ length: doc.pageCount }, (_, k) => k).filter(k => k !== i && scaleLabel(byHand(k)) !== to && (byHand(k) || drawn.has(k) || views(k).some(v => !near(v.mpp, mpp, 0.02)))) : [];
+    const others = away.some(k => distinct(views(k)).length > 1 || doc.scale.pages[k] || drawn.has(k)) ? away.length : 0;
+    const several = d.length > 1 && scaleLabel(hand) !== to;         // this sheet has views that change; it is not at that scale already
     calibrating = null;
+    if (several || others) {
+      const say = several ? `This sheet has views at ${d.length > 4 ? `${d.length} scales` : plottedAt(d)}. With ${to} set for ${all ? 'every page' : 'this page'}, measurements in all of them use ${to}, the ones already drawn too.${others ? ` The same goes for ${others} other ${others === 1 ? 'sheet' : 'sheets'} at another scale.` : ''}`
+        : `${others} other ${others === 1 ? 'sheet is' : 'sheets are'} at another scale now. With ${to} set for every page, measurements there use ${to} as well, the ones already drawn too.`;
+      const pick = await app.ui.choose(others ? 'Use one scale for every sheet?' : 'Use one scale for the whole sheet?', say, [others ? 'Change nothing' : hand ? `Keep ${scaleLabel(hand)}` : 'Keep the drawing\'s scales', `Use ${to}`]);
+      if (app.doc !== doc || doc.pageIndex !== i || pick < 0) return;       // closed without an answer: nothing has been decided
+      if (pick === 0) return others ? undefined : settle(i);                 // "Keep ..." is an answer about this sheet, "Change nothing" is not
+    }
     app.setScale(mpp, all);
     settle(i);
-    const off = all ? (app.doc.vps || []).filter((v, k) => views(k).length && !views(k).some(x => near(x.mpp, mpp, 0.02))).length : 0;
+    const off = all ? (app.doc.vps || []).filter((v, k) => views(k).length && !views(k).every(x => near(x.mpp, mpp, 0.02))).length : 0;
     app.ui.toast(`Scale ${scaleLabel(mpp)} on ${all ? 'every page' : 'this page'}${off ? `. ${off} ${off === 1 ? 'sheet is' : 'sheets are'} plotted at another scale.` : ''}`);
   }
   /** Drop what was set by hand for this page, and measure what is on it again at the scales the drawing gives. */
   function backToDrawing(i) {
     const sc = app.doc.scale;
     calibrating = null;
+    app.pushUndo();
     if (sc.def != null) sc.pages[i] = 0; else delete sc.pages[i];
     const now = m => app.scaleFor(m) || ofPage(i);
-    const list = app.markups.filter(m => m.page === i && MEASURE_TYPES.has(m.type) && now(m) !== m.mpp);
-    if (list.length) {
-      app.pushUndo();
-      for (const m of list) { m.mpp = now(m); if (m.type === 'sketch') fitSketch(m); }
-    }
+    const list = app.markups.filter(m => m.page === i && MEASURE_TYPES.has(m.type) && !app.theirScale(m) && now(m) !== m.mpp);
+    for (const m of list) { m.mpp = now(m); if (m.type === 'sketch') fitSketch(m); }
     app.changed();
     app.ui.toast(inWords(i));
   }
@@ -543,7 +595,7 @@ export function initScales(app) {
     const pick = await app.ui.choose('Check the scale', c.say, [c.keep, ...c.use.map(u => u.label), ...(doc.pageCount > 1 ? ['Check every sheet'] : [])]);
     if (app.doc !== doc || doc.pageIndex !== i || pick < 0) return;
     if (pick === 0) settle(i);
-    else if (c.use[pick - 1]) { c.use[pick - 1].go(); settle(i); }
+    else if (c.use[pick - 1]) c.use[pick - 1].go();
     else check();
   }
 
@@ -578,7 +630,7 @@ export function initScales(app) {
     return [
       h('div', { class: 'sc-now' }, h('span', { class: 'muted' }, 'This page'), h('b', {}, now), h('span', { class: 'muted' }, why)),
       open ? h('div', { class: 'sc-warn' }, h('span', { html: app.ui.icon('warn', 22) }), h('div', {}, h('p', {}, c.say), h('div', { class: 'row tight' },
-        h('button', { class: 'btn slim', onclick: () => { settle(i); app.ui.closeSheet(); } }, c.keep), c.use.map(u => use(u.label, () => { u.go(); settle(i); }))))) : null,
+        h('button', { class: 'btn slim', onclick: () => { settle(i); app.ui.closeSheet(); } }, c.keep), c.use.map(u => use(u.label, u.go))))) : null,
       h('div', { class: 'sc-facts' },
         row('Drawing', h('b', {}, !read ? 'Reading…' : d.length ? (d.length > 4 ? `${d.length} scales` : plottedAt(d)) : 'None'), views(i).length > 1 && p && p.info ? plan(i, p.info) : null),
         row('Title block', h('b', {}, !p ? 'Reading…' : p.said && !p.said.title ? 'None' : saidText(p)), p && p.said && !p.said.title ? h('span', { class: 'muted' }, `A label on the sheet says ${p.said.text}.`) : null, printedNote ? h('span', { class: 'muted' }, printedNote) : null),
@@ -670,15 +722,16 @@ export function initScales(app) {
         if (v === 'differs') differ++; else if (v === 'none') none++;
       }
       status.textContent = [
-        differ ? `${differ} of ${n} sheets ${differ === 1 ? 'is' : 'are'} plotted at a scale that differs from the one printed or set by hand.` : none < n ? 'No differences found.' : 'Nothing to compare on any sheet.',
+        differ ? `${differ} of ${n} sheets ${differ === 1 ? 'has' : 'have'} scales that differ: plotted, printed or set by hand.` : none < n ? 'No differences found.' : 'Nothing to compare on any sheet.',
         none && none < n ? `${none} could not be checked: the drawing or the title block gives no scale there.` : '',
       ].filter(Boolean).join(' ');
     })();
   }
 
   // ---- wiring ---------------------------------------------------------------
-  app.on('doc', () => {
-    // A drawing has been opened, or its pages were edited: nothing known about the old pages holds.
+  app.on('doc', doc => {
+    // A drawing has been opened, or its pages were edited: nothing known about the old pages holds, nor what was asked about them.
+    for (const set of [asked, told]) for (const k of [...set]) if (k.startsWith(`${doc.id} `)) set.delete(k);
     toPdf = new Map(); printed = new Map(); known = new Map();
     calibrating = null; turn++;
     learnMeasured();
@@ -691,5 +744,5 @@ export function initScales(app) {
   app.on('props', ({ type, actions, act }) => { if (MEASURE_TYPES.has(type) && warn(app.doc.pageIndex)) actions.unshift(act('warn', 'Check scale', () => ask(app.doc.pageIndex), 'danger')); });
   app.ui.scaleSheet = open;              // the name the tools and the options bar know it by
 
-  app.scales = { ofPage, at, label, views, onMeasure: () => onMeasure(), open, ensure, warn, check, calibrate, printed: i => printedOf(i).then(p => p.said) };
+  app.scales = { ofPage, at, remark, label, views, onMeasure: () => onMeasure(), open, ensure, warn, check, calibrate, printed: i => printedOf(i).then(p => p.said) };
 }

@@ -43,39 +43,59 @@ export function initEditor(app) {
   }
 
   app.startEdit = (m, isNew = false) => {
+    if (cur && cur.m.id === m.id) return ta.focus({ preventScroll: true });          // "Edit" pressed while it is being typed in
     if (cur) app.commitEdit();
     if (!isNew) app.pushUndo();
-    cur = { m, isNew, before: m.text || '', prevView: null };
+    cur = { m, isNew, before: m.text || '', prevView: null, step: app.undoStack[app.undoStack.length - 1] };
     app.editing = m.id;
+    app.revu.sync();            // the original goes out of the picture while its words are being changed
     ta.value = m.text || '';
+    cur.opened = ta.value;
     bringIntoView();
     ta.style.display = 'block';
     position();
     ta.focus({ preventScroll: true });
     ta.setSelectionRange(ta.value.length, ta.value.length);
-    app.renderOne(m);
-    app.renderSelection();
+    app.renderAll();            // the lot: what lies over it may have to be drawn here for now
     app.ui.refresh();
   };
 
   app.commitEdit = () => {
     if (!cur) return;
-    const { m, isNew, before, prevView } = cur;
+    const { m, isNew, before, opened, prevView, step, kept } = cur;
     cur = null;
     app.editing = null;
     ta.blur();
     ta.style.display = 'none';
+    if (!isNew && ta.value === opened) {
+      // Only looked at: it stays letter for letter what it was, and nothing has changed.
+      m.text = before;
+      dropStart(step, kept);
+      if (prevView) app.viewer.setView(prevView, { settle: true });
+      window.scrollTo(0, 0);
+      app.revu.sync();
+      app.renderAll(); app.ui.refresh();
+      return;
+    }
     m.text = app.font.clean(ta.value).replace(/\s+$/, '');
     let removed = false;
     if (!m.text) {
       if (m.type === 'cloudplus') { m.type = 'cloud'; delete m.box; delete m.text; }
       else { app.markups = app.markups.filter(x => x.id !== m.id); if (app.sel === m.id) app.sel = null; removed = true; }
     }
-    if ((isNew && removed) || (!isNew && m.text === before)) app.dropUndo();
+    if (isNew && removed) app.dropUndo(); else if (!isNew && m.text === before) dropStart(step, kept);
     if (prevView) app.viewer.setView(prevView, { settle: true });
     window.scrollTo(0, 0);
     app.changed();
   };
+
+  /** The words are what they were: the step put down when the typing began is for nothing. An option changed since has its own, which stays. */
+  function dropStart(step, kept) {
+    const s = app.undoStack, i = s.lastIndexOf(step);
+    if (i === s.length - 1 && !kept) app.dropUndo(); else if (s[i - 1] === step) s.splice(i, 1);
+  }
+  /** An option changed while there are no words in the note puts down no step: the one from when the typing began is the one to go back to. */
+  app.keepStart = () => { if (cur) cur.kept = true; };
 
   app.editorReposition = position;
 
@@ -90,5 +110,7 @@ export function initEditor(app) {
     if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) { e.preventDefault(); app.commitEdit(); }
     e.stopPropagation();
   });
+  // A press on an option must not end the typing first: that draws the bar again, and the press lands on nothing.
+  for (const id of ['props', 'pop']) document.getElementById(id).addEventListener('mousedown', e => { if (cur && !e.target.closest('input, select, textarea')) e.preventDefault(); });
   ta.addEventListener('blur', () => { setTimeout(() => { if (cur && document.activeElement !== ta) app.commitEdit(); }, 0); });
 }

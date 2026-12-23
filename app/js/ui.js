@@ -201,10 +201,14 @@ export function initUI(app) {
     pop.textContent = '';
     pop.append(content);
     pop.hidden = false;
+    pop.style.maxHeight = '';
     const a = anchor.getBoundingClientRect(), w = pop.offsetWidth, ph = pop.offsetHeight;
     const left = Math.max(8, Math.min(window.innerWidth - w - 8, a.left + a.width / 2 - w / 2));
     let top = a.top - ph - 10;
-    if (top < 8) top = a.bottom + 10;
+    if (top < 8 && a.bottom + 10 + ph <= window.innerHeight - 8) top = a.bottom + 10;
+    pop.style.maxHeight = `${window.innerHeight - 16}px`;
+    pop.style.overflowY = 'auto';
+    top = Math.max(8, top);
     pop.style.left = `${left}px`;
     pop.style.top = `${top}px`;
   }
@@ -347,8 +351,8 @@ export function initUI(app) {
       // The running total, and what is being counted.
       const c = app.tools.counting, label = c ? c.label : app.optionsOf('count').label;
       props.append(h('div', { class: 'tip strong' }, c ? `${c.label || 'Counted'}: ${c.pts.length}` : 'Tap each one to count it'),
-        h('button', { class: 'prop', onclick: () => nameCount(c) }, h('span', { class: 'lbl' }, 'Counting'), label || 'not named'),
-        c ? h('button', { class: 'prop', onclick: () => { app.tools.resetCount(); refresh(); toast('The next tap starts a new count'); } }, 'New count') : null);
+        h('button', { class: 'prop', onclick: () => nameCount(c) }, h('span', { class: 'lbl' }, 'Counting'), label || 'not named'));
+      if (c) props.append(h('button', { class: 'prop', onclick: () => { app.tools.resetCount(); refresh(); toast('The next tap starts a new count'); } }, 'New count'));
     }
     if (!m && TIPS[type]) props.append(h('div', { class: 'tip' }, TIPS[type]));
     for (const key of PROPS[type] || []) {
@@ -392,7 +396,7 @@ export function initUI(app) {
   function refresh() {
     const d = app.doc;
     document.body.dataset.doc = d ? '1' : '0';
-    $('doc-name').textContent = d ? d.name : '';
+    if ($('doc-name').textContent !== (d ? d.name : '')) { $('doc-name').textContent = d ? d.name : ''; fitName(); }
     $('page-label').textContent = d ? app.sheets.label(d.pageIndex) : '';
     $('btn-prev').disabled = !d || d.pageIndex === 0;
     $('btn-next').disabled = !d || d.pageIndex >= d.pageCount - 1;
@@ -428,6 +432,7 @@ export function initUI(app) {
     if (f) f();
   }
   function openSheet(title, body, { wide = false, onClose = null } = {}) {
+    if (app.editing) app.commitEdit();
     closePop();
     closeSheet();
     sheet.append(h('div', { class: wide ? 'sheet-card wide' : 'sheet-card', role: 'dialog', 'aria-label': title },
@@ -436,6 +441,10 @@ export function initUI(app) {
     whenClosed = onClose;
     sheet.hidden = false;
   }
+  // The tap that opens a sheet must not press it as well: on a touch screen its click arrives after the sheet is up.
+  let pressedAt = null;
+  window.addEventListener('pointerdown', e => { pressedAt = e.target; }, true);
+  sheet.addEventListener('click', e => { if ((e.pointerType ? e.pointerType !== 'mouse' : e.detail > 0) && !sheet.contains(pressedAt)) { e.stopPropagation(); e.preventDefault(); } }, true);
   sheet.addEventListener('click', e => { if (e.target === sheet) closeSheet(); });
 
   function alert(title, message) {
@@ -647,6 +656,9 @@ export function initUI(app) {
   $('btn-more').addEventListener('click', moreSheet);
   $('btn-export').addEventListener('click', exportSheet);
   $('btn-save').addEventListener('click', () => app.files.save());
+  // Two letters of a file name say nothing: on a narrow phone it is left out (the Files list has it), unless all of it fits.
+  const fitName = () => { const n = $('doc-name'); n.classList.toggle('tight', n.clientWidth < 84 && n.scrollWidth > n.clientWidth); };
+  new ResizeObserver(fitName).observe($('doc-name'));
   $('btn-fit').addEventListener('click', () => app.viewer.fit());
 
   app.ui = { refresh, toast, hint, busy, alert, choose, showHome, openSheet, closeSheet, closePop, polyBar, deliver, pagesSheet, exportSheet, settingsSheet, addMore, openPop, icon, h };

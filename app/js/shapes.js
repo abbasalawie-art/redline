@@ -594,8 +594,14 @@ export function dragHandle(m, id, p, tb) {
   }
 }
 
-/** Turn a markup with its page, a quarter turn clockwise at a time. (W, H) is the page size before the turn. */
-export function rotateQuarter(m, W, H) {
+/** How far the middle of a box (of words, or a legend) lies from the point the markup hangs it on. */
+export const toMiddle = (m, b) => { const c = m.box ? { x: m.box.ax, y: m.box.ay } : m.at; return c ? { x: b.x + b.w / 2 - c.x, y: b.y + b.h / 2 - c.y } : null; };
+
+/**
+ * Turn a markup with its page, a quarter turn clockwise at a time. (W, H) is the page size before the turn. Words stay level:
+ * with `mid` (see toMiddle) their middle keeps its place on the drawing, without it their corner does, and they can end up beside the sheet.
+ */
+export function rotateQuarter(m, W, H, mid = null) {
   const f = p => ({ x: H - p.y, y: p.x });
   if (m.rect) { const a = f({ x: m.rect.x, y: m.rect.y + m.rect.h }); m.rect = { x: a.x, y: a.y, w: m.rect.h, h: m.rect.w }; }
   if (m.type === 'stamp' || m.type === 'sketch' || m.type === 'ext') {
@@ -605,8 +611,10 @@ export function rotateQuarter(m, W, H) {
     m.rot = ((m.rot || 0) + 90) % 360;
   }
   if (m.type === 'sig') m.strokes = m.strokes.map(s => s.map(p => [1 - p[1], p[0]]));
-  if (m.box) { const a = f({ x: m.box.ax, y: m.box.ay }); m.box.ax = a.x; m.box.ay = a.y; }
-  for (const key of ['tip', 'p', 'at', 'p1', 'p2']) if (m[key]) m[key] = f(m[key]);
+  const { x: ox, y: oy } = mid || { x: 0, y: 0 }, level = p => { const a = f({ x: p.x + ox, y: p.y + oy }); return { x: a.x - ox, y: a.y - oy }; };
+  if (m.box) { const a = level({ x: m.box.ax, y: m.box.ay }); m.box.ax = a.x; m.box.ay = a.y; if (mid) delete m.lead; }       // the box is met on another side now: its line finds its own way
+  if (m.at) m.at = level(m.at);
+  for (const key of ['tip', 'p', 'p1', 'p2']) if (m[key]) m[key] = f(m[key]);
   const turn = list => list.map(p => [H - p[1], p[0]]);
   if (m.pts) m.pts = turn(m.pts);
   if (m.lead) m.lead = turn(m.lead);

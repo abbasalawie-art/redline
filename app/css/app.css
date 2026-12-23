@@ -71,6 +71,7 @@ body[data-doc="0"] #rail, body[data-doc="0"] #props, body[data-doc="0"] #topbar 
 .tb.primary:active { filter: brightness(.9); background: var(--accent); }
 .tb-group { display: flex; align-items: center; flex: none; }
 #doc-name { flex: 1 1 auto; min-width: 0; padding: 0 6px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#doc-name.tight { color: transparent; text-overflow: clip; }
 #page-label { font-variant-numeric: tabular-nums; }
 #btn-pages { background: var(--soft); padding: 0 14px; }
 
@@ -138,11 +139,13 @@ g.editing .mk-text { visibility: hidden; }
 }
 #hint, #toast {
   position: absolute; left: 50%; transform: translateX(-50%); z-index: 5; pointer-events: none;
-  max-width: calc(100% - 32px); padding: 10px 16px; border-radius: 999px; font-weight: 600; text-align: center;
+  width: max-content; max-width: calc(100% - 32px); padding: 10px 16px; border-radius: 999px; font-weight: 600; text-align: center;
   box-shadow: 0 4px 14px rgba(0, 0, 0, .25);
 }
 #hint { top: 14px; background: #2563eb; color: #fff; }
 #toast { bottom: 18px; background: rgba(21, 24, 29, .92); color: #fff; }
+/* Over an open sheet, list of choices or the list of files, not behind it. */
+body:has(> :is(#sheet, #home, #pop):not([hidden])) #toast { position: fixed; bottom: calc(env(safe-area-inset-bottom) + 18px); z-index: 45; }
 
 /* ---- options bar ------------------------------------------------------ */
 #props {
@@ -290,7 +293,7 @@ g.editing .mk-text { visibility: hidden; }
   position: absolute; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 8px;
   padding: 6px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 4px 14px rgba(0, 0, 0, .25);
 }
-#polybar { bottom: 16px; }
+#polybar { bottom: 16px; width: max-content; }
 #polybar .btn { flex: none; min-height: 44px; }
 #findbar { top: 12px; right: 12px; left: auto; transform: none; gap: 2px; }
 .findbar-label { border: 0; background: transparent; font-weight: 600; padding: 0 8px; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -548,7 +551,9 @@ button.sc-line:active { background: var(--soft); }
 @media (max-width: 720px) {
   #stage:has(> #hint:not([hidden])) #linkback { top: 84px; }
   #stage:has(> #findbar:not([hidden])) #linkback { top: 74px; }
+  #stage:has(> #findbar:not([hidden])):has(> #hint:not([hidden])) #linkback { top: 144px; }
 }
+#stage:has(> #findbar:not([hidden])) #hint { top: 74px; }
 .link-address { max-height: 34vh; overflow-y: auto; font-weight: 500; line-height: 1.4; }
 
 /* ---- the Pages sheet: filter and list ----------------------------------- */
@@ -616,6 +621,7 @@ button.sc-line:active { background: var(--soft); }
 #carrybar .carry-del { color: var(--danger); background: var(--soft); }
 /* Messages and the buttons of a tapped-out shape move up out of its way. */
 #stage.checking #toast, #stage.checking #polybar { bottom: calc(var(--carrybar, 60px) + 24px); }
+#stage.comparing #toast, #stage.comparing #polybar { bottom: calc(var(--comparebar, 58px) + 24px); }
 
 @media (max-width: 900px) {
   #carrybar .carry-under span, #carrybar .carry-del span { display: none; }

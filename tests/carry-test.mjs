@@ -90,6 +90,11 @@ ok(s.how === 'none' && s.dx === 0 && s.dy === 0 && !fit.sized, 'no text at all: 
 is(wordsFrom([null, {}, { str: 5, transform: [1] }, { str: 'X', transform: [1, 0, 0, 1, NaN, 0] }, text('  ', 1, 1)], [null, {}, { subtype: 'Square', titleObj: {}, contentsObj: { str: 'x' }, rect: [0, 0, 1, 1] }, { subtype: 'Square', titleObj: { str: 'AutoCAD SHX Text' }, contentsObj: { str: 'x' } }], flat), [], 'odd values are passed over');
 ok(strongest([]) === null && planShift([], W, H) === null, 'nothing in, nothing out');
 
+// The plan's own lettering is only lines, so the title block has all the words, and it stays put whatever the plan does.
+fit = lineUp(sheet(0, 0, []), sheet(0, 0, []), A1, A1);
+is([box(1690, 1190, 140, 140), box(1390, 890, 420, 320), box(490, 290, 420, 320)].map(b => at(fit, b).how), ['none', 'none', 'none'], 'the title block does not say where the plan is, however near');
+is([box(2030, H - 140, 80, 30), box(1965, H - 250, 170, 26)].map(b => at(fit, b).how), ['near', 'near'], 'only where the title block itself is');
+
 // CAD text only.
 const cad = d => wordsFrom([], rooms.map(([t, x, y]) => shx(t, x + d[0], y + d[1])), flat);
 s = at(lineUp(cad([0, 0]), cad([43, -27]), A1, A1), box(600, 600));
@@ -107,6 +112,10 @@ fit = lineUp(sheet(), sheet(43, -27, rooms, quarter), A1, turnedPage);
   place(m, fit, A1);
   const v = shiftAt(fit.ps, m.rect, fit.W, fit.H, fit.sheet), x = m.rect.x + v.dx, y = m.rect.y + v.dy;
   ok(fit.turn > 0 && near(x, 860 - 27) && near(y, 500 + 43) && near(m.rect.w, 40) && near(m.rect.h, 60), `only the new page turned: the box turns with it (${fit.turn} quarter turns, at ${x.toFixed(1)}, ${y.toFixed(1)})`);
+  // Words 260 wide and 40 high round (630, 70), with the line Revu gave them.
+  const note = turn => { const n = { type: 'callout', tip: { x: 400, y: 300 }, box: { ax: 500, ay: 60, w: 260 }, lead: [[480, 60], [500, 60]], k: 2, width: 4 }; place(n, { turn, s: 1, look: 1 }, A1, { x: 500, y: 50, w: 260, h: 40 }); return n; };
+  is([1, 2, 3].map(note).map(n => [n.box.ax + 130, n.box.ay + 10]), [[H - 70, 630], [W - 630, H - 70], [70, W - 630]], 'words on a turned page stay level, with their middle where it was on the plan');
+  ok(!note(1).lead && note(0).lead && near(note(1).tip.x, H - 300) && near(note(1).tip.y, 400), 'their line finds its own way to the box, from the same tip');
 }
 
 // ---- another sheet size
@@ -149,6 +158,16 @@ ok(!fit.sized && fit.s === 1 && near(s.dx, 60) && near(s.dy, 40), 'a little more
   const m = { type: 'dim', p1: { x: 100, y: 100 }, p2: { x: 300, y: 100 }, mpp: 0.02, k: 2, width: 3, fontSize: 20 };
   resize(m, 0.5);
   ok(m.p2.x === 150 && near((m.p2.x - m.p1.x) * m.mpp, 4, 1e-9) && m.k === 1 && m.fontSize === 10, 'a length still reads the same on a smaller sheet');
+  // What only markups out of Revu carry has to go along too.
+  const pen = { type: 'pen', pts: [[100, 100], [200, 100]], more: [[[300, 100], [400, 100]]], k: 1, width: 3 };
+  const call = () => ({ type: 'callout', tip: { x: 100, y: 100 }, box: { ax: 300, ay: 100, w: 80, h: 40 }, lead: [[280, 100], [300, 100]], k: 1, width: 2, fontSize: 20, pad: 6 }), c1 = call(), c2 = call();
+  resize(pen, 0.5); resize(c1, 0.5); resize(c2, 2, 1);
+  is([pen.pts, pen.more], [[[50, 50], [100, 50]], [[[150, 50], [200, 50]]]], 'every stroke of a pen mark');
+  is([c1.lead, c1.box, c1.pad], [[[140, 50], [150, 50]], { ax: 150, ay: 50, w: 40, h: 20 }, 3], 'the line, the box and the margin of a callout');
+  is([c2.lead, c2.box, c2.pad, c2.tip], [undefined, { ax: 600, ay: 200, w: 80, h: 40 }, 6, { x: 200, y: 200 }], 'words that keep their size: their line finds its own way');
+  const cp = { type: 'cloudplus', rect: { x: 0, y: 0, w: 100, h: 100 }, bump: 2, width: 2, boxWidth: 6, k: 1 }, len = { type: 'dim', p1: { x: 0, y: 0 }, p2: { x: 100, y: 0 }, off: -30, k: 1 }, lg = { type: 'legend', at: { x: 40, y: 40 }, size: 20, k: 2 }, tick = { type: 'count', pts: [[10, 10]], size: 1.4, k: 2 };
+  for (const x of [cp, len, lg, tick]) resize(x, 0.5);
+  is([cp.bump, cp.boxWidth, len.off, lg.size, tick.size, tick.k], [1, 3, -15, 10, 1.4, 1], 'the bumps of a cloud, the line round its note, the offset of a length, the letters of a legend; a tick only by k');
   const st = { type: 'stamp', rect: { x: 100, y: 100, w: 20, h: 20 }, nw: 20, nh: 20, k: 2 };
   resize(st, 2, 1);
   is(st.rect, { x: 210, y: 210, w: 20, h: 20 }, 'a symbol keeps its size when only the plan is larger');

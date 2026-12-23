@@ -9,9 +9,9 @@ export function initFiles(app) {
 
   /** Open the file behind a handle, remembering the handle so Save can write to it. */
   async function openHandle(handle) {
-    const file = await handle.getFile();
-    await app.openBytes(file.name, new Uint8Array(await file.arrayBuffer()), { handle, modified: file.lastModified });
-    if (app.doc && app.doc.handle === handle) { app.doc.fileTime = file.lastModified; app.saveNow(); }
+    const file = await handle.getFile(), bytes = new Uint8Array(await file.arrayBuffer());
+    await app.openBytes(file.name, bytes, { handle, modified: file.lastModified });
+    app.sawFile(handle, bytes, file.lastModified);
   }
 
   async function openPicker() {
@@ -47,7 +47,7 @@ export function initFiles(app) {
         if (!(await allowed(handle))) return app.ui.toast('Not saved: the browser was not allowed to write to that file');
         // Has someone else changed the file since it was opened here (the iPad, Revu, a colleague)?
         const now = await handle.getFile().catch(() => null);
-        if (now && doc.fileTime && now.lastModified !== doc.fileTime && now.size !== doc.srcSize) {
+        if (now && doc.fileTime && now.lastModified !== doc.fileTime && !(await app.sameFile(new Uint8Array(await now.arrayBuffer())))) {
           const pick = await app.ui.choose('The file has changed since you opened it',
             `${handle.name} was changed somewhere else, perhaps on another device. Saving now replaces that version with yours.`,
             ['Save over it', 'Save as a new file', 'Cancel']);
@@ -68,7 +68,7 @@ export function initFiles(app) {
       doc.name = handle.name;
       const written = await handle.getFile().catch(() => null);
       doc.fileTime = written ? written.lastModified : Date.now();
-      app.markSaved(bytes.length);
+      app.markSaved(bytes);
       app.ui.toast(`Saved to ${handle.name}`);
     } catch (e) {
       console.error(e);

@@ -8,9 +8,11 @@ export function initCompare(app) {
   const bar = h('div', { id: 'comparebar', class: 'stage-ui', hidden: true });
   document.body.append(pick);
   app.el.stage.append(bar);
+  new ResizeObserver(() => { if (other) app.el.stage.style.setProperty('--comparebar', `${bar.offsetHeight}px`); }).observe(bar);
 
   function paint() {
     bar.hidden = !other;
+    app.el.stage.classList.toggle('comparing', !!other);
     bar.textContent = '';
     if (!other) return;
     const key = (c, t) => h('span', { class: 'cmp-key' }, h('span', { class: 'sw', style: `--c:${c}` }), t);

@@ -182,7 +182,8 @@ export function initKeys(app) {
     if (!key) return;
     if (!sheet.hidden) {
       // A sheet is open: Esc closes it, F1 swaps to the list, everything else is for the sheet.
-      if (key === 'Esc' && !typing) { e.preventDefault(); app.ui.closeSheet(); }
+      // In a search field the first Esc empties it, as browsers do, and the next one closes the sheet.
+      if (key === 'Esc' && !(typing && typing.type === 'search' && typing.value)) { e.preventDefault(); if (typing) typing.blur(); app.ui.closeSheet(); }
       return;
     }
     if (typing) return;

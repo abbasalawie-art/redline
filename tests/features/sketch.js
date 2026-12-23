@@ -7,6 +7,7 @@ app.ui.closeSheet();
 await T.fresh('/tests/test-features.pdf');
 await T.wait(600);
 app.setScale(R * 100, false);
+app.doc.scale.settled = { [app.doc.pageIndex]: 'hand 1:100 / 1:100 and 1:20' };      // the sheet has a detail at 1:20: asked and answered
 app.setTool('sketch'); await T.wait(80);
 await shot('sketch-bar');
 T.tap(400, 300); await T.wait(120);

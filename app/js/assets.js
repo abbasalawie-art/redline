@@ -38,11 +38,16 @@ export function idsOf(markups) {
   return [...ids];
 }
 
-/** Remove pictures nothing uses any more: not a stored drawing, not the tray. */
+let inHand = () => [];
+/** What else to keep: `fn` gives the markups in hand (the open drawing, its undo steps, what was copied). */
+export const alsoKeep = fn => { inHand = fn; };
+
+/** Remove pictures nothing uses any more: not a stored drawing, not the tray, not something Undo can bring back. */
 export async function sweep() {
   try {
     const keep = new Set((await store.listLibrary()).map(e => e.asset));
     for (const d of await store.listDocs()) for (const id of idsOf(d.markups)) keep.add(id);
+    for (const id of idsOf(inHand())) keep.add(id);
     const gone = (await store.assetKeys()).filter(id => !keep.has(id));
     if (!gone.length) return;
     await store.deleteAssets(gone);

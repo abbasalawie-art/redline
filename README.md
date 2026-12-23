@@ -184,11 +184,11 @@ This cuts each row of a legend sheet (a vector PDF plotted from CAD) into a symb
 
 - A **pin** is a numbered marker with a status, a note and photos. Tap a selected pin again to change them.
 - **Status:** Open, Fixed or Not accepted. Fixed pins turn green with a tick, not-accepted ones amber with a cross, and the date of the change is kept. On a return visit, filter the list to Open and work down it.
-- **Photos:** as many as you like on one pin. After taking or choosing a photo you can **draw on it** (circle the fault, point at it) before it is kept, and again later with *Draw on it*.
-- **Export** adds a page at the back of the PDF for each photo, with its number, status and note (this can be turned off).
+- **Photos:** as many as you like on one pin. After taking or choosing a photo you can **draw on it** (circle the fault, point at it) before it is kept, and again later with *Draw on it*. Closing the box keeps the photo too; only *Cancel* drops it.
+- **Export** adds a page at the back of the PDF for each photo, with its number, status and note (this can be turned off). Open the file in Redline again and those pages are taken off and the photos go back on their pins. A photo page stays if its pin was changed or deleted in Revu, or if somebody marked the page up.
 - The list button (or ⋯ › *Markups and report*) shows every pin, measurement and note. Tap a row to jump to it.
 - **Counts** in the list are per page and for the whole drawing: every symbol placed, and everything ticked off with the Count tool.
-- **Word report**, **PDF report** and **Excel** build a site report: pins grouped by status (open first), each with its note, a picture of where it is on the drawing and its photos; then counts, measurements and notes.
+- **Word report**, **PDF report** and **Excel** build a site report: pins grouped by status (open first), each with its note, a picture of where it is on the drawing and its photos; then counts, measurements and notes. Markups that came with the PDF and have not been changed here are left out of the Word and PDF reports, which say how many there are. Markups you gave a status are listed with it. Once a symbol is in the report, its count is of the whole drawing, as in the list and the legend. Excel lists them all.
 - **Report details** sets what goes at the top: title, job number, site address, who prepared it, company and logo. Job number and address are kept with the drawing; the rest is the same for every report.
 
 ### Counting
@@ -207,7 +207,7 @@ This cuts each row of a legend sheet (a vector PDF plotted from CAD) into a symb
 
 ### Moving to a new revision
 
-⋯ › **Bring markups to a new revision**, and choose the new PDF. Check which sheet goes where, then every markup is put on the new drawing. If the plan has moved on the sheet, the markups move with it. A bar then steps through them one by one: keep, move or delete. The old drawing stays as it was.
+⋯ › **Bring markups to a new revision**, and choose the new PDF. Check which sheet goes where, then every markup is put on the new drawing. If the plan has moved on the sheet, or the new sheet is another size or turned, the markups go with it. A bar then steps through them one by one: keep, move or delete. The old drawing stays as it was.
 
 ### Comparing two revisions
 
@@ -215,23 +215,23 @@ This cuts each row of a legend sheet (a vector PDF plotted from CAD) into a symb
 
 ### Backup
 
-⋯ › **Back up or restore** (also at the foot of the Files screen). **Make a backup** puts every drawing, markup, photo, tray symbol and setting on the device into one zip file: save it to OneDrive. **Restore** brings one back. It adds what is missing and updates drawings that are newer in the backup, and never deletes anything, so it is also the way to move everything to another device. A backup holds everything in memory while it is made, so with many large drawing sets on an iPad it can fail: remove what you no longer need first.
+⋯ › **Back up or restore** (also at the foot of the Files screen). **Make a backup** puts every drawing, markup, photo, tray symbol and setting on the device into one zip file: save it to OneDrive. **Restore** brings one back. It adds what is missing and updates drawings that are newer in the backup, and never deletes anything. A drawing that was changed both here and in the backup is kept twice, the one from the backup with that in its name. It is also the way to move everything to another device. A backup holds everything in memory while it is made, so with many large drawing sets on an iPad it can fail: remove what you no longer need first.
 
 ### Measuring
 
-Drawings plotted from CAD usually carry their true scale, and Redline uses it. The title block is read as well: if it says something else (1:100 printed on a sheet plotted at 1:50) you are told before you measure. A sheet with several views at different scales measures each view at its own.
+Drawings plotted from CAD usually carry their true scale, and Redline uses it. The title block is read as well: if it says something else (1:100 printed on a sheet plotted at 1:50) you are told before you measure. A sheet with several views at different scales measures each view at its own. A measurement that runs from one view into another, or lies outside them all, says which scale it was measured at.
 
-Where the PDF has no scale, the one in the title block is offered. You can also set it yourself (⋯ › *Drawing scale*), for this page or every page. If the PDF is a reduced print, draw a Length over a dimension you know, tap it, and tap **Calibrate**. Changing the scale updates the measurements already drawn.
+Where the PDF has no scale, the one in the title block is offered. You can also set it yourself (⋯ › *Drawing scale*), for this page or every page. If the PDF is a reduced print, draw a Length over a dimension you know, tap it, and tap **Calibrate**. Changing the scale updates the measurements already drawn, and Undo puts both back. On a sheet with several views you are asked first, because one scale set by hand then goes for all of them. You are asked too when a scale for every page would change other sheets. A scale set by hand is kept in the exported file. Measurements made in Revu keep the scale they were made at.
 
 In Revu, lengths, runs, areas, sketches to scale and counts arrive as Revu's own measurements, with their values in its columns.
 
 ### Forms and signing
 
-Fillable PDFs show their fields tinted blue. In Select, tap a field to type, tick or choose. Answers are written into the PDF's own form fields on export, or made permanent with *Flattened*. Place your signature from the Symbols tray.
+Fillable PDFs show their fields tinted blue. In Select, tap a field to type, tick or choose. What you typed is kept however you close the box. Answers are written into the PDF's own form fields on export, or made permanent with *Flattened*. A checklist can be added to a drawing with *Pages › Add a PDF*, more than once: each copy keeps its own answers. Place your signature from the Symbols tray.
 
 ### Pages
 
-**Pages** (the page number in the top bar) lists the sheets. The buttons at the top act on the page you are viewing: Turn, move Earlier or Later, add a Blank page, Add a PDF at the end, Pull out pages into a new PDF, Delete. Page changes cannot be undone, and text notes stay upright when a page is turned, so turn pages before marking them up.
+**Pages** (the page number in the top bar) lists the sheets. The buttons at the top act on the page you are viewing: Turn, move Earlier or Later, add a Blank page, Add a PDF at the end, Pull out pages into a new PDF, Delete. What was only on the other sheets does not go into a pulled-out PDF, form answers included, except the names of bookmarks. Page changes cannot be undone, and text notes stay upright when a page is turned, so turn pages before marking them up.
 
 ### Finding, retyping and copying text
 
@@ -266,6 +266,8 @@ Writes every kind of markup onto a normal page and a rotated page, reads them ba
 |---|---|
 | `tests/foreign-test.mjs` | reads an invented PDF full of Revu-style markups and compares every field |
 | `tests/originals-test.mjs` | changes them and checks what is saved |
+| `tests/safety-test.mjs`, `tests/pdf-more-test.mjs` | what must never get lost when a file goes back and forth: photos, comments, groups, scales, sheets copied or turned elsewhere |
+| `tests/locked-test.mjs` | author-locked PDFs of every kind: read, marked up and saved again with nothing lost |
 | `tests/native-test.mjs` | lengths, areas, sketches and counts as Revu's own measurements |
 | `tests/toolsets-test.mjs` | Revu tool sets, damaged ones included |
 | `tests/scales-test.mjs`, `tests/carry-test.mjs` | scales in a PDF; lining up two revisions |
@@ -284,8 +286,10 @@ Add `--phone` or `--dark`. There is one script for each feature in `tests/featur
 - Text markups cannot be turned, and characters outside standard Latin become `?`.
 - Find sees typed text and AutoCAD's hidden SHX text. Lettering that is only lines, with nothing hidden behind it, cannot be found.
 - Stickers you cut yourself are pictures (sharp, but not line work). Symbol sets are line work.
-- Replies to a markup can be read but not written. Markups Redline has no tool for (stamps, snapshots, turned text) can be moved but not restyled.
+- Replies to a markup can be read but not written, and they are not brought over to a new revision. Markups Redline has no tool for (stamps, snapshots, turned text) can be moved but not restyled.
 - A count cannot sit inside a Revu group unless it is the first in it: Revu would add its ticks to another count.
+- Locked Revu markups are left alone. If you restyle a filled box that a locked note lies on, the box covers the note.
+- A symbol or pin that was only moved in Revu is still a symbol or pin here. If it was commented on, locked or turned there, it comes back as a Revu markup, with nothing lost.
 - The eraser works on pen and highlighter strokes only, and what is left of a stroke becomes strokes of its own.
 - Dashes are drawn to suit the sheet size and the line width. If a markup is restyled in Revu, Revu redraws it with its own fixed dash lengths: the same line type, a little finer on a big sheet.
 - PDFs protected by a reader of their own (some standards) can only be opened in that reader.

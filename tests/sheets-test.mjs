@@ -19,6 +19,22 @@ is(set.map(p => numberAt(p, spot)), TITLES.map(t => t[0]), 'each sheet has its o
 is(set.map(p => titleAt(p, words)), TITLES.map(t => `${t[1]} ${t[2]}`), 'and its title, both lines of it');
 is(numberAt({ w: W, h: H, words: [w('W05', 60, 300, 40)] }, spot), null, 'a sheet without one there has none');
 is(numberSpot(set.slice(0, 2)), null, 'two sheets do not say enough');
+
+// Numbers with the job in front, and a riser on every floor whose board has a tag at one spot, larger than the number.
+for (const [t, code] of [['2134-E101', 'E101'], ['DRAWING No. 21-034-E101', 'E101'], ['2134-101', null], ['DB1', null], ['MSB-1', null], ['FFL 12', null], ['L101', 'L101']]) is(codeIn(t), code, `${t}: ${code || 'not a sheet number'}`);
+const floors = ['E001', 'E101', 'E102', 'E103', 'E104', 'E201'].map((no, i) => ({ w: W, h: H, words: [w('2134', 2200, 1540, 9), w(`2134-${no}`, 2080, 1615, 14), ...(no[1] === '1' ? [w(`DB${i}`, 1700, 260, 30)] : [])] }));
+is(floors.map(p => numberAt(p, numberSpot(floors))), ['E001', 'E101', 'E102', 'E103', 'E104', 'E201'], 'a board tag is not taken for the number of the floor it is on');
+const boards = ['E601', 'E602', 'E603', 'E604'].map((no, i) => ({ w: W, h: H, words: [w(`DB${i + 1}`, 100, 90, 24), w(no, 2150, 1615, 11)] }));
+is(boards.map(p => numberAt(p, numberSpot(boards))), ['E601', 'E602', 'E603', 'E604'], 'nor is the board a schedule is for');
+
+// Two firms' sets joined: where the first has its number, the second has its job number.
+globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {} });         // sheets.js asks how wide the screen is
+const { readTitleBlocks } = await import('../app/js/sheets.js');
+const inPdf = pages => ({ numPages: pages.length, getPage: async i => ({ getViewport: () => ({ width: W, height: H, transform: [1, 0, 0, -1, 0, H] }), getTextContent: async () => ({ items: pages[i - 1].map(([str, x, y, size = 12]) => ({ str, transform: [size, 0, 0, size, x, H - y] })) }) }) });
+const names = async (pages, got = pages.map(() => null)) => (await readTitleBlocks(inPdf(pages), { names: got.slice(), codes: got.slice() }, async () => [])).codes;
+const ours = Array.from({ length: 8 }, (_, i) => [[`E10${i + 1}`, 2150, 1612]]), theirs = Array.from({ length: 4 }, (_, i) => [[`H-20${i + 1}`, 2260, 230, 20], ['J88421', 2150, 1612]]);
+is((await names([...ours, ...theirs])).slice(7), ['E108', null, null, null, null], 'a job number is not the number of four sheets');
+is(await names([...ours.slice(0, 4), [['E104', 2150, 1612]]]), ['E101', 'E102', 'E103', 'E104', 'E104'], 'one number on two sheets of the set itself stays');
 is(numberSpot(TITLES.map((t, i) => ({ w: W, h: H, words: [w('W05', 60, 300, 40), w('J2045', 2200, 1500), w(`EM${i}`, 200 + 300 * i, 60 + 150 * i)] }))), null, 'nothing that differs in one place: no number at all');
 is(numberSpot(TITLES.map((t, i) => ({ w: W, h: H, words: i < 3 ? [w(`${1200 + 35 * i}`, 2200, 1500)] : [] }))), null, 'bare figures on some of the sheets are dimensions');
 is(numberSpot([{ w: 0, h: 0, words: [w('E1', 1, 1)] }, {}, { w: W, h: H, words: null }]), null, 'pages with nothing to go by');

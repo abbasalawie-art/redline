@@ -143,11 +143,26 @@ export function initLayers(app) {
     return { optionalContentConfigPromise: m.settings };
   }
 
+  let now = null;                                 // the settings in force, once they are read
+  /** For markups drawn here in place of the PDF's own: is this layer on? */
+  const isOn = id => !id || !now || now.isVisible({ type: 'OCG', id });
+  async function learn() {
+    const doc = app.doc, pdf = doc && doc.pdf;
+    now = null;
+    if (!pdf || !app.markups.some(m => m.oc)) return;
+    try {
+      const oc = await (renderOptions(pdf).optionalContentConfigPromise || configOf(pdf));
+      if (app.doc !== doc || doc.pdf !== pdf) return;
+      now = oc;
+      app.renderAll();
+    } catch { /* no settings: everything shows */ }
+  }
+
   let timer = 0, last = -1e9;
   /** The first change shows at once; more in quick succession wait for a pause, so half-drawn pages do not pile up. */
   function redraw() {
     clearTimeout(timer);
-    const run = () => { last = performance.now(); if (app.doc) app.viewer.refresh(); };
+    const run = () => { last = performance.now(); if (app.doc) { app.viewer.refresh(); learn(); } };
     const gap = app.compare && app.compare.on ? 500 : 180;      // comparing draws two pages each time
     if (performance.now() - last > gap) run(); else timer = setTimeout(run, gap);
   }
@@ -157,6 +172,7 @@ export function initLayers(app) {
     const doc = app.doc, pdf = doc.pdf;
     all = null; groups = []; used = false;
     paintChip();
+    learn();
     reading = (async () => {
       let oc = null;
       try { oc = await configOf(pdf); } catch (e) { console.warn('layers not read', e && e.message); }
@@ -460,5 +476,5 @@ export function initLayers(app) {
     text: () => (all && !all.length ? 'This PDF came without layers.' : summary() ? `${summary()}. Tap to change.` : 'Hide the background, or any layer of the drawing.'),
   });
 
-  app.layers = { renderOptions, open, close, reset, get count() { return hiddenCount(); }, get active() { return changes().size > 0; } };
+  app.layers = { renderOptions, isOn, open, close, reset, get count() { return hiddenCount(); }, get active() { return changes().size > 0; } };
 }

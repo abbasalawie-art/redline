@@ -111,14 +111,14 @@ export function initForms(app) {
       ? h('textarea', { class: 'note-in', rows: 5, 'aria-label': f.label })
       : h('input', { type: 'text', class: 'line-in', 'aria-label': f.label, maxlength: f.max || null });
     input.value = String(v ?? '');
-    const save = () => { const text = input.value; app.ui.closeSheet(); set(f, text); };
+    const doc = app.doc, before = input.value, save = () => app.ui.closeSheet();
     if (!f.multiline) input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
     app.ui.openSheet(f.label, [
       input,
       h('div', { class: 'row' },
         h('button', { class: 'btn', onclick: () => { input.value = ''; input.focus(); } }, 'Clear'),
         h('button', { class: 'btn primary', onclick: save }, 'Done')),
-    ]);
+    ], { onClose: () => { if (app.doc === doc && input.value !== before) set(f, input.value); } });       // however it is closed, what was typed is kept
     setTimeout(() => { input.focus(); if (input.setSelectionRange) input.setSelectionRange(input.value.length, input.value.length); }, 60);
   }
 

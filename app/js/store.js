@@ -40,6 +40,8 @@ export const getDoc = id => run(['docs'], 'readonly', t => t.objectStore('docs')
 export const saveDoc = meta => run(['docs'], 'readwrite', t => { t.objectStore('docs').put(meta); });
 export const loadFile = id => run(['files'], 'readonly', t => t.objectStore('files').get(id));
 export const saveFile = (id, buffer) => run(['files'], 'readwrite', t => { t.objectStore('files').put(buffer, id); });
+/** The pages and what is said about them together: never one without the other. */
+export const saveBoth = (meta, buffer) => run(['docs', 'files'], 'readwrite', t => { t.objectStore('files').put(buffer, meta.id); t.objectStore('docs').put(meta); });
 export const removeDoc = id => run(['docs', 'files'], 'readwrite', t => {
   t.objectStore('docs').delete(id);
   t.objectStore('files').delete(id);

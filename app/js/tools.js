@@ -229,6 +229,7 @@ export function initTools(app) {
   /** Rub out whatever pen and highlighter strokes the eraser passes over between its last position and this one. */
   function eraseTo(e) {
     const r = eraserRadius();
+    let theirs = false;
     for (const ev of coalesced(e)) {
       const to = pagePt(ev), from = g.last || to;
       const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / (r * 0.7)));
@@ -239,16 +240,20 @@ export function initTools(app) {
           const strokes = [m.pts, ...(m.more || [])], cut = strokes.map(s => eraseStroke(s, c, r + m.width / 2));
           if (!cut.some(Boolean)) continue;
           const left = strokes.flatMap((s, j) => cut[j] || [s]);
+          theirs = theirs || app.revu.isGhost(m);
           if (!g.hit) { g.hit = true; app.pushUndo(); }
           // What is left of the stroke becomes strokes of its own. Crumbs smaller than the line is wide are dropped.
           const keep = left.filter(q => polyLength(q, false) > m.width * 0.6).map(q => ({ ...clone(m), more: undefined, id: newId(), pts: q.map(v => [r2(v[0]), r2(v[1])]) }));
           app.markups.splice(app.markups.indexOf(m), 1, ...keep);
-          app.dropOne(m.id);
-          for (const k of keep) app.renderOne(k);
+          const above = app.dropOne(m.id);
+          for (const k of keep) app.renderOne(k, above);
         }
       }
       g.last = to;
     }
+    // Originals are in the picture of the page: take them out of there now, and draw here what lay over them. Once a move: it can hit very many.
+    const lifted = () => hereMarkups().filter(app.revu.isLifted);
+    if (theirs) { const had = lifted(); app.revu.sync(); for (const m of new Set([...had, ...lifted()])) app.renderOne(m); }
     eraserDraft(g.last);
   }
 
@@ -277,7 +282,12 @@ export function initTools(app) {
       else if (tool === 'cloud' && app.optionsOf('cloud').shape === 'free') { m = { ...base, pts: [[p.x, p.y]] }; free = true; }
       else if (tool === 'sketch') {
         const mpp = app.scaleAt(page, [[p.x, p.y]]);
-        if (!mpp) { g = { kind: 'none' }; app.ui.scaleSheet(); return app.ui.toast('Set the drawing scale first'); }
+        if (!mpp) {
+          g = { kind: 'none' };
+          if (app.scales.ofPage(page)) return app.ui.toast('This spot is outside the scaled views. Tap inside one of them.');
+          app.ui.scaleSheet();
+          return app.ui.toast('Set the drawing scale first');
+        }
         m = { ...base, mpp, mm: { ...app.optionsOf('sketch').mm }, rot: 0, rect: { x: p.x, y: p.y, w: 0, h: 0 } };
         fitSketch(m);                                                      // a tap places the size last chosen
       } else m = { ...base, rect: { x: p.x, y: p.y, w: 0, h: 0 } };        // cloud, cloudplus, rect, ellipse

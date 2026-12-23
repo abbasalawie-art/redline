@@ -182,7 +182,7 @@ $('btn-more').click(); await T.wait(80);
 ok(/Show links on this page/.test(sheetText()), 'a line in the More list');
 await shot('sheets-more');
 [...$('sheet').querySelectorAll('button')].find(b => /Show links/.test(b.textContent)).click(); await T.wait(450);
-ok($('links').classList.contains('show') && /^6 links/.test($('toast').textContent), `they light up: "${$('toast').textContent}"`);
+ok($('links').classList.contains('show') && /^6 links on this page\. Tap one/.test($('hint').textContent), `they light up: "${$('hint').textContent}"`);
 await shot('sheets-show');
 await app.goPage(1); await T.wait(200);
 ok(app.links.list().length === 0 && !$('links').classList.contains('show'), 'E102 has none');

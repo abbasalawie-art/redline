@@ -2,6 +2,7 @@
 await T.fresh('/tests/test-features.pdf'); await T.wait(600);
 const { PDFDocument, PDFName, PDFDict } = app.PDFLib, N = PDFName.of, PT = 0.0254 / 72;
 app.setScale(PT * 100, false);
+app.doc.scale.settled = { [app.doc.pageIndex]: 'hand 1:100 / 1:100 and 1:20' };      // the sheet has a detail at 1:20: asked and answered
 
 // Drawn by hand where one gesture does it, put in as records where it takes several taps.
 const s = 1 / (PT * 100), base = { k: app.doc.pageInfo.k, page: app.doc.pageIndex, opacity: 1, width: 1.5, fontSize: 10, mpp: PT * 100 };

@@ -264,7 +264,7 @@ Coordinates are in page points as displayed (top-left origin), converted to PDF 
 
 A dashed line is written with `/BS << /S /D /D [...] >>` using exactly one of Revu's six patterns (`[2 2]`, `[3 3]`, `[4 4]`, `[4 3 2 3]`, `[4 3 16 3]`, `[8 4 4 4]`): any other pattern and Revu calls the line solid. Grouped markups point at the first of the group with `/IRT` and `/RT /Group`.
 
-Pictures and symbol drawings that the markups use are kept inside the exported PDF as well, so the file opens on another device with everything editable. Photo pages added at export are taken off again when the file is re-opened.
+Pictures and symbol drawings that the markups use are kept inside the exported PDF as well, so the file opens on another device with everything editable. Photo pages added at export are taken off again when the file is re-opened, if their pin is still Redline's. A scale set by hand is kept on the page and in the catalog (`RedlineScale`, metres for each point; 0 = none).
 
 Every markup carries its own drawn appearance, so it looks the same in iOS Files preview, Mail, Acrobat and Revu.
 
@@ -283,15 +283,17 @@ Every markup carries its own drawn appearance, so it looks the same in iOS Files
 - [x] 10. Toolkit: symbols tray, stickers, stamps, saved tools, pins and photos, list and counts, site report, measuring, forms and signing, page tools, find, retype, text to Word
 - [x] 11. Symbol set cut from the company legend (157 symbols, kept in `kits/`, outside git)
 
-### Where it stands (24 Nov 2026)
+### Where it stands (23 Dec 2026)
 
-Stages 0 to 8 and the toolkit (10, 11) are done. The app is live at <https://abbasalawie-art.github.io/redline/>. Nothing has run on a real iPad yet.
+Stages 0 to 8, the toolkit (10, 11) and version 3 (section 4) are done. The app is live at <https://abbasalawie-art.github.io/redline/>. Nothing has run on a real iPad yet.
 
-The toolkit was checked in the browser on this PC and against Revu 21: every new tool draws, exports and re-imports; symbols, pins and measurements arrive in Revu as named stamps, lines and shapes with their values; a filled form reads back field by field; the Word and Excel reports open in Word and Excel; page tools keep the markups on the right pages; 150 symbols on an A1 sheet redraw in about 12 ms.
+Version 3 (0.6.0) was checked in three ways:
 
-Open and save in place on the PC was checked with the browser's own file handles; the Windows dialogs themselves (Open, Save as, the permission question, *Open with* from Explorer) can only be clicked by a person and were not exercised.
+- **Against Revu 21**, with invented files: what Revu writes is read field by field, and what Redline writes opens in Revu as Revu's own markups, measurements and counts. A real 14-sheet set was opened on this PC as well: its scale is read, and both kinds of export work.
+- **By independent reviewers**, each with a copy of the project and an area of their own, in several rounds. What they proved wrong was fixed, and most of it has a test of its own now (`safety`, `hands`, `reading`, `first-use` and others in `tests/`).
+- **By the scripts in `tests/`**, at tablet size, phone size and in dark mode.
 
-Not checked for the toolkit, because it needs the device: the camera, the photo picker, choosing a symbol set through the Files app, and how the tray and sheets feel under a finger.
+Not checked, because it needs the device or a person: a real iPad or iPhone (camera, photo picker, Files app, Pencil, how it feels under a finger), and the Windows dialogs (Open, Save as, the permission question, *Open with* from Explorer).
 
 Where things live:
 

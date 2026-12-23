@@ -14,7 +14,9 @@ const isMap = o => !!o && typeof o === 'object' && !Array.isArray(o);
 const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 
 /** What a row is known by, whatever it has been renamed to: the symbol and its name, or the count's name and colour. */
-export const rowKey = r => (r.kind === 'count' ? `c|${r.color}|${r.label}` : `s|${r.sym}|${r.label}`);
+export const rowKey = r => (r.kind === 'count' ? `c|${r.color}|${r.label}` : `s|${r.sym && !ofRevu(r.sym) ? r.sym : 'revu'}|${r.label}`);
+/** A picture made of one stamp out of Revu (ext-pics.js): each has its own, so they are told apart by name. */
+const ofRevu = sym => /\.\d+R\.\d+$/.test(sym);
 
 export function initLegend(app) {
   const { h } = app.ui, $ = id => document.getElementById(id);
@@ -32,6 +34,8 @@ export function initLegend(app) {
         // One symbol under one name is one row, whether it went down in the markup colour or as it is on the design.
         row = { kind: 'stamp', sym: m.sym, label: m.name || 'Symbol' };
         if (isHex(m.tint)) row.tint = m.tint;
+      } else if (m.type === 'ext' && m.why === 'a stamp') {
+        row = { kind: 'stamp', sym: m.pic || '', label: m.subj || 'Stamp' };
       } else if (m.type === 'count') {
         row = { kind: 'count', color: m.color, label: m.label || 'Count' };
         n = Array.isArray(m.pts) ? m.pts.length : 0;
@@ -68,7 +72,9 @@ export function initLegend(app) {
     const read = tally();
     let changed = false;
     for (const m of legends) {
-      const rows = rowsOf(m, read);
+      const rows = rowsOf(m, read), had = new Map((Array.isArray(m.rows) ? m.rows : []).filter(r => r && r.sym && ofRevu(r.sym)).map(r => [r.label, r.sym]));
+      // The picture of a stamp out of Revu takes a moment. Until it is there, the row keeps the one it came with.
+      for (const r of rows) if (r.sym === '' && had.has(r.label)) r.sym = had.get(r.label);
       // Pasted onto a page of another size, or its page was turned: a long table has to know how tall its page is.
       const moved = here && m.page === here.page && !(isMap(m.paper) && m.paper.w === here.w && m.paper.h === here.h);
       if (!moved && JSON.stringify(rows) === JSON.stringify(m.rows)) continue;
@@ -81,12 +87,31 @@ export function initLegend(app) {
     }
     return changed;
   }
-  app.on('change', sync);
+  /** Stamps out of Revu that are listed get their picture (ext-pics.js), and the table is drawn again with it. */
+  async function pictures() {
+    const doc = app.doc, legends = app.markups.filter(m => m.type === 'legend' && m.at);
+    if (!doc || !legends.length) return;
+    // A row shows the first of its name (tally), so only those are asked for: a set can hold hundreds.
+    const firsts = legends.flatMap(l => {
+      const seen = new Set();
+      return app.markups.filter(m => m.type === 'ext' && m.why === 'a stamp' && !m.hidden && (l.scope === 'all' || m.page === l.page) && !seen.has(m.subj || 'Stamp') && seen.add(m.subj || 'Stamp'));
+    });
+    const list = [...new Set(firsts)].filter(m => !(m.pic && app.assets.get(m.pic)));
+    if (!list.length) return;
+    await app.extPics.ready(list);              // asked again while it waits: what is on its way already is not made twice
+    if (app.doc !== doc || !list.some(m => m.pic && app.assets.get(m.pic))) return;
+    sync();
+    for (const m of app.markups) if (m.type === 'legend' && m.page === doc.pageIndex) app.renderOne(m);
+    app.renderSelection();
+    app.saveSoon();
+  }
+  app.on('change', () => { sync(); pictures(); });
   app.on('doc', () => { here = null; if (sync()) app.doc.dirty = true; });
   app.on('page', page => {
     const p = app.doc.pageInfo;
     here = { page, w: p.w, h: p.h };
     if (sync()) app.renderAll();
+    pictures();
   });
 
   // ---- placing ------------------------------------------------------------

@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as PDFLib from '../app/vendor/pdf-lib/pdf-lib.esm.min.js';
+import { makeFont } from '../app/js/text.js';
+import { exportPdf, importPdf } from '../app/js/pdf-export.js';
 import { readScales, scalesFrom, snapRatio, unitMetres, viewAt, distinct, paperOf, ratiosIn, findPrinted, ratiosHere, agrees, shxItems } from '../app/js/scales.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -82,13 +84,25 @@ await test('which view a point is in, and the scales on a page', () => {
 });
 await test('scales from the measurements in a re-opened file', () => {
   const m = (page, r) => ({ page, mpp: r * MPP }), v = (...rs) => rs.map(r => ({ box, ratio: r, mpp: r * MPP }));
-  assert.deepEqual(scalesFrom([m(0, 100), m(2, 100)], null), { def: 100 * MPP, pages: { 0: 100 * MPP, 2: 100 * MPP } }, 'no views, all agree: as before');
-  assert.deepEqual(scalesFrom([m(0, 100), m(2, 100)], [null, [], null]).def, 100 * MPP);
+  assert.deepEqual(scalesFrom([m(0, 100), m(2, 100)], null), { def: null, pages: { 0: 100 * MPP, 2: 100 * MPP } }, 'no views, all agree: that says nothing about the sheet between them');
+  assert.deepEqual(scalesFrom([m(0, 100), m(2, 100)], [null, [], null]).def, null);
   assert.deepEqual(scalesFrom([m(0, 100), m(1, 50)], undefined), { def: null, pages: { 0: 100 * MPP, 1: 50 * MPP } }, 'no views, they differ');
   assert.deepEqual(scalesFrom([m(0, 100), m(0, 20), m(1, 50)], [v(100, 20), v(50)]), { def: null, pages: {} }, 'nothing the views do not say');
   assert.deepEqual(scalesFrom([m(0, 100), m(1, 100), m(2, 100)], [v(100, 20), v(50), null]), { def: null, pages: { 1: 100 * MPP, 2: 100 * MPP } }, 'set by hand on two');
   assert.deepEqual(scalesFrom([], null), { def: null, pages: {} }); assert.deepEqual(scalesFrom(undefined, 'x'), { def: null, pages: {} });
   assert.deepEqual(scalesFrom([null, { page: 'a', mpp: 1 }, { page: 0, mpp: NaN }, { page: 0, mpp: -1 }], []), { def: null, pages: {} });
+});
+await test('a scale set by hand is in the file, and only what Redline wrote counts', async () => {
+  const pdf = await PDFDocument.create(); for (let i = 0; i < 4; i++) pdf.addPage([W, H]);
+  const bytes = await pdf.save(), font = makeFont(PDFLib), out = scale => exportPdf(PDFLib, bytes, [], { font, scale }), back = async b => (await importPdf(PDFLib, b)).scale;
+  assert.equal(await back(bytes), null, 'a file that was never in Redline does not say');
+  for (const s of [{ def: null, pages: {} }, { def: 100 * MPP, pages: {} }, { def: 100 * MPP, pages: { 1: 0, 3: 12.3456789012345e-3 } }, { def: null, pages: { 2: 1 / 3 } }]) assert.deepEqual(await back(await out(s)), s);
+  // Written again with less: nothing of the first time is left.
+  const once = await out({ def: 100 * MPP, pages: { 1: 50 * MPP } });
+  assert.deepEqual(await back(await exportPdf(PDFLib, once, [], { font, scale: { def: null, pages: {} } })), { def: null, pages: {} });
+  // Damaged, or not a number: as if it did not say.
+  const bad = await PDFDocument.load(once); bad.catalog.set(PDFName.of('RedlineScale'), PDFName.of('X')); bad.getPage(1).node.set(PDFName.of('RedlineScale'), bad.context.obj(-4));
+  assert.equal(await back(await bad.save()), null);
 });
 await test('paper sizes', () => {
   assert.equal(paperOf(W, H), 'A1'); assert.equal(paperOf(H, W), 'A1'); assert.equal(paperOf(1191, 842), 'A3'); assert.equal(paperOf(595.28, 841.89), 'A4'); assert.equal(paperOf(3370, 2384), 'A0');
@@ -98,6 +112,10 @@ await test('scales written in a line', () => {
   const t = (s, ...want) => assert.deepEqual(ratiosIn(s).map(r => `${r.ratio}${r.paper ? ` ${r.paper}` : ''}`), want, s);
   t('1:100 @ A1', '100 A1'); t('SCALE 1 : 100 (A1)', '100 A1'); t('1:100@A1', '100 A1'); t('Scale: 1:50 at A3', '50 A3'); t('1:100 A1', '100 A1'); t('A1 @ 1:100', '100 A1'); t('SCALE A1 1:100 A3 1:200', '100 A1', '200 A3');
   t('1:100 @ A1 / 1:200 @ A3', '100 A1', '200 A3'); t('1:100, 1:50 @ A1', '100 A1', '50 A1'); t('1:100 AND 1:20 (A1)', '100 A1', '20 A1'); t('1:1,000 @ A1', '1000 A1'); t('1:33.3', '33.3');
+  for (const s of ['1:100/1:200 @ A1/A3', '1:100 / 1:200 (A1 / A3)', '1:100 AND 1:200 AT A1 AND A3', 'SCALE @ A1/A3 1:100/1:200', 'SCALE (A1/A3): 1:100 / 1:200', 'A1/A3 @ 1:100/1:200', 'A1 1:100 / A3 1:200', '1:100 @ A1 (A3 1:200)']) t(s, '100 A1', '200 A3');
+  t('1:200/1:100 @ A3/A1', '200 A3', '100 A1'); t('1:100, 1:20 @ A1/A3', '100 A1', '20 A1'); t('1:20, 1:50, 1:100 @ A1/A3', '20 A1', '50 A1', '100 A1'); t('DETAIL A1/A3 1:10/1:20', '10', '20'); t('1:100/1:200', '100', '200');
+  for (const s of ['1:50, 1:100 @ A1 (A3 HALF SIZE)', '1:50, 1:100 @ A1 (HALF SIZE @ A3)', '1:50 & 1:100 AT A1, REDUCED AT A3', '1:50, 1:100 @ A1 (A3 NTS)', '1:50, 1:100 @ A1 - A3 IS 50%']) t(s, '50 A1', '100 A1');       // two views: what A3 is for has been said
+  t('SCALE 1:50 @ A1, 1:100 @ A3 (HALF SIZE)', '50 A1', '100 A3'); t('1:50 @ A1 (1:100 @ A3 REDUCED)', '50 A1', '100 A3');
   t('DETAIL A1 1:20', '20'); t('1:100 @ A10', '100'); t('SECTION A2 SCALE 1:20', '20');
   t('11:30'); t('AT 1:30 PM'); t('12:1:100'); t('21:100'); t('1:0'); t('NO RATIO'); t('');
   t('CEILING 1:50 100MM', '50'); t('1:100200300');
@@ -110,6 +128,9 @@ await test('the title block: label beside, above, or in the same line', () => {
   assert.equal(said(['SCALE', 1970, 1519, 9], ['1:100 @ A1', 2014, 1519, 13]), '1:100 @ A1');
   assert.equal(said(['SCALE', 2000, 1500, 7], ['1:100', 2010, 1520, 12]), '1:100');
   assert.equal(said(['Scale @ A1', 2000, 1500, 7], ['1:50', 2010, 1520, 12]), '1:50 @ A1');
+  for (const [x, y] of [[2065, 1500], [1960, 1520], [2065, 1520]]) assert.equal(said(['SCALE @ A1/A3', x - 65, y, 7], ['1:100/1:200', y < 1520 ? x - 60 : x, 1520, 12]), '1:100 @ A1 and 1:200 @ A3', 'one scale for each size, the sizes in the heading');
+  assert.equal(said(['SCALE @ A1/A3', 2000, 1500, 7], ['1:100, 1:20', 2005, 1520, 12]), '1:100 @ A1 and 1:20 @ A1');
+  for (const s of ['SCALE @ A1 (HALF SIZE @ A3)', 'SCALE @ A1 (A3 NTS)', 'SCALE AT A1, REDUCED AT A3', 'SCALE @ A1 (50% @ A3)']) assert.equal(said([s, 1970, 1500, 7], ['1:50, 1:100', 1972, 1520, 12]), '1:50 @ A1 and 1:100 @ A1', `${s}: two views`);
   assert.equal(said(['Scales', 2000, 1520, 8], ['1:100', 2090, 1520, 12], ['@ A1', 2180, 1520, 12]), '1:100 @ A1');
   assert.equal(said(['SCALE', 2000, 1520], ['1:100', 2070, 1520], ['SHEET SIZE', 2200, 1505, 8], ['A1', 2210, 1522]), '1:100 @ A1');
   assert.equal(said(['1:100', 2100, 1600]), '1:100', 'a bare usual ratio in the corner will do');

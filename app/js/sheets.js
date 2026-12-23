@@ -189,6 +189,9 @@ export async function readTitleBlocks(pdf, got, annotsOf, wanted = () => true) {
     names[i] = title ? `${code} - ${title}` : code;
     any = true;
   }
+  const times = new Map();
+  for (const i of gaps) if (codes[i]) times.set(codes[i], (times.get(codes[i]) || 0) + 1);
+  for (const i of gaps) if (times.get(codes[i]) > 1 && codes[i].replace(/[^A-Z].*$/i, '').toUpperCase() !== spot.letters) { codes[i] = got.codes[i]; names[i] = got.names[i]; }
   return any ? { ...got, names, codes } : null;
 }
 

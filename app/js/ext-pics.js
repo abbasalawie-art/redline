@@ -56,6 +56,7 @@ export function initExtPics(app) {
       // Redline turns a markup with its page (m.rot). The picture is of how it was before that.
       if (e && e.ref && turns.has(m.page)) m.pic = `${mark()}${e.ref}.${quarter(turns.get(m.page) - (m.rot || 0))}`;
       const what = readId(m.pic);
+      if (what && assets.get(m.pic) && m.page === app.doc.pageIndex) app.renderOne(m);          // made earlier: before the page was turned and turned back, say
       if (!what || assets.get(m.pic) || bad.has(m.pic) || jobs.has(m.pic)) continue;
       let done;
       const promise = new Promise(res => { done = res; });
@@ -191,8 +192,8 @@ export function initExtPics(app) {
   // ---- when ---------------------------------------------------------------------
 
   const forget = () => { for (const job of jobs.values()) job.done(null); jobs.clear(); bad.clear(); turns.clear(); letGo(); };
-  /** Moved, but without its picture. Undo brings back markups from before they had one. */
-  const missing = m => m.type === 'ext' && !(m.pic && assets.get(m.pic)) && !app.revu.isGhost(m);
+  /** Drawn here (moved, or lying over something of ours), but without its picture. Undo brings back markups from before they had one. */
+  const missing = m => m.type === 'ext' && !(m.pic && assets.get(m.pic)) && (!app.revu.isGhost(m) || app.revu.isLifted(m));
   const catchUp = () => { if (app.doc) want(app.markups.filter(missing)); };
   app.on('props', ({ m }) => { if (m) want([m]); });
   app.on('change', catchUp);

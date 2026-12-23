@@ -1043,7 +1043,7 @@ export function initToolsets(app) {
     if (!e || !(e.mm > 0)) return null;
     const mpp = app.scaleAt(app.doc.pageIndex, [[p.x, p.y]]);
     if (mpp > 0) return Math.max(0.01, Math.min(1000, e.mm / 1000 / mpp));
-    if (Date.now() - told > 20000) { told = Date.now(); app.ui.toast('This symbol has a true size. Set the drawing scale to place it at that size.'); }
+    if (Date.now() - told > 20000) { told = Date.now(); app.ui.toast(app.scales.ofPage(app.doc.pageIndex) ? 'This symbol has a true size, but this spot is outside the scaled views.' : 'This symbol has a true size. Set the drawing scale to place it at that size.'); }
     return 1;
   }
 

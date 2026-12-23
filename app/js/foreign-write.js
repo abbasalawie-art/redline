@@ -48,7 +48,8 @@ export function movedBy(was, now) {
  *   plan     id → 'keep' (it stays, nothing to write) or { ref, old } (write it anew under this number)
  *   leads    group → the reference the rest of the group points at
  *   finish(m, ref, pageRef, ours)   once a markup is in the file: replies and its review status
- *   flatten()   make what is left part of the pages
+ *   flatten(ids)   make these part of the pages
+ *   all         everything on the pages, from the lowest to the topmost: number → { page, … }
  */
 export function keepOriginals(PDFLib, doc, registry, markups, { author, date, matrixOf, flat = false }) {
   const { PDFName, PDFDict, PDFRef, PDFArray, PDFString, PDFHexString, PDFNumber, PDFRawStream } = PDFLib, ctx = doc.context, N = PDFName.of;
@@ -169,13 +170,13 @@ export function keepOriginals(PDFLib, doc, registry, markups, { author, date, ma
   const single = d => { d.delete(N('IRT')); d.delete(N('RT')); d.delete(N('GroupNesting')); };
   for (const { a, m, was, kept } of state.values()) {
     if (!kept) continue;
-    const lost = a.grouped && gone.has(a.to), lead = m.group && leads.get(m.group);
+    const lost = a.grouped && (gone.has(a.to) || !all.has(a.to)), lead = m.group && leads.get(m.group);
     if (!lost && m.group === was.group) { if (lead === a.ref && was.group && [...all.values()].some(x => x.grouped && x.to === refId(a.ref) && gone.has(refId(x.ref)))) a.d.delete(N('GroupNesting')); continue; }
     single(a.d);
     if (lead && lead !== a.ref && a.r.name('IT') !== 'PolygonCount') { a.d.set(N('IRT'), lead); a.d.set(N('RT'), N('Group')); }
   }
   // Members Redline does not deal with (locked ones, say) that pointed at something now deleted stand on their own again.
-  for (const a of all.values()) if (a.grouped && gone.has(a.to) && !gone.has(refId(a.ref)) && !flat && refId(a.d.get(N('IRT')) || PDFRef.of(0)) === a.to) single(a.d);
+  for (const a of all.values()) if (a.grouped && (gone.has(a.to) || !all.has(a.to)) && !gone.has(refId(a.ref)) && !flat && refId(a.d.get(N('IRT')) || PDFRef.of(0)) === a.to) single(a.d);
 
   // ---- what only the removed ones used ----
   if (loose.size) {
@@ -205,10 +206,9 @@ export function keepOriginals(PDFLib, doc, registry, markups, { author, date, ma
     page.node.addAnnot(ctx.register(d));
   }
 
-  /** Draw every markup that is still in the file onto its page and take it off the list. Links and form fields stay. */
-  function flatten() {
-    let n = 0;
-    for (const [id, a] of all) {
+  /** Draw these, if they are still in the file, onto their pages and take them off the list, the lowest first. Links and form fields stay. */
+  function flatten(ids) {
+    for (const [id, a] of ids.filter(x => all.has(x)).map(x => [x, all.get(x)]).sort((x, y) => x[1].order - y[1].order)) {
       if (gone.has(id) || NOT_DRAWN.has(a.r.name('Subtype')) || a.r.text('T') === 'AutoCAD SHX Text') continue;
       const reply = a.to && !a.grouped && a.r.name('Subtype') === 'Text', F = a.r.num('F', 0);
       if (reply) { drop(id); continue; }
@@ -228,12 +228,10 @@ export function keepOriginals(PDFLib, doc, registry, markups, { author, date, ma
       a.page.pushOperators(PDFLib.pushGraphicsState(), PDFLib.concatTransformationMatrix(sx, 0, 0, sy, r[0] - x0 * sx, r[1] - y0 * sy), PDFLib.drawObject(name), PDFLib.popGraphicsState());
       unlist(a);
       gone.add(id);
-      n++;
     }
-    return n;
   }
 
-  return { plan, leads, finish, flatten };
+  return { plan, leads, finish, flatten, all };
 }
 
 const name16 = () => Array.from({ length: 16 }, () => String.fromCharCode(65 + Math.floor(Math.random() * 26))).join('');

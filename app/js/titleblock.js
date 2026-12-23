@@ -5,14 +5,15 @@
 
 const CODE = /^((?:[A-Z]{1,4}[-._ ]?)(?:\d{1,2}[.-]\d{1,5}|\d{1,5}(?:[.-]\d{1,3})?)[A-Z]?|\d{2,4}[A-Z]?)(?: +(?:REV\.? *)?[A-Z0-9]{1,2})?$/i;   // "CD01.01 a": number and revision
 const CAPTION = /^(?:(?:SHEET|DRAWING|DRG|DWG)\b[ .]*(?:NUMBER|NO)?|(?:NUMBER|NO)\b)[ .:#-]*/i;
-const NOT_ONE = /^(?:A[0-5]|(?:REV|PAGE|PG|UNIT|ROOM|TYPE|ITEM|NSW|VIC|QLD|LOT|DP|SP|RL|AS|NZS)[-. ]?\d.*)$/i;
+const JOB = /^(?:\d{4,6}|\d{2}-\d{3})[-_](?=[A-Z]{1,4}[-._]?\d)/i;                  // 2134-E102: the job in front is the same on every sheet
+const NOT_ONE = /^(?:A[0-5]|(?:DB|MSB|MSSB|FFL|SSL|DN|GPO|RCD|CB|IP|REV|PAGE|PG|UNIT|ROOM|TYPE|ITEM|NSW|VIC|QLD|LOT|DP|SP|RL|AS|NZS)[-. ]?\d.*)$/i;
 const REACH = 0.035;          // how far from the usual spot, in parts of the sheet: a sheet may be plotted a little off
 const TALLEST = 4000;         // words looked at on one sheet
 
 /** The sheet number in a piece of text that is a number and nothing else, or null. */
 export function codeIn(text) {
   if (typeof text !== 'string' || text.length > 32) return null;
-  const m = CODE.exec(text.trim().replace(CAPTION, ''));
+  const m = CODE.exec(text.trim().replace(CAPTION, '').replace(JOB, ''));
   return m && !NOT_ONE.test(m[1]) && /\d/.test(m[1]) ? m[1].toUpperCase().replace(/ /g, '') : null;
 }
 /** Words that could be a sheet's title: "GROUND FLOOR LIGHTING". */
@@ -63,7 +64,8 @@ function spotOf(found) {
     if (!letters) continue;
     const got = found.map(l => nearest(l, at, letters[0])).filter(Boolean), different = new Set(got.map(c => c.s)).size;
     const size = got.reduce((t, c) => t + c.size, 0) / got.length;
-    const score = different * 10 - (got.length - different) * 5 + (letters[1] / got.length) * 4 + Math.min(3, size / 10);
+    const score = different * 10 - (got.length - different) * 5 + (letters[1] / got.length) * 4 + Math.min(3, size / 10)
+      + (at.u > 0.6 && at.v > 0.6 ? 4 : 0) + (letters[0] ? 2 : 0);          // where title blocks are, and with a letter in front
     if (!best || score > best.score) best = { ...at, letters: letters[0], sheets: got.length, different, score };
   }
   return best;

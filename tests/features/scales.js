@@ -51,6 +51,11 @@ ok(/Read from the drawing/.test(text()) && /Matches the drawing/.test(text()) &&
 ok($('sheet').querySelectorAll('.sc-plan span').length === 2, 'a small plan of the two views');
 await shot('scales-sheet');
 await press('1:50'); await press('Use on this page');
+ok(/This sheet has views at 1:100 and 1:20\. With 1:50 set for this page/.test(text()) && app.scales.label(0) === '1:100 and 1:20', `a sheet with two scales: asked first: ${text()}`);
+await shot('scales-one-for-all');
+await press('Keep the drawing\'s scales');
+ok($('sheet').hidden && app.scales.label(0) === '1:100 and 1:20' && !app.doc.scale.pages[0], 'and nothing is touched if that was not meant');
+app.ui.scaleSheet(); await until(() => /1:100 @ A1/.test(text())); await press('1:50'); await press('Use on this page'); await press('Use 1:50');
 near(app.scaleOf(0), 50 * R, 'set by hand'); ok(toastSays() === 'Scale 1:50 on this page', toastSays());
 ok(app.markups.filter(m => m.type === 'dim').every(m => Math.abs(m.mpp - 50 * R) < 1e-12), 'every length on the page is measured again');
 ok(!app.scales.warn(0), 'chosen with open eyes: no warning');
@@ -58,6 +63,22 @@ app.ui.scaleSheet(); await until(() => /Go back/.test(text())); await shot('scal
 await press('Go back to the drawing\'s own scale');
 ok(app.scales.label(0) === '1:100 and 1:20' && app.markups.filter(m => m.type === 'dim').map(m => Math.round(m.mpp / R)).join() === '100,20', 'back to what the drawing says, view by view');
 near(app.getMarkup(s.id).rect.w, 0.6 / (100 * R), 'the sketch too');
+
+// ---- undo takes the scale with it ----
+const dims = () => app.markups.filter(m => m.type === 'dim').map(m => Math.round(m.mpp / R)).join();
+app.undo(); ok(app.doc.scale.pages[0] === 50 * R && dims() === '50,50', `undo: by hand again, lengths and page alike (${dims()})`);
+app.undo(); ok(!app.doc.scale.pages[0] && dims() === '100,20', `and once more: the drawing's own (${dims()})`);
+app.redo(); ok(app.doc.scale.pages[0] === 50 * R && dims() === '50,50', 'redo sets it again');
+app.redo(); ok(!app.doc.scale.pages[0] && dims() === '100,20', 'and drops it again');
+
+// ---- through two views, and in none ----
+app.setTool('dim'); await T.wait(50); app.ui.toast(''); T.drag(1200, 600, 1700, 600); await T.wait(80);
+let cross = app.markups.at(-1);
+ok(cross.type === 'dim' && toastSays() === `This crosses views at 1:100 and 1:20. Measured at ${Math.round(cross.mpp / R) === 100 ? '1:100' : '1:20'}.`, `a length through two views says so: ${toastSays()}`);
+app.ui.toast('x'); app.nudge(0, 1); ok(toastSays() === 'x', 'once');
+app.setTool('dim'); await T.wait(50); T.drag(1530, 1300, 1530, 1400); await T.wait(80);
+ok(/^Outside the views on this sheet: measured at 1:100$/.test(toastSays()), `and one in no view: ${toastSays()}`);
+app.undo(); app.undo(); app.undo(); app.select(null);
 
 // ---- the title block differs ----
 await app.goPage(1); await settle();
@@ -90,7 +111,8 @@ ok(!app.scales.warn(1), 'and it stays settled after a restart');
 
 // ---- a drawing that has been waiting with a scale typed from a wrong title block ----
 app.setTool('select'); app.setScale(100 * R, true); await app.goPage(1); await settle();
-ok(app.scales.warn(1) && !app.scales.warn(0), 'a scale for every page is checked against each sheet');
+ok(app.scales.warn(1) && app.scales.warn(0), 'a scale for every page is checked against each sheet, and against every view on it');
+app.setScale(100 * R, true); ok(app.undoStack.length === 1, 'setting what is set already is no step');
 app.setTool('dim'); await until(() => !$('sheet').hidden);
 ok(text().includes('Every page is set to 1:100 but this sheet is plotted at 1:50. Measurements use 1:100.'), text());
 await press('Use 1:50');

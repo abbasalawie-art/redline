@@ -26,6 +26,14 @@ export function createViewer(els, onView, hooks = {}) {
   const info = new Map();     // page index → { w, h, k, matrix }
 
   const stageSize = () => ({ w: stage.clientWidth, h: stage.clientHeight });
+  // While a note is typed the browser may scroll the stage to keep the caret in sight. Every tap is worked out from the
+  // view alone, so that scroll becomes a move of the view: otherwise all that is drawn next lands beside the pointer.
+  stage.addEventListener('scroll', () => {
+    const x = stage.scrollLeft, y = stage.scrollTop;
+    if (!x && !y) return;
+    stage.scrollLeft = stage.scrollTop = 0;
+    setView({ tx: view.tx - x, ty: view.ty - y }, { settle: true });
+  });
   const dpr = () => Math.min(window.devicePixelRatio || 1, 3);
 
   function apply() {
@@ -92,7 +100,7 @@ export function createViewer(els, onView, hooks = {}) {
     if (info.has(index)) return info.get(index);
     const p = await pdf.getPage(index + 1);
     const vp = p.getViewport({ scale: 1 });
-    const rec = { w: vp.width, h: vp.height, k: sheetFactor(vp.width, vp.height), matrix: invert(vp.transform) };
+    const rec = { w: vp.width, h: vp.height, k: sheetFactor(vp.width, vp.height), matrix: invert(vp.transform), ref: p.ref };
     info.set(index, rec);
     return rec;
   }

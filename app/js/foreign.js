@@ -91,6 +91,13 @@ export function isoOf(s) {
   return Number.isNaN(d.getTime()) ? '' : d.toISOString();
 }
 
+/** The part of a page that is shown: its crop box as far as it lies on the sheet, or the sheet (what PDF.js does). */
+export function shownBox(page) {
+  const c = page.getCropBox(), m = page.getMediaBox();
+  const x = Math.max(c.x, m.x), y = Math.max(c.y, m.y), width = Math.min(c.x + c.width, m.x + m.width) - x, height = Math.min(c.y + c.height, m.y + m.height) - y;
+  return width > 0 && height > 0 ? { x, y, width, height } : m;
+}
+
 /** From PDF space to view units for a page: { V, rotation }. */
 export function geoOf(rotation, box) {
   const { x, y, width: w, height: h } = box, turn = mod360(rotation);
@@ -215,7 +222,7 @@ function textOf(PDFLib, a, geo, R) {
 export function readAnnot(PDFLib, ctx, d, geo, kids = () => []) {
   const a = reader(PDFLib, ctx, d), sub = a.name('Subtype'), it = a.name('IT'), R = rectOf(a);
   if (!R || NOT_MARKUPS.has(sub) || !sub) return null;
-  if (sub === 'Text' && a.has('IRT')) return null;                                    // a reply or a status
+  if (sub === 'Text' && a.has('IRT') && a.name('RT') !== 'Group') return null;                                    // a reply or a status
   if (sub === 'Square' && a.text('T') === 'AutoCAD SHX Text') return null;             // CAD lettering, see search.js
 
   const extra = { k: 1 }, by = a.text('T'), subj = a.text('Subj').trim(), made = a.text('CreationDate');
@@ -358,7 +365,7 @@ export function refOf(PDFLib, id) { const t = /^(\d+)R(\d*)$/.exec(String(id || 
  * Locked and hidden markups are left alone: they stay part of the page.
  */
 export function readForeign(PDFLib, doc, pages, { only = () => true, skip = () => false, taken = new Set(), ours = new Map() } = {}) {
-  const { PDFName, PDFDict, PDFRef } = PDFLib, ctx = doc.context, markups = [], registry = {}, ids = new Set(taken);
+  const { PDFName, PDFDict, PDFRef } = PDFLib, ctx = doc.context, markups = [], registry = {}, joined = new Map(), ids = new Set(taken);
   pages.forEach((page, index) => {
     let annots;
     if (!only(index)) return;
@@ -366,14 +373,14 @@ export function readForeign(PDFLib, doc, pages, { only = () => true, skip = () =
     if (!annots || !annots.size()) return;
     // A page measured in units of its own (very large sheets): its markups stay part of the page.
     try { const uu = page.node.lookup(PDFName.of('UserUnit')); if (uu && uu.asNumber && uu.asNumber() !== 1) return; } catch { /* no such thing on this page */ }
-    const geo = geoOf(page.getRotation().angle, page.getCropBox());
+    const geo = geoOf(page.getRotation().angle, shownBox(page));
     const list = [], byRef = new Map(), children = new Map(), threads = [];
     for (let i = 0; i < annots.size(); i++) {
       const ref = annots.get(i);
       let d;
       try { d = ctx.lookup(ref); } catch { continue; }
       if (!(ref instanceof PDFRef) || !(d instanceof PDFDict) || byRef.has(String(ref))) continue;
-      const e = { ref, d, r: reader(PDFLib, ctx, d) };
+      const e = { ref, d, r: reader(PDFLib, ctx, d), at: i };
       byRef.set(String(ref), e);
       list.push(e);
     }
@@ -410,7 +417,7 @@ export function readForeign(PDFLib, doc, pages, { only = () => true, skip = () =
       mine.set(e, m);
       owner.set(e.d, id);
       for (const k of got.also) owner.set(k, id);
-      registry[id] = { ref: refId(e.ref), page: index, was: null };
+      registry[id] = { ref: refId(e.ref), page: index, at: e.at, was: null };
       const also = got.also.map(k => refsOf.get(k)).filter(Boolean).map(refId);
       if (also.length) registry[id].also = also;
       markups.push(m);
@@ -418,13 +425,14 @@ export function readForeign(PDFLib, doc, pages, { only = () => true, skip = () =
     // Groups: every member points at the first one, or at a member that does.
     const root = e => { const seen = new Set(); while (e && e.grouped && !seen.has(e)) { seen.add(e); const up = byRef.get(String(e.to)); if (!up) break; e = up; } return e; };
     const groups = new Map();
-    for (const [e, m] of mine) {
+    const own = new Map(list.filter(e => ours.has(e.d) && !e.r.has(PART_KEY)).map(e => [e, { id: ours.get(e.d), own: true }]));     // Redline's own can be in a group with them
+    for (const [e, m] of [...mine, ...own]) {
       const top = root(e);
       if (top === e && !(children.get(String(e.ref)) || []).length) continue;
       if (!groups.has(top)) groups.set(top, []);
       groups.get(top).push(m);
     }
-    for (const [top, members] of groups) if (members.length > 1) for (const m of members) m.group = `g-${top.ref.objectNumber}`;
+    for (const [top, members] of groups) if (members.length > 1 && members.some(m => !m.own)) for (const m of members) { m.group = `g-${top.ref.objectNumber}`; if (m.own) joined.set(m.id, m.group); }
     // Replies and statuses belong to what they were made on, however long the chain.
     const states = new Map();                  // on Redline's own markups: every status, those set here too
     for (const e of threads) {
@@ -458,5 +466,5 @@ export function readForeign(PDFLib, doc, pages, { only = () => true, skip = () =
       e.was = JSON.parse(JSON.stringify(m));
     }
   });
-  return { markups, registry };
+  return { markups, registry, joined };
 }

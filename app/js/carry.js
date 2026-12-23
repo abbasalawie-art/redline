@@ -4,7 +4,7 @@
 // both sheets share (lineUp, shiftAt), and then the bar that walks through what was brought over.
 // Everything above initCarry is plain sums, tried out in tests/carry-test.mjs.
 import { icon } from './icons.js';
-import { translate, rotateQuarter, MEASURE_TYPES } from './shapes.js';
+import { translate, rotateQuarter, toMiddle, MEASURE_TYPES } from './shapes.js';
 import { clamp, ptsBounds } from './geometry.js';
 import { newId } from './tools.js';
 import { numberSpot, numberAt, spread } from './titleblock.js';
@@ -19,7 +19,7 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 // ---- which sheet is which -----------------------------------------------------
 
-const NOT_A_SHEET = /^(A[0-5]|(REV|PAGE|PG|UNIT|ROOM|TYPE|ITEM|BLDG|NOTE)\d.*)$/;
+const NOT_A_SHEET = /^(A[0-5]|(DB|MSB|MSSB|FFL|SSL|DN|GPO|RCD|CB|IP|REV|PAGE|PG|UNIT|ROOM|TYPE|ITEM|BLDG|NOTE)\d.*)$/;
 /** The sheet number in a name or a line of text: "E-101 - Ground floor" gives "E101". Null if there is none. */
 export function sheetNo(text) {
   const re = /(^|[^A-Za-z0-9])([A-Za-z]{1,4}[-.]?(?:\d{1,2}-\d{3,5}|\d{1,5}(?:\.\d{1,3})?)[A-Za-z]?)(?![A-Za-z0-9])/g;
@@ -92,6 +92,7 @@ export function matchPages(olds, news, marked) {
   return out;
 }
 
+const JOB = /^[\s.:]*(?:\d{4,6}|\d{2}-\d{3})[-_](?=[A-Z]{1,4}[-._]?\d)/;       // "2134-E101": the job in front of the number
 const TITLE_WORDS = /\b(SHEET|DRAWING|DRG|DWG|NUMBER|NO|REV|REVISION|ISSUE)\b/g;
 /**
  * The sheet number as printed on the sheet: the largest thing near an edge that is a number like that and nothing else,
@@ -104,7 +105,7 @@ export function numberInText(words, W, H, skip = new Set()) {
     const no = sheetNo(w.text);
     if (!no || skip.has(no)) continue;
     // "E101" or "DRAWING No. E101" is one, "GPO 10A DB-L1" and "SEE E102" are not.
-    if (w.text.toUpperCase().replace(TITLE_WORDS, '').replace(/[^A-Z0-9]/g, '') !== no) continue;
+    if (w.text.toUpperCase().replace(TITLE_WORDS, '').replace(JOB, '').replace(/[^A-Z0-9]/g, '') !== no) continue;
     if (w.x > W * 0.15 && w.x < W * 0.7 && w.y > H * 0.15 && w.y < H * 0.75) continue;
     const score = w.size * (w.x > W * 0.6 && w.y > H * 0.6 ? 1.5 : 1);
     if (score > top) { top = score; best = no; }
@@ -195,8 +196,8 @@ const boxDist = (p, b) => Math.hypot(Math.max(b.x - p.x, 0, p.x - b.x - b.w), Ma
 export function shiftAt(ps, box, W, H, sheet = planShift(ps, W, H)) {
   const long = Math.max(W, H);
   let near = ps.map(p => ({ p, d: boxDist(p, box) })).filter(n => n.d <= long * 0.3);
-  if (sheet && !still(sheet)) {
-    // The plan moved and the title block did not. Its words only speak for what is in it or right beside it.
+  if (!sheet || !still(sheet)) {
+    // The plan moved and the title block did not, or nothing on the plan says whether it moved. Its words only speak for what is in it or right beside it.
     const title = n => still(n.p) && inStrip(n.p, W, H);
     if (!near.some(n => title(n) && n.d < long * 0.025)) near = near.filter(n => !title(n));
   }
@@ -296,11 +297,16 @@ export function resize(m, s, look = s) {
     if (KEEPS_SIZE.has(m.type)) { const cx = (r.x + r.w / 2) * s, cy = (r.y + r.h / 2) * s, w = r.w * look, h = r.h * look; m.rect = { x: cx - w / 2, y: cy - h / 2, w, h }; }
     else m.rect = { x: r.x * s, y: r.y * s, w: r.w * s, h: r.h * s };
   }
-  if (m.box) { m.box.ax *= s; m.box.ay *= s; if (m.box.w != null) m.box.w *= look; }
+  if (m.box) { m.box.ax *= s; m.box.ay *= s; for (const key of ['w', 'h']) if (m.box[key] != null) m.box[key] *= look; }
   for (const key of ['tip', 'p', 'p1', 'p2', 'at']) if (m[key]) at(m[key]);
-  if (m.pts) m.pts = m.pts.map(p => [p[0] * s, p[1] * s, ...p.slice(2)]);
+  const all = list => list.map(p => [p[0] * s, p[1] * s, ...p.slice(2)]);
+  if (m.pts) m.pts = all(m.pts);
+  if (m.more) m.more = m.more.map(all);                     // the other strokes of a pen mark out of Revu
+  if (m.lead) { if (look === s) m.lead = all(m.lead); else delete m.lead; }       // Revu's line to the words: they keep their size here, so it finds its own way
+  if (m.off) m.off *= s;                                    // how far a length out of Revu stands from what it measures
   if (m.mpp) m.mpp /= s;                                    // the same metres are now a longer line
-  for (const key of ['k', 'width', 'fontSize', 'nw', 'nh', 'w']) if (m[key] > 0) m[key] *= look;
+  // `size` is a height only in a legend; for pins and ticks it is a number of times k.
+  for (const key of ['k', 'width', 'boxWidth', 'fontSize', 'pad', 'bump', 'nw', 'nh', 'w', ...(m.type === 'legend' ? ['size'] : [])]) if (m[key] > 0) m[key] *= look;
 }
 
 /** translate(), and a legend's corner with it whether or not translate() knows about legends. */
@@ -310,9 +316,10 @@ function shift(m, dx, dy) {
   if (at && m.at.x === at.x && m.at.y === at.y) { m.at.x += dx; m.at.y += dy; }
 }
 
-/** Turn and size a markup from the old page (a = { w, h }) the way lineUp says. The move comes after that. */
-export function place(m, fit, a) {
-  for (let q = 0, W = a.w, H = a.h; q < fit.turn; q++, [W, H] = [H, W]) rotateQuarter(m, W, H);
+/** Turn and size a markup from the old page (a = { w, h }) the way lineUp says. The move comes after that. Its words (`box`) stay level and turn about their middle. */
+export function place(m, fit, a, box = null) {
+  const mid = fit.turn && box ? toMiddle(m, box) : null;
+  for (let q = 0, W = a.w, H = a.h; q < fit.turn; q++, [W, H] = [H, W]) rotateQuarter(m, W, H, mid);
   if (fit.s !== 1 || fit.look !== 1) resize(m, fit.s, fit.look);
 }
 
@@ -446,7 +453,7 @@ export function initCarry(app) {
   /** Is this the PDF that is open? Its bytes are kept without Redline's own markups, so the size it came with counts too. */
   function isOpenOne(bytes, fp) {
     const d = app.doc;
-    if (d.srcSize === bytes.length && d.fp && d.fp === fp) return true;
+    if (d.fp && d.fp === fp && app.sameFile(bytes)) return true;
     return d.bytes.length === bytes.length && d.bytes.every((v, i) => v === bytes[i]);
   }
 
@@ -464,14 +471,31 @@ export function initCarry(app) {
       if (isOpenOne(bytes, fp)) { app.ui.busy(null); return app.ui.alert('That is the drawing you have open', 'Choose the PDF of the new revision instead.'); }
 
       // The new revision may have been opened before. Then the markups go onto that copy, beside what is on it.
-      const twin = (await store.listDocs().catch(() => [])).find(d => d.id !== doc.id && d.name === name && d.fp === fp && d.srcSize === bytes.length) || null;
-      if (twin && twin.carried && twin.carried.fromId === doc.id && (twin.markups || []).some(m => twin.carried.ids && twin.carried.ids[m.id])) {
+      const kin = (await store.listDocs().catch(() => [])).filter(d => d.id !== doc.id && d.name === name && d.fp === fp);
+      const sum = app.sumOf(bytes);
+      let twin = kin.find(d => (d.srcSum ? d.srcSum === sum : d.srcSize === bytes.length)) || null;
+      const other = !twin && kin.find(d => (d.markups || []).length);
+      if (other) {
+        // The same drawing, marked up here and exported since: its file now has another size.
+        app.ui.busy(null);
+        const answer = await app.ui.choose('This drawing is already on this device', 'The copy here has markups on it. Put these beside them, or open the file you chose as a second drawing with the same name?', ['Put them on my copy', 'Open it as a second drawing']);
+        if (answer < 0 || app.doc !== doc) return;
+        if (answer === 0) twin = other;
+        app.ui.busy('Looking at the new revision…');
+      }
+      const cameFrom = id => ((twin.carried.place || {})[id] || {}).from ?? twin.carried.fromId;
+      if (twin && twin.carried && (twin.markups || []).some(m => twin.carried.ids && twin.carried.ids[m.id] && cameFrom(m.id) === doc.id)) {
         app.ui.busy(null);
         const answer = await app.ui.choose('These were brought over before', 'The new revision already has markups from this drawing on it. Bringing them again puts a second copy on top.', ['Open the new revision', 'Bring them again']);
         if (answer < 0 || app.doc !== doc) return;
         if (answer === 0) { await app.openStored(twin.id); if (left()) await review(); return; }
         app.ui.busy('Looking at the new revision…');
       }
+
+      // The copy here may have had pages taken out, added or moved since: which sheet is which goes by the pages it has now.
+      const kept = twin && await store.loadFile(twin.id);
+      if (kept) { app.closePdf(pdf); pdf = null; pdf = await app.loadPdfjs(new Uint8Array(kept)); }
+      if (app.doc !== doc) return;
 
       // Stamps and the like from Revu go along as pictures. What only means something in the old file stays there: the
       // layer a markup is on, and its columns.
@@ -484,9 +508,12 @@ export function initCarry(app) {
       const [olds, news] = [await namesIn(doc.pdf), await namesIn(pdf)];
       await readNumbers(doc.pdf, olds, pdf, news, marked);
       if (app.doc !== doc) return;
+      // What stays behind: locked Revu markups are part of the page, and replies hang on the old markup.
+      const stay = { locked: 0, replies: Object.values(doc.revu || {}).reduce((n, e) => n + ((e && e.notes) || []).length, 0) };
+      for (let i = 0; i < doc.pageCount; i++) stay.locked += (await app.annotsOf(i, doc.pdf)).filter(a => a && (a.annotationFlags & 128) && !(a.annotationFlags & 34) && !['Link', 'Widget', 'Popup'].includes(a.subtype) && !(a.titleObj && a.titleObj.str === 'AutoCAD SHX Text')).length;
       const rows = matchPages(olds, news, marked).map(r => ({ ...r, n: list.filter(m => m.page === r.page).length }));
       app.ui.busy(null);
-      const pairs = await askSheets(name, rows, olds, news, skipped);
+      const pairs = await askSheets(name, rows, olds, news, skipped, stay);
       if (!pairs || app.doc !== doc) return;
 
       app.ui.busy('Lining up the sheets…');
@@ -509,7 +536,7 @@ export function initCarry(app) {
   /** What to call a page: its name, the number read off the sheet, or its place. */
   const called = (names, i) => names[i].name || (names[i].textNo ? `${names[i].textNo} (page ${i + 1})` : `Page ${i + 1}`);
   /** One row for each marked sheet: where its markups go. Gives [{ page, to }], or null if the sheet was closed. */
-  function askSheets(file, rows, olds, news, skipped) {
+  function askSheets(file, rows, olds, news, skipped, stay) {
     return new Promise(resolve => {
       let answer = null;
       const go = h('button', { class: 'btn primary', onclick: () => { answer = rows.filter(r => r.to >= 0).map(r => ({ page: r.page, to: r.to })); app.ui.closeSheet(); } });
@@ -539,6 +566,7 @@ export function initCarry(app) {
         h('p', { class: 'muted' }, `${guesses ? 'Check which sheet is which, the ones with a warning first.' : 'Check that each sheet goes to the right one.'} If the plan has moved on the sheet, the markups move with it.`),
         h('div', { class: 'carry-rows' }, rows.map(line)),
         skipped ? h('p', { class: 'muted' }, `${plural(skipped, 'stamp or picture', 'stamps or pictures')} made in Revu could not be read, so ${skipped === 1 ? 'it is' : 'they are'} left out. ${skipped === 1 ? 'It stays' : 'They stay'} on the old drawing.`) : null,
+        stay.locked || stay.replies ? h('p', { class: 'muted' }, `${[stay.locked && plural(stay.locked, 'locked Revu markup'), stay.replies && plural(stay.replies, 'reply', 'replies')].filter(Boolean).join(' and ')} not brought over: only on the old drawing.`) : null,
         h('p', { class: 'muted' }, 'The drawing you have open stays on this device as it is.'),
         h('div', { class: 'row' }, go, h('button', { class: 'btn', onclick: () => app.ui.closeSheet() }, 'Cancel')),
       ].filter(Boolean), { wide: true, onClose: () => resolve(answer) });
@@ -562,7 +590,7 @@ export function initCarry(app) {
       const boxes = (ms, of) => ms.map(m => of(m, app.shapesOf(m).bbox)).reduce(unite);
       for (const u of units.values()) {
         const inTitle = fit.plain && shiftAt(fit.plain.ps, boxes(u.ms, targetOf), a.w, a.h, null).how === 'near', f = inTitle ? fit.plain : fit;
-        for (const m of u.ms) { m.page = to; place(m, f, a); }
+        for (const m of u.ms) { m.page = to; place(m, f, a, app.shapesOf(m).textBox); }
         const box = boxes(u.ms, (m, b) => b), move = shiftAt(f.ps, boxes(u.ms, targetOf), f.W, f.H, f.sheet);
         // A smaller sheet could leave it off the paper, where it cannot be reached.
         const x = box.x + box.w / 2 + move.dx, y = box.y + box.h / 2 + move.dy, inX = clamp(x, 0, b.w) - x, inY = clamp(y, 0, b.h) - y;
@@ -596,10 +624,17 @@ export function initCarry(app) {
       if (!app.doc || app.doc === old || app.doc.name !== for_now) return;        // it said what was wrong
       app.doc.name = name;
     }
-    const doc = app.doc, here = new Set(app.markups.map(m => m.id));
+    const doc = app.doc, here = new Map(app.markups.map(m => [m.id, m]));
+    // An id made from an object number (a.12) means nothing in another file: the markup itself has to be the same.
+    const already = (id, u) => {
+      const m = here.get(id);
+      if (!m || !/^a\.\d+$/.test(id)) return !!m;
+      const mine = u.ms[u.was.indexOf(id)], a = app.shapesOf(m).bbox, b = app.shapesOf(mine).bbox;
+      return m.type === mine.type && m.page === mine.page && Math.hypot(a.x - b.x, a.y - b.y) < 2 && Math.hypot(a.w - b.w, a.h - b.h) < 2;
+    };
     let twice = 0;
     // A revision made from an exported copy has these markups on it already.
-    const sets = plan.map(s => ({ ...s, units: s.units.filter(u => { const dup = u.was.every(id => here.has(id)); if (dup) twice += u.ms.length; return !dup; }) }));
+    const sets = plan.map(s => ({ ...s, units: s.units.filter(u => { const dup = u.was.every(id => already(id, u)); if (dup) twice += u.ms.length; return !dup; }) }));
     const keep = new Set(sets.flatMap(s => s.units.flatMap(u => u.ms)));
     const added = sets.flatMap(s => s.made.filter(m => keep.has(m)));
     if (!added.length) {
@@ -611,6 +646,7 @@ export function initCarry(app) {
     const numbers = new Set(app.markups.filter(m => m.type === 'pin').map(m => m.n));
     let next = Math.max(0, ...numbers, ...added.filter(m => m.type === 'pin').map(m => m.n || 0)) + 1;
     for (const m of added) if (m.type === 'pin') { if (!m.n || numbers.has(m.n)) m.n = next++; numbers.add(m.n); }
+    app.pushUndo();                // before the scale: undo takes that back too
     // A scale set by hand on the old sheet goes along. Whatever is set on the new one already stands.
     for (const s of sets) {
       const mpp = was.scale.pages[s.page] ?? was.scale.def;
@@ -625,12 +661,13 @@ export function initCarry(app) {
     units.sort((a, b) => a.to - b.to || a.band - b.band || a.box.x - b.box.x);
     const before = doc.carried && doc.carried.ids ? doc.carried : null;
     const c = { from: was.name, fromId: was.id, ids: {}, place: {}, skipped };
-    if (before) for (const id of Object.keys(before.ids)) { c.ids[id] = before.ids[id]; c.place[id] = { ...(before.place || {})[id], flat: false }; }
-    for (const u of units) for (const m of u.ms) { c.ids[m.id] = 'todo'; c.place[m.id] = u.rec; }
+    if (before) for (const id of Object.keys(before.ids)) { c.ids[id] = before.ids[id]; c.place[id] = { from: before.fromId, ...(before.place || {})[id], flat: false }; }
+    for (const u of units) for (const m of u.ms) { c.ids[m.id] = 'todo'; c.place[m.id] = { ...u.rec, from: was.id }; }
 
-    app.pushUndo();
     app.markups.push(...added);
+    const mpp0 = new Map(added.map(m => [m.id, m.mpp]));
     app.rescale(added.filter(m => MEASURE_TYPES.has(m.type)));
+    for (const m of added) if (m.mpp !== mpp0.get(m.id) && !(Math.abs(m.mpp / mpp0.get(m.id) - 1) < 0.005) && !c.place[m.id].note) c.place[m.id].note = 'scale';
     doc.carried = c;
     app.changed();
     app.saveNow();
@@ -679,6 +716,7 @@ export function initCarry(app) {
   const NOTE = {
     size: 'The sheet size changed. Check where this landed.',
     off: 'This was off the new sheet. Move it to its place.',
+    scale: 'This sheet has another scale: it now measures something else.',
     lost: 'Could not tell where this belongs. Check its place.',
   };
   function paint() {
@@ -781,17 +819,21 @@ export function initCarry(app) {
 
   /** Markups changed while the bar is up: go on from one that was deleted, back to one that undo returned. */
   function tidy() {
-    if (!on || !carried()) return;
+    if (!carried()) return;
     const there = new Set(app.markups.filter(m => carried().ids[m.id]).map(m => m.id)), had = seen;
     seen = there;
     // Undo took the whole lot back.
-    if (!there.size && had.size && app.redoStack.length) return stop();
+    if (!there.size && had.size && app.redoStack.length) {
+      stop();
+      return app.ui.toast(`Undo took ${had.size === 1 ? 'the markup' : `all ${had.size} markups`} brought over off again. Redo puts ${had.size === 1 ? 'it' : 'them'} back.`);
+    }
+    if (!on) return;
     const back = [...there].filter(id => !had.has(id));
     if (back.length) return inLine(() => show(stops().find(s => s.ids.includes(back[0]))));
     if (now && !there.has(now)) return inLine(onward);
     paint();
   }
-  app.on('change', () => { if (on) setTimeout(tidy, 0); });
+  app.on('change', () => { if (app.doc && app.doc.carried) setTimeout(tidy, 0); });
 
   /** Tapping another markup that was brought over makes that the one the bar is about. */
   function follow() {
@@ -884,7 +926,8 @@ export function initCarry(app) {
     dropOld();
     resume = null;
     if (on && (!carried() || !stops().length || !seen.size || ![...seen].some(app.getMarkup))) on = false;
-    if (on) seen = new Set(stops().flatMap(s => s.ids));
+    seen = new Set(carried() ? stops().flatMap(s => s.ids) : []);
+    if (on) { /* goes on with what is here */ }
     else if (carried() && doc.carried.open && left()) resume = doc;       // it was closed in the middle of checking
     paint();
   });
@@ -903,7 +946,7 @@ export function initCarry(app) {
   });
   app.ui.addMore('revisions', {
     order: 20, icon: 'carry', title: 'Bring markups to a new revision', text: 'Put these markups on a newer PDF of this drawing, then check each one.',
-    when: () => !!app.doc && app.markups.length > 0, onclick: () => app.carry.start(),
+    when: () => !!app.doc, onclick: () => app.carry.start(),
   });
 
   app.carry = { start, review, stop, bring, get active() { return on; }, get left() { return left(); } };

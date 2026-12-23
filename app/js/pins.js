@@ -18,21 +18,31 @@ export function initPins(app) {
 
   /** Change a pin and keep the change undoable. */
   function edit(m, fn) {
-    if (!app.getMarkup(m.id)) return;
+    const now = app.getMarkup(m.id);         // a photo can come in just after the sheet was closed
+    if (!now) return;
     app.pushUndo();
-    fn(m);
+    fn(now);
     app.changed();
   }
   const setPhotos = (m, list) => { m.photos = list; delete m.photo; };
 
+  let finish = null;            // set while a photo is being drawn on: keeps it as it is now
+  let keeping = Promise.resolve();            // done when every photo on its way is on its pin
+  const onItsWay = p => { keeping = Promise.all([keeping, p]).catch(e => console.error(e)); };
   /**
    * Draw on a photo before it is kept: circle the fault, point at it.
-   * Resolves with the asset to keep (a new one if anything was drawn), or null if cancelled.
+   * Resolves with the asset to keep (a new one if anything was drawn), or null if cancelled. Closing the sheet keeps it as well:
+   * a photo from the camera is nowhere else on the device.
    */
   function drawOn(box, a) {
-    return new Promise(resolve => {
+    if (finish) finish();         // one at a time: a double tap, or a second photo, must not leave the first one waiting for ever
+    return new Promise(done => {
+      let mine = null;
+      const over = () => { if (finish === mine) finish = null; }, resolve = v => { over(); done(v); };
+      finish = mine = () => resolve(a);
       const img = new Image();
       img.onload = () => {
+        if (finish !== mine) return;
         const canvas = h('canvas', { class: 'photo-pad', width: a.w, height: a.h });
         const ctx = canvas.getContext('2d');
         const strokes = [];
@@ -71,12 +81,14 @@ export function initPins(app) {
           return b;
         }), h('button', { class: 'btn slim', onclick: () => { strokes.pop(); paint(); } }, 'Undo'));
         const keep = async () => {
+          over();
           if (!strokes.length) return resolve(a);
           try {
             const bytes = await canvasBytes(canvas, 'image/jpeg', 0.85);
             resolve(await assets.put({ id: newAssetId(), kind: 'img', mime: 'image/jpeg', w: a.w, h: a.h, bytes, alpha: false }));
           } catch (e) { console.error(e); resolve(a); }
         };
+        finish = mine = keep;
         paint();
         box.textContent = '';
         box.append(
@@ -105,19 +117,19 @@ export function initPins(app) {
       try { a = await assets.fromFile(file, { max: 2000 }); }
       catch (e) { console.error(e); app.ui.toast('That photo would not open'); }
       finally { app.ui.busy(null); }
-      if (!a || cur !== m) return;
-      const kept = await drawOn(box, a);
-      if (kept && cur === m) edit(m, x => setPhotos(x, [...photosOf(x), kept.id]));
-      main();
+      if (!a) return;
+      const kept = cur === m ? await drawOn(box, a) : a;
+      if (kept) edit(m, x => setPhotos(x, [...photosOf(x), kept.id]));
+      if (cur === m) main();
     }
     async function redraw(id) {
       const kept = await drawOn(box, assets.get(id));
-      if (kept && kept.id !== id && cur === m) edit(m, x => setPhotos(x, photosOf(x).map(p => (p === id ? kept.id : p))));
-      main();
+      if (kept && kept.id !== id) edit(m, x => setPhotos(x, photosOf(x).map(p => (p === id ? kept.id : p))));
+      if (cur === m) main();
     }
 
     function main() {
-      onPhoto = gotPhoto;
+      onPhoto = f => onItsWay(gotPhoto(f));
       const status = statusOf(m);
       const ta = h('textarea', { class: 'note-in', rows: 3, placeholder: 'What is it? e.g. Exit sign missing above door', 'aria-label': 'Note' });
       ta.value = note;
@@ -132,7 +144,7 @@ export function initPins(app) {
         photos.length ? h('div', { class: 'photo-grid' }, photos.map(a => h('div', { class: 'photo-cell' },
           h('img', { src: a.url, alt: 'Photo for this pin' }),
           h('div', { class: 'row tight' },
-            h('button', { class: 'btn slim', onclick: () => { keepNote(); redraw(a.id); } }, 'Draw on it'),
+            h('button', { class: 'btn slim', onclick: () => { keepNote(); onItsWay(redraw(a.id)); } }, 'Draw on it'),
             h('button', { class: 'btn slim danger', onclick: () => { keepNote(); edit(m, x => setPhotos(x, photosOf(x).filter(p => p !== a.id))); main(); } }, 'Remove'))))) : '',
         h('div', { class: 'row' },
           h('button', { class: 'btn', html: `${icon('camera', 22)}<span>${photos.length ? 'Another photo' : 'Take photo'}</span>`, onclick: () => { keepNote(); $('file-camera').click(); } }),
@@ -144,8 +156,8 @@ export function initPins(app) {
     }
 
     main();
-    app.ui.openSheet(`Pin ${m.n}`, box, { onClose: () => { keepNote(); cur = null; onPhoto = null; } });
+    app.ui.openSheet(`Pin ${m.n}`, box, { onClose: () => { keepNote(); cur = null; onPhoto = null; if (finish) finish(); } });
   }
 
-  app.pins = { open };
+  app.pins = { open, kept: () => keeping };
 }

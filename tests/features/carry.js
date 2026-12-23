@@ -12,7 +12,7 @@ const R = 0.0254 / 72, base = { color: '#e11d2a', opacity: 1, width: 4, k: 2 }, 
 
 await T.fresh('/tests/test-features.pdf', NAME);
 await until(() => app.doc && app.doc.pageInfo);
-ok(!(await more()).includes('Bring markups to a new revision'), 'not offered while there is nothing to bring');
+ok((await more()).includes('Bring markups to a new revision'), 'always in the list');
 app.setScale(R * 100, false);                                   // by hand on E101
 await assets.put({ id: 'aTESTSYMBOL', kind: 'vec', w: 20, h: 20, items: [{ t: 'path', d: [['M', 0, 0], ['L', 20, 20], ['M', 20, 0], ['L', 0, 20]], stroke: '#000000', w: 1 }] });
 const M = [
@@ -198,6 +198,8 @@ await until(() => app.carry.active && app.picked().length); await T.wait(400);
 ok(/from REV-A$/.test(say()), `named after the old file: "${say()}"`);
 const c2 = app.markups.find(m => m.type === 'cloud');
 ok(near(c2.rect.w, 100) && near(c2.rect.x, 1684 - 807 - 100, 0.1) && near(c2.rect.y, 143, 0.1), `a sheet that came turned: the markups turned with it (${c2.rect.x.toFixed(1)}, ${c2.rect.y.toFixed(1)})`);
+const mid = m => { const b = app.shapesOf(m).textBox; return { x: b.x + b.w / 2, y: b.y + b.h / 2 }; }, w1 = mid(M[1]), w2 = mid(app.markups.find(m => m.type === 'callout'));
+ok(near(w2.x, 1684 - w1.y - 27, 0.1) && near(w2.y, w1.x + 43, 0.1), `and words have their middle where it was on the plan (${w2.x.toFixed(1)}, ${w2.y.toFixed(1)})`);
 const lg = app.markups.find(m => m.type === 'legend');
 ok(lg && lg.page === 2 && lg.rows.length === 2 && lg.rows.every(r => r.n > 0 || r.count > 0) && near(lg.at.x, 1684 - 927, 0.1), `the legend came along and counts its new page (${lg && JSON.stringify(lg.rows.map(r => r.label))})`);
 const their = app.markups.find(m => m.color && m.type === 'rect' && near(Math.min(m.rect.w, m.rect.h), Math.min(box.rect.w, box.rect.h), 0.1) && m.page === 2 && m.rect.y > 1100);

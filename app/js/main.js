@@ -32,7 +32,7 @@ import { initCarry } from './carry.js';
 import { initExtPics } from './ext-pics.js';
 import { initRevuPanel } from './revu-panel.js';
 
-const VERSION = '0.5.1';
+const VERSION = '0.6.0';
 const asset = p => new URL(p, import.meta.url).href;
 pdfjs.GlobalWorkerOptions.workerSrc = asset('../vendor/pdfjs/pdf.worker.min.mjs');
 
@@ -116,15 +116,15 @@ app.picked = () => picks.map(app.getMarkup).filter(Boolean);
 app.shapesOf = m => buildShapes(m, app.font, assets);
 const unionBox = (a, b) => { const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y); return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y }; };
 
-app.renderOne = m => {
+app.renderOne = (m, above = null) => {
   let g = groups.get(m.id);
-  if (!g) { g = el('g', { 'data-id': m.id }); groups.set(m.id, g); app.el.marks.appendChild(g); }
+  if (!g) { g = el('g', { 'data-id': m.id }); groups.set(m.id, g); app.el.marks.insertBefore(g, above); }
   g.classList.toggle('editing', app.editing === m.id);
   // A markup made in Revu that has not been changed here is already in the picture of the page: only its grab areas are needed.
-  drawMarkup(g, app.shapesOf(m), { ghost: app.revu.isGhost(m) });
+  drawMarkup(g, app.shapesOf(m), { ghost: app.revu.isGhost(m) && (!app.revu.isLifted(m) || !app.layers.isOn(m.oc)) && app.editing !== m.id });
 };
-/** Take one markup off the screen: it has been removed or replaced. */
-app.dropOne = id => { const g = groups.get(id); if (g) { g.remove(); groups.delete(id); } };
+/** Take one markup off the screen: it has been removed or replaced. Gives what lies right above it, for renderOne to put something in its place. */
+app.dropOne = id => { const g = groups.get(id), above = g ? g.nextSibling : null; if (g) { g.remove(); groups.delete(id); } return above; };
 app.renderAll = () => {
   app.el.marks.textContent = '';
   groups.clear();
@@ -149,16 +149,21 @@ app.clearDraft = () => { app.el.draft.textContent = ''; };
 
 // ---- changes, undo ----------------------------------------------------------
 let saveTimer = 0;
+/** A short sum of a file: two versions of a drawing often have the very same number of bytes. */
+function sumOf(b) { let x = 0x811c9dc5, y = b.length | 0; for (let i = 0; i < b.length; i++) { x = Math.imul(x ^ b[i], 16777619); y = (Math.imul(y, 31) + b[i]) | 0; } return `${b.length}.${x >>> 0}.${y >>> 0}`; }
 const metaOf = () => ({
   id: app.doc.id, name: app.doc.name, updated: Date.now(), pageCount: app.doc.pageCount, pageIndex: app.doc.pageIndex,
-  markups: app.markups, writable: app.doc.writable, srcSize: app.doc.srcSize, form: app.doc.form, scale: app.doc.scale, job: app.doc.job,
+  markups: app.markups, writable: app.doc.writable, srcSize: app.doc.srcSize, srcSum: app.doc.srcSum, form: app.doc.form, scale: app.doc.scale, job: app.doc.job,
   dirty: !!app.doc.dirty, handle: app.doc.handle || undefined, fileTime: app.doc.fileTime || undefined,
   fp: app.doc.fp || undefined, changedAt: app.doc.changedAt || undefined,
   vps: app.doc.vps || undefined, layers: app.doc.layers || undefined, lost: app.doc.lost || undefined, revu: app.doc.revu || undefined, carried: app.doc.carried || undefined,
+  synced: app.doc.synced || undefined, apart: app.doc.apart || undefined,
 });
+let held = null;          // a drawing whose stored copy is newer than what is on screen (a backup is coming in): not to be written over
+app.holdSave = id => { held = id; };
 function saveNow() {
   clearTimeout(saveTimer);
-  if (app.doc) store.saveDoc(metaOf()).catch(err => console.warn('autosave', err));
+  return app.doc && app.doc.id !== held ? store.saveDoc(metaOf()).catch(err => console.warn('autosave', err)) : Promise.resolve();
 }
 const scheduleSave = () => { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); };
 app.saveSoon = scheduleSave;
@@ -168,25 +173,47 @@ app.changed = () => { touched(); app.emit('change'); app.renderAll(); app.ui.ref
 /** Something other than a markup changed (a form answer): remember it, and that the drawing now differs from its file. */
 app.touch = () => { touched(); app.ui.refresh(); scheduleSave(); };
 /** The drawing as it stands has just been written to a file or exported. */
-app.markSaved = size => { if (!app.doc) return; app.doc.dirty = false; if (size) app.doc.srcSize = size; app.ui.refresh(); saveNow(); };
+app.markSaved = bytes => { if (!app.doc) return; app.doc.dirty = false; if (bytes) { app.doc.srcSize = bytes.length; app.doc.srcSum = sumOf(bytes); } app.ui.refresh(); saveNow(); };
 app.saveNow = saveNow;
+app.sumOf = sumOf;
+/** The file behind the open drawing was read just now: Save asks if somebody else changes it after this. With the copy here carried on instead of that file, it asks in any case (1). */
+app.sawFile = (handle, bytes, time) => { if (!handle || !app.doc || app.doc.handle !== handle) return; app.doc.fileTime = app.sameFile(bytes) ? time : 1; saveNow(); };
+app.sameFile = b => (app.doc.srcSum ? app.doc.srcSum === sumOf(b) : app.doc.srcSize === b.length);
+/** An undo step: the markups, and the scale they were measured at. */
+const stepNow = () => JSON.stringify({ markups: app.markups, def: app.doc.scale.def, pages: app.doc.scale.pages });
+/** The markups in a step, whether or not it has a scale with it. */
+app.stepMarkups = s => { const was = JSON.parse(s); return Array.isArray(was) ? was : was.markups; };
+let undone = [];          // what could be redone before the last step was put down
 app.pushUndo = () => {
-  app.undoStack.push(JSON.stringify(app.markups));
+  app.undoStack.push(stepNow());
   // A drawing with hundreds of markups makes long steps: keep the last hundred, or fewer if they take up too much room.
   if (app.undoStack.length > 100 || (app.undoStack.length > 10 && app.undoStack.length * app.undoStack[app.undoStack.length - 1].length > 4e7)) app.undoStack.shift();
-  app.redoStack.length = 0;
+  undone = app.redoStack.splice(0);
 };
-app.dropUndo = () => { app.undoStack.pop(); };
+/** The step just put down was for nothing: nothing has changed since. */
+app.dropUndo = () => { app.undoStack.pop(); if (!app.redoStack.length) app.redoStack.push(...undone); undone = []; };
 function timeTravel(from, to) {
   if (!from.length) return;
   if (app.editing) app.commitEdit();
   app.tools.cancelPending();
   app.tools.abort();
   if (!from.length) return;
-  to.push(JSON.stringify(app.markups));
-  app.markups = JSON.parse(from.pop());
+  to.push(stepNow());
+  const step = from.pop(), was = JSON.parse(step);
+  app.markups = app.stepMarkups(step);
+  const sc = app.doc.scale, old = sc.pages, scaled = was.pages && JSON.stringify([sc.def, old]) !== JSON.stringify([was.def, was.pages]);
+  let on = app.doc.pageIndex, many = false;          // the one sheet with another scale, or that there are several
+  if (scaled) {
+    const moved = Object.keys({ ...old, ...was.pages }).filter(k => old[k] !== was.pages[k]);
+    many = sc.def !== was.def || moved.length > 1;
+    if (!many) on = Number(moved[0]);
+    sc.def = was.def; sc.pages = was.pages;
+  }
   app.sel = null;
   app.changed();
+  // Nothing on the sheet shows it.
+  if (many && !(sc.def && !Object.keys(sc.pages).length)) app.ui.toast('The scale of every page is as it was before');
+  else if (scaled) app.ui.toast(`Scale ${app.scales.label(on)} on ${many ? 'every page' : on === app.doc.pageIndex ? 'this page' : app.sheets.nameOf(on)}`);
 }
 app.undo = () => timeTravel(app.undoStack, app.redoStack);
 app.redo = () => timeTravel(app.redoStack, app.undoStack);
@@ -249,7 +276,7 @@ app.nextPin = () => Math.max(0, ...app.markups.filter(m => m.type === 'pin').map
  * Copies of markups with ids of their own. Copies of a group are a group of their own; pins take the next numbers. A copy of
  * something made in Revu is yours, not its author's; if Redline has no tool for it, the copy is a symbol with its picture.
  */
-const THEIRS = ['by', 'made', 'review', 'cols', 'oc'];
+const THEIRS = ['by', 'made', 'review', 'cols', 'oc', 'ownScale'];
 /** A markup Redline has no tool for, as a symbol with its picture. Null while there is no picture; any other markup as it is. */
 app.asSymbol = m => {
   if (m.type !== 'ext') return m;
@@ -289,6 +316,7 @@ app.duplicateSelected = () => {
 
 // ---- copy and paste, nudging, order -------------------------------------------
 let clip = [];
+assets.alsoKeep(() => [...app.markups, ...clip, ...[...app.undoStack, ...app.redoStack].flatMap(app.stepMarkups)]);
 app.copySelected = () => { const ms = app.picked(); if (ms.length) clip = JSON.parse(JSON.stringify(ms)); return ms.length > 0; };
 app.cutSelected = () => { if (app.copySelected()) app.deleteSelected(); };
 /** Paste what was copied onto the page in view: where it was (`inPlace`), or in the middle of the screen. */
@@ -309,12 +337,16 @@ app.paste = inPlace => {
   picks = copies.map(c => c.id);
   app.changed();
 };
+let nudged = { step: null, sel: '', at: 0 };
 app.nudge = (dx, dy) => {
   if (!picks.length) return;
   if (app.editing) app.commitEdit();
   const ms = app.picked();
   if (!ms.length) return;
-  app.pushUndo();
+  // One press after another is one move, and one step back.
+  const sel = picks.join(), now = Date.now(), more = now - nudged.at < 1000 && nudged.sel === sel && nudged.step === app.undoStack[app.undoStack.length - 1] && !app.redoStack.length;
+  if (!more) app.pushUndo();
+  nudged = { step: app.undoStack[app.undoStack.length - 1], sel, at: now };
   for (const m of ms) translate(m, dx, dy);
   app.rescale(ms);
   app.changed();
@@ -427,7 +459,7 @@ const sharedValue = (m, key) => {
   if (key === 'color') return m.type === 'stamp' ? (app.kit.canTint(m) ? m.tint || null : undefined) : m.type === 'pin' ? pinColour(m) : m.color;
   if (key === 'width') return m.width != null && m.type !== 'hl' && m.type !== 'sig' ? Math.round((m.width / m.k) * 100) / 100 : undefined;
   if (key === 'dash') return DASH_TYPES.has(m.type) ? m.dash || 'solid' : undefined;
-  if (key === 'opacity') return m.opacity ?? 1;
+  if (key === 'opacity') return m.type === 'ext' ? undefined : m.opacity ?? 1;
   return undefined;
 };
 app.sharedValue = sharedValue;
@@ -501,7 +533,8 @@ app.setProp = (key, value) => {
   if (type === 'text' && key === 'textColor') app.prefs.tools.text.color = value;
   store.savePrefs(app.prefs);
   if (!m) { if (key === 'shape') app.tools.cancelPending({ discard: true }); return app.ui.refresh(); }
-  app.pushUndo();
+  if (app.editing !== m.id || m.text) app.pushUndo(); else app.keepStart();          // a note with nothing typed in it is not a step to go back to
+  const oneColour = !m.border || m.color === m.textColor;
   if (key === 'width') m.width = value * m.k;
   else if (key === 'status') { m.status = value; m.statusAt = Date.now(); }
   else if (key === 'dash') { if (value === 'solid') delete m.dash; else m.dash = value; }
@@ -512,7 +545,7 @@ app.setProp = (key, value) => {
     const r = m.rect, cx = r.x + r.w / 2, cy = r.y + r.h / 2, w = (m.nw || r.w) * value, h = (m.nh || r.h) * value;
     m.rect = { x: cx - w / 2, y: cy - h / 2, w, h };
   } else m[key] = value;
-  if (m.type === 'text' && key === 'textColor') m.color = value;
+  if (m.type === 'text' && key === 'textColor' && oneColour) m.color = value;
   oneLine(m, key);
   app.changed();
   if (app.editing === m.id) app.editorReposition();
@@ -526,12 +559,14 @@ app.scaleOf = i => (app.doc ? app.scales.ofPage(i) : null);
 app.scaleAt = (i, pts) => (app.doc ? app.scales.at(i, pts) : null);
 app.scaleFor = m => app.scaleAt(m.page, scalePoints(m));
 /** A measurement made in Revu keeps the scale it was made at, as it does there. */
-const theirScale = m => !!(app.revu.entryOf(m) || {}).ref;
+const theirScale = m => !!m.ownScale || !!(app.revu.entryOf(m) || {}).ref;
+app.theirScale = theirScale;
 /** Measurements that were moved or reshaped, or whose page has a new scale: work them out again. */
 app.rescale = list => {
   for (const m of list) {
     if (!MEASURE_TYPES.has(m.type) || theirScale(m)) continue;
     const mpp = app.scaleFor(m);
+    app.scales.remark(m, mpp);
     if (!mpp || mpp === m.mpp) continue;
     m.mpp = mpp;
     if (m.type === 'sketch') fitSketch(m);       // its true size stays; what it takes up on the sheet changes
@@ -539,10 +574,12 @@ app.rescale = list => {
 };
 /** Set the scale by hand for the page in view or every page, or with null go back to what the PDF says. */
 app.setScale = (mpp, allPages) => {
-  const sc = app.doc.scale, here = app.doc.pageIndex;
+  const sc = app.doc.scale, here = app.doc.pageIndex, was = JSON.stringify([sc.def, sc.pages]);
+  app.pushUndo();
   if (allPages) { sc.def = mpp; sc.pages = {}; } else if (mpp) sc.pages[here] = mpp; else delete sc.pages[here];
   const list = app.markups.filter(m => MEASURE_TYPES.has(m.type) && !theirScale(m) && (allPages || m.page === here) && (app.scaleFor(m) || m.mpp) !== m.mpp);
-  if (list.length) { app.pushUndo(); app.rescale(list); }
+  if (!list.length && JSON.stringify([sc.def, sc.pages]) === was) app.dropUndo();
+  app.rescale(list);
   app.changed();
 };
 
@@ -578,7 +615,7 @@ async function showDoc(meta, bytes, pdf) {
   const old = app.doc;
   const doc = {
     id: meta.id, name: meta.name, bytes, pdf: null, pageCount: 0, pageIndex: 0, pageInfo: null,
-    writable: meta.writable !== false, password: meta.password, srcSize: meta.srcSize,
+    writable: meta.writable !== false, password: meta.password, srcSize: meta.srcSize, srcSum: meta.srcSum,
     form: meta.form || {}, scale: { def: null, pages: {}, ...(meta.scale || {}) }, job: { number: '', address: '', ...(meta.job || {}) },
     // dirty = it has changes that are not in any file yet. Drawings from before this was tracked count as changed if marked up.
     dirty: meta.dirty ?? (meta.markups || []).length > 0, handle: meta.handle || null, fileTime: meta.fileTime || null,
@@ -588,6 +625,8 @@ async function showDoc(meta, bytes, pdf) {
     lost: meta.lost || null,        // layers the PDF has but does not list (ocg.js)
     revu: meta.revu || null,        // markups made elsewhere: { id: { ref, page, pure } }
     carried: meta.carried || null,  // markups brought over from an earlier revision and still to be looked at
+    synced: meta.synced || null,    // the states of this drawing that have been in a backup (backup.js)
+    apart: meta.apart || null,      // those of them that came in as a second copy
   };
   doc.pdf = pdf || await loadPdfjs(bytes, doc);
   doc.pageCount = doc.pdf.numPages;
@@ -596,8 +635,8 @@ async function showDoc(meta, bytes, pdf) {
   await assets.load(assets.idsOf(meta.markups));
   if (app.editing) app.commitEdit();
   app.tools.cancelPending({ discard: true });
-  saveNow();
-  app.doc = doc;
+  if (old && old.id === doc.id) clearTimeout(saveTimer); else saveNow();
+  app.doc = doc; held = null;
   app.markups = meta.markups || [];
   app.sel = null; app.undoStack = []; app.redoStack = [];
   app.tool = 'select'; app.el.stage.dataset.tool = 'select';
@@ -612,6 +651,14 @@ async function showDoc(meta, bytes, pdf) {
   app.prefs.lastDoc = doc.id;
   store.savePrefs(app.prefs);
   if (old && old.pdf) closePdf(old.pdf);
+}
+
+/** Are the pages of a drawing kept here still under the same numbers in `pdf`, a newer copy of it, in whatever order? Another program may have numbered them anew. */
+async function samePages(kept, pdf) {
+  if (kept.password) return false;          // it would be asked for once more
+  const old = await loadPdfjs(new Uint8Array(await store.loadFile(kept.id)), {});
+  const nums = async d => { const all = []; for (let i = 1; i <= old.numPages; i++) all.push((await d.getPage(i)).ref.num); return String(all.sort((a, b) => a - b)); };       // the photo pages of an export come after these
+  try { return await nums(old) === await nums(pdf); } finally { closePdf(old); }
 }
 
 // One drawing opens at a time: a file handed over while another is still loading waits its turn.
@@ -631,20 +678,23 @@ const inTurn = fn => { const p = opening.then(fn, fn); opening = p.catch(() => {
  *   - otherwise the file is the newer one and takes the place of the copy here
  */
 app.openBytes = (name, bytes, { handle = null, modified = 0 } = {}) => inTurn(async () => {
+  // What is half done in a sheet (a note, an answer, a photo being drawn on) belongs to the drawing on screen: it is kept there first.
+  app.ui.closeSheet();
+  await app.pins.kept();
   app.ui.busy('Opening…');
+  const sum = sumOf(bytes);
   const probe = { password: undefined };
   let pdf = null;
   try {
     // What is on screen may have changed a moment ago: put it on record first, so the check below sees it.
-    clearTimeout(saveTimer);
-    if (app.doc) await store.saveDoc(metaOf()).catch(err => console.warn('autosave', err));
+    await saveNow();
     const named = (await store.listDocs().catch(() => [])).filter(d => d.name === name);
     let replaces = null;
     if (named.length) {
       pdf = await loadPdfjs(bytes, probe);
       const fp = (pdf.fingerprints || [])[0] || null;
       const mine = named.filter(d => (d.fp ? d.fp === fp : d.srcSize === bytes.length));
-      const twin = mine.find(d => d.srcSize === bytes.length);
+      const twin = mine.find(d => (d.srcSum ? d.srcSum === sum : d.srcSize === bytes.length));
       const old = twin || mine[0];
       let keep = !!twin;
       if (old && !twin) {
@@ -667,21 +717,32 @@ app.openBytes = (name, bytes, { handle = null, modified = 0 } = {}) => inTurn(as
       }
     }
     if (!pdf) pdf = await loadPdfjs(bytes, probe);
-    const imp = await importPdf(PDFLib, bytes, probe.password);
+    const imp = await importPdf(PDFLib, bytes, probe.password, new Set(await store.assetKeys().catch(() => [])));
     for (const a of imp.assets || []) await assets.put(a);
     const changed = imp.baseBytes !== bytes;
     const meta = {
-      id: newId(), name, pageIndex: 0, markups: imp.markups, writable: imp.writable, password: probe.password, srcSize: bytes.length,
+      id: newId(), name, pageIndex: 0, markups: imp.markups, writable: imp.writable, password: probe.password, srcSize: bytes.length, srcSum: sum,
       dirty: false, handle, fp: (pdf.fingerprints || [])[0] || null, changedAt: modified || Date.now(),
     };
-    // Measurements carry the scale they were made at: pick the drawing scale back up from them.
-    const scaled = imp.markups.filter(m => MEASURE_TYPES.has(m.type) && m.mpp);
-    if (scaled.length) meta.scale = scalesFrom(scaled, imp.vps);
+    // The scale set by hand is in the file. A file from before it was: pick it up from the measurements, which carry theirs.
+    meta.scale = imp.scale || scalesFrom(imp.markups.filter(m => MEASURE_TYPES.has(m.type) && !m.ownScale), imp.vps);
+    // A newer copy of a drawing that was here, on the same sheets: what was answered here about its scales still stands.
+    const plots = list => JSON.stringify((list || []).map(v => v || []));
+    if (replaces && replaces.scale && replaces.scale.settled && plots(replaces.vps) === plots(imp.vps)) {
+      const answers = Object.entries(replaces.scale.settled), to = [];          // an answer goes with its sheet, which may have been moved there
+      for (const [i, a] of answers) to.push(a.page ? String(await pdf.getPageIndex(a.page).catch(() => i)) : i);
+      const moved = answers.some(([i], k) => i !== to[k]) && await samePages(replaces, pdf).catch(() => false);
+      meta.scale = { ...meta.scale, settled: Object.fromEntries(answers.map(([i, a], k) => [moved ? to[k] : i, a])) };
+    }
     meta.vps = imp.vps;
     meta.lost = imp.lost;
     // Markups made in Revu (or anywhere else): editable here, and left exactly as they are in the file until changed.
     const theirs = imp.foreign ? imp.foreign.markups : [];
-    if (imp.foreign) { meta.markups = [...theirs, ...imp.markups]; meta.revu = imp.foreign.registry; }
+    if (imp.foreign) {
+      const at = imp.foreign.order || new Map(), all = [...theirs, ...imp.markups];
+      meta.markups = all.sort((a, b) => a.page - b.page || (at.get(a.id) ?? 1e9) - (at.get(b.id) ?? 1e9));
+      meta.revu = imp.foreign.registry;
+    }
     await store.saveFile(meta.id, imp.baseBytes.buffer.slice(imp.baseBytes.byteOffset, imp.baseBytes.byteOffset + imp.baseBytes.byteLength)).catch(err => console.warn('could not keep a copy', err));
     if (changed) { closePdf(pdf); await showDoc(meta, imp.baseBytes); }
     else await showDoc(meta, imp.baseBytes, pdf);
@@ -700,9 +761,10 @@ app.openBytes = (name, bytes, { handle = null, modified = 0 } = {}) => inTurn(as
   } finally { app.ui.busy(null); }
 });
 
-async function openStoredNow(id, handle = null) {
+async function openStoredNow(id, handle = null, { replaced = false } = {}) {
   app.ui.busy('Opening…');
   try {
+    if (app.doc && app.doc.id === id && !replaced) await saveNow();        // it is open already: what was done to it a moment ago counts
     const [meta, buf] = await Promise.all([store.getDoc(id), store.loadFile(id)]);
     if (!meta || !buf) throw new Error('missing');
     if (handle) meta.handle = handle;
@@ -714,7 +776,8 @@ async function openStoredNow(id, handle = null) {
     app.ui.showHome(true);
   } finally { app.ui.busy(null); }
 }
-app.openStored = id => inTurn(() => openStoredNow(id));
+/** Open a drawing kept on this device. `replaced`: what is stored is newer than what is on screen (a backup was brought in). */
+app.openStored = (id, how) => inTurn(() => openStoredNow(id, null, how));
 
 app.removeStored = async id => {
   await store.removeDoc(id);
@@ -750,7 +813,9 @@ app.replaceBytes = async (bytes, markups, pageIndex, { vps = null, revu = null, 
   app.search.reset();
   app.forms.reset();
   app.emit('doc', doc);
-  await store.saveFile(doc.id, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)).catch(err => console.warn('could not keep the new pages', err));
+  doc.pageIndex = clamp(pageIndex, 0, doc.pageCount - 1);
+  clearTimeout(saveTimer);
+  await store.saveBoth(metaOf(), bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)).catch(err => console.warn('could not keep the new pages', err));
   await app.goPage(clamp(pageIndex, 0, doc.pageCount - 1));
   saveNow();
   closePdf(old);
@@ -786,13 +851,14 @@ app.reveal = async m => {
 };
 
 app.buildPdf = async ({ flatten = false, photoPages = true, markups = app.markups, bytes = app.doc.bytes } = {}) => {
+  const { password, form, fp, name, revu, scale } = app.doc;       // all of it as it is now: the list and the registry must be of the same moment
   const matrices = {};
   for (const p of new Set(markups.map(m => m.page))) matrices[p] = (await app.viewer.pageInfo(p)).matrix;
   await assets.load(assets.idsOf(markups));
   return exportPdf(PDFLib, bytes, markups, {
-    font: app.font, author: app.prefs.author || 'Redline', flatten, matrices, password: app.doc.password,
-    assets, form: app.doc.form, photoPages, title: app.doc.name.replace(/\.pdf$/i, ''), docId: app.doc.fp,
-    registry: app.doc.revu,
+    font: app.font, author: app.prefs.author || 'Redline', flatten, matrices, password,
+    assets, form, photoPages, title: name.replace(/\.pdf$/i, ''), docId: fp,
+    registry: revu, scale: { def: scale.def, pages: { ...scale.pages } },
   });
 };
 app.exportName = (suffix = 'markup', ext = 'pdf') => {
@@ -846,9 +912,9 @@ async function start() {
     // On a PC the dropped file can be written back to: ask for it before the event is over.
     const item = [...(e.dataTransfer.items || [])].filter(x => x.kind === 'file')[i];
     const asked = item && item.getAsFileSystemHandle ? item.getAsFileSystemHandle().catch(() => null) : null;
-    const bytes = new Uint8Array(await files[i].arrayBuffer());
-    const handle = asked ? await asked : null;
-    await app.openBytes(files[i].name, bytes, { handle: handle && handle.kind === 'file' ? handle : null, modified: files[i].lastModified });
+    const bytes = new Uint8Array(await files[i].arrayBuffer()), modified = files[i].lastModified, got = asked ? await asked : null, handle = got && got.kind === 'file' ? got : null;
+    await app.openBytes(files[i].name, bytes, { handle, modified });
+    app.sawFile(handle, bytes, modified);
   });
   window.addEventListener('resize', () => app.viewer.resized());
   document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
@@ -894,8 +960,7 @@ function keepUpToDate() {
     if (swapping) return;
     swapping = true;
     if (app.editing) app.commitEdit();
-    clearTimeout(saveTimer);
-    if (app.doc) await store.saveDoc(metaOf()).catch(() => {});
+    await saveNow();
     location.reload();
   };
   sw.addEventListener('controllerchange', async () => {

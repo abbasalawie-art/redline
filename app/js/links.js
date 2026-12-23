@@ -81,7 +81,7 @@ export function initLinks(app) {
   let trail = [], ahead = [];     // the views links were tapped from, and the ones Back came from
   let moving = false;             // a link is being followed: the page changes that come with it are not the user's
   let quietUntil = 0;             // the second tap of a double tap is not for whatever is on the page it lands on
-  let seen = -1, turned = 0, flashes = 0, showTimer = 0;
+  let seen = -1, turned = 0, flashes = 0, showTimer = 0, said = '';
 
   // ---- on the page ----------------------------------------------------------
   const cache = new WeakMap();    // pdf → Map(page → promise of its links)
@@ -122,9 +122,15 @@ export function initLinks(app) {
   }
   function wipe() {
     layer.textContent = ''; landed.textContent = '';
-    layer.classList.remove('show');
-    clearTimeout(showTimer);
+    unlight();
     shown = [];
+  }
+  /** Put the lights out, and take down the line that came with them unless another has taken its place. */
+  function unlight() {
+    clearTimeout(showTimer);
+    layer.classList.remove('show');
+    if (said && document.getElementById('hint').textContent === said) app.ui.hint(null);
+    said = '';
   }
 
   /** With a mouse: say where a link goes while the pointer rests on it. */
@@ -173,11 +179,12 @@ export function initLinks(app) {
     const doc = app.doc, i = doc.pageIndex, n = (await linksOf(i)).length;
     if (app.doc !== doc || doc.pageIndex !== i) return;
     if (!n) return app.ui.toast('No links on this page');
-    app.ui.toast(`${n} ${n === 1 ? 'link' : 'links'} on this page. Tap one to follow it.`);
     if (app.tool !== 'select') app.setTool('select');
+    said = `${n} ${n === 1 ? 'link' : 'links'} on this page. Tap one to follow it.`;
+    app.ui.hint(said);
     layer.classList.add('show');
     clearTimeout(showTimer);
-    showTimer = setTimeout(() => layer.classList.remove('show'), 5000);
+    showTimer = setTimeout(unlight, 5000);
   }
 
   // ---- going there ----------------------------------------------------------
