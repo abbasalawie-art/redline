@@ -1066,9 +1066,12 @@ export function initToolsets(app) {
       const cut = document.createElement('canvas');
       cut.width = x1 - x0 + 1; cut.height = y1 - y0 + 1;
       cut.getContext('2d').drawImage(canvas, -x0, -y0);
+      canvas.width = canvas.height = 0;
       // Known by what is in it, as line work is: brought in again it is the same symbol, in the drawing and in a legend.
       const png = await assets.canvasBytes(cut, 'image/png'), id = assets.hashId(`p${png.length.toString(36)}-`, Array.from(png, c => String.fromCharCode(c)).join(''));
-      return { asset: await assets.put({ id, kind: 'img', mime: 'image/png', w: cut.width, h: cut.height, bytes: png, alpha: true }), w: cut.width / px, h: cut.height / px };
+      const { width, height } = cut;
+      cut.width = cut.height = 0;
+      return { asset: await assets.put({ id, kind: 'img', mime: 'image/png', w: width, h: height, bytes: png, alpha: true }), w: width / px, h: height / px };
     } finally { app.closePdf(pdf); }
   }
   const keep = vec => { const items = vec.items; return assets.put({ id: assets.hashId('v', JSON.stringify([vec.w, vec.h, items])), kind: 'vec', w: vec.w, h: vec.h, items }); };

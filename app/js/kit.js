@@ -297,6 +297,7 @@ export function initKit(app) {
       const pxPerPt = Math.min(16, Math.max(4, 1100 / Math.max(rect.w, rect.h)), 2048 / Math.max(rect.w, rect.h));
       const canvas = await app.viewer.renderRegion(app.doc.pageIndex, rect, pxPerPt);
       const a = await assets.fromCanvas(canvas);
+      canvas.width = canvas.height = 0;
       app.ui.busy(null);
       const n = lib.filter(e => (e.group || MY_GROUP) === MY_GROUP).length + 1;
       const name = (window.prompt('Name this sticker:', `Sticker ${n}`) || `Sticker ${n}`).trim().slice(0, 40);

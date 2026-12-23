@@ -539,14 +539,16 @@ export function initUI(app) {
       running = true;
       while (queue.length && !sheet.hidden && app.doc === d) {
         const { i, canvas } = queue.shift();
+        let page = null;
         try {
-          const page = await d.pdf.getPage(i + 1);
+          page = await d.pdf.getPage(i + 1);
           const vp1 = page.getViewport({ scale: 1 });
           const vp = page.getViewport({ scale: Math.min(260 / vp1.width, 200 / vp1.height) });
           canvas.width = Math.round(vp.width); canvas.height = Math.round(vp.height);
           await app.revu.prepare(d.pdf, i);
           await page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport: vp, ...app.viewer.options(d.pdf) }).promise;
         } catch { /* skip this thumbnail */ }
+        app.viewer.letGo(page);
       }
       running = false;
     };

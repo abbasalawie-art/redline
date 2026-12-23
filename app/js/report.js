@@ -186,7 +186,9 @@ export function initReport(app) {
     const w = Math.min(info.w, 320 * info.k), hh = Math.min(info.h, w * 0.62);
     const r = { x: Math.max(0, Math.min(info.w - w, m.p.x - w / 2)), y: Math.max(0, Math.min(info.h - hh, m.p.y - hh / 2)), w, h: hh };
     const canvas = await app.viewer.renderRegion(m.page, r, 820 / w, { background: '#ffffff', source: pdf });
-    return { bytes: await canvasBytes(canvas, 'image/jpeg', 0.82), mime: 'image/jpeg', w: canvas.width, h: canvas.height };
+    const { width, height } = canvas;
+    try { return { bytes: await canvasBytes(canvas, 'image/jpeg', 0.82), mime: 'image/jpeg', w: width, h: height }; }
+    finally { canvas.width = canvas.height = 0; }          // a report can have a hundred of them
   }
 
   async function build(kind) {

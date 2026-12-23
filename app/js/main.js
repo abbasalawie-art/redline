@@ -32,7 +32,7 @@ import { initCarry } from './carry.js';
 import { initExtPics } from './ext-pics.js';
 import { initRevuPanel } from './revu-panel.js';
 
-const VERSION = '0.6.0';
+const VERSION = '0.6.1';
 const asset = p => new URL(p, import.meta.url).href;
 pdfjs.GlobalWorkerOptions.workerSrc = asset('../vendor/pdfjs/pdf.worker.min.mjs');
 

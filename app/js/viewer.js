@@ -25,6 +25,42 @@ export function createViewer(els, onView, hooks = {}) {
   const options = src => (hooks.options ? hooks.options(src) : {});
   const info = new Map();     // page index → { w, h, k, matrix }
 
+  // pdf.js keeps the drawing steps and pictures of every page it has drawn until it is told to let go of them: some
+  // 100 MB for a dense sheet, so leafing through a set filled the memory of an iPad. Kept are the page in view and
+  // the few before it, so that turning back is quick, as long as those are light. All others are let go at once.
+  const near = [];            // the pages drawn here, the one in view last
+  let theirs = null;          // the page of the other PDF, when comparing
+  const room = { pages: 2, mb: 120, ...(hooks.room || {}) };      // besides the page in view
+
+  /** About how many megabytes pdf.js holds of a page. If a later pdf.js keeps them elsewhere, nothing but the page in view stays. */
+  function weight(p) {
+    try {
+      let mb = 0;
+      for (const s of p._intentStates.values()) mb += (s.operatorList ? s.operatorList.fnArray.length : 0) * 0.002;
+      for (const [, o] of p.objs) if (o && o.width && o.height) mb += (o.width * o.height * 4) / 1e6;
+      return mb;
+    } catch { return Infinity; }
+  }
+  /** A page has been drawn for something else than the stage (a small picture, a report): forget its steps, unless it is needed here. */
+  function letGo(p) {
+    if (!p || near.includes(p) || p === theirs) return;
+    try { p.cleanup(); } catch { /* its PDF is closed */ }          // still being drawn: pdf.js does it when that is over
+  }
+  function nowIn(p) {
+    const k = near.indexOf(p);
+    if (k >= 0) near.splice(k, 1);
+    near.push(p);
+    let mb = 0, keep = 1;
+    for (; keep < near.length && keep <= room.pages; keep++) { mb += weight(near[near.length - 1 - keep]); if (mb > room.mb) break; }
+    for (const old of near.splice(0, near.length - keep)) letGo(old);
+  }
+  /** Hand the memory of a canvas back now: Safari counts canvases against a limit of its own and is slow to clear them away. */
+  const drop = canvas => { canvas.width = canvas.height = 0; };
+  function hideDetail() {
+    detail.style.display = 'none';
+    detail.width = detail.height = 1;
+  }
+
   const stageSize = () => ({ w: stage.clientWidth, h: stage.clientHeight });
   // While a note is typed the browser may scroll the stage to keep the caret in sight. Every tap is worked out from the
   // view alone, so that scroll becomes a move of the view: otherwise all that is drawn next lands beside the pointer.
@@ -135,16 +171,22 @@ export function createViewer(els, onView, hooks = {}) {
     const to = cmp.map ? cmp.map(pageIdx) : { page: cmp.pdf.numPages === 1 ? 0 : pageIdx };
     if (!to || to.page < 0 || to.page >= cmp.pdf.numPages) return;
     const op = await cmp.pdf.getPage(to.page + 1);
+    if (other !== cmp) return;
+    if (op !== theirs) { const was = theirs; theirs = op; letGo(was); }
     if (to.dx || to.dy) at = { ...at, offsetX: (at.offsetX || 0) + (to.dx || 0) * at.scale, offsetY: (at.offsetY || 0) + (to.dy || 0) * at.scale };
     const off = document.createElement('canvas');
     off.width = canvas.width; off.height = canvas.height;
     const octx = off.getContext('2d', { alpha: false, willReadFrequently: true });
     octx.fillStyle = '#fff';
     octx.fillRect(0, 0, off.width, off.height);
-    overTask = op.render({ canvas: off, canvasContext: octx, viewport: op.getViewport(at), ...options(cmp.pdf) });
-    await overTask.promise;
-    if (other !== cmp) return;
-    const A = ctx.getImageData(0, 0, canvas.width, canvas.height), B = octx.getImageData(0, 0, off.width, off.height).data, d = A.data;
+    let A, B;
+    try {
+      overTask = op.render({ canvas: off, canvasContext: octx, viewport: op.getViewport(at), ...options(cmp.pdf) });
+      await overTask.promise;
+      if (other !== cmp) return;
+      A = ctx.getImageData(0, 0, canvas.width, canvas.height); B = octx.getImageData(0, 0, off.width, off.height).data;
+    } finally { drop(off); }
+    const d = A.data;
     for (let i = 0; i < d.length; i += 4) {
       const mine = 255 - (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114), theirs = 255 - (B[i] * 0.299 + B[i + 1] * 0.587 + B[i + 2] * 0.114);
       if (mine < 20 && theirs < 20) { d[i] = d[i + 1] = d[i + 2] = 255; continue; }
@@ -170,6 +212,9 @@ export function createViewer(els, onView, hooks = {}) {
    */
   function setCompare(pdfOrNull, map = null) {
     other = pdfOrNull ? { pdf: pdfOrNull, map } : null;
+    const was = theirs;
+    theirs = null;
+    letGo(was);
     refresh();
   }
 
@@ -183,14 +228,14 @@ export function createViewer(els, onView, hooks = {}) {
     off.height = Math.max(1, Math.round(H * s));
     try {
       await renderInto(off, { scale: s }, 'base');
+      if (my !== gen) return;
+      baseScale = s;
+      base.width = off.width; base.height = off.height;
+      base.getContext('2d').drawImage(off, 0, 0);
     } catch (e) {
       if (e && e.name === 'RenderingCancelledException') return;
       throw e;
-    }
-    if (my !== gen) return;
-    baseScale = s;
-    base.width = off.width; base.height = off.height;
-    base.getContext('2d').drawImage(off, 0, 0);
+    } finally { drop(off); }
     layer.classList.remove('loading');
     settle(0);
   }
@@ -199,7 +244,7 @@ export function createViewer(els, onView, hooks = {}) {
     const my = gen;
     if (!page) return;
     const d = dpr(), want = view.scale * d;
-    if (want <= baseScale * 1.08) { detail.style.display = 'none'; return; }
+    if (want <= baseScale * 1.08) return hideDetail();
     const s0 = stageSize();
     const padX = (s0.w / view.scale) * 0.2, padY = (s0.h / view.scale) * 0.2;
     const x0 = clamp(-view.tx / view.scale - padX, 0, W), x1 = clamp((s0.w - view.tx) / view.scale + padX, 0, W);
@@ -214,13 +259,13 @@ export function createViewer(els, onView, hooks = {}) {
     try { detailTask && detailTask.cancel(); } catch { /* fine */ }
     try {
       await renderInto(off, { scale: s, offsetX: -x0 * s, offsetY: -y0 * s }, 'detail');
+      if (my !== gen) return;
+      detail.width = off.width; detail.height = off.height;
+      detail.getContext('2d').drawImage(off, 0, 0);
     } catch (e) {
       if (e && e.name === 'RenderingCancelledException') return;
       throw e;
-    }
-    if (my !== gen) return;
-    detail.width = off.width; detail.height = off.height;
-    detail.getContext('2d').drawImage(off, 0, 0);
+    } finally { drop(off); }
     Object.assign(detail.style, {
       display: 'block',
       left: `${(x0 / W) * 100}%`, top: `${(y0 / H) * 100}%`,
@@ -239,10 +284,11 @@ export function createViewer(els, onView, hooks = {}) {
     cancelTasks();
     page = await pdf.getPage(index + 1);
     pageIdx = index;
+    nowIn(page);
     const rec = await pageInfo(index);
     W = rec.w; H = rec.h;
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-    detail.style.display = 'none';
+    hideDetail();
     layer.classList.add('loading');
     base.width = base.height = 1;
     fit();
@@ -261,7 +307,9 @@ export function createViewer(els, onView, hooks = {}) {
     canvas.height = Math.max(1, Math.round(r.h * pxPerPt));
     const viewport = p.getViewport({ scale: pxPerPt, offsetX: -r.x * pxPerPt, offsetY: -r.y * pxPerPt });
     if (hooks.prepare) await hooks.prepare(source, index);
-    await p.render({ canvas, canvasContext: canvas.getContext('2d'), viewport, background, ...options(source) }).promise;
+    try {
+      await p.render({ canvas, canvasContext: canvas.getContext('2d'), viewport, background, ...options(source) }).promise;
+    } finally { letGo(p); }
     return canvas;
   }
 
@@ -270,6 +318,7 @@ export function createViewer(els, onView, hooks = {}) {
     cancelTasks();
     pdf = doc; page = null;
     info.clear();
+    for (const old of near.splice(0)) letGo(old);
   }
 
   function resized() {
@@ -280,7 +329,7 @@ export function createViewer(els, onView, hooks = {}) {
   }
 
   return {
-    view, setView, fit, fitWidth, actualSize, zoomAt, setCompare, refresh, options, toPage, toStage, settle, showPage, setDocument, pageInfo, resized, renderRegion,
+    view, setView, fit, fitWidth, actualSize, zoomAt, setCompare, refresh, options, toPage, toStage, settle, showPage, setDocument, pageInfo, resized, renderRegion, letGo, room,
     get size() { return { w: W, h: H }; },
     get fitScale() { return fitScale; },
   };
