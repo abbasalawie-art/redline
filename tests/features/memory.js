@@ -160,6 +160,34 @@ app.closePdf(other);
   await drawn(); await T.wait(500);
   ok(app.markups.filter(m => !app.revu.isGhost(m)).length >= 6, 'six of them were moved');
   ok(await lists() === 1, `the sheet is still kept once (${await lists()} times)`);
+
+  // Undone from another sheet: the sheet in view keeps its steps, the Layers list reads them.
+  await app.goPage(1); await drawn(); await T.wait(200);
+  app.undo(); await T.wait(300);
+  ok(await lists() === 1, 'undoing on another sheet leaves the one in view as it is');
+  app.viewer.zoomAt(6, 300, 300); await T.wait(700);
+  ok(await lists() === 1, 'zoomed in afterwards it is still kept once');
+  app.viewer.fit(); await T.wait(300);
+
+  // Undo in the moment a turn is on its way: the small picture of the sheet that was left must not show how it was.
+  await app.goPage(0); await drawn(); await T.wait(200);
+  const shows = async () => { const c = real('canvas'); c.width = 260; c.height = 184; if (!app.viewer.copySmall(await app.doc.pdf.getPage(1), c)) return 'none'; const d = c.getContext('2d').getImageData(0, 0, 260, 184).data; let s = 0; for (let i = 0; i < d.length; i += 4) s = (s * 31 + d[i]) >>> 0; return s; };
+  const then = await shows(), going = app.goPage(1); app.undo(); await going; await drawn();
+  const kept = await shows();
+  ok(kept === 'none' || kept !== then, 'undone while turning on, the picture kept of the sheet before is not the old one');
+
+  // Several symbols cut out of one sheet: it is there already and need not be read again.
+  await T.wait(300);
+  const proto = Object.getPrototypeOf(await app.doc.pdf.getPage(1)), was = proto._pumpOperatorList; let reads = 0;
+  proto._pumpOperatorList = function (...a) { reads++; return was.apply(this, a); };
+  for (let i = 0; i < 3; i++) await app.viewer.renderRegion(1, { x: 20 * i, y: 0, w: 200, h: 100 }, 2);
+  proto._pumpOperatorList = was;
+  ok(!reads, `three symbols cut out of the sheet in view: read again ${reads} times`);
+
+  // Removed from the device: nothing of it stays.
+  const last = await app.doc.pdf.getPage(2);
+  await app.removeStored(app.doc.id); await T.wait(200);
+  ok(!app.doc && app.el.base.width <= 1 && ![...last._intentStates.values()].some(s => s.operatorList), 'a drawing that is removed is let go of at once');
 }
 document.createElement = real;
 ok(!window.__errs.length, `nothing went wrong on the way ${window.__errs.join(' | ')}`);

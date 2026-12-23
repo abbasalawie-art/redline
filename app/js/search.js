@@ -109,7 +109,8 @@ export function initSearch(app) {
     const r = results[i];
     if (!r) return;
     if (r.page !== app.doc.pageIndex) await app.goPage(r.page); else render();
-    if (at !== i || !app.doc || r.page !== app.doc.pageIndex || !cache.get(r.page)) return;          // gone on already
+    if (at !== i || !app.doc) return;
+    if (r.page !== app.doc.pageIndex || !cache.get(r.page)) return paintBar();          // gone on already: the bar still says which one is up
     const it = cache.get(r.page)[r.item], q = quad(it, r.a, r.b);
     const cx = (q[0][0] + q[2][0]) / 2, cy = (q[0][1] + q[2][1]) / 2;
     const st = app.el.stage.getBoundingClientRect(), v = app.viewer.view;

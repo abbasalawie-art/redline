@@ -14,7 +14,8 @@ const invert = ([a, b, c, d, e, f]) => {
 
 /**
  * `hooks.options(pdf)` gives extra settings for drawing a page of that PDF (layers off, single annotations hidden);
- * `hooks.prepare(pdf, pageIndex)` is waited for just before a page is drawn.
+ * `hooks.prepare(pdf, pageIndex)` is waited for just before a page is drawn; `hooks.hasFields(pdf, pageIndex)` says
+ * whether there are form fields on it.
  */
 export function createViewer(els, onView, hooks = {}) {
   const { stage, layer, base, detail, svg } = els, PATH = hooks.PATH ?? 91;         // pdf.js's number for "draw this path"
@@ -64,10 +65,13 @@ export function createViewer(els, onView, hooks = {}) {
     whole.delete(p);
     try { p.cleanup(); } catch { /* its PDF is closed */ }          // still being drawn: pdf.js does it when that is over
   }
-  /** Other markups of the PDF are hidden than before: what is kept of its pages shows, or was read for, how it was. */
+  /**
+   * Other markups of the PDF are hidden than before: what is kept of its pages shows, or was read for, how it was.
+   * The page in view keeps its steps until it is drawn again: the Layers list reads them.
+   */
   function outdated() {
     forgetPictures();
-    for (const old of near.splice(0)) letGo(old);
+    for (const old of near.splice(0)) if (old !== page) letGo(old);
     if (page) near.push(page);
   }
   /** Keep the picture of the page in view before another takes its place. */
@@ -254,7 +258,10 @@ export function createViewer(els, onView, hooks = {}) {
     gen++;
     done = false;
     cancelTasks();
-    if (anew) outdated(); else forgetPictures();         // a layer may have been switched: they show how it was
+    if (anew) {
+      outdated();
+      try { page.cleanup(); } catch { /* closed */ }          // it is read again now: not both at a time
+    } else forgetPictures();         // a layer may have been switched: they show how it was
     renderBase().catch(err => console.warn('page render', err));
   }
 
@@ -322,6 +329,7 @@ export function createViewer(els, onView, hooks = {}) {
       if (e && e.name === 'RenderingCancelledException') return;
       throw e;
     } finally { drop(off); }
+    trim(page);
     Object.assign(detail.style, {
       display: 'block',
       left: `${(x0 / W) * 100}%`, top: `${(y0 / H) * 100}%`,
@@ -376,8 +384,10 @@ export function createViewer(els, onView, hooks = {}) {
     canvas.height = Math.max(1, Math.round(r.h * pxPerPt));
     const viewport = p.getViewport({ scale: pxPerPt, offsetX: -r.x * pxPerPt, offsetY: -r.y * pxPerPt });
     if (hooks.prepare) await hooks.prepare(source, index);
+    // Asked for the way the stage has it, pdf.js need not read the sheet again: one symbol after another out of a dense legend.
+    const same = source === pdf && hooks.hasFields && !(await hooks.hasFields(source, index)) ? { annotationMode: FORMS_ON_TOP } : {};
     try {
-      await p.render({ canvas, canvasContext: canvas.getContext('2d'), viewport, background, ...options(source) }).promise;
+      await p.render({ canvas, canvasContext: canvas.getContext('2d'), viewport, background, ...same, ...options(source) }).promise;
     } finally { if (!keep) letGo(p); }
     return canvas;
   }
@@ -391,6 +401,7 @@ export function createViewer(els, onView, hooks = {}) {
     info.clear();
     forgetPictures();
     for (const old of near.splice(0)) letGo(old);
+    if (!pdf) { hideDetail(); drop(base); }
   }
 
   function resized() {
@@ -403,6 +414,7 @@ export function createViewer(els, onView, hooks = {}) {
   return {
     view, setView, fit, fitWidth, actualSize, zoomAt, setCompare, refresh, options, toPage, toStage, settle, showPage, setDocument, pageInfo, resized, renderRegion, letGo, outdated, copySmall, room,
     get size() { return { w: W, h: H }; },
+    get shown() { return page ? pageIdx : -1; },          // while a turn is on its way still the sheet before
     get fitScale() { return fitScale; },
   };
 }

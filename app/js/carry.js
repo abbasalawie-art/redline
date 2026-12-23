@@ -765,7 +765,8 @@ export function initCarry(app) {
     if (app.editing) app.commitEdit();
     if (s.page !== doc.pageIndex) {
       await app.goPage(s.page);
-      if (app.doc !== doc || !on || s.page !== doc.pageIndex) return;
+      if (app.doc !== doc || !on) return;
+      if (s.page !== doc.pageIndex) return paint();          // gone on already: the bar still says which one is up
     } else if (under && layKey() !== drawn) app.viewer.refresh();
     if (under) drawn = layKey();
     if (app.tool !== 'select') app.setTool('select');
