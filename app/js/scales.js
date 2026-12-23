@@ -1,8 +1,16 @@
 // The scale of a drawing: read from the PDF's own views where it has them, or set by hand, and checked against the
 // title block, which is wrong often enough to matter (a wrong scale means wrong quantities).
-import { scaleLabel, MPP_PER_RATIO } from './ui.js';
 import { MEASURE_TYPES, fitSketch, scalePoints } from './shapes.js';
 import { loadDoc } from './pdf-export.js';
+
+const MPP_PER_RATIO = 0.0254 / 72;       // metres per page point at 1:1
+
+/** "1:100", or the plain figure when the scale is not a round ratio. */
+function scaleLabel(mpp) {
+  if (!mpp) return 'not set';
+  const n = mpp / MPP_PER_RATIO;
+  return Math.abs(n - Math.round(n)) < 0.02 * Math.max(1, n / 50) ? `1:${Math.round(n)}` : `1:${n.toFixed(1)}`;
+}
 
 // ---- the views in the PDF ---------------------------------------------------
 const USUAL = [1, 2, 5, 10, 20, 25, 50, 75, 100, 125, 150, 200, 250, 300, 400, 500, 750, 1000, 1250, 1500, 2000, 2500, 5000];

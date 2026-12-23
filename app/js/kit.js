@@ -3,7 +3,7 @@ import { icon } from './icons.js';
 import { parsePath, arcSegments } from './geometry.js';
 import * as store from './store.js';
 import { newId } from './tools.js';
-import { TOOL_NAME, COLORS } from './ui.js';
+import { TOOL_NAME, COLORS } from './tooldefs.js';
 
 const DEFAULT_STAMPS = ['DEFECT', 'NOT INSTALLED', 'RELOCATE', 'REMOVE', 'AS BUILT', 'CHECKED', 'COMPLETE', 'NOT TO DRAWING'];
 const STAMP_RED = '#e11d2a';

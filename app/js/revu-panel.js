@@ -4,7 +4,7 @@
 //
 // Names, notes and states come out of the PDF: they only ever go into text nodes.
 import { icon } from './icons.js';
-import { TOOL_NAME } from './ui.js';
+import { TOOL_NAME } from './tooldefs.js';
 import { isoOf } from './foreign.js';
 
 const STATES = ['None', 'Accepted', 'Rejected', 'Cancelled', 'Completed'];
@@ -108,7 +108,7 @@ export function initRevuPanel(app) {
     const by = byOf(m) || (isTheirs(m) ? 'No name' : words(app.prefs.author, 40) || 'Made here'), made = when(isoOf(m.made));
     return h('div', { class: 'rv-about' }, h('b', {}, nameOf(m)), h('span', {}, [by, made].filter(Boolean).join(', ')));
   }
-  /** A button for the options bar. Like act() in ui.js, but the label may hold words out of the PDF. */
+  /** A button for the options bar. Like act() in props.js, but the label may hold words out of the PDF. */
   function button(pic, label, hint, onclick, cls = '') {
     const b = h('button', { class: `prop act rv ${cls}`, 'aria-label': hint, html: pic.startsWith('<') ? pic : icon(pic, 22), onclick });
     b.append(h('span', {}, label));

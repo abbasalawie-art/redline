@@ -186,7 +186,13 @@ iPad app/
     css/app.css
     js/
       main.js           start-up, shared state, undo, opening and saving
-      ui.js             top bar, tool rail, options bar, sheets, scale, export
+      ui.js             puts the parts around the drawing together; boxes, small pop-ups, messages, the lines of More
+      tooldefs.js       every tool: name, order, icon, key, prompt; the colours
+      rail.js           the tool rail
+      props.js          the options bar
+      dialogs.js        More, Export, a finished file, Settings
+      home.js           the start page with the drawings on the device
+      pagessheet.js     the Pages sheet
       viewer.js         page rendering, zoom, pan
       tools.js          what each tool does with a drag or tap
       editor.js         typing into a text box

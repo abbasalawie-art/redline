@@ -2,7 +2,7 @@
 import { icon } from './icons.js';
 import { measureOf, MEASURE_TYPES, TEXT_TYPES, PIN_STATUS, statusOf, photosOf, pinColour } from './shapes.js';
 import { docx, xlsx, DOCX_MIME, XLSX_MIME } from './office.js';
-import { TOOL_NAME } from './ui.js';
+import { TOOL_NAME } from './tooldefs.js';
 import { canvasBytes } from './assets.js';
 
 const firstLine = s => String(s || '').split('\n')[0];

@@ -267,7 +267,7 @@ export function initSheets(app) {
 
   // ---- the Pages sheet ------------------------------------------------------
   /**
-   * A filter box, and the choice between pictures and a plain list, to go above the grid of pages that ui.js has made.
+   * A filter box, and the choice between pictures and a plain list, to go above the grid of pages that pagessheet.js has made.
    * The choice is remembered. Tiles need `data-page` and their name as the first text in a <span>.
    */
   function pagesHeader(grid) {
