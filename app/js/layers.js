@@ -193,6 +193,8 @@ export function initLayers(app) {
       if (stale()) return;
       const ids = idsOn(page, app.pdfjs.OPS);
       if (ids) {
+        // A markup that came with the PDF and is drawn here now is no longer among the steps, but its layer still counts.
+        for (const m of app.markups) if (m.oc && m.page === doc.pageIndex) ids.add(m.oc);
         for (const l of all) {
           l.here = l.hereOn = false;
           for (const [id, on] of l.ids) if (ids.has(id)) { l.here = true; l.hereOn = l.hereOn || on; }
