@@ -105,6 +105,7 @@ export function initLayers(app) {
     app.saveNow();
     paint();
     redraw();
+    app.emit('layers');
   }
   const reset = () => put(next => next.clear());
 
@@ -393,9 +394,10 @@ export function initLayers(app) {
     await reading;
     if (app.doc !== doc || !all) return;
     if (!all.length) return app.ui.alert('No layers in this PDF', 'Layers are only there if they were included when the PDF was made. In AutoCAD, tick "Include layer information" in the PDF options before plotting, then open that PDF here.');
-    app.ui.closeSheet();
+    app.ui.closeSheet({ soft: true });
     if (panel.hidden) {
       panel.hidden = false;
+      app.ui.panelStands('layers', close);
       find.value = query = '';
       scope = 'page';
       body.scrollTop = 0;
@@ -410,6 +412,7 @@ export function initLayers(app) {
   function close() {
     if (panel.hidden) return;
     panel.hidden = true;
+    app.ui.panelStands('layers', null);
     look++;
     used = looking = false;
     panel.classList.remove('tall', 'finding');
@@ -473,9 +476,11 @@ export function initLayers(app) {
   app.on('page', () => { room = null; if (!panel.hidden) { makeRoom(); lookAtPage(); } });
   app.on('close', () => { room = null; all = null; groups = []; close(); paintChip(); });
 
+  app.ui.registerPanel('layers', { title: 'Layers', icon: 'layers', open });
   app.ui.addMore('drawing', {
     order: 25, icon: 'layers', title: 'Layers', onclick: open,
     text: () => (all && !all.length ? 'This PDF came without layers.' : summary() ? `${summary()}. Tap to change.` : 'Hide the background, or any layer of the drawing.'),
+    menu: 'view', onmenu: () => app.ui.togglePanel('layers'), checked: () => app.ui.panel === 'layers', part: 2, menuOrder: 30,
   });
 
   app.layers = { renderOptions, isOn, open, close, reset, get count() { return hiddenCount(); }, get active() { return changes().size > 0; } };

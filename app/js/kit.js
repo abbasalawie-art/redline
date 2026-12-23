@@ -3,6 +3,7 @@ import { icon } from './icons.js';
 import { parsePath, arcSegments } from './geometry.js';
 import * as store from './store.js';
 import { newId } from './tools.js';
+import { madeNow } from './shapes.js';
 import { TOOL_NAME, COLORS } from './tooldefs.js';
 
 const DEFAULT_STAMPS = ['DEFECT', 'NOT INSTALLED', 'RELOCATE', 'REMOVE', 'AS BUILT', 'CHECKED', 'COMPLETE', 'NOT TO DRAWING'];
@@ -59,7 +60,7 @@ export function initKit(app) {
     const d = stampPrefs(), k = app.doc.pageInfo.k, f = app.toolsets.factor(e, p) ?? (e.auto ? k : 1);      // drawn to scale in Revu: its true size here
     const nw = e.w * f, nh = e.h * f, w = nw * (d.scale || 1), hh = nh * (d.scale || 1);
     return {
-      id: newId(), page: app.doc.pageIndex, type: 'stamp', k, sym: e.asset, name: e.tag ? `${e.tag} ${e.name}` : e.name, nw, nh,
+      id: newId(), made: madeNow(), page: app.doc.pageIndex, type: 'stamp', k, sym: e.asset, name: e.tag ? `${e.tag} ${e.name}` : e.name, nw, nh,
       rect: { x: p.x - w / 2, y: p.y - hh / 2, w, h: hh }, rot: d.rot || 0, tint: tintFor(e), opacity: d.opacity ?? 1,
     };
   }
@@ -69,7 +70,7 @@ export function initKit(app) {
     if (!s) return null;
     const d = app.prefs.tools.sig, k = app.doc.pageInfo.k;
     const w = 150 * k, hh = Math.max(12 * k, Math.min(w / s.aspect, 110 * k));
-    return { id: newId(), page: app.doc.pageIndex, type: 'sig', k, color: d.color, width: (d.width ?? 1) * k, opacity: d.opacity ?? 1, strokes: s.strokes, rect: { x: p.x - w / 2, y: p.y - hh / 2, w, h: hh } };
+    return { id: newId(), made: madeNow(), page: app.doc.pageIndex, type: 'sig', k, color: d.color, width: (d.width ?? 1) * k, opacity: d.opacity ?? 1, strokes: s.strokes, rect: { x: p.x - w / 2, y: p.y - hh / 2, w, h: hh } };
   }
 
   const canTint = m => { const a = assets.get(m.sym); return !!a && (a.kind === 'vec' || a.alpha); };
@@ -138,7 +139,7 @@ export function initKit(app) {
     if (entry.make) assets.put(entry.make);
     stampPrefs().lib = entry.id;
     app.savePrefs();
-    app.ui.closeSheet();
+    app.ui.closeSheet({ soft: true });
     app.setTool('stamp');
     app.ui.toast(`${entry.name}: tap to place. Keeps placing until you pick another tool.`);
   }
@@ -194,7 +195,7 @@ export function initKit(app) {
       // signature
       if (!q) {
         section('Signature', [
-          h('button', { class: 'sym', onclick: () => (app.prefs.signature ? (app.ui.closeSheet(), app.setTool('sig'), app.ui.toast('Tap where your signature goes')) : signaturePad()) },
+          h('button', { class: 'sym', onclick: () => (app.prefs.signature ? (app.ui.closeSheet({ soft: true }), app.setTool('sig'), app.ui.toast('Tap where your signature goes')) : signaturePad()) },
             h('span', { class: 'sym-pic', html: app.prefs.signature ? sigThumb(app.prefs.signature) : icon('sign', 34) }),
             h('span', { class: 'sym-name' }, app.prefs.signature ? 'Place signature' : 'Add your signature')),
           app.prefs.signature ? h('button', { class: 'sym', onclick: signaturePad }, h('span', { class: 'sym-pic', html: icon('edit', 30) }), h('span', { class: 'sym-name' }, 'Sign again')) : null,
@@ -228,13 +229,13 @@ export function initKit(app) {
     const editBtn = h('button', { class: 'btn slim', 'aria-pressed': String(editing), onclick: () => { editing = !editing; editBtn.setAttribute('aria-pressed', String(editing)); editBtn.textContent = editing ? 'Done' : 'Edit'; draw(); } }, editing ? 'Done' : 'Edit');
     const bar = h('div', { class: 'kit-bar' },
       search,
-      h('button', { class: 'btn slim', html: `${icon('snip', 20)}<span>New sticker</span>`, onclick: () => { app.ui.closeSheet(); app.setTool('snip'); app.ui.hint('Drag a box around what you want as a sticker'); } }),
+      h('button', { class: 'btn slim', html: `${icon('snip', 20)}<span>New sticker</span>`, onclick: () => { app.ui.closeSheet({ soft: true }); app.setTool('snip'); app.ui.hint('Drag a box around what you want as a sticker'); } }),
       h('button', { class: 'btn slim', html: `${icon('photo', 20)}<span>Picture</span>`, onclick: () => $('file-photo').click() }),
       h('button', { class: 'btn slim', html: `${icon('download', 20)}<span>Symbol set</span>`, onclick: () => $('file-kit').click() }),
       h('button', { class: 'btn slim', html: `${icon('legend', 20)}<span>Add legend</span>`, onclick: () => app.legend.add() }),
       editBtn);
     draw();
-    app.ui.openSheet('Symbols', [bar, body], { wide: true, onClose: () => { editing = false; } });
+    app.ui.openSheet('Symbols', [bar, body], { wide: true, panel: 'symbols', onClose: () => { editing = false; } });
     redraw = draw;
   }
   let redraw = () => {};
@@ -272,7 +273,7 @@ export function initKit(app) {
   function useFavourite(f) {
     app.prefs.tools[f.tool] = { ...app.prefs.tools[f.tool], ...f.style };
     app.savePrefs();
-    app.ui.closeSheet();
+    app.ui.closeSheet({ soft: true });
     app.setTool(f.tool);
   }
   function removeFavourite(id) {
@@ -325,7 +326,7 @@ export function initKit(app) {
       const e = await addEntry(a, f.name.replace(/\.[^.]+$/, '').slice(0, 40) || 'Picture', w, (w * a.h) / a.w, MY_GROUP, { asDrawn: true });
       Object.assign(stampPrefs(), { lib: e.id, scale: 1, rot: 0 });
       app.savePrefs();
-      app.ui.closeSheet();
+      app.ui.closeSheet({ soft: true });
       app.setTool('stamp');
       app.ui.toast('Tap where the picture goes');
     } catch (err) {
@@ -460,5 +461,6 @@ export function initKit(app) {
     lib = (await store.listLibrary()).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
     await assets.load(lib.map(e => e.asset));
   }
+  app.ui.registerPanel('symbols', { title: 'Symbols', icon: 'kit', open });
   app.kit = { reload, favourite, picture, open, newStamp, newSignature, signaturePad, snip, currentButton, canTint, currentCanTint, currentTint, markupTint, rememberColour, modeSwitch, addFavourite, importFile, putSet, entries: () => lib, ready };
 }

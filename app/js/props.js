@@ -1,7 +1,7 @@
 // The options bar: what the tool in hand, or what is picked, can be set to, and what can be done with it.
 import { icon } from './icons.js';
 import { TEXT_TYPES, MEASURE_TYPES, DASHES, measureOf, fmtSize, PIN_STATUS, statusOf } from './shapes.js';
-import { MODES, TOOL_NAME, PROMPT, COLORS } from './tooldefs.js';
+import { MODES, TOOL_NAME, COLORS } from './tooldefs.js';
 import * as store from './store.js';
 
 const CAN_FAVOURITE = new Set(['cloud', 'cloudplus', 'callout', 'text', 'arrow', 'line', 'polyline', 'pen', 'hl', 'rect', 'ellipse', 'polygon', 'sketch', 'dim', 'path', 'area']);
@@ -184,7 +184,7 @@ export function initProps(app) {
     const m = app.selected(), type = m ? m.type : app.tool;
     const seg = t => h('div', { class: 'seg' }, MODES[t].map(([id, name]) => h('button', { 'aria-pressed': String(id === t), onclick: () => app.setTool(id) }, name)));
     if (type === 'select' || type === 'lasso') {
-      props.append(seg(type), h('div', { class: 'tip' }, PROMPT[type].tap));
+      props.append(seg(type));
       return;
     }
     if (!m && MODES[type]) {
@@ -204,10 +204,10 @@ export function initProps(app) {
     if (!m && type === 'count') {
       // The running total, and what is being counted.
       const c = app.tools.counting, label = c ? c.label : app.optionsOf('count').label;
-      props.append(h('div', { class: 'tip strong' }, c ? `${c.label || 'Counted'}: ${c.pts.length}` : PROMPT.count.tap),
-        h('button', { class: 'prop', onclick: () => nameCount(c) }, h('span', { class: 'lbl' }, 'Counting'), label || 'not named'));
+      if (c) props.append(h('div', { class: 'tip strong' }, `${c.label || 'Counted'}: ${c.pts.length}`));
+      props.append(h('button', { class: 'prop', onclick: () => nameCount(c) }, h('span', { class: 'lbl' }, 'Counting'), label || 'not named'));
       if (c) props.append(h('button', { class: 'prop', onclick: () => { app.tools.resetCount(); refresh(); toast('The next tap starts a new count'); } }, 'New count'));
-    } else if (!m && PROMPT[type]) props.append(h('div', { class: 'tip' }, PROMPT[type].tap));
+    }
     for (const key of PROPS[type] || []) {
       if (key === 'fillOpacity' && !app.propValue('fill') && type !== 'area') continue;      // only once a fill colour is chosen
       if ((key === 'shape' || key === 'row') && m) continue;
@@ -246,5 +246,5 @@ export function initProps(app) {
     if (m) { app.pushUndo(); m.label = label; app.changed(); } else refresh();
   }
 
-  return { refresh: renderProps };
+  app.on('state', renderProps);
 }

@@ -16,7 +16,7 @@ export function initBackup(app) {
   document.body.append(pick);
 
   async function make() {
-    app.ui.closeSheet();
+    app.ui.closeSheet({ soft: true });
     app.ui.busy('Packing everything…');
     try {
       await app.saveNow();
@@ -161,7 +161,7 @@ export function initBackup(app) {
       app.ui.alert('That backup would not open', 'Choose a "Redline backup … .zip" file made by this app. If iOS unpacked it into a folder, pick the original zip instead.');
     } finally { app.holdSave(null); }
   }
-  pick.addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) { app.ui.closeSheet(); restore(f); } });
+  pick.addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) { app.ui.closeSheet({ soft: true }); restore(f); } });
 
   async function open() {
     let size = '';

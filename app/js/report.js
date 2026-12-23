@@ -76,7 +76,7 @@ export function initReport(app) {
     const theirs = app.markups.filter(fromFile).length;
     if (!theirs || theirs === app.markups.length) who = 'all';
     const g = gather(who === 'all' ? undefined : m => fromFile(m) === (who === 'file')), here = app.doc.pageIndex;
-    const go = m => { app.ui.closeSheet(); app.reveal(m); };
+    const go = m => { app.ui.closeSheet({ soft: true }); app.reveal(m); };
     const row = (lead, main, m, extra) => h('button', { class: 'rowbtn', onclick: () => go(m) },
       lead, h('span', { class: 'row-main' }, main || h('i', {}, 'no note')), extra || null, app.revuPanel.chip(m), h('span', { class: 'row-p' }, pageName(m.page)));
     const tag = t => h('span', { class: 'row-n' }, t);
@@ -192,7 +192,7 @@ export function initReport(app) {
   }
 
   async function build(kind) {
-    app.ui.closeSheet();
+    app.ui.closeSheet({ soft: true });
     app.ui.busy('Building report…');
     try {
       // The site report is about what was found on site: markups that came with the file, still as they were, stay out of it.
@@ -377,5 +377,5 @@ export function initReport(app) {
     return pdf.save();
   }
 
-  app.report = { open, gather, details };
+  app.report = { open, gather, details, build, kindOf, wordsOf, authorOf: author, measureRow, fromFile };
 }

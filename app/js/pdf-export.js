@@ -2,7 +2,7 @@
 // and reads Redline's own markups back out of a PDF it saved earlier.
 // No DOM in here: it runs the same in the browser and in Node tests.
 import { lostLayers } from './ocg.js';
-import { buildShapes, rotateQuarter, toMiddle, translate, SUBJECT, textPad, photosOf, statusOf, pinColour, dashPattern, PIN_STATUS, assetIds } from './shapes.js';
+import { buildShapes, rotateQuarter, toMiddle, translate, SUBJECT, textPad, photosOf, statusOf, pinColour, dashPattern, PIN_STATUS, assetIds, madeNow } from './shapes.js';
 import { LINE_HEIGHT } from './text.js';
 import { nativeParts } from './native-measure.js';
 import { readForeign, reader, refOf, refId, geoOf, shownBox } from './foreign.js';
@@ -46,12 +46,6 @@ const mul = (A, B) => [
 function pdfRect(M, r) {
   const a = tp(M, r.x, r.y), b = tp(M, r.x + r.w, r.y + r.h);
   return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])].map(r2);
-}
-
-function pdfDate(d) {
-  const p = (n, l = 2) => String(n).padStart(l, '0');
-  const off = -d.getTimezoneOffset(), s = off < 0 ? '-' : '+', a = Math.abs(off);
-  return `D:${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}${s}${p(Math.floor(a / 60))}'${p(a % 60)}'`;
 }
 
 /** Content-stream operators for a list of shape items (drawn in view coordinates). */
@@ -290,7 +284,7 @@ export async function exportPdf(PDFLib, baseBytes, markups, opts = {}) {
   let helvBold = null;              // only in files that use it
   const gsRefs = new Map();
   const leads = new Map();          // group id → the markup that stands for the group
-  const date = pdfDate(new Date());
+  const date = madeNow();
   const asset = id => (assets && id ? assets.get(id) : null) || null;
 
   if (form && Object.keys(form).length) fillForm(PDFLib, doc, form, font, flatten);

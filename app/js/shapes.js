@@ -47,6 +47,14 @@ export const PIN_STATUS = {
 };
 export const statusOf = m => (PIN_STATUS[m.status] ? m.status : 'open');
 export const pinColour = m => PIN_STATUS[statusOf(m)].color || m.color;
+
+/** This moment, or another one, the way a PDF writes it: D:20261224093000+11'00'. A markup keeps it as `made`. */
+export function madeNow(d = new Date()) {
+  const p = (n, l = 2) => String(n).padStart(l, '0');
+  const off = -d.getTimezoneOffset(), s = off < 0 ? '-' : '+', a = Math.abs(off);
+  return `D:${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}${s}${p(Math.floor(a / 60))}'${p(a % 60)}'`;
+}
+
 /** A pin's photos. Older drawings kept a single one under `photo`. */
 export const photosOf = m => (Array.isArray(m.photos) ? m.photos : m.photo ? [m.photo] : []);
 
@@ -273,8 +281,10 @@ export function stampItems(m, a, font) {
  * A part becomes one PDF markup: { kind, items, bbox, ...geometry the exporter needs }.
  * Items may carry `role` ('box' = the text box) so the screen knows what was grabbed.
  * `assets.get(id)` gives the picture or drawing behind a symbol.
+ * `bare` asks for a measurement without its figure, for while it is being drawn and the figure stands beside it in a plate.
+ * It comes through from renderDraft and renderOne; nothing here looks at it yet.
  */
-export function buildShapes(m, font, assets) {
+export function buildShapes(m, font, assets, { bare = false } = {}) {
   const parts = [];
   let textBox = null;
   const handles = [];

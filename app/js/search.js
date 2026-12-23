@@ -1,7 +1,7 @@
 // The words on the pages: finding them, covering and retyping them, and copying them out to Word.
 import { icon } from './icons.js';
 import { el } from './render-svg.js';
-import { textPad } from './shapes.js';
+import { textPad, madeNow } from './shapes.js';
 import { LINE_HEIGHT, ASCENT } from './text.js';
 import { clamp } from './geometry.js';
 import { newId } from './tools.js';
@@ -129,7 +129,7 @@ export function initSearch(app) {
       list.textContent = '';
       results.slice(0, 300).forEach((r, i) => {
         const from = Math.round(r.a * r.text.length), to = Math.round(r.b * r.text.length);
-        list.append(h('button', { class: 'rowbtn', onclick: () => { app.ui.closeSheet(); show(i); } },
+        list.append(h('button', { class: 'rowbtn', onclick: () => { app.ui.closeSheet({ soft: true }); show(i); } },
           h('span', { class: 'row-n' }, app.sheets.short ? app.sheets.short(r.page) : `p ${r.page + 1}`),
           h('span', { class: 'row-main' }, r.text.slice(Math.max(0, from - 30), from), h('mark', {}, r.text.slice(from, to)), r.text.slice(to, to + 40))));
       });
@@ -149,7 +149,7 @@ export function initSearch(app) {
     app.ui.openSheet('Find text', [
       h('div', { class: 'row tight' }, input, h('button', { class: 'btn primary slim', onclick: go }, 'Find')),
       status, list,
-    ]);
+    ], { panel: 'find' });
     if (results.length) { status.textContent = `${results.length} ${results.length === 1 ? 'match' : 'matches'}.`; paint(); }
     setTimeout(() => input.focus(), 60);
   }
@@ -163,7 +163,7 @@ export function initSearch(app) {
     const it = hits.sort((a, b) => a.w * a.size - b.w * b.size)[0];
     const size = clamp(Math.round(it.size * 10) / 10, 4, 144);
     const text = app.font.clean(it.str.trim());
-    const m = { id: newId(), page, type: 'text', k, color: '#111111', textColor: '#111111', fill: '#ffffff', border: false, width: k, opacity: 1, fontSize: size, text, box: null };
+    const m = { id: newId(), made: madeNow(), page, type: 'text', k, color: '#111111', textColor: '#111111', fill: '#ffffff', border: false, width: k, opacity: 1, fontSize: size, text, box: null };
     const pad = textPad(m), lh = size * LINE_HEIGHT;
     m.box = { ax: it.x - pad, ay: it.base - ASCENT * size + lh / 2, align: 'l', w: null };
     // The patch has to hide all of the old words, even where Redline's own lettering runs narrower.
@@ -180,10 +180,10 @@ export function initSearch(app) {
   function cover(rect) {
     const page = app.doc.pageIndex, k = app.doc.pageInfo.k;
     app.pushUndo();
-    app.markups.push({ id: newId(), page, type: 'rect', k, color: '#ffffff', fill: '#ffffff', fillOpacity: 1, width: 0.5, opacity: 1, rect: { ...rect } });
+    app.markups.push({ id: newId(), made: madeNow(), page, type: 'rect', k, color: '#ffffff', fill: '#ffffff', fillOpacity: 1, width: 0.5, opacity: 1, rect: { ...rect } });
     app.changed();
     const size = clamp(Math.min(12 * k, rect.h * 0.7), 5, 72);
-    const m = { id: newId(), page, type: 'text', k, color: '#111111', textColor: '#111111', fill: null, border: false, width: k, opacity: 1, fontSize: size, text: '', box: null };
+    const m = { id: newId(), made: madeNow(), page, type: 'text', k, color: '#111111', textColor: '#111111', fill: null, border: false, width: k, opacity: 1, fontSize: size, text: '', box: null };
     const pad = textPad(m);
     m.box = { ax: rect.x, ay: rect.y + pad + (size * LINE_HEIGHT) / 2, align: 'l', w: Math.max(rect.w, size * 3) };
     app.pushUndo();
@@ -228,7 +228,7 @@ export function initSearch(app) {
   async function textToWord() {
     const doc = app.doc;
     if (!doc) return;
-    app.ui.closeSheet();
+    app.ui.closeSheet({ soft: true });
     app.ui.busy('Reading the words…');
     try {
       const title = doc.name.replace(/\.pdf$/i, '');
@@ -252,6 +252,7 @@ export function initSearch(app) {
 
   /** Step to the next or previous match, or open Find if nothing has been searched for yet. */
   const step = dir => (results.length ? show((at + dir + results.length) % results.length) : open());
+  app.ui.registerPanel('find', { title: 'Find', icon: 'search', open });
   app.search = { reset, render, open, step, textToWord, itemsOf };
   app.retype = { at: retypeAt, cover };
 }

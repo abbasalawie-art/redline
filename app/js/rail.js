@@ -46,5 +46,5 @@ export function initRail(app) {
     lockBtn.innerHTML = `${icon(app.lock ? 'lock' : 'unlock')}<span>${app.lock ? 'Locked' : 'Lock'}</span>`;
   }
 
-  return { refresh };
+  app.on('state', refresh);
 }

@@ -75,6 +75,15 @@ const P = {
   warn: '<path d="M12 4l9 15.500H3z"/><path d="M12 10v4.500M12 17v.2"/>',
   eye: '<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/>',
   save: '<path d="M5.500 4h10.500l3.500 3.500V18.500a1.500 1.500 0 0 1-1.500 1.500h-12A1.500 1.500 0 0 1 4.500 18.500v-13A1.500 1.500 0 0 1 5.500 4z"/><path d="M8 4v5h7V4M8 20v-6.500h8V20"/>',
+  // the marks of the object snaps, in AutoCAD's own shapes; and a pin that is still open
+  's-end': '<rect x="5" y="5" width="14" height="14"/>',
+  's-mid': '<path d="M12 5l8 14H4z"/>',
+  's-int': '<path d="M5 5l14 14M19 5L5 19"/>',
+  's-cen': '<circle cx="12" cy="12" r="7.500"/>',
+  's-qua': '<path d="M12 3.500l8.500 8.500-8.500 8.500L3.500 12z"/>',
+  's-per': '<path d="M5 4.500V19.500H20M5 12.500h7v7"/>',
+  's-near': '<path d="M5 5h14L5 19h14z"/>',
+  open: '<circle cx="12" cy="12" r="7.500"/>',
 };
 
 export function icon(name, size = 24) {

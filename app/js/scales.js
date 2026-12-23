@@ -506,7 +506,7 @@ export function initScales(app) {
 
   // ---- measuring something known ----------------------------------------------
   function measureKnown() {
-    app.ui.closeSheet();
+    app.ui.closeSheet({ soft: true });
     const page = app.doc.pageIndex;
     if (app.tool !== 'dim') { quiet = true; try { app.setTool('dim'); } finally { quiet = false; } }
     calibrating = { doc: app.doc, page, had: new Set(app.markups.map(m => m.id)) };
@@ -548,7 +548,7 @@ export function initScales(app) {
   const stage = app.el.stage;
   stage.addEventListener('pointerdown', () => { down = true; }, true);
   for (const t of ['pointerup', 'pointercancel']) window.addEventListener(t, () => { down = false; }, true);
-  const inHand = () => down || app.editing || app.tools.tapping || app.tools.pending || !$('sheet').hidden || !$('busy').hidden || !$('home').hidden;
+  const inHand = () => down || app.editing || app.tools.tapping || app.tools.pending || app.ui.boxOpen() || !$('busy').hidden || !$('home').hidden;
   /** Wait until nothing is being drawn and no sheet is open. False if `still` stops being so first. */
   async function lull(still) { while (still()) { if (!inHand()) return true; await wait(200); } return false; }
 
@@ -628,7 +628,7 @@ export function initScales(app) {
       : d.length > 1 ? 'Read from the drawing. A measurement takes the scale of the view it is in.' : d.length ? 'Read from the drawing.'
         : read ? 'The drawing does not carry its scale.' : 'Reading the drawing…';
     const row = (name, ...what) => h('div', { class: 'sc-row' }, h('span', { class: 'muted' }, name), h('div', {}, what));
-    const use = (text, go) => h('button', { class: 'btn slim', onclick: () => { app.ui.closeSheet(); go(); } }, text);
+    const use = (text, go) => h('button', { class: 'btn slim', onclick: () => { app.ui.closeSheet({ soft: true }); go(); } }, text);
     const now = hand || d.length ? (label(i)) : 'Not set';
     const here = p ? ratiosHere(p.said, p.paper) : [], same = p && p.said && p.said.title ? agrees(p.said, p.paper, views(i)) : null;
     const printedNote = !p || !p.said || p.said.kind !== 'scale' ? '' : [
@@ -638,7 +638,7 @@ export function initScales(app) {
     return [
       h('div', { class: 'sc-now' }, h('span', { class: 'muted' }, 'This page'), h('b', {}, now), h('span', { class: 'muted' }, why)),
       open ? h('div', { class: 'sc-warn' }, h('span', { html: app.ui.icon('warn', 22) }), h('div', {}, h('p', {}, c.say), h('div', { class: 'row tight' },
-        h('button', { class: 'btn slim', onclick: () => { settle(i); app.ui.closeSheet(); } }, c.keep), c.use.map(u => use(u.label, u.go))))) : null,
+        h('button', { class: 'btn slim', onclick: () => { settle(i); app.ui.closeSheet({ soft: true }); } }, c.keep), c.use.map(u => use(u.label, u.go))))) : null,
       h('div', { class: 'sc-facts' },
         row('Drawing', h('b', {}, !read ? 'Reading…' : d.length ? (d.length > 4 ? `${d.length} scales` : plottedAt(d)) : 'None'), views(i).length > 1 && p && p.info ? plan(i, p.info) : null),
         row('Title block', h('b', {}, !p ? 'Reading…' : p.said && !p.said.title ? 'None' : saidText(p)), p && p.said && !p.said.title ? h('span', { class: 'muted' }, `A label on the sheet says ${p.said.text}.`) : null, printedNote ? h('span', { class: 'muted' }, printedNote) : null),
@@ -663,7 +663,7 @@ export function initScales(app) {
     custom.addEventListener('input', () => { const v = parseFloat(custom.value.replace(/^\s*1\s*:/, '').replace(',', '.')); chosen = v > 0 && v <= 1e5 ? v * MPP_PER_RATIO : null; mark(); });
     const apply = all => {
       if (!chosen) return app.ui.toast('Pick a scale first');
-      app.ui.closeSheet();
+      app.ui.closeSheet({ soft: true });
       setHand(chosen, all);
     };
     paint();
@@ -679,7 +679,7 @@ export function initScales(app) {
       h('div', { class: 'row' },
         h('button', { class: 'btn slim', html: `${app.ui.icon('dim', 20)}<span>Measure something known</span>`, onclick: measureKnown }),
         doc.pageCount > 1 ? h('button', { class: 'btn slim', html: `${app.ui.icon('pages', 20)}<span>Check every sheet</span>`, onclick: check }) : null),
-    ]);
+    ], { panel: 'measure' });
     (async () => {
       const there = () => app.doc === doc && top.isConnected;
       await ensure();
@@ -700,7 +700,7 @@ export function initScales(app) {
     const cell = text => h('span', { class: 'sc-cell' }, text);
     const rows = Array.from({ length: n }, (_, i) => {
       const plotted = cell('…'), says = cell('…'), result = h('span', { class: 'sc-res' }), note = h('small', { class: 'muted', hidden: true });
-      const b = h('button', { class: 'sc-line', 'aria-current': i === doc.pageIndex ? 'page' : null, onclick: () => { app.ui.closeSheet(); if (i !== doc.pageIndex) app.goPage(i); } }, h('span', { class: 'sc-name' }, app.sheets.nameOf(i), note), plotted, says, result);
+      const b = h('button', { class: 'sc-line', 'aria-current': i === doc.pageIndex ? 'page' : null, onclick: () => { app.ui.closeSheet({ soft: true }); if (i !== doc.pageIndex) app.goPage(i); } }, h('span', { class: 'sc-name' }, app.sheets.nameOf(i), note), plotted, says, result);
       return { b, plotted, says, result, note };
     });
     app.ui.openSheet('Check every sheet', [
@@ -751,6 +751,7 @@ export function initScales(app) {
   });
   app.on('props', ({ type, actions, act }) => { if (MEASURE_TYPES.has(type) && warn(app.doc.pageIndex)) actions.unshift(act('warn', 'Check scale', () => ask(app.doc.pageIndex), 'danger')); });
   app.ui.scaleSheet = open;              // the name the tools and the options bar know it by
+  app.ui.registerPanel('measure', { title: 'Measurements', short: 'Measure', icon: 'scale', open });
 
   app.scales = { ofPage, at, remark, label, views, onMeasure: () => onMeasure(), open, ensure, warn, check, calibrate, printed: i => printedOf(i).then(p => p.said) };
 }

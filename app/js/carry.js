@@ -438,7 +438,7 @@ export function initCarry(app) {
   // ---- bringing them over -----------------------------------------------------
   /** From the More list: choose the PDF of the new revision. */
   function start() {
-    app.ui.closeSheet();
+    app.ui.closeSheet({ soft: true });
     if (!app.doc) return;
     if (app.editing) app.commitEdit();
     if (!app.markups.length) return app.ui.toast('There are no markups on this drawing yet');
@@ -942,11 +942,13 @@ export function initCarry(app) {
   // ---- the More list ----------------------------------------------------------
   app.ui.addMore('revisions', {
     order: 5, icon: 'check', get title() { return `Go on checking (${left()} left)`; }, text: 'Markups brought over from the last revision that you have not looked at yet.',
-    when: () => !!app.doc && !on && left() > 0, onclick: () => { app.ui.closeSheet(); review(); },
+    when: () => !!app.doc && !on && left() > 0, onclick: () => { app.ui.closeSheet({ soft: true }); review(); },
+    menu: 'document', part: 3, menuOrder: 40,
   });
   app.ui.addMore('revisions', {
     order: 20, icon: 'carry', title: 'Bring markups to a new revision', text: 'Put these markups on a newer PDF of this drawing, then check each one.',
     when: () => !!app.doc, onclick: () => app.carry.start(),
+    menu: 'document', part: 3, menuOrder: 30,
   });
 
   app.carry = { start, review, stop, bring, get active() { return on; }, get left() { return left(); } };

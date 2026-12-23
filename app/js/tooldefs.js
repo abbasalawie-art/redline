@@ -1,7 +1,7 @@
 // What tools there are: their names, order, icons, keys and prompts, and the colours to draw in. Only facts, nothing that
 // touches the page, so every module can read them.
 
-const openSymbols = app => app.kit.open();
+const openSymbols = app => app.ui.togglePanel('symbols');
 
 // Every tool, in the order of the person's own Revu strip. `group` runs from 1 to 4. `revu` is Revu's name where it differs.
 // `tools` are the values of app.tool for which the button is lit, `run` what a press does when it is not app.setTool(id).
@@ -41,7 +41,11 @@ export const TOOL_NAME = {
   retype: 'Retype', stamp: 'Symbol', sig: 'Signature', snip: 'New sticker', legend: 'Legend', ext: 'Markup',
 };
 
-/** What to do first with a tool, in the words for a mouse and for a finger. */
+/**
+ * What to do first with a tool, in the words for a mouse and for a finger. app.ui.hint(null) shows it. The Cloud tool has
+ * three ways of drawing, and a prompt for each: `cloud`, `cloud:poly`, `cloud:free`.
+ */
+const same = text => ({ click: text, tap: text });
 export const PROMPT = {
   select: {
     click: 'Click a markup to change it. Drag empty space to move the page. Turn the wheel to zoom.',
@@ -51,12 +55,34 @@ export const PROMPT = {
     click: 'Draw a loop round markups to pick them. Click one to add it or take it out.',
     tap: 'Draw a loop round markups to pick them. Tap one to add it or take it out.',
   },
+  text: { click: 'Click where the text goes.', tap: 'Tap where the text goes.' },
   retype: {
     click: 'Click a line of text to retype it. Or drag a box over anything to cover it and type on top.',
     tap: 'Tap a line of text to retype it. Or drag a box over anything to cover it and type on top.',
   },
-  snip: { click: 'Drag a box around what you want to keep as a sticker.', tap: 'Drag a box around what you want to keep as a sticker.' },
-  eraser: { click: 'Rub over pen and highlighter marks to remove them.', tap: 'Rub over pen and highlighter marks to remove them.' },
+  hl: same('Draw over what you want to highlight.'),
+  pen: same('Draw on the page.'),
+  eraser: same('Rub over pen and highlighter marks to remove them.'),
+  cloud: same('Drag a box round the area.'),
+  'cloud:poly': { click: 'Click the first corner.', tap: 'Tap the first corner.' },
+  'cloud:free': same('Draw a loop round the area.'),
+  cloudplus: { click: 'Drag a box, then click for the note.', tap: 'Drag a box, then tap for the note.' },
+  callout: {
+    click: 'Click what the note is about, or drag from it to where the note goes.',
+    tap: 'Tap what the note is about, or drag from it to where the note goes.',
+  },
+  stamp: { click: 'Click where the symbol goes.', tap: 'Tap where the symbol goes.' },
+  sig: { click: 'Click where your signature goes.', tap: 'Tap where your signature goes.' },
+  snip: same('Drag a box around what you want to keep as a sticker.'),
+  line: same('Drag from one end to the other.'),
+  arrow: same('Drag from the tail to the tip.'),
+  polyline: { click: 'Click the first point.', tap: 'Tap the first point.' },
+  rect: same('Drag from one corner to the other.'),
+  ellipse: same('Drag from one corner to the other.'),
+  polygon: { click: 'Click the first corner.', tap: 'Tap the first corner.' },
+  path: { click: 'Click where the run starts.', tap: 'Tap where the run starts.' },
+  area: { click: 'Click the first corner.', tap: 'Tap the first corner.' },
+  dim: same('Drag from one end to the other.'),
   count: { click: 'Click each one to count it', tap: 'Tap each one to count it' },
   sketch: { click: 'Click to place one at its true size, or drag out a size.', tap: 'Tap to place one at its true size, or drag out a size.' },
   pin: { click: 'Click where the photo or note belongs.', tap: 'Tap where the photo or note belongs.' },

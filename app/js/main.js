@@ -2,7 +2,7 @@
 import * as pdfjs from '../vendor/pdfjs/pdf.min.mjs';
 import * as PDFLib from '../vendor/pdf-lib/pdf-lib.esm.min.js';
 import { makeFont } from './text.js';
-import { buildShapes, translate, TEXT_TYPES, FILL_TYPES, HEAD_TYPES, SHAPE_FILL_TYPES, MEASURE_TYPES, DASH_TYPES, statusOf, pinColour, scalePoints, fitSketch } from './shapes.js';
+import { buildShapes, translate, TEXT_TYPES, FILL_TYPES, HEAD_TYPES, SHAPE_FILL_TYPES, MEASURE_TYPES, DASH_TYPES, statusOf, pinColour, scalePoints, fitSketch, madeNow } from './shapes.js';
 import { el, drawMarkup, drawSelection, drawPicked, setAssets } from './render-svg.js';
 import { createViewer } from './viewer.js';
 import { exportPdf, importPdf } from './pdf-export.js';
@@ -31,6 +31,13 @@ import { initLegend } from './legend.js';
 import { initCarry } from './carry.js';
 import { initExtPics } from './ext-pics.js';
 import { initRevuPanel } from './revu-panel.js';
+import { initMenu } from './menu.js';
+import { initMenus } from './menus.js';
+import { initSnap } from './snap.js';
+import { initOverlay } from './overlay.js';
+import { initTabs } from './tabs.js';
+import { initTable } from './table.js';
+import { initStatus } from './status.js';
 
 const VERSION = '0.6.1';
 const asset = p => new URL(p, import.meta.url).href;
@@ -79,8 +86,13 @@ window.redline = app;     // handy for testing from the console
 setAssets(assets);
 
 // Things modules can listen for: 'doc' (a drawing has just become app.doc, or its pages were edited; nothing drawn yet),
+// 'pages' (just before that, when pages were added, moved, turned or taken out: { map, turned }; map(old) is the new number
+// or -1, turned is { page, quarters } or null),
 // 'page' (a page is up, markups drawn), 'change' (markups changed, about to be redrawn), 'close' (no drawing is open),
-// 'props' (the options bar is being filled: { m, type, props, actions, act }).
+// 'props' (the options bar is being filled: { m, type, props, actions, act }),
+// 'tool' (another tool is in hand: its id), 'state' (the tool, what is picked, undo or a name may have changed: whatever shows
+// one of them redraws itself), 'view' (the drawing was moved or zoomed), 'layers' (a layer was switched), 'panel' (which panel is open),
+// and 'look', 'table', 'tabs', 'overlay', 'snap' from the modules of those names.
 const heard = new Map();
 app.on = (name, fn) => { heard.set(name, [...(heard.get(name) || []), fn]); };
 app.emit = (name, ...args) => { for (const fn of heard.get(name) || []) { try { fn(...args); } catch (e) { console.error(e); } } };
@@ -113,15 +125,16 @@ app.getMarkup = id => app.markups.find(m => m.id === id);
 app.selected = () => (app.sel ? app.getMarkup(app.sel) || null : null);
 /** Everything that is picked: one markup, several, or none. */
 app.picked = () => picks.map(app.getMarkup).filter(Boolean);
-app.shapesOf = m => buildShapes(m, app.font, assets);
+app.shapesOf = (m, how) => buildShapes(m, app.font, assets, how);
 const unionBox = (a, b) => { const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y); return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y }; };
 
-app.renderOne = (m, above = null) => {
+/** Draw one markup, or draw it again. `above`: what is to lie right over it, if it is new. `bare`: a measurement without its figure. */
+app.renderOne = (m, { above = null, bare = false } = {}) => {
   let g = groups.get(m.id);
   if (!g) { g = el('g', { 'data-id': m.id }); groups.set(m.id, g); app.el.marks.insertBefore(g, above); }
   g.classList.toggle('editing', app.editing === m.id);
   // A markup made in Revu that has not been changed here is already in the picture of the page: only its grab areas are needed.
-  drawMarkup(g, app.shapesOf(m), { ghost: app.revu.isGhost(m) && (!app.revu.isLifted(m) || !app.layers.isOn(m.oc)) && app.editing !== m.id });
+  drawMarkup(g, app.shapesOf(m, { bare }), { ghost: app.revu.isGhost(m) && (!app.revu.isLifted(m) || !app.layers.isOn(m.oc)) && app.editing !== m.id });
 };
 /** Take one markup off the screen: it has been removed or replaced. Gives what lies right above it, for renderOne to put something in its place. */
 app.dropOne = id => { const g = groups.get(id), above = g ? g.nextSibling : null; if (g) { g.remove(); groups.delete(id); } return above; };
@@ -139,7 +152,7 @@ app.renderSelection = () => {
   const m = ms[0];
   drawSelection(app.el.sel, m ? app.shapesOf(m) : null, px, { editing: !!m && app.editing === m.id });
 };
-app.renderDraft = m => drawMarkup(app.el.draft, app.shapesOf(m), { hit: false });
+app.renderDraft = (m, { bare = false } = {}) => drawMarkup(app.el.draft, app.shapesOf(m, { bare }), { hit: false });
 /** Several things at once in the draft layer: a row of symbols, or a symbol and its guide lines. */
 app.renderDrafts = list => {
   app.el.draft.textContent = '';
@@ -161,9 +174,14 @@ const metaOf = () => ({
 });
 let held = null;          // a drawing whose stored copy is newer than what is on screen (a backup is coming in): not to be written over
 app.holdSave = id => { held = id; };
-function saveNow() {
+/**
+ * Write the open drawing down on this device. Gives false if that could not be done, so whoever is about to let go of it can
+ * keep it; it never throws. With nothing to write, or a newer copy already there (`held`), nothing is lost: true.
+ */
+async function saveNow() {
   clearTimeout(saveTimer);
-  return app.doc && app.doc.id !== held ? store.saveDoc(metaOf()).catch(err => console.warn('autosave', err)) : Promise.resolve();
+  if (!app.doc || app.doc.id === held) return true;
+  try { await store.saveDoc(metaOf()); return true; } catch (err) { console.warn('autosave', err); return false; }
 }
 const scheduleSave = () => { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); };
 app.saveSoon = scheduleSave;
@@ -260,6 +278,7 @@ app.setTool = t => {
   app.renderSelection();
   app.ui.refresh();
   if (MEASURE_TYPES.has(t) && app.doc) app.scales.onMeasure();
+  app.emit('tool', t);
 };
 app.deleteSelected = () => {
   if (!picks.length) return;
@@ -292,6 +311,7 @@ function copiesOf(list, page = null) {
   return able.map(m => {
     const c = JSON.parse(JSON.stringify(m));
     for (const k of THEIRS) delete c[k];
+    c.made = madeNow();
     c.id = newId();
     if (page != null) c.page = page;
     if (c.group) { if (!groupIds.has(c.group)) groupIds.set(c.group, newId()); c.group = groupIds.get(c.group); }
@@ -319,15 +339,15 @@ let clip = [];
 assets.alsoKeep(() => [...app.markups, ...clip, ...[...app.undoStack, ...app.redoStack].flatMap(app.stepMarkups)]);
 app.copySelected = () => { const ms = app.picked(); if (ms.length) clip = JSON.parse(JSON.stringify(ms)); return ms.length > 0; };
 app.cutSelected = () => { if (app.copySelected()) app.deleteSelected(); };
-/** Paste what was copied onto the page in view: where it was (`inPlace`), or in the middle of the screen. */
-app.paste = inPlace => {
+/** Paste what was copied onto the page in view: where it was (`inPlace`), with its middle on a point of the page (`at`), or in the middle of the screen. */
+app.paste = (inPlace, at = null) => {
   if (!clip.length || !app.doc) return;
   if (app.editing) app.commitEdit();
   const copies = copiesOf(clip, app.doc.pageIndex);
   if (!copies.length) return;
   if (!inPlace) {
     const b = copies.map(c => app.shapesOf(c).bbox).reduce(unionBox), st = app.el.stage.getBoundingClientRect(), v = app.viewer.view, s = app.viewer.size;
-    const cx = clamp((st.width / 2 - v.tx) / v.scale, 0, s.w), cy = clamp((st.height / 2 - v.ty) / v.scale, 0, s.h);
+    const cx = clamp(at ? at.x : (st.width / 2 - v.tx) / v.scale, 0, s.w), cy = clamp(at ? at.y : (st.height / 2 - v.ty) / v.scale, 0, s.h);
     for (const c of copies) translate(c, cx - (b.x + b.w / 2), cy - (b.y + b.h / 2));
   }
   app.rescale(copies);
@@ -646,7 +666,8 @@ async function showDoc(meta, bytes, pdf) {
   app.forms.reset();
   app.emit('doc', doc);
   app.ui.showHome(false);
-  app.ui.closeSheet();
+  app.ui.closeSheet({ soft: true });
+  app.ui.hint(null);
   await app.goPage(doc.pageIndex);
   app.prefs.lastDoc = doc.id;
   store.savePrefs(app.prefs);
@@ -679,7 +700,7 @@ const inTurn = fn => { const p = opening.then(fn, fn); opening = p.catch(() => {
  */
 app.openBytes = (name, bytes, { handle = null, modified = 0 } = {}) => inTurn(async () => {
   // What is half done in a sheet (a note, an answer, a photo being drawn on) belongs to the drawing on screen: it is kept there first.
-  app.ui.closeSheet();
+  app.ui.closeSheet({ soft: true });
   await app.pins.kept();
   app.ui.busy('Opening…');
   const sum = sumOf(bytes);
@@ -796,9 +817,10 @@ app.removeStored = async id => {
 
 /**
  * Swap the open drawing's pages for an edited set (pages turned, added, removed, moved).
- * The markups given are already on their new pages; undo history does not survive this.
+ * The markups given are already on their new pages; undo history does not survive this. `map` says where each page went
+ * (its new number, or -1) and `turned` which one was turned, for whoever keeps something else by page.
  */
-app.replaceBytes = async (bytes, markups, pageIndex, { vps = null, revu = null, lost = null } = {}) => {
+app.replaceBytes = async (bytes, markups, pageIndex, { vps = null, revu = null, lost = null, map = null, turned = null } = {}) => {
   const doc = app.doc, old = doc.pdf;
   if (app.editing) app.commitEdit();
   app.tools.cancelPending({ discard: true });
@@ -812,6 +834,7 @@ app.replaceBytes = async (bytes, markups, pageIndex, { vps = null, revu = null, 
   app.viewer.setDocument(doc.pdf);
   app.search.reset();
   app.forms.reset();
+  if (map) app.emit('pages', { map, turned });
   app.emit('doc', doc);
   doc.pageIndex = clamp(pageIndex, 0, doc.pageCount - 1);
   clearTimeout(saveTimer);
@@ -874,12 +897,14 @@ app.exportName = (suffix = 'markup', ext = 'pdf') => {
 
 // ---- start ------------------------------------------------------------------
 async function start() {
-  app.viewer = createViewer(app.el, () => { app.renderSelection(); if (app.editing) app.editorReposition(); }, {
+  app.viewer = createViewer(app.el, view => { app.renderSelection(); if (app.editing) app.editorReposition(); app.emit('view', view); }, {
     options: pdf => ({ ...app.layers.renderOptions(pdf), ...app.revu.renderOptions(pdf) }),
     prepare: (pdf, i) => app.revu.prepare(pdf, i),
     PATH: pdfjs.OPS.constructPath,
   });
   initUI(app);
+  initKeys(app);           // early: the others say here what Esc does in them
+  initMenu(app);
   initScales(app);
   initLayers(app);
   initSheets(app);
@@ -895,18 +920,26 @@ async function start() {
   initSearch(app);
   initReport(app);
   initFiles(app);
-  initKeys(app);
   initBackup(app);
   initCompare(app);
   initToolsets(app);
   initLegend(app);
   initCarry(app);
+  initSnap(app);
+  initOverlay(app);
+  initTabs(app);
+  initTable(app);
+  initStatus(app);
+  initMenus(app);
   app.ui.refresh();
 
   $('file').addEventListener('change', async e => {
-    const f = e.target.files[0];
+    // One drawing is open at a time, so of several files the first is taken. File tabs will take them all.
+    const files = [...e.target.files], f = files[0];
     e.target.value = '';
-    if (f) await app.openBytes(f.name, new Uint8Array(await f.arrayBuffer()), { modified: f.lastModified });
+    if (!f) return;
+    await app.openBytes(f.name, new Uint8Array(await f.arrayBuffer()), { modified: f.lastModified });
+    if (files.length > 1) app.ui.toast(`Opened the first of ${files.length} files. Open the others one at a time.`);
   });
   window.addEventListener('dragover', e => e.preventDefault());
   window.addEventListener('drop', async e => {
@@ -972,8 +1005,7 @@ function keepUpToDate() {
   };
   sw.addEventListener('controllerchange', async () => {
     if (!hadOne || swapping) return;          // the very first install: this page already is the newest
-    const sheetOpen = !document.getElementById('sheet').hidden;
-    const quiet = !app.editing && !app.tools.tapping && !app.tools.pending && !sheetOpen;
+    const quiet = !app.editing && !app.tools.tapping && !app.tools.pending && !app.ui.boxOpen();
     if (quiet && performance.now() - shownAt < 20000) return swap();
     const pick = await app.ui.choose('Redline has been updated', 'The new version is ready. Everything you have done is kept.', ['Use it now', 'Later']);
     if (pick === 0) swap();

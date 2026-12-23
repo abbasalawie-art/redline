@@ -1,5 +1,5 @@
 // Touch, Pencil and mouse handling: what a drag or a tap does in each tool.
-import { layoutText, translate, dragHandle, TEXT_TYPES, MEASURE_TYPES, fitSketch, roundMm } from './shapes.js';
+import { layoutText, translate, dragHandle, TEXT_TYPES, MEASURE_TYPES, fitSketch, roundMm, madeNow } from './shapes.js';
 import { normRect, simplify, clamp, polyArea, polyLength, ptsBounds } from './geometry.js';
 import { MAX_SCALE } from './viewer.js';
 
@@ -8,6 +8,7 @@ const KEEP_DRAWING = new Set(['pen', 'hl', 'stamp', 'count']);      // these nev
 const MARQUEE = new Set(['snip', 'retype']);               // drag a box that is not itself a markup
 const FOLLOW = new Set(['stamp', 'sig', 'pin']);           // the markup rides under the finger until it is let go
 const OPEN = new Set(['path', 'polyline']);                // tapped-out shapes that do not close
+const ONE_CLICK = new Set(['text', 'pin', 'callout']);     // one click makes the whole markup
 const BLUE = '#2563eb';
 
 /** Is the point inside the loop? */
@@ -242,11 +243,11 @@ export function initTools(app) {
           const left = strokes.flatMap((s, j) => cut[j] || [s]);
           theirs = theirs || app.revu.isGhost(m);
           if (!g.hit) { g.hit = true; app.pushUndo(); }
-          // What is left of the stroke becomes strokes of its own. Crumbs smaller than the line is wide are dropped.
+          // What is left of the stroke becomes strokes of its own, as old as it was. Crumbs smaller than the line is wide are dropped.
           const keep = left.filter(q => polyLength(q, false) > m.width * 0.6).map(q => ({ ...clone(m), more: undefined, id: newId(), pts: q.map(v => [r2(v[0]), r2(v[1])]) }));
           app.markups.splice(app.markups.indexOf(m), 1, ...keep);
           const above = app.dropOne(m.id);
-          for (const k of keep) app.renderOne(k, above);
+          for (const k of keep) app.renderOne(k, { above });
         }
       }
       g.last = to;
@@ -269,11 +270,11 @@ export function initTools(app) {
       if (!m) { g = { kind: 'none' }; app.kit.signaturePad(); return; }
     } else if (tool === 'pin') {
       const d = app.prefs.tools.pin;
-      m = { id: newId(), page, type: 'pin', k, n: app.nextPin(), p, color: d.color, size: d.size ?? 1, opacity: d.opacity ?? 1, note: '', photo: null };
+      m = { id: newId(), made: madeNow(), page, type: 'pin', k, n: app.nextPin(), p, color: d.color, size: d.size ?? 1, opacity: d.opacity ?? 1, note: '', photo: null };
     } else if (MARQUEE.has(tool)) {
       m = { id: 'marquee', page, type: 'rect', k, color: '#2563eb', width: 1.5 / view().scale, opacity: 1, fill: '#2563eb', fillOpacity: 0.12, rect: { x: p.x, y: p.y, w: 0, h: 0 } };
     } else {
-      const base = { id: newId(), page, type: tool === 'line' ? 'arrow' : tool, ...app.newStyle(tool) };
+      const base = { id: newId(), made: madeNow(), page, type: tool === 'line' ? 'arrow' : tool, ...app.newStyle(tool) };
       if (tool === 'line') m = { ...base, head: 'none', p1: p, p2: { ...p } };        // a line is an arrow with no head
       else if (tool === 'arrow' || tool === 'dim') m = { ...base, p1: p, p2: { ...p } };
       else if (tool === 'callout') m = { ...base, tip: p, box: { ax: p.x, ay: p.y, align: 'l', w: null }, text: '' };
@@ -461,7 +462,7 @@ export function initTools(app) {
     if (poly) { const l = poly.m.pts[poly.m.pts.length - 1]; p = snapLine({ x: l[0], y: l[1] }, p); }
     if (!poly) {
       const tool = app.tool;
-      poly = { tool, closed: !OPEN.has(tool), m: { id: newId(), page: app.doc.pageIndex, type: tool, ...app.newStyle(tool), pts: [[p.x, p.y]] } };
+      poly = { tool, closed: !OPEN.has(tool), m: { id: newId(), made: madeNow(), page: app.doc.pageIndex, type: tool, ...app.newStyle(tool), pts: [[p.x, p.y]] } };
       if (MEASURE_TYPES.has(tool)) poly.m.mpp = app.scaleAt(poly.m.page, poly.m.pts) || poly.m.mpp;
       app.select(null);
       app.ui.polyBar(true);
@@ -484,7 +485,7 @@ export function initTools(app) {
     app.pushUndo();
     if (m) m.pts.push([r2(p.x), r2(p.y)]);
     else {
-      m = { id: newId(), page: app.doc.pageIndex, type: 'count', k: d.k || app.doc.pageInfo.k, color: d.color, size: d.size ?? 1, opacity: d.opacity ?? 1, label: d.label || '', ...(d.also || {}), pts: [[r2(p.x), r2(p.y)]] };
+      m = { id: newId(), made: madeNow(), page: app.doc.pageIndex, type: 'count', k: d.k || app.doc.pageInfo.k, color: d.color, size: d.size ?? 1, opacity: d.opacity ?? 1, label: d.label || '', ...(d.also || {}), pts: [[r2(p.x), r2(p.y)]] };
       app.markups.push(m);
       counting = m.id;
     }
@@ -693,6 +694,22 @@ export function initTools(app) {
     app.viewer.zoomAt(Math.exp(-e.deltaY * step), e.clientX - r.left, e.clientY - r.top);
   }
 
+  /**
+   * Take a tool and do what a click with it at this point of the page does: a text or a callout opens for typing, a pin is
+   * placed and asks for its note. A tool that needs more than a click (Cloud+) is only taken; its prompt says what comes next.
+   */
+  function startAt(tool, p) {
+    if (!app.doc || !app.doc.pageInfo) return;
+    abortGesture();
+    app.setTool(tool);
+    if (!ONE_CLICK.has(tool)) return;
+    const at = app.viewer.toStage(p.x, p.y), r = stage.getBoundingClientRect();
+    const e = { clientX: r.left + at.x, clientY: r.top + at.y, pointerType: 'mouse' };
+    startDraw(e, tool);
+    if (g && g.kind === 'draw') finishDraw(e);
+    g = null;
+  }
+
   stage.addEventListener('pointerdown', down);
   stage.addEventListener('pointermove', move);
   stage.addEventListener('pointerup', up);
@@ -703,7 +720,7 @@ export function initTools(app) {
   for (const t of ['gesturestart', 'gesturechange', 'gestureend']) stage.addEventListener(t, e => e.preventDefault());
 
   app.tools = {
-    cancelPending, abort: abortGesture, polyDone: finishPoly, polyUndo,
+    startAt, cancelPending, abort: abortGesture, polyDone: finishPoly, polyUndo,
     resetCount: () => { counting = null; }, continueCount: id => { counting = id; },
     get counting() { const m = counting ? app.getMarkup(counting) : null; return m && m.type === 'count' ? m : null; },
     get pending() { return pendingNote; }, get tapping() { return !!poly; },

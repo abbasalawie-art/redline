@@ -183,16 +183,20 @@ iPad app/
     index.html
     manifest.webmanifest
     sw.js               offline cache
-    css/app.css
+    css/app.css         and css/menus.css for the pop-up menu
     js/
       main.js           start-up, shared state, undo, opening and saving
-      ui.js             puts the parts around the drawing together; boxes, small pop-ups, messages, the lines of More
+      ui.js             puts the parts around the drawing together; boxes and panels, small pop-ups, messages, the prompt, the lines of More
       tooldefs.js       every tool: name, order, icon, key, prompt; the colours
       rail.js           the tool rail
       props.js          the options bar
       dialogs.js        More, Export, a finished file, Settings
       home.js           the start page with the drawings on the device
       pagessheet.js     the Pages sheet
+      menu.js           the pop-up menu: right-click, holding a finger, its keys
+      menus.js, table.js, status.js, tabs.js, snap.js, overlay.js
+                        what others may ask of the menus, the markups table, the status bar, drawing tabs, object snaps
+                        and the overlay; they answer, and are built one by one for version 0.7
       viewer.js         page rendering, zoom, pan
       tools.js          what each tool does with a drag or tap
       editor.js         typing into a text box
@@ -225,7 +229,7 @@ iPad app/
       ext-pics.js       pictures of the markups Redline has no tool for
       toolsets.js       Revu tool sets
       files.js          PC: open a PDF from its folder, save back into it
-      keys.js           keyboard shortcuts (Revu's)
+      keys.js           keyboard shortcuts (Revu's); what Esc steps back from
       store.js          documents, pictures, the tray and settings on the device
       icons.js
     icons/

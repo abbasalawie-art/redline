@@ -1,6 +1,6 @@
 // The Pages sheet: a small picture of every page, and the tools that turn, add, move and take out pages.
 export function initPagesSheet(app) {
-  const { h, openSheet, closeSheet } = app.ui, sheet = document.getElementById('sheet');
+  const { h, openSheet, closeSheet } = app.ui;
 
   function pagesSheet() {
     const d = app.doc;
@@ -14,7 +14,7 @@ export function initPagesSheet(app) {
     const pump = async () => {
       if (running) return;
       running = true;
-      while (queue.length && !sheet.hidden && app.doc === d) {
+      while (queue.length && grid.isConnected && app.doc === d) {
         const { i, canvas } = queue.shift();
         let page = null;
         try {
@@ -41,16 +41,17 @@ export function initPagesSheet(app) {
       pump();
     }, { root: null, rootMargin: '200px' });
     for (let i = 0; i < d.pageCount; i++) {
-      const tile = h('button', { class: 'page-tile', 'data-page': i, 'aria-current': String(i === d.pageIndex), onclick: () => { closeSheet(); app.goPage(i); } },
+      const tile = h('button', { class: 'page-tile', 'data-page': i, 'aria-current': String(i === d.pageIndex), onclick: () => { closeSheet({ soft: true }); app.goPage(i); } },
         h('canvas', { width: 4, height: 3 }),
         h('span', {}, app.sheets.nameOf(i), counts[i] ? h('span', { class: 'badge' }, `  · ${counts[i]}`) : null));
       grid.append(tile);
       io.observe(tile.querySelector('canvas'));        // not shown in the list view, so not drawn either
     }
-    openSheet('Pages', [app.pagesTool.toolbar(pagesSheet), app.sheets.pagesHeader(grid), grid], { wide: true });
+    openSheet('Pages', [app.pagesTool.toolbar(pagesSheet), app.sheets.pagesHeader(grid), grid], { wide: true, panel: 'sheets' });
     const cur = grid.querySelector('[aria-current="true"]');
     if (cur) cur.scrollIntoView({ block: 'center' });
   }
 
   app.ui.pagesSheet = pagesSheet;
+  app.ui.registerPanel('sheets', { title: 'Sheets', icon: 'pages', open: pagesSheet });
 }

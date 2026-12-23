@@ -130,9 +130,9 @@ export function initPages(app) {
 
   /**
    * Save the edited PDF and carry markups and per-page scales over to the new page numbers. `fresh(page)` picks the pages
-   * whose own markups have to be read again; `more` are markups that come with new pages.
+   * whose own markups have to be read again; `more` are markups that come with new pages; `turned` is { page, quarters }.
    */
-  async function commit(pdf, map, at, edit, { fresh = null, more = [], own = {}, order = null, scales = {}, tied = new Map() } = {}) {
+  async function commit(pdf, map, at, edit, { fresh = null, more = [], own = {}, order = null, scales = {}, tied = new Map(), turned = null } = {}) {
     let markups = [];
     for (const m of app.markups) {
       const p = map(m.page);
@@ -160,7 +160,7 @@ export function initPages(app) {
     tidy(PDFLib, pdf);
     const bytes = await saveDoc(pdf);
     app.doc.scale = scale;
-    await app.replaceBytes(bytes, markups, at, { vps, revu, lost: lostLayers(PDFLib, pdf) });
+    await app.replaceBytes(bytes, markups, at, { vps, revu, lost: lostLayers(PDFLib, pdf), map, turned });
   }
 
   /** Turn the page in view clockwise by `quarters` quarter turns (3 = one turn anticlockwise). */
@@ -175,7 +175,7 @@ export function initPages(app) {
         rotateQuarter(m, pw, hh, mid);
         if (m.at) m.at.x = Math.max(4, m.at.x - lw);        // a legend stays level: hang it from what is now its right-hand corner
       }
-    }, { fresh: p => p === i });
+    }, { fresh: p => p === i, turned: { page: i, quarters } });
   });
 
   const move = d => run('Moving…', async () => {

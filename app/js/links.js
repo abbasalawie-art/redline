@@ -174,7 +174,7 @@ export function initLinks(app) {
 
   /** From the More list: light up the links for a few seconds, and count them. */
   async function show() {
-    app.ui.closeSheet();
+    app.ui.closeSheet({ soft: true });
     if (!app.doc) return;
     const doc = app.doc, i = doc.pageIndex, n = (await linksOf(i)).length;
     if (app.doc !== doc || doc.pageIndex !== i) return;
@@ -405,6 +405,7 @@ export function initLinks(app) {
   app.ui.addMore('drawing', {
     order: 25, icon: 'link', title: 'Show links on this page', text: 'Lights up everything on the page that goes to another sheet or a web page.',
     when: () => shown.length > 0, onclick: show,
+    menu: 'view', menuTitle: 'Links on this sheet', part: 3, menuOrder: 20,
   });
 
   app.links = { tapAt, tap, show, back, forward, list: () => shown.slice(), get trail() { return trail.length; } };

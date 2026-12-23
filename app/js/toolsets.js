@@ -1017,7 +1017,7 @@ export function initToolsets(app) {
     return true;
   }
   function pick(entry) {
-    app.ui.closeSheet();
+    app.ui.closeSheet({ soft: true });
     if (!holding(entry)) app.tools.resetCount();    // the next tap counts something else
     app.setTool(entry.use.tool);                    // lets go of whatever was in hand
     held = { id: entry.id, name: shown(entry), set: entry.group, tool: entry.use.tool, style: copy(entry.use.style) };

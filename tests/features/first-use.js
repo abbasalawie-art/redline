@@ -7,6 +7,8 @@ const until = async (test, ms = 8000) => { for (let t = 0; t < ms; t += 50) { if
 const sheet = () => ($('sheet').hidden ? '' : $('sheet').innerText.replace(/\s+/g, ' '));
 const toast = () => ($('toast').hidden ? '' : $('toast').textContent);
 const hint = () => ($('hint').hidden ? '' : $('hint').textContent);
+// With nothing to say the line shows the first step of the tool in hand; on a phone Select has none.
+const { PROMPT } = await import('/js/tooldefs.js'), resting = () => hint() === (innerWidth < 720 ? '' : PROMPT.select[matchMedia('(pointer: coarse)').matches ? 'tap' : 'click']);
 const button = (label, root = document) => [...root.querySelectorAll('button')].find(b => b.getClientRects().length && [b.textContent.trim(), b.getAttribute('aria-label')].includes(label));
 const press = async (label, root) => { const b = button(label, root); if (!b) return ok(false, `there is a button "${label}"; the sheet says: ${sheet()}`); b.click(); await T.wait(80); };
 const more = async line => { $('btn-more').click(); await T.wait(80); const b = [...$('sheet').querySelectorAll('.choice')].find(x => x.querySelector('b').textContent === line); if (b) b.click(); else app.ui.closeSheet(); await T.wait(80); return !!b; };
@@ -92,7 +94,7 @@ await more('Show links on this page'); await T.wait(300);
 const note = [$('hint'), $('toast')].find(e => !e.hidden && /6 links/.test(e.textContent)), over = note && note.getBoundingClientRect();
 const under = over ? [...document.querySelectorAll('#links .lnk')].filter(l => { const r = l.getBoundingClientRect(); return r.left < over.right && r.right > over.left && r.top < over.bottom && r.bottom > over.top; }).length : -1;
 ok(under === 0 && note === $('hint'), `the links are lit and the message is not on top of them (${under} covered by "${note ? note.textContent : 'nothing'}")`);
-ok(await until(() => !hint() && !$('links').classList.contains('show'), 6500), 'it goes when the lights go');
+ok(await until(() => resting() && !$('links').classList.contains('show'), 6500), `it goes when the lights go (then: "${hint()}")`);
 
 // ---- counting --------------------------------------------------------------------------------------
 app.setTool('count'); await T.wait(100);

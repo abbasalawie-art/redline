@@ -5,6 +5,8 @@ const store = await import('/js/store.js'), { unzip } = await import('/js/office
 const $ = id => document.getElementById(id), phone = innerWidth < 720, dark = matchMedia('(prefers-color-scheme: dark)').matches, tag = `report-more${phone ? '-phone' : ''}${dark ? '-dark' : ''}`;
 const until = async (f, ms = 8000) => { for (let t = 0; t < ms; t += 40) { if (await f()) return true; await T.wait(40); } return false; };
 const words = id => ($(id).hidden ? '' : $(id).innerText.replace(/\s+/g, ' ').trim()), sheet = () => words('sheet'), toast = () => words('toast'), hint = () => words('hint');
+// With nothing to say the line shows the first step of the tool in hand; on a phone Select has none.
+const { PROMPT } = await import('/js/tooldefs.js'), resting = () => hint() === (innerWidth < 720 ? '' : PROMPT.select[matchMedia('(pointer: coarse)').matches ? 'tap' : 'click']);
 const button = (label, root = document) => [...root.querySelectorAll('button')].find(b => b.getClientRects().length && [b.textContent.trim(), b.getAttribute('aria-label')].includes(label));
 const press = async (label, root) => { const b = button(label, root); if (!b) return ok(false, `there is a button "${label}"; the sheet says: ${sheet().slice(0, 200)}`); b.click(); await T.wait(100); };
 const more = async line => { $('btn-more').click(); await T.wait(80); const b = [...$('sheet').querySelectorAll('.choice')].find(x => x.querySelector('b').textContent === line); if (b) b.click(); else ok(false, `the menu has "${line}"`); await T.wait(80); };
@@ -138,10 +140,10 @@ await part('the message about links', async () => {
   await more('Show links on this page'); await until(() => /links on this page/.test(hint()));
   ok(/^6 links/.test(hint()), `the message says "${hint()}"`);
   await app.goPage(1); await ready();
-  ok(!hint(), `turning the page takes it away${hint() ? `, not "${hint()}"` : ''}`);
+  ok(resting(), `turning the page takes it away (then: "${hint()}")`);
   await app.goPage(0); await ready(); await more('Show links on this page'); await until(() => /links on this page/.test(hint()));
   T.tap(150, 1634); await until(() => app.doc.pageIndex === 1); await ready();
-  ok(app.doc.pageIndex === 1 && !hint(), `following a link does too${hint() ? `, not "${hint()}"` : ''}`);
+  ok(app.doc.pageIndex === 1 && resting(), `following a link does too (then: "${hint()}")`);
   await app.goPage(0); await ready(); await more('Show links on this page'); await until(() => /links on this page/.test(hint()));
   app.ui.hint('Tap where it goes'); await app.goPage(1); await ready();
   ok(hint() === 'Tap where it goes', 'but another message that has taken its place stays'); app.ui.hint(null);

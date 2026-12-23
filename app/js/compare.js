@@ -50,7 +50,7 @@ export function initCompare(app) {
 
   /** From the More menu: choose the other revision, or stop if a comparison is on. */
   function start() {
-    app.ui.closeSheet();
+    app.ui.closeSheet({ soft: true });
     if (other) return stop();
     pick.click();
   }

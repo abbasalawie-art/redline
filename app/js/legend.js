@@ -4,6 +4,7 @@
 import { legendSize, legendTextSize, keepOnPage } from './legend-shape.js';
 import { el, drawMarkup } from './render-svg.js';
 import { newId } from './tools.js';
+import { madeNow } from './shapes.js';
 
 const SIZES = ['auto', 8, 10, 12, 14, 18, 24, 36, 48];      // text heights in points, as for notes
 const SCOPES = [['page', 'This sheet'], ['all', 'Whole drawing']];
@@ -118,7 +119,7 @@ export function initLegend(app) {
   function add() {
     const doc = app.doc;
     if (!doc || !doc.pageInfo) return;
-    app.ui.closeSheet();
+    app.ui.closeSheet({ soft: true });
     if (app.editing) app.commitEdit();
     app.tools.cancelPending();
     const page = doc.pageIndex, info = doc.pageInfo, k = info.k, read = tally();
@@ -128,7 +129,7 @@ export function initLegend(app) {
     }
     const v = app.viewer.view, st = app.el.stage.getBoundingClientRect();
     const m = {
-      id: newId(), page, type: 'legend', k, at: { x: 0, y: 0 }, size: 10 * k, title: 'Legend', scope,
+      id: newId(), made: madeNow(), page, type: 'legend', k, at: { x: 0, y: 0 }, size: 10 * k, title: 'Legend', scope,
       show: { counts: true, colours: true }, rows: [], paper: { w: info.w, h: info.h }, color: INK, opacity: 1,
     };
     m.rows = rowsOf(m, read);
@@ -255,6 +256,7 @@ export function initLegend(app) {
 
   app.ui.addMore('drawing', {
     order: 15, icon: 'legend', title: 'Legend with counts', text: 'A table on the sheet of every symbol placed and how many. It keeps itself up to date.', onclick: add,
+    menu: 'markup', menuTitle: 'Add legend', part: 5, menuOrder: 20,
   });
 
   app.legend = { add, open, sync, rowsFor };

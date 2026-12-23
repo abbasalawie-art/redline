@@ -5,10 +5,12 @@
 // Names, notes and states come out of the PDF: they only ever go into text nodes.
 import { icon } from './icons.js';
 import { TOOL_NAME } from './tooldefs.js';
+import { PIN_STATUS, statusOf as pinStatus } from './shapes.js';
 import { isoOf } from './foreign.js';
 
 const STATES = ['None', 'Accepted', 'Rejected', 'Cancelled', 'Completed'];
 const SIGN = new Map([['Accepted', 'check'], ['Completed', 'check'], ['Rejected', 'close'], ['Cancelled', 'none']]);
+const PIN_SIGN = { open: 'open', fixed: 'check', rejected: 'close' };
 const MOST = 200;             // notes shown on one markup
 const draw = d => `<svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 const BUBBLE = draw('M4 5h16v11h-9l-5 4v-4H4zM8 9h8M8 12h5'), RING = draw('M20.500 12a8.500 8.500 0 1 1-17 0 8.500 8.500 0 0 1 17 0zM8.500 12.300l2.500 2.500 4.700-5.300');
@@ -63,6 +65,34 @@ export function initRevuPanel(app) {
     app.pushUndo();
     const at = new Date().toISOString();
     for (const m of list) { if (state === 'None') delete m.review; else m.review = { state, by: app.prefs.author || '', at }; }
+    app.changed();
+  }
+
+  // One door to both kinds of status, for menus, the table and the panel of properties: app.statusFor and app.setStatus.
+  const listOf = what => (Array.isArray(what) ? what : [what]).filter(m => m && app.getMarkup(m.id));
+  /**
+   * The status of a markup, or of several, and what it can be set to. A pin is open, fixed or rejected; everything else has
+   * Revu's own states. With both kinds picked the choices are those of the others, and pins keep what they have. `now` is
+   * null where they differ.
+   */
+  function statusFor(what) {
+    const ms = listOf(what), others = ms.filter(takesStatus);
+    const pins = !others.length && ms.length > 0;
+    const has = new Set(pins ? ms.map(pinStatus) : others.map(m => stateOf(m) || 'None'));
+    return {
+      now: has.size === 1 ? [...has][0] : null,
+      choices: pins ? Object.entries(PIN_STATUS).map(([id, st]) => ({ id, name: st.label, sign: PIN_SIGN[id] })) : STATES.map(s => ({ id: s, name: s, sign: SIGN.get(s) || null })),
+    };
+  }
+  /** Set it. One undo step. */
+  function giveStatus(what, id) {
+    const ms = listOf(what).map(m => app.getMarkup(m.id)), others = ms.filter(takesStatus);
+    if (others.length) { if (STATES.includes(id)) setStatus(others, id); return; }
+    const list = PIN_STATUS[id] ? ms.filter(m => pinStatus(m) !== id) : [];
+    if (!list.length) return;
+    if (app.editing) app.commitEdit();
+    app.pushUndo();
+    for (const m of list) { m.status = id; m.statusAt = Date.now(); }
     app.changed();
   }
 
@@ -159,5 +189,7 @@ export function initRevuPanel(app) {
     return h('span', { class: 'rv-chip' }, s ? stateMark(s) : null, n ? h('span', { class: 'rv-count', role: 'img', 'aria-label': plural(n, 'reply', 'replies'), html: BUBBLE }, String(n)) : null);
   }
 
+  app.statusFor = statusFor;
+  app.setStatus = giveStatus;
   app.revuPanel = { actions, title, chip, setStatus, putBack, showReplies };
 }

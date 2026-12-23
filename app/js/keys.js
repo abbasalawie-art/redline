@@ -25,7 +25,7 @@ export function comboOf(e) {
 
 export function initKeys(app) {
   const { h } = app.ui;
-  const sheet = document.getElementById('sheet'), home = document.getElementById('home');
+  const sheet = document.getElementById('sheet'), home = document.getElementById('home'), pop = document.getElementById('pop');
   const save = () => app.savePrefs();
   /** Pick a tool up, or put it down if it is already in hand. */
   const tool = (t, ready = () => true) => () => app.setTool(app.tool === t && ready() ? 'select' : t);
@@ -96,7 +96,7 @@ export function initKeys(app) {
     ['Tools', ['Alt+Shift+A', 'Alt+Shift+P'], 'Area and perimeter', tool('area')],
     ['Tools', ['Alt+Shift+C'], 'Count', tool('count')],
     ['Tools', ['1', '2', '3', '4', '5', '6', '7', '8', '9'], 'Saved tool 1 to 9', null],
-    ['Tools', ['Esc'], 'Put the tool down', () => { app.tools.cancelPending({ discard: true }); app.select(null); app.setTool('select'); }],
+    ['Tools', ['Esc'], 'One step back: a menu or box closed, a half-drawn shape dropped, the tool put down', null],
 
     ['Edit', ['Ctrl+Z'], 'Undo', () => app.undo()],
     ['Edit', ['Ctrl+Y', 'Ctrl+Shift+Z'], 'Redo', () => app.redo()],
@@ -176,17 +176,42 @@ export function initKeys(app) {
     app.ui.openSheet('Keyboard shortcuts', body, { wide: true });
   }
 
+  // ---- Esc ------------------------------------------------------------------
+  // One press is one step back. Whoever has something open or half done says with app.keys.onEsc(order, fn) what a step back is
+  // there; the lowest number is asked first, and the first that answers true has used the press up:
+  //   10 menu or pop-up, 20 box, 30 overlay being placed by hand, 40 half-drawn shape, 50 tool, 60 what is picked
+  const steps = [], ON_TOP = 20;          // up to here it lies over the drawing, and goes first whatever has the cursor
+  function onEsc(order, fn) { steps.push({ order, fn }); steps.sort((a, b) => a.order - b.order); }
+  onEsc(10, () => { if (pop.hidden) return false; app.ui.closePop(); return true; });
+  onEsc(20, () => { if (!app.ui.boxOpen()) return false; app.ui.closeSheet(); return true; });
+  onEsc(40, () => { if (!app.tools.tapping && !app.tools.pending) return false; app.tools.cancelPending({ discard: true }); return true; });
+  onEsc(50, () => { if (app.tool === 'select') return false; app.setTool('select'); return true; });
+  onEsc(60, () => { if (!app.picked().length) return false; app.select(null); return true; });
+
+  function stepBack(e, typing) {
+    // In a search field with words in it the first Esc empties it, as browsers do.
+    if (typing && typing.type === 'search' && typing.value) return;
+    const inPanel = typing && !app.ui.boxOpen() && sheet.contains(typing);
+    // What was typed counts from the moment the field is left, so leave it before its box or pop-up goes.
+    if (typing && (inPanel || app.ui.boxOpen() || pop.contains(typing))) typing.blur();
+    const drawing = !typing && app.doc && home.hidden;
+    for (const s of steps) {
+      if (s.order > ON_TOP && !drawing) break;
+      if (s.fn()) { e.preventDefault(); return; }
+    }
+    if (inPanel && !typing.value) { e.preventDefault(); app.ui.togglePanel(app.ui.panel); }
+  }
+
+  /** These work with the cursor in a field of a panel beside the drawing too; all others belong to the field. */
+  const ALWAYS = new Set(['F1', 'F3', 'Shift+F3', 'F8', 'Ctrl+F', 'Alt+T', 'Alt+X']);
+
   document.addEventListener('keydown', e => {
     const typing = e.target.closest && e.target.closest('input, textarea, select');
     const key = comboOf(e);
     if (!key) return;
-    if (!sheet.hidden) {
-      // A sheet is open: Esc closes it, F1 swaps to the list, everything else is for the sheet.
-      // In a search field the first Esc empties it, as browsers do, and the next one closes the sheet.
-      if (key === 'Esc' && !(typing && typing.type === 'search' && typing.value)) { e.preventDefault(); if (typing) typing.blur(); app.ui.closeSheet(); }
-      return;
-    }
-    if (typing) return;
+    if (key === 'Esc') return stepBack(e, typing);
+    if (app.ui.boxOpen()) return;          // everything else is for the box
+    if (typing && !(ALWAYS.has(key) && sheet.contains(typing))) return;
     if (key === 'F1') { e.preventDefault(); return help(); }
     if (key === 'Ctrl+O') { e.preventDefault(); return app.files.openPicker(); }
     if (!app.doc || !home.hidden) return;
@@ -197,5 +222,5 @@ export function initKeys(app) {
     fn();
   });
 
-  app.keys = { help, list: DEFS };
+  app.keys = { help, list: DEFS, onEsc };
 }

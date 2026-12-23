@@ -279,7 +279,7 @@ The app itself is tested in a browser of its own, with a script and pictures in 
 node tests/drive.mjs tests/features/basics.js
 ```
 
-Add `--phone` or `--dark`. There is one script for each feature in `tests/features`.
+Add `--phone`, `--ipad` or `--dark`. There is one script for each feature in `tests/features`.
 
 ## Limits worth knowing
 

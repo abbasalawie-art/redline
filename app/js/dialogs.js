@@ -3,6 +3,9 @@ import { icon } from './icons.js';
 import { photosOf } from './shapes.js';
 import * as store from './store.js';
 
+/** Add something that has an `order`, at its place. */
+const insert = (list, item) => { list.push(item); list.sort((a, b) => (a.order ?? 50) - (b.order ?? 50)); };
+
 export function initDialogs(app) {
   const { h, toast, busy, alert, openSheet, closeSheet, moreEntries } = app.ui;
 
@@ -32,6 +35,10 @@ export function initDialogs(app) {
   }
 
   // ---- export -------------------------------------------------------------
+  // A feature adds its own choice with app.ui.addExport({ order, when, build }). `build` gives an element, or null.
+  const exports = [];
+  const addExport = item => insert(exports, item);
+  const built = list => list.filter(i => !i.when || i.when()).map(i => i.build()).filter(Boolean);
   function exportSheet() {
     if (!app.doc) return;
     if (app.editing) app.commitEdit();
@@ -55,9 +62,12 @@ export function initDialogs(app) {
       h('p', { class: 'muted' }, `${n} ${n === 1 ? 'markup' : 'markups'} on ${new Set(app.markups.map(m => m.page)).size || 0} of ${app.doc.pageCount} ${app.doc.pageCount === 1 ? 'page' : 'pages'}.${asWas ? ` ${asWas} came with the file and ${asWas === 1 ? 'is' : 'are'} unchanged: an editable copy keeps ${asWas === 1 ? 'it' : 'them'} exactly as Revu made ${asWas === 1 ? 'it' : 'them'}.` : ''}`),
       Object.values(app.doc.layers || {}).includes(false) ? h('p', { class: 'muted' }, 'Layers you turned off are only hidden here. They are still in the exported file.') : null,
       photos ? h('label', { class: 'switch', for: 'exp-photos' }, withPhotos, h('span', {}, `Add a page at the back for each photo (${photos})`)) : null,
-      h('button', { class: 'choice', onclick: () => run(false) }, h('b', {}, 'Editable markups'), h('span', {}, 'Best for sending to the office. Revu can move, restyle and reply to each markup.')),
-      h('button', { class: 'choice', onclick: () => run(true) }, h('b', {}, 'Flattened'), h('span', {}, 'Markups are burnt into the page. Nobody can move or remove them.')),
-      h('button', { class: 'choice', onclick: () => app.report.open() }, h('b', {}, 'Site report'), h('span', {}, 'A numbered list of pins, notes and photos, with symbol counts. Word, PDF or Excel.')),
+      ...built([
+        { order: 10, build: () => h('button', { class: 'choice', onclick: () => run(false) }, h('b', {}, 'Editable markups'), h('span', {}, 'Best for sending to the office. Revu can move, restyle and reply to each markup.')) },
+        { order: 20, build: () => h('button', { class: 'choice', onclick: () => run(true) }, h('b', {}, 'Flattened'), h('span', {}, 'Markups are burnt into the page. Nobody can move or remove them.')) },
+        { order: 30, build: () => h('button', { class: 'choice', onclick: () => app.report.open() }, h('b', {}, 'Site report'), h('span', {}, 'A numbered list of pins, notes and photos, with symbol counts. Word, PDF or Excel.')) },
+        ...exports,
+      ].sort((a, b) => (a.order ?? 50) - (b.order ?? 50))),
     ]);
   }
 
@@ -68,32 +78,43 @@ export function initDialogs(app) {
     const item = l => h('button', { class: 'choice with-icon', onclick: l.onclick, html: `${icon(l.icon, 26)}<span><b>${l.title}</b><span>${typeof l.text === 'function' ? l.text() : l.text}</span></span>` });
     const all = moreEntries();
     openSheet('More', Object.keys(MORE_HEADS).flatMap(g => {
-      const lines = all.filter(l => l.group === g && (!l.when || l.when()));
+      const lines = all.filter(l => l.group === g && l.only !== 'pc' && (!l.when || l.when()));
       return lines.length ? [h('h3', { class: 'sheet-group' }, MORE_HEADS[g]), ...lines.map(item)] : [];
     }));
   }
 
   // ---- settings -----------------------------------------------------------
-  async function settingsSheet() {
+  // A feature adds its own with app.ui.addSetting({ order, build }). `build` gives an element, or null.
+  const settings = [];
+  const addSetting = item => insert(settings, item);
+  addSetting({ order: 10, build() {
     const name = h('input', { type: 'text', id: 'set-author', value: app.prefs.author || '', placeholder: 'e.g. A. Smith', autocomplete: 'name' });
     name.addEventListener('change', () => { app.prefs.author = name.value.trim(); store.savePrefs(app.prefs); });
+    return h('div', { class: 'field' }, h('label', { for: 'set-author' }, 'Your name on markups'), name, h('small', {}, 'Shown as the author in Revu and on the site report.'));
+  } });
+  addSetting({ order: 20, build() {
     const finger = h('input', { type: 'checkbox', id: 'set-finger', checked: app.prefs.fingerDraws });
     finger.addEventListener('change', () => { app.prefs.fingerDraws = finger.checked; store.savePrefs(app.prefs); });
-    const snap = h('input', { type: 'checkbox', id: 'set-snap', checked: app.prefs.snap !== false });
-    snap.addEventListener('change', () => { app.prefs.snap = snap.checked; store.savePrefs(app.prefs); });
+    return h('label', { class: 'switch', for: 'set-finger' }, finger, h('span', {}, 'Draw with a finger even after using Apple Pencil'));
+  } });
+  addSetting({ order: 30, build() {
+    const snap = h('input', { type: 'checkbox', id: 'set-snap', checked: app.snap.level });
+    snap.addEventListener('change', () => { app.snap.level = snap.checked; });
+    return h('label', { class: 'switch', for: 'set-snap' }, snap, h('span', {}, 'Snap: lines click to level and upright, symbols click into line with each other'));
+  } });
+
+  async function settingsSheet() {
     let usage = '';
     try {
       const est = await navigator.storage.estimate();
       usage = `${(est.usage / 1048576).toFixed(1)} MB used on this device.`;
     } catch { /* not available */ }
     openSheet('Settings', [
-      h('div', { class: 'field' }, h('label', { for: 'set-author' }, 'Your name on markups'), name, h('small', {}, 'Shown as the author in Revu and on the site report.')),
-      h('label', { class: 'switch', for: 'set-finger' }, finger, h('span', {}, 'Draw with a finger even after using Apple Pencil')),
-      h('label', { class: 'switch', for: 'set-snap' }, snap, h('span', {}, 'Snap: lines click to level and upright, symbols click into line with each other')),
+      ...built(settings),
       h('p', { class: 'muted' }, 'With a keyboard, the keys are the same as Revu. Press F1 for the list.'),
       h('p', { class: 'muted' }, `Redline ${app.version}. ${usage} PDFs, photos and markups stay on this device.`),
     ]);
   }
 
-  Object.assign(app.ui, { deliver, exportSheet, settingsSheet, moreSheet });
+  Object.assign(app.ui, { deliver, exportSheet, settingsSheet, moreSheet, addSetting, addExport });
 }

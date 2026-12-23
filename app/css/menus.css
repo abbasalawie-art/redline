@@ -1,0 +1,21 @@
+/* The pop-up list. Plain for now: only what makes it readable, and rows a finger can hit. */
+.menu-rows {
+  position: fixed; z-index: 50; min-width: 180px; max-width: min(340px, calc(100vw - 16px)); padding: 5px; overflow-y: auto; outline: none;
+  background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow);
+}
+.menu-row {
+  display: flex; align-items: center; gap: 9px; width: 100%; min-height: 28px; padding: 3px 10px; border: 0; border-radius: 6px;
+  background: none; text-align: left;
+}
+.menu-row:focus { outline: none; background: var(--soft); box-shadow: inset 0 0 0 1px var(--line); }
+.menu-row[aria-expanded="true"] { background: var(--soft); }
+.menu-row[aria-disabled] { opacity: .4; cursor: default; }
+.menu-tick, .menu-pic { flex: none; width: 18px; }
+.menu-title { flex: 1 1 auto; min-width: 0; }
+.menu-key { flex: none; padding-left: 18px; color: var(--muted); }
+.menu-more { flex: none; color: var(--muted); }
+.menu-rule { height: 1px; margin: 5px 8px; background: var(--line); }
+@media (pointer: coarse) {
+  .menu-row { min-height: 44px; padding: 6px 12px; }
+  .menu-key { display: none; }          /* there is no keyboard to press it on */
+}
