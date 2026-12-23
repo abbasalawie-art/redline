@@ -31,7 +31,9 @@ Do not promise what is not there: no split view, no typed command line, no layer
 
 ## 2. Tokens
 
-Put these at the top of `app.css`. Dark follows `prefers-color-scheme` as today. The sheet stays white in dark.
+Put these at the top of `app.css`. **Light or dark is the person's choice**: Same as this device (as today, and what everybody starts with), Light, Dark. The dark values therefore hang on `:root[data-theme="dark"]`, not on a media query, everywhere in the CSS (also `--carry-warn`, `--rv-good` and what other files have), with `color-scheme: light` or `dark` to match, so that fields and scroll bars go along. The sheet stays white in dark, and nothing that is exported, printed, cut out as a symbol or put into a report depends on it.
+
+Where it is chosen: PC menu View, row "Dark mode" with a check mark; the same line in `#btn-more` for iPad and phone; and in Settings a row "Appearance" with the three choices as a segment. The menu row turns to the other one of light and dark and keeps it; "Same as this device" is only in Settings. It changes at once, without a reload and without redrawing the sheet, and is there before the first picture at the next start: no flash of the other colours.
 
 | Token | Light | Dark | For |
 |---|---|---|---|
@@ -394,6 +396,7 @@ Cloud+ here takes the tool and shows its prompt; the cloud itself has to be draw
 | Text to Word | File | menu | menu |
 | Back up or restore | File; Files panel | Files, menu | menu |
 | Keyboard shortcuts | Help (F1) | menu | menu |
+| *new* Dark mode | View, with a check mark; Settings | menu; Settings | menu; Settings |
 | Settings | strip, bottom (Ctrl+K); File | strip | menu |
 
 The rest of the PC menus: **File** Open, Save, Save as, Export, Flatten into a copy, Text to Word, Back up or restore, Settings. **Edit** Undo, Redo, Cut, Copy, Paste, Paste in place, Duplicate, Delete, Select all, Line up ›, Group, Ungroup, Order ›. **View** Fit page, Fit width, Actual size, Zoom in, Zoom out | each panel, Markups table | Overlay, Links on this sheet, Snaps ›, Level and upright. **Document** Next, Previous, First, Last sheet | Turn, Blank page, Add a PDF, Pull out, Delete page | Overlay another PDF, What changed, Bring markups, Go on checking. **Markup** the tools of groups 1 to 3 with their keys, Signature, Symbols, Markups table, Add legend, Excel, Site report. **Measure** Length, Run, Area, Count, To scale | Drawing scale, Measure something known, Check every sheet | Snaps ›. **Help** Keyboard shortcuts, version.
