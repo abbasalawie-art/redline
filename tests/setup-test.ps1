@@ -305,6 +305,12 @@ try {
       Ok ($code -eq 1 -and $words) "$b ends with 1 and says why: $words"
       Same $was @(State $root) "$b leaves everything as it was"
     }
+    foreach ($b in 'swapped:fail,undo:fail', 'swapped:fail,undo:kill') {
+      [void](Setup $v2 $root @() $b)
+      Ok ([IO.File]::ReadAllText("$prog.update\old\app\index.html") -eq 'one' -and -not (Test-Path -LiteralPath $prog)) "${b}: stopped between the two names on the way back"
+      $code = Start-Line (Get-Key $once 'Redline Setup')
+      Same $was @(State $root) "and the next sign-in gives the old version its name back ($code)"
+    }
     [void](Setup $v2 $root @() 'register:stuck')
     Ok ((Test-Path -LiteralPath "$prog.update") -and [IO.File]::ReadAllText("$prog\app\index.html") -eq 'one') 'if undoing it fails as well, the old version is there all the same'
     $code = Start-Line (Get-Key $once 'Redline Setup')
@@ -379,6 +385,38 @@ try {
       Ok ($code -eq 0 -and (Link "$root\Start Menu") -and (Get-Key $entry 'DisplayVersion') -eq '1.0.0' -and -not (Test-Path -LiteralPath "$prog.update")) "${b}: cut off after the files were in place, the next sign-in finishes it"
       Clear-All $root
     }
+  }
+
+  if (Part 'What Windows makes of it') {
+    # Asks the shell itself which programs it offers for a PDF, in a small program for which the test's keys stand in for the real ones
+    [IO.File]::WriteAllText("$Work\Shell.cs", @'
+using System; using System.Runtime.InteropServices; using Microsoft.Win32;
+static class Shell {
+  [DllImport("advapi32.dll")] static extern int RegOverridePredefKey(IntPtr key, IntPtr by);
+  [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHAssocEnumHandlers(string kind, int which, out IAll all);
+  [ComImport, Guid("973810ae-9599-4b88-9e4d-6ee98c9552da"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IAll { [PreserveSig] int Next(int n, out IOne one, out int got); }
+  [ComImport, Guid("F04061AC-1659-4a3f-A954-775AA57FC083"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IOne {
+    [PreserveSig] int GetName([MarshalAs(UnmanagedType.LPWStr)] out string s); [PreserveSig] int GetUIName([MarshalAs(UnmanagedType.LPWStr)] out string s);
+    [PreserveSig] int GetIconLocation([MarshalAs(UnmanagedType.LPWStr)] out string s, out int i); [PreserveSig] int IsRecommended(); }
+  [STAThread] static void Main(string[] a) {
+    RegistryKey user = Registry.CurrentUser.OpenSubKey(a[0], true), classes = Registry.CurrentUser.OpenSubKey(a[0] + "\\Software\\Classes", true);
+    RegOverridePredefKey(new IntPtr(unchecked((int)0x80000001)), user.Handle.DangerousGetHandle()); RegOverridePredefKey(new IntPtr(unchecked((int)0x80000000)), classes.Handle.DangerousGetHandle());
+    IAll all; IOne one; int got, i; string exe, name, icon;
+    if (SHAssocEnumHandlers(".pdf", 0, out all) != 0) return;
+    while (all.Next(1, out one, out got) == 0 && got == 1) { one.GetName(out exe); one.GetUIName(out name); one.GetIconLocation(out icon, out i); Console.WriteLine(name + "|" + (one.IsRecommended() == 0) + "|" + (icon == exe) + "|" + exe.EndsWith("\\Programs\\Redline\\Redline.exe")); }
+  }
+}
+'@)
+    & $csc /nologo "/out:$Work\Shell.exe" "$Work\Shell.cs"
+    $mine = $Keys; $Keys = "$mine\Software"
+    $code = Setup $v1 $root
+    $said = @(& "$Work\Shell.exe" $mine)
+    Ok ($code -eq 0 -and $said.Count -eq 1 -and $said[0] -eq 'Redline|True|True|True') "Open with offers Redline once, by its name and with its icon: $said"
+    $code = Setup $v1 $root '/uninstall'
+    [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey("$Keys\Classes").Dispose()          # the removal has taken it away
+    $said = @(& "$Work\Shell.exe" $mine)
+    Ok ($code -eq 0 -and -not ($said -like 'Redline*')) 'and no more when it is removed'
+    $Keys = $mine; Clear-All $root
   }
 
   if (Part 'Twice at the same time') {
@@ -570,6 +608,7 @@ try {
     Ok (-not [IO.Directory]::Exists($Work) -and -not ([Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($Keys))) 'the test itself has left nothing' | Out-Null
   }
 }
+if (-not $Program) { Write-Host "`nOnly the stand-in was used. With the real program: -Program desktop\out\Redline" }
 Write-Host "`n$($script:good) ok, $($script:bad.Count) failed"
 $script:bad | ForEach-Object { Write-Host "  $_" -ForegroundColor Red }
 exit [int]($script:bad.Count -gt 0)

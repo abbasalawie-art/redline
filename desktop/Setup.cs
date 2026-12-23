@@ -70,7 +70,8 @@ namespace Redline.Setup
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Ended ended;
-            bool quiet = Array.Exists(args, delegate(string a) { return string.Equals(a, "/quiet", StringComparison.OrdinalIgnoreCase); });
+            // The repair at the sign-in is never seen either: what it cannot do today it tries again the next time
+            bool quiet = Array.Exists(args, delegate(string a) { return string.Equals(a, "/quiet", StringComparison.OrdinalIgnoreCase) || string.Equals(a, "/repair", StringComparison.OrdinalIgnoreCase); });
             try { ended = Run(args, quiet); }
             catch (Trouble t) { ended = Tell(quiet, t); }
             catch (Exception e) { ended = Tell(quiet, new Trouble(Ended.Failed, Disk.InWords(e), e)); }
@@ -134,13 +135,13 @@ namespace Redline.Setup
     //   REDLINE_TEST_LOOK    dark or light: what Windows is taken to be set to
     //   REDLINE_TEST_SCALE   1.5: draw as on a screen of 150 %
     //   REDLINE_TEST_BREAK   <where>:<how>. Where: the calls of Break. How: fail, full (the disk), kill (as if the PC went off),
-    //                        stuck (fails again when it is undone)
+    //                        stuck (fails again when it is undone). Several with a comma between them
     static class Test
     {
         public static readonly bool On = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("REDLINE_TEST"));
         static string Get(string name) { return On ? Environment.GetEnvironmentVariable(name) : null; }
         public static readonly string Look = Get("REDLINE_TEST_LOOK");
-        static string broken = Get("REDLINE_TEST_BREAK") ?? "";
+        static readonly List<string> broken = new List<string>((Get("REDLINE_TEST_BREAK") ?? "").Split(','));
 
         public static float Scale
         {
@@ -149,11 +150,14 @@ namespace Redline.Setup
 
         public static void Break(string where)
         {
-            if (broken == where + ":kill") { Process.GetCurrentProcess().Kill(); Thread.Sleep(Timeout.Infinite); }
-            if (!broken.StartsWith(where + ":", StringComparison.Ordinal)) return;
-            bool full = broken.EndsWith(":full", StringComparison.Ordinal);
-            if (!broken.EndsWith(":stuck", StringComparison.Ordinal)) broken = "";
-            throw full ? new IOException("test", unchecked((int)0x80070070)) : new IOException("test");
+            foreach (string how in new[] { "kill", "full", "fail", "stuck" })
+            {
+                string b = where + ":" + how;
+                if (!broken.Contains(b)) continue;
+                if (how == "kill") { Process.GetCurrentProcess().Kill(); Thread.Sleep(Timeout.Infinite); }
+                if (how != "stuck") broken.Remove(b);
+                throw how == "full" ? new IOException("test", unchecked((int)0x80070070)) : new IOException("test");
+            }
         }
     }
 
@@ -673,6 +677,7 @@ namespace Redline.Setup
         {
             Record was = Record.Of(At.Program);
             Check(pack, was);
+            if (was != null) was.Desktop = MyLink(At.Desktop) != null;          // as it is, not as it was chosen: that is what "as before" means
             Record now = new Record();
             now.Id = Guid.NewGuid().ToString("N");
             now.Version = Built.Version;
@@ -787,15 +792,13 @@ namespace Redline.Setup
             try
             {
                 Record there = Record.Of(At.Program);
-                if (there != null && there.Id == now.Id)
-                {
-                    Disk.Move(At.Program, New, 8000);
-                    if (Disk.Exists(Old)) Disk.Move(Old, At.Program, 8000);
-                }
+                if (there != null && there.Id == now.Id) Disk.Move(At.Program, New, 8000);
+                if (Disk.Exists(Old) && !Disk.Exists(At.Program)) { Test.Break("undo"); Disk.Move(Old, At.Program, 8000); }
                 if (registering) { if (was != null) Register(was); else Unregister(); }
                 Drop(New, false);
                 DropWork();
                 DropMade();
+                AsBefore = !Disk.Exists(At.Work);
             }
             catch (Exception e)
             {
@@ -835,7 +838,7 @@ namespace Redline.Setup
             {
                 if (Disk.Exists(Old) && !Disk.Exists(At.Program)) { Disk.Move(Old, At.Program, 8000); r = Record.Of(At.Program); }
                 Drop(New, false);
-                if (r != null) RegisterEntry(r);
+                if (r != null) { r.Desktop = MyLink(At.Desktop) != null; Register(r); }
                 DropWork();
             }
             DropMade();
@@ -1063,6 +1066,8 @@ namespace Redline.Setup
             Link(At.Menu, "Start menu");
             if (r.Desktop) Link(At.Desktop, "desktop"); else Unlink(At.Desktop);
             if (r.OpenWith) AddOpenWith(); else RemoveOpenWith();
+            // On the disk before the tidying takes away what a repair would need
+            using (RegistryKey k = Registry.CurrentUser.OpenSubKey(At.Entry, true)) k.Flush();
             TellWindows();
         }
 
@@ -1238,6 +1243,7 @@ namespace Redline.Setup
                 }
                 ((IPersistFile)link).Save(path, true);
                 Marshal.FinalReleaseComObject(link);
+                using (FileStream f = new FileStream(Disk.L(path), FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete)) f.Flush(true);
             }
             catch (Exception e)
             {
@@ -1402,7 +1408,7 @@ namespace Redline.Setup
             Row(new Words(Kind.Path, job.At.Program), 2);
             Row(desktop = new Tick("Shortcut on the desktop", o.Desktop ?? job.WantsDesktop), 14);
             Row(open = new Tick("Offer Redline under Open with for PDF files", o.OpenWith ?? job.WantsOpenWith), 0);
-            Row(new Words(Kind.Under, "The program that opens your PDFs now stays the one that does."), 0);
+            Row(new Words(Kind.Under, "What opens your PDFs today stays the same."), 0);
             Button(verb, true, delegate { Work(was == null, verb, delegate { job.Install(pack, desktop.Checked, open.Checked); }, delegate { Installed(was, order, open.Checked); }, delegate { AskInstall(o); }); });
         }
 
@@ -1423,9 +1429,9 @@ namespace Redline.Setup
             if (job.HasDrawings)
             {
                 Row(new Words(Kind.Body, "Delete the drawings kept in Redline as well?"), 18);
+                Row(new Words(Kind.Quiet, "These are the ones listed under Files in Redline, with their markups."), 2);
                 Row(keep = new Dot("No, keep them", !(o.Delete ?? false)), 6);
                 Row(delete = new Dot("Yes, delete them for good", o.Delete ?? false), 0);
-                Row(new Words(Kind.Under, "These are the ones listed under Files in Redline, with their markups."), 0);
             }
             Button("Remove", true, delegate
             {
@@ -1476,6 +1482,7 @@ namespace Redline.Setup
                 BeginInvoke((Action)delegate
                 {
                     working = false;
+                    job.Progress = delegate { };
                     result = trouble != null ? trouble.Code : job.Notes.Count == 0 ? Ended.AllDone : Ended.Failed;
                     if (trouble == null) then();
                     else
@@ -1500,6 +1507,9 @@ namespace Redline.Setup
             try
             {
                 ProcessStartInfo s = new ProcessStartInfo(job.At.Exe, job.At.DataSwitch.Trim());
+                // Somebody has started the setup as an administrator: Explorer starts Redline as the person, or no file could be dropped on it
+                if (job.At.Real && new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator))
+                    s = new ProcessStartInfo(Environment.GetFolderPath(Environment.SpecialFolder.Windows) + "\\explorer.exe", "\"" + job.At.Exe + "\"");
                 s.UseShellExecute = false;
                 s.WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
                 using (Process p = Process.Start(s)) AllowSetForegroundWindow(p.Id);
@@ -1543,12 +1553,27 @@ namespace Redline.Setup
         void Button(string text, bool main, Action press)
         {
             Push b = new Push(text, main);
-            b.Click += delegate { BeginInvoke(press); };          // not from inside the button: the next page takes it away
+            b.Click += delegate { BeginInvoke((Action)delegate { Guarded(press); }); };          // not from inside the button: the next page takes it away
             b.TabIndex = buttons.Count;
             buttons.Add(b);
             foot.Controls.Add(b);
             if (main) AcceptButton = b;
             if (text == "Close" || text == "Cancel") CancelButton = b;
+        }
+
+        /// <summary>Whatever happens is said in words, never in the window .NET has for it.</summary>
+        void Guarded(Action what)
+        {
+            try { what(); }
+            catch (Exception x)
+            {
+                Trouble t = x as Trouble ?? new Trouble(Ended.Failed, Disk.InWords(x), x);
+                result = t.Code;
+                Page("The setup cannot go on", t.Message);
+                Button("Close", true, Close);
+                Arrange();
+                FocusFirst();
+            }
         }
 
         int Px(float n) { return (int)Math.Round(n * scale); }
@@ -1617,6 +1642,12 @@ namespace Redline.Setup
             Size = new Size(e.Right - e.Left, e.Bottom - e.Top);
             ResumeLayout(false);
             Invalidate(true);
+        }
+
+        protected override bool ProcessDialogKey(Keys key)
+        {
+            if (key == Keys.Escape && CancelButton == null) { Close(); return true; }          // the first page has only one button
+            return base.ProcessDialogKey(key);
         }
 
         protected override bool ShowWithoutActivation { get { return Test.On; } }
@@ -1773,7 +1804,11 @@ namespace Redline.Setup
         /// <summary>The line under a tick stands under its words, not under the box.</summary>
         int Indent { get { return kind == Kind.Under ? (int)Math.Round(28 * s) : 0; } }
 
-        public int HeightFor(int width) { return TextRenderer.MeasureText(Text, Font, new Size(width - Indent, int.MaxValue), How).Height + (int)(2 * s); }
+        /// <summary>Measured with the same means as it is drawn: without them .NET sometimes counts a line too many.</summary>
+        public int HeightFor(int width)
+        {
+            using (Graphics g = CreateGraphics()) return TextRenderer.MeasureText(g, Text, Font, new Size(width - Indent, int.MaxValue), How).Height + (int)(2 * s);
+        }
 
         protected override void OnPaint(PaintEventArgs e)
         {
