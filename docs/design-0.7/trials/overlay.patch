@@ -1,0 +1,1416 @@
+diff --git a/app/css/overlay.css b/app/css/overlay.css
+new file mode 100644
+index 0000000..2239676
+--- /dev/null
++++ b/app/css/overlay.css
+@@ -0,0 +1,54 @@
++/* Overlays: the pictures over the page, the bar that stays on screen, and lining up by hand. */
++#over { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
++.laying #over { overflow: visible; }
++#layer.loading #over { visibility: hidden; }
++#over .lay { position: absolute; inset: 0; mix-blend-mode: multiply; }
++#over canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
++#over .glide canvas { transition: transform .35s ease-out; }
++@media (prefers-reduced-motion: reduce) { #over .glide canvas { transition: none; } }
++#over canvas.det { inset: auto; display: none; }
++
++#overbar {
++  position: absolute; left: 12px; bottom: 12px; z-index: 6; max-width: calc(100% - 84px); display: flex; align-items: center; gap: 4px 14px; padding: 6px 6px 6px 8px;
++  border: 1px solid var(--line); border-radius: 16px; background: var(--panel); box-shadow: 0 4px 14px rgba(0, 0, 0, .25);
++}
++.over-say { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding-left: 4px; }
++.over-say > span { font-size: 13px; color: var(--muted); padding-left: 4px; }
++.over-say > span.warn { color: var(--carry-warn); font-weight: 600; }
++.over-say > span.good::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: #16a34a; }
++.over-say i { display: inline-block; width: 12px; height: 12px; margin: 0 5px -1px 8px; border-radius: 3px; background: var(--c); }
++.over-chips { display: flex; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
++.over-chip { display: flex; align-items: center; gap: 8px; min-height: 36px; max-width: 260px; padding: 0 12px 0 8px; border: 1px solid var(--line); border-radius: 10px; background: transparent; }
++.over-chip[aria-current="true"] { background: var(--soft); }
++.over-chip b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++.over-chip .sw { width: 16px; height: 16px; flex: none; }
++.over-chip[aria-pressed="false"] { opacity: .5; }
++.over-chip[aria-pressed="false"] b { text-decoration: line-through; }
++.over-do { display: flex; align-items: center; gap: 6px; flex: none; }
++.over-fade { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
++.over-fade input { width: 120px; height: 44px; }
++#overbar .tb { gap: 6px; }
++.over-pop { display: flex; flex-direction: column; gap: 10px; width: min(340px, calc(100vw - 40px)); }
++.over-pop .choice { margin: 0; }
++.over-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; }
++.over-row.wrap { flex-wrap: wrap; justify-content: flex-start; }
++.over-row input[type="range"] { flex: 1; max-width: 200px; height: 44px; }
++.over-pick { width: 100%; margin-bottom: 14px; gap: 8px; }
++#stage.overlaid #toast, #stage.overlaid #polybar { bottom: calc(var(--overbar, 60px) + 18px); }
++
++#over-glass { position: absolute; inset: 0; z-index: 5; touch-action: none; cursor: move; }
++#over-marks { position: absolute; inset: 0; pointer-events: none; }
++.over-mark { position: absolute; width: 0; height: 0; font-size: 12px; font-weight: 700; color: #fff; }
++.over-mark::before { content: ""; position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; border: 2px solid var(--c); border-radius: 50%; background: color-mix(in srgb, var(--c) 18%, transparent); }
++.over-mark::after { content: ""; position: absolute; left: -1px; top: -7px; width: 2px; height: 14px; background: var(--c); box-shadow: 0 0 0 0 var(--c); }
++#over-loupe { position: absolute; width: 148px; height: 148px; border: 3px solid var(--panel); border-radius: 50%; box-shadow: 0 6px 20px rgba(0, 0, 0, .4); pointer-events: none; }
++#over-loupe[hidden] { display: none; }
++
++@media (max-width: 1000px) { .over-fade > span { display: none; } }
++@media (max-width: 720px) {
++  #overbar { left: 8px; right: 8px; bottom: 8px; max-width: none; flex-wrap: wrap; }
++  .over-say, .over-do { flex: 1 1 100%; }
++  .over-do { justify-content: space-between; }
++  .over-fade { flex: 1; } .over-fade input { width: 100%; }
++  #stage.overlaid #btn-fit { bottom: calc(var(--overbar, 100px) + 8px); }
++}
+diff --git a/app/index.html b/app/index.html
+index 384aed2..cf301e3 100644
+--- a/app/index.html
++++ b/app/index.html
+@@ -18,6 +18,7 @@
+ <link rel="stylesheet" href="css/app.css">
+ <link rel="stylesheet" href="css/revu-panel.css">
+ <link rel="stylesheet" href="css/toolsets.css">
++<link rel="stylesheet" href="css/overlay.css">
+ </head>
+ <body data-doc="0">
+ 
+@@ -46,6 +47,7 @@
+     <div id="layer" class="loading">
+       <canvas id="base"></canvas>
+       <canvas id="detail"></canvas>
++      <div id="over"></div>
+       <svg id="overlay" xmlns="http://www.w3.org/2000/svg"><defs></defs><g id="fields"></g><g id="found"></g><g id="marks"></g><g id="draft"></g><g id="sel"></g></svg>
+     </div>
+     <textarea id="editor" spellcheck="false" autocomplete="off" autocorrect="off" aria-label="Markup text"></textarea>
+diff --git a/app/js/main.js b/app/js/main.js
+index 17e8a56..4b5ba50 100644
+--- a/app/js/main.js
++++ b/app/js/main.js
+@@ -22,6 +22,7 @@ import { initFiles } from './files.js';
+ import { initKeys } from './keys.js';
+ import { initBackup } from './backup.js';
+ import { initCompare } from './compare.js';
++import { initOverlay } from './overlay.js';
+ import { initScales, scalesFrom } from './scales.js';
+ import { initLayers } from './layers.js';
+ import { initSheets } from './sheets.js';
+@@ -157,7 +158,7 @@ const metaOf = () => ({
+   dirty: !!app.doc.dirty, handle: app.doc.handle || undefined, fileTime: app.doc.fileTime || undefined,
+   fp: app.doc.fp || undefined, changedAt: app.doc.changedAt || undefined,
+   vps: app.doc.vps || undefined, layers: app.doc.layers || undefined, lost: app.doc.lost || undefined, revu: app.doc.revu || undefined, carried: app.doc.carried || undefined,
+-  synced: app.doc.synced || undefined, apart: app.doc.apart || undefined,
++  synced: app.doc.synced || undefined, apart: app.doc.apart || undefined, over: app.doc.over || undefined,
+ });
+ let held = null;          // a drawing whose stored copy is newer than what is on screen (a backup is coming in): not to be written over
+ app.holdSave = id => { held = id; };
+@@ -627,6 +628,7 @@ async function showDoc(meta, bytes, pdf) {
+     carried: meta.carried || null,  // markups brought over from an earlier revision and still to be looked at
+     synced: meta.synced || null,    // the states of this drawing that have been in a backup (backup.js)
+     apart: meta.apart || null,      // those of them that came in as a second copy
++    over: meta.over || null,        // PDFs laid over this one (overlay.js)
+   };
+   doc.pdf = pdf || await loadPdfjs(bytes, doc);
+   doc.pageCount = doc.pdf.numPages;
+@@ -871,6 +873,7 @@ async function start() {
+   app.viewer = createViewer(app.el, () => { app.renderSelection(); if (app.editing) app.editorReposition(); }, {
+     options: pdf => ({ ...app.layers.renderOptions(pdf), ...app.revu.renderOptions(pdf) }),
+     prepare: (pdf, i) => app.revu.prepare(pdf, i),
++    drawn: (what, area) => { if (app.overlay) app.overlay.drawn(what, area); },
+   });
+   initUI(app);
+   initScales(app);
+@@ -894,6 +897,7 @@ async function start() {
+   initToolsets(app);
+   initLegend(app);
+   initCarry(app);
++  initOverlay(app);
+   app.ui.refresh();
+ 
+   $('file').addEventListener('change', async e => {
+diff --git a/app/js/overlay-fit.js b/app/js/overlay-fit.js
+new file mode 100644
+index 0000000..a5ab118
+--- /dev/null
++++ b/app/js/overlay-fit.js
+@@ -0,0 +1,292 @@
++// Lining up one sheet on another by itself.
++//
++// Two witnesses: the words both sheets share (carry.js) and the picture (the line work of one slid over the other, by
++// Fourier transform). Words give the size and turn exactly but can be led astray by a legend that moved; the picture
++// sees whether lines lie on lines but has to be told the size. So the words and the known scales propose, and the
++// picture decides and says how sure it is.
++//
++// A fit lays the overlay's page on the page under it, both as displayed (points, top left, y down):
++//   { turn, s, dx, dy }  quarter turns clockwise, then s times larger, then moved. By hand it can also have `m`, a matrix.
++import { lineUp, wordsInCommon, strongest } from './carry.js';
++
++export const times = (p, q) => [p[0] * q[0] + p[2] * q[1], p[1] * q[0] + p[3] * q[1], p[0] * q[2] + p[2] * q[3], p[1] * q[2] + p[3] * q[3], p[0] * q[4] + p[2] * q[5] + p[4], p[1] * q[4] + p[3] * q[5] + p[5]];
++export const invert = ([a, b, c, d, e, f]) => { const t = a * d - b * c; return [d / t, -b / t, -c / t, a / t, (c * f - d * e) / t, (b * e - a * f) / t]; };
++export const apply = (m, p) => ({ x: m[0] * p.x + m[2] * p.y + m[4], y: m[1] * p.x + m[3] * p.y + m[5] });
++/** w, h: size of the overlay's page as displayed, before the fit turns it. */
++export function matrixOf({ turn = 0, s = 1, dx = 0, dy = 0, m = null }, w, h) {
++  if (m) return m;
++  const q = [[1, 0, 0, 1, 0, 0], [0, 1, -1, 0, h, 0], [-1, 0, 0, -1, w, h], [0, -1, 1, 0, 0, w]][turn & 3];
++  return [q[0] * s, q[1] * s, q[2] * s, q[3] * s, q[4] * s + dx, q[5] * s + dy];
++}
++
++// ---- by hand ------------------------------------------------------------------
++/** One pair of points: only the place changes. Two: size, turn and place. `was` is the matrix so far; pairs are { from (overlay's page), to }. */
++export function byPoints(pairs, was, { sizes = [] } = {}) {
++  const [a, b] = pairs;
++  if (!a) return { m: was };
++  if (!b) { const p = apply(was, a.from); const m = was.slice(); m[4] += a.to.x - p.x; m[5] += a.to.y - p.y; return { m }; }
++  const ux = b.from.x - a.from.x, uy = b.from.y - a.from.y, vx = b.to.x - a.to.x, vy = b.to.y - a.to.y, L2 = ux * ux + uy * uy;
++  if (L2 < 1 || Math.hypot(vx, vy) < 1) return null;
++  let s = Math.hypot(vx, vy) / Math.sqrt(L2), t = Math.atan2(vy, vx) - Math.atan2(uy, ux), round = [];
++  // A tap is out by a point or two. Where that is all that stands between the size and a likely one, or a square turn, take that.
++  const slack = 3 / Math.min(Math.sqrt(L2), Math.hypot(vx, vy)), near = [sizes[0], 1, ...LADDER, ...sizes].find(v => v > 0 && Math.abs(v / s - 1) < Math.max(0.004, slack));           // the PDFs' own scales first, the paper last
++  if (near) { if (Math.abs(near / s - 1) > 1e-6) round.push('size'); s = near; }
++  const q = Math.round(t / (Math.PI / 2)) * (Math.PI / 2);
++  if (Math.abs(t - q) < Math.max(0.004, slack)) { if (Math.abs(t - q) > 1e-6) round.push('turn'); t = q; }
++  const c = Math.cos(t) * s, d = Math.sin(t) * s, mx = (a.from.x + b.from.x) / 2, my = (a.from.y + b.from.y) / 2, nx = (a.to.x + b.to.x) / 2, ny = (a.to.y + b.to.y) / 2;
++  return { m: [c, d, -d, c, nx - c * mx + d * my, ny - d * mx - c * my], s, angle: t, round };
++}
++
++// ---- by the picture -------------------------------------------------------------
++const tables = new Map();
++function table(n) {
++  if (tables.has(n)) return tables.get(n);
++  const cos = new Float32Array(n / 2), sin = new Float32Array(n / 2), rev = new Uint32Array(n), bits = Math.log2(n);
++  for (let i = 0; i < n / 2; i++) { cos[i] = Math.cos(2 * Math.PI * i / n); sin[i] = -Math.sin(2 * Math.PI * i / n); }
++  for (let i = 0; i < n; i++) { let r = 0; for (let b = 0; b < bits; b++) if (i & (1 << b)) r |= 1 << (bits - 1 - b); rev[i] = r; }
++  const t = { cos, sin, rev }; tables.set(n, t); return t;
++}
++function rows(re, im, n, dir) {
++  const { cos, sin, rev } = table(n);
++  for (let off = 0; off < n * n; off += n) {
++    for (let i = 0; i < n; i++) { const j = rev[i]; if (j > i) { let t = re[off + i]; re[off + i] = re[off + j]; re[off + j] = t; t = im[off + i]; im[off + i] = im[off + j]; im[off + j] = t; } }
++    for (let len = 2; len <= n; len <<= 1) {
++      const half = len >> 1, step = n / len;
++      for (let i = off; i < off + n; i += len) for (let k = 0, t = 0; k < half; k++, t += step) {
++        const c = cos[t], s = dir * sin[t], a = i + k, b = a + half, x = re[b] * c - im[b] * s, y = re[b] * s + im[b] * c;
++        re[b] = re[a] - x; im[b] = im[a] - y; re[a] += x; im[a] += y;
++      }
++    }
++  }
++}
++function flip(a, n) { const B = 32; for (let y0 = 0; y0 < n; y0 += B) for (let x0 = y0; x0 < n; x0 += B) for (let y = y0; y < y0 + B; y++) for (let x = Math.max(x0, y + 1); x < x0 + B; x++) { const t = a[y * n + x]; a[y * n + x] = a[x * n + y]; a[x * n + y] = t; } }
++/** In place, columns and rows swapped, which does not matter as long as it is undone the same way. */
++function fft(re, im, n, dir) { rows(re, im, n, dir); flip(re, n); flip(im, n); rows(re, im, n, dir); }
++
++/** Line work only: the average round each pixel is taken away, so that fills and hatches do not outshout the walls. */
++export function lines(a, n) {
++  const r = 3, w = 2 * r + 1, tmp = new Float32Array(n * n), avg = new Float32Array(n * n), out = new Float32Array(n * n);
++  for (let y = 0; y < n; y++) { let sum = 0; for (let x = 0; x < n; x++) { sum += a[y * n + x]; if (x >= w) sum -= a[y * n + x - w]; if (x >= w - 1) tmp[y * n + x - r] = sum; } }
++  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) avg[y * n + x] = (y ? avg[(y - 1) * n + x] : 0) + tmp[y * n + x];
++  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
++    const lo = Math.max(0, y - r - 1), hi = Math.min(n - 1, y + r);
++    out[y * n + x] = Math.max(0, a[y * n + x] - (avg[hi * n + x] - (y - r - 1 >= 0 ? avg[lo * n + x] : 0)) / (w * w));
++  }
++  return out;
++}
++export function transformOf(a, n) { const re = Float32Array.from(a), im = new Float32Array(n * n); fft(re, im, n, 1); return { re, im, n }; }
++
++/** Where `b` has to move to lie on A (in pixels), and how far the best place stands out from the next best (1 = not at all). */
++export function shiftOf(A, B) {
++  const n = A.n, re = new Float32Array(n * n), im = new Float32Array(n * n);
++  for (let i = 0; i < re.length; i++) {
++    const xr = A.re[i] * B.re[i] + A.im[i] * B.im[i], xi = A.im[i] * B.re[i] - A.re[i] * B.im[i], m = xr * xr + xi * xi;
++    // Between plain correlation (long walls drown the rest) and pure phase (noise counts as much as lines).
++    const w = m > 1e-12 ? Math.pow(m, -0.375) : 0;
++    re[i] = xr * w; im[i] = xi * w;
++  }
++  // The transforms have rows and columns swapped, so this comes out swapped back.
++  fft(re, im, n, -1);
++  let best = -1, at = 0;
++  for (let i = 0; i < re.length; i++) if (re[i] > best) { best = re[i]; at = i; }
++  const x = at % n, y = (at / n) | 0, far = (i, j) => Math.min(Math.abs(i - j), n - Math.abs(i - j));
++  let second = 1e-9;
++  for (let j = 0; j < n; j++) { const fy = far(j, y); for (let i = 0; i < n; i++) if (re[j * n + i] > second && (fy > 4 || far(i, x) > 4)) second = re[j * n + i]; }
++  const v = (i, j) => re[((j + n) % n) * n + ((i + n) % n)], sub = (l, c, r) => { const d = l - 2 * c + r; return d ? Math.max(-0.5, Math.min(0.5, (l - r) / (2 * d))) : 0; };
++  const px = x + sub(v(x - 1, y), best, v(x + 1, y)), py = y + sub(v(x, y - 1), best, v(x, y + 1));
++  return { dx: px > n / 2 ? px - n : px, dy: py > n / 2 ? py - n : py, peak: best / second };
++}
++
++/** Of the overlay's line work, the share that lies on line work of the sheet under it, against the share when it is pushed aside a little. */
++export function overlap(a, b, n) {
++  const on = new Uint8Array(n * n), pts = [];
++  for (let i = 0; i < a.length; i++) if (a[i] > 0.12) { const x = i % n, y = (i / n) | 0; for (let j = Math.max(0, y - 1); j <= Math.min(n - 1, y + 1); j++) for (let k = Math.max(0, x - 1); k <= Math.min(n - 1, x + 1); k++) on[j * n + k] = 1; }
++  for (let i = 0; i < b.length; i++) if (b[i] > 0.12) pts.push(i);
++  if (pts.length < 150) return { hit: 0, gain: 0, ink: pts.length };
++  const share = (dx, dy) => { let c = 0, of = 0; for (const p of pts) { const x = (p % n) + dx, y = ((p / n) | 0) + dy; if (x < 0 || y < 0 || x >= n || y >= n) continue; of++; if (on[y * n + x]) c++; } return of ? c / of : 0; };
++  const hit = share(0, 0), side = [[9, 5], [-9, 5], [5, -9], [-5, -9], [14, -3], [-14, 3], [3, 14], [-3, 14]].map(([x, y]) => share(x, y)).sort((p, q) => p - q)[4];
++  return { hit, gain: side ? hit / side : 0, ink: pts.length };
++}
++
++const canvasOf = n => { const c = document.createElement('canvas'); c.width = c.height = n; return c; };
++function dark(c) {
++  const n = c.width, d = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, n, n).data, out = new Float32Array(n * n);
++  for (let i = 0, j = 0; j < out.length; i += 4, j++) out[j] = 1 - Math.min(d[i], d[i + 1], d[i + 2]) / 255;
++  return out;
++}
++/** A page drawn into an n × n square, `k` pixels a point. `pic` = { canvas, k } is a picture there is already: ink on white or on clear. */
++async function picture(page, n, k, options, pic = null) {
++  const c = canvasOf(n), ctx = c.getContext('2d', { alpha: !!pic, willReadFrequently: true });
++  if (pic) {
++    ctx.imageSmoothingQuality = 'high';
++    ctx.setTransform(k / pic.k, 0, 0, k / pic.k, 0, 0); ctx.drawImage(pic.canvas, 0, 0); ctx.setTransform(1, 0, 0, 1, 0, 0);
++    if (pic.ink) { ctx.globalCompositeOperation = 'source-in'; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, n, n); }
++    ctx.globalCompositeOperation = 'destination-over'; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, n, n);
++    return c;
++  }
++  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, n, n);
++  await page.render({ canvas: c, canvasContext: ctx, viewport: page.getViewport({ scale: k }), annotationMode: 0, ...options }).promise;
++  return c;
++}
++/** The part of a sheet that is its drawing: without the frame, and without the strips on the right and at the bottom where title blocks are. */
++function inside(a, n, w, h, k) {
++  const out = a.slice(), x0 = w * k * 0.035, x1 = w * k * 0.77, y0 = h * k * 0.035, y1 = h * k * 0.82;
++  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (x < x0 || x > x1 || y < y0 || y > y1) out[y * n + x] = 0;
++  return out;
++}
++
++/** Only the long straight lines, level or upright: walls and grids. Names of rooms are typed anew on every drawing and lie a little elsewhere. */
++export function longLines(a, n, least = 26) {
++  const out = new Float32Array(n * n), T = 0.1;
++  for (let y = 0; y < n; y++) for (let x = 0, s = -1; x <= n; x++) { const on = x < n && a[y * n + x] > T; if (on && s < 0) s = x; else if (!on && s >= 0) { if (x - s >= least) for (let i = s; i < x; i++) out[y * n + i] = a[y * n + i]; s = -1; } }
++  for (let x = 0; x < n; x++) for (let y = 0, s = -1; y <= n; y++) { const on = y < n && a[y * n + x] > T; if (on && s < 0) s = y; else if (!on && s >= 0) { if (y - s >= least) for (let i = s; i < y; i++) out[i * n + x] = a[i * n + x]; s = -1; } }
++  return out;
++}
++
++/**
++ * The last touch: small squares spread over the sheet are matched one by one in a finer picture. Together they say what is
++ * left of the move and, if `size` may change, of the size. `P` and `Q` are line work of both, N pixels wide, K pixels a point.
++ * Gives { e, tx, ty, tiles, left }: a point p goes to e·p + t. Null when too few squares say the same.
++ */
++function lastTouch(P, Q, N, K, W, H, { size = false, reach = 9 } = {}) {
++  const T = 256, got = [], cut = (a, x0, y0) => { const o = new Float32Array(T * T); for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) { const e = Math.min(x, y, T - 1 - x, T - 1 - y); o[y * T + x] = a[(y0 + y) * N + x0 + x] * Math.min(1, e / 24); } return o; };
++  const ink = a => { let c = 0; for (const v of a) if (v > 0.12) c++; return c; };
++  for (let j = 0; j < 4; j++) for (let i = 0; i < 5; i++) {
++    const x0 = Math.round((0.05 + 0.17 * i) * W * K), y0 = Math.round((0.05 + 0.2 * j) * H * K);
++    if (x0 + T > N || y0 + T > N) continue;
++    const a = cut(P, x0, y0), b = cut(Q, x0, y0);
++    if (ink(a) < 250 || ink(b) < 250) continue;
++    const r = shiftOf(transformOf(a, T), transformOf(b, T));
++    if (r.peak > 1.35 && Math.hypot(r.dx, r.dy) < reach) got.push({ x: (x0 + T / 2) / K, y: (y0 + T / 2) / K, dx: r.dx / K, dy: r.dy / K });
++  }
++  let fine = [];
++  for (const c of got) { const near = got.filter(g => Math.hypot(g.dx - c.dx, g.dy - c.dy) < 1.6); if (near.length > fine.length) fine = near; }
++  if (fine.length < 3 || fine.length < got.length * 0.4) return null;
++  const mean = k => fine.reduce((t, g) => t + g[k], 0) / fine.length, cx = mean('x'), cy = mean('y'), ux = mean('dx'), uy = mean('dy');
++  let g = 0;
++  if (size && fine.length >= 6) { let up = 0, down = 0; for (const q of fine) { up += (q.x - cx) * (q.dx - ux) + (q.y - cy) * (q.dy - uy); down += (q.x - cx) ** 2 + (q.y - cy) ** 2; } g = down ? up / down : 0; if (Math.abs(g) > 0.004) g = 0; }
++  return { e: 1 + g, tx: ux - g * cx, ty: uy - g * cy, tiles: fine.length, left: Math.max(...fine.map(q => Math.hypot(q.dx - ux - g * (q.x - cx), q.dy - uy - g * (q.y - cy)))) };
++}
++
++/**
++ * Slid in roughly by hand: where do the lines click in? `look` = { over, main } keeps the two pictures between calls.
++ * Gives { m, moved } (points moved), or null when the lines nearby do not say so clearly: then it stays where it was put.
++ */
++export async function settleIn(over, main, m, { options = {}, mainOptions = {}, look = {}, size = false, n = 2048 } = {}) {
++  const k = n / Math.max(main.w, main.h), kb = n / Math.max(over.w, over.h);
++  if (!look.main) { const c = await picture(main.page, n, k, mainOptions, main.pic); look.main = lines(dark(c), n); look.long = longLines(look.main, n); c.width = c.height = 0; }
++  if (!look.over) look.over = await picture(over.page, n, kb, options, over.pic);
++  const c = canvasOf(n), x = c.getContext('2d', { alpha: false, willReadFrequently: true });
++  x.fillStyle = '#fff'; x.fillRect(0, 0, n, n); x.imageSmoothingQuality = 'high';
++  x.setTransform(...m.slice(0, 4).map(v => v * k / kb), m[4] * k, m[5] * k);
++  const w = Math.ceil(over.w * kb), h = Math.ceil(over.h * kb);
++  x.drawImage(look.over, 0, 0, w, h, 0, 0, w, h);
++  const Q = lines(dark(c), n); c.width = c.height = 0;
++  const t = lastTouch(look.long, longLines(Q, n), n, k, main.w, main.h, { reach: 16, size }) || lastTouch(look.main, Q, n, k, main.w, main.h, { reach: 16, size });
++  if (!t) return null;
++  const mid = main.w / 2, tall = main.h / 2;
++  return { m: times([t.e, 0, 0, t.e, t.tx, t.ty], m), moved: Math.hypot((t.e - 1) * mid + t.tx, (t.e - 1) * tall + t.ty), tiles: t.tiles };
++}
++
++const breath = () => new Promise(r => setTimeout(r, 0));
++const nearly = (a, b, tol = 0.003) => Math.abs(a / b - 1) < tol;
++export const LADDER = [2, 0.5, 1.25, 0.8, 1.5, 2 / 3, 4 / 3, 0.75, 2.5, 0.4, 5, 0.2, 4, 0.25];       // one usual scale to another: 1:50 on 1:100 and so on
++
++/**
++ * How `over` lies on `main`. Both are { page (pdf.js), words (wordsFrom), w, h, mpp }: mpp = metres a point where the PDF says so.
++ * Gives { turn, s, dx, dy, sure, by, votes, common, peak, gain }. `sure`: 2 = checked by lines lying on lines, 1 = the words say so but
++ * the lines could not confirm it, 0 = not found (what is given is only a place to start from).
++ */
++export async function lineUpPages(over, main, { options = {}, mainOptions = {}, n = 1024, say = null, stop = () => false } = {}) {
++  const t0 = performance.now(), W = main.w, H = main.h, k = n / Math.max(W, H), common = wordsInCommon(over.words, main.words).length;
++  const paperOf = turn => { const w = turn % 2 ? over.h : over.w, h = turn % 2 ? over.w : over.h; return nearly(W / w, H / h, 0.012) ? W / w : 0; };
++  const level = (over.w > over.h) === (W > H), turns = level ? [0, 2] : [1, 3];
++
++  // What the words say: size, turn, and the moves that more than a few of them share, the still ones in the title block included.
++  const asked = [], add = (turn, s, dx = null, dy = null, votes = 0, by = 'picture') => { if (s > 0.05 && s < 20 && !asked.some(c => c.turn === turn && nearly(c.s, s) && (c.dx === dx || (dx !== null && c.dx !== null && Math.hypot(c.dx - dx, c.dy - dy) < 2)))) asked.push({ turn, s, dx, dy, votes, by }); };
++  const f = lineUp(over.words, main.words, over, main);
++  let rest = f.ps.map(p => ({ dx: p.dx, dy: p.dy, x: p.x, y: p.y }));
++  for (let i = 0; i < 3 && rest.length >= 4; i++) { const top = strongest(rest); if (!top || top.votes < 4) break; add(f.turn, f.s, top.dx, top.dy, top.votes, 'words'); const had = new Set(top.members); rest = rest.filter(p => !had.has(p)); }
++  if (f.sheet) add(f.turn, f.s, f.sheet.dx, f.sheet.dy, f.sheet.votes, 'words');
++
++  // Sizes worth trying by the picture: from the words, the scales both PDFs carry, the paper.
++  const sizes = [];
++  if (f.turn !== undefined && common >= 4) add(f.turn, f.s);
++  if (over.mpp && main.mpp) sizes.push(over.mpp / main.mpp);
++  for (const t of turns) { if (paperOf(t)) sizes.push(paperOf(t)); }
++  sizes.push(1);
++  for (const s of sizes) for (const t of turns) add(t, s);
++
++  const big = n * 2, kb = big / Math.max(over.w, over.h);
++  const mainPic = await picture(main.page, big, k * 2, mainOptions, main.pic), overPic = await picture(over.page, big, kb, options, over.pic), t1 = performance.now();
++  const work = canvasOf(n), ctx = work.getContext('2d', { alpha: false, willReadFrequently: true });
++  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(mainPic, 0, 0, n, n);
++  const A = inside(lines(dark(work), n), n, W, H, k), FA = transformOf(A, n);
++  /** The overlay as it would lie with a fit, as line work. */
++  const laid = (fit, k_ = k, c = ctx, n_ = n) => {
++    const ctx = c, k = k_, n = n_, work = c.canvas;
++    const m = matrixOf(fit, over.w, over.h), p = m.map(v => v * k / kb);
++    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, n, n);
++    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
++    ctx.setTransform(p[0], p[1], p[2], p[3], m[4] * k, m[5] * k);
++    // Only the page: beyond it the square is empty.
++    ctx.drawImage(overPic, 0, 0, Math.ceil(over.w * kb), Math.ceil(over.h * kb), 0, 0, Math.ceil(over.w * kb), Math.ceil(over.h * kb));
++    return lines(dark(work), n);
++  };
++  const seen = [], byShape = new Map();
++  const weigh = c => {
++    const key = `${c.turn} ${c.s.toFixed(4)}`;
++    if (!byShape.has(key)) { const b = laid({ turn: c.turn, s: c.s }), r = shiftOf(FA, transformOf(b, n)); byShape.set(key, { dx: r.dx / k, dy: r.dy / k, peak: r.peak }); }
++    const p = byShape.get(key), fits = [{ ...c, dx: p.dx, dy: p.dy, peak: p.peak, by: 'picture', votes: 0 }];
++    if (c.dx !== null) fits.push({ ...c, peak: 0 });
++    for (const fit of fits) {
++      if (seen.some(x => x.turn === fit.turn && nearly(x.s, fit.s) && Math.hypot(x.dx - fit.dx, x.dy - fit.dy) < 0.6)) continue;
++      const o = overlap(A, laid(fit), n), agree = common ? f.ps.filter(q => fit.turn === f.turn && nearly(fit.s, f.s) && Math.hypot(q.dx - fit.dx, q.dy - fit.dy) < 2.5).length : 0;
++      seen.push({ ...fit, gain: o.gain, hit: o.hit, votes: Math.max(fit.votes, agree) });
++    }
++  };
++  /**
++   * Lines on lines, clearly better than beside it, and the best place stands out. On real sheets the pairs that belong together
++   * gave a peak of 2.5 to 30, the ones that do not at most 1.8. A size nobody spoke for has to do better.
++   */
++  const good = c => (c.peak >= (c.wild ? 2.2 : 1.8) && c.gain >= (c.wild ? 1.25 : 1.12)) || (c.peak >= 1.8 && c.votes >= 8);
++  const better = (a, b) => (good(b) - good(a)) || (b.gain * Math.min(2, Math.max(1, b.peak)) - a.gain * Math.min(2, Math.max(1, a.peak)));
++  for (const c of asked) { if (stop()) return null; weigh(c); await breath(); }
++  let tried = 0;
++  if (!seen.some(good)) {
++    // Nothing lies right yet: the usual scales against each other, upright.
++    for (const s of LADDER) { if (stop()) return null; tried++; if (say) say(tried, LADDER.length); weigh({ turn: turns[0], s, dx: null, dy: null, votes: 0, by: 'picture', wild: true }); await breath(); if (seen.some(good)) break; }
++  }
++  seen.sort(better);
++  let best = seen[0];
++  const worded = seen.slice().sort((a, b) => b.votes - a.votes)[0];
++  let sure = best && good(best) ? 2 : 0;
++  if (!sure && worded && worded.votes >= 8 && worded.votes >= common * 0.4) { best = worded; sure = 1; }
++  if (!sure) {                                                                  // a place to start from: same middle, same paper
++    const turn = turns[0], s = paperOf(turn) || (over.mpp && main.mpp ? over.mpp / main.mpp : 1), w = (turn % 2 ? over.h : over.w) * s, h = (turn % 2 ? over.w : over.h) * s;
++    best = { turn, s, dx: (W - w) / 2, dy: (H - h) / 2, peak: best ? best.peak : 0, gain: best ? best.gain : 0, votes: 0, by: 'none', guess: seen[0] };
++  }
++  if (sure) {
++    const mine = nearly(best.s, f.s) && best.turn === f.turn ? strongest(f.ps.filter(q => Math.hypot(q.dx - best.dx, q.dy - best.dy) < 2.5), 0.6) : null;
++    if (mine && mine.votes >= 6) best = { ...best, s: f.s, dx: mine.dx, dy: mine.dy, votes: mine.votes, by: best.by === 'words' ? 'words' : 'both' };
++    // The scales in both PDFs settle the size; so does the same paper at the same size. Otherwise the lines measure it.
++    const mpps = over.mpp && main.mpp ? over.mpp / main.mpp : 0, said = [mpps, nearly(paperOf(best.turn) || 0, 1, 0.0005) ? 1 : 0].find(v => v && nearly(best.s, v, 0.004)), known = !!said;
++    const resize = (b, s) => { const e = s / b.s; return { ...b, s, dx: W * 0.4 * (1 - e) + b.dx * e, dy: H * 0.4 * (1 - e) + b.dy * e }; };       // about the middle of the plan
++    if (known && said !== best.s) best = resize(best, said);
++    // Now the walls: names are typed anew on every drawing and lie a little elsewhere, long lines do not.
++    const c = canvasOf(big), x = c.getContext('2d', { alpha: false, willReadFrequently: true });
++    x.drawImage(mainPic, 0, 0); const P = lines(dark(c), big), Q = laid(best, k * 2, x, big);
++    c.width = c.height = 0;
++    const t = lastTouch(longLines(P, big), longLines(Q, big), big, k * 2, W, H, { size: !known }) || lastTouch(P, Q, big, k * 2, W, H, { size: !known }), off = t ? Math.hypot(t.tx + (t.e - 1) * W / 2, t.ty + (t.e - 1) * H / 2) : 0;
++    // Words that are the very same text say it to a hundredth of a point, the picture to a tenth.
++    if (t && !(best.s === 1 && mine && mine.votes >= 6 && off < 0.4)) best = { ...best, s: best.s * t.e, dx: best.dx * t.e + t.tx, dy: best.dy * t.e + t.ty };
++    // Measured to about 2 in 10 000: a likely size that close is the size.
++    if (t && !known) { const near = [1, ...LADDER, Math.SQRT2, Math.SQRT1_2, paperOf(best.turn)].find(v => v && nearly(best.s, v, 0.0006)); if (near) best = resize(best, near); }
++    if (best.s === 1 && nearly(paperOf(best.turn) || 0, 1, 0.0005) && !(mine && mine.votes >= 6) && Math.hypot(best.dx, best.dy) < 0.4) best = { ...best, dx: 0, dy: 0 };      // one sheet of the same frame on another
++    if (!t && !(best.votes >= 6)) sure = Math.min(sure, 1);          // it fits as a whole, but the parts do not confirm it
++    if (t) best = { ...best, tiles: t.tiles, left: t.left, nudged: off };
++  }
++  for (const c of [overPic, mainPic, work]) c.width = c.height = 0;
++  const r3 = v => Math.round(v * 1000) / 1000;
++  return { turn: best.turn, s: best.s, dx: r3(best.dx), dy: r3(best.dy), sure, by: best.by, votes: best.votes || 0, common, peak: r3(best.peak), gain: r3(best.gain || 0), tried, tiles: best.tiles, left: best.left && r3(best.left), nudged: best.nudged && r3(best.nudged), ms: { draw: Math.round(t1 - t0), think: Math.round(performance.now() - t1) }, seen: seen.slice(0, 4).map(c => ({ turn: c.turn, s: r3(c.s), dx: r3(c.dx), dy: r3(c.dy), peak: r3(c.peak), gain: r3(c.gain), by: c.by, votes: c.votes })) };
++}
+diff --git a/app/js/overlay-pdf.js b/app/js/overlay-pdf.js
+new file mode 100644
+index 0000000..bbd968a
+--- /dev/null
++++ b/app/js/overlay-pdf.js
+@@ -0,0 +1,319 @@
++// The overlay in the PDF: pages of other PDFs laid over a page as line work, in one colour each, every one on a layer
++// of its own that Revu and Acrobat can switch. Nothing is turned into a picture.
++//
++// recolour() goes through what a page draws and changes the colours only: dark becomes the overlay's colour, white stays
++// white. The whole of it is then laid down with the blend mode Multiply, in which white is clear.
++
++/** The darkest channel decides, as on screen: a yellow or pale blue line is a line too. r, g, b from 0 to 1. */
++const tinted = (r, g, b, c) => { const d = 1 - Math.min(r, g, b); return [1 - d * (1 - c[0]), 1 - d * (1 - c[1]), 1 - d * (1 - c[2])]; };
++const clip = v => Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0));
++const fromCmyk = (c, m, y, k) => [(1 - clip(c)) * (1 - clip(k)), (1 - clip(m)) * (1 - clip(k)), (1 - clip(y)) * (1 - clip(k))];
++const num = v => { const s = v.toFixed(3); return s.includes('.') ? s.replace(/\.?0+$/, '') || '0' : s; };
++export const rgbOf = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
++
++const SPACE = new Uint8Array(256), DELIM = new Uint8Array(256);
++for (const c of [0, 9, 10, 12, 13, 32]) SPACE[c] = 1;
++for (const c of '()<>[]{}/%') DELIM[c.charCodeAt(0)] = 1;
++
++/**
++ * Go through the operators of a content stream. `on(op, args, from, to)` is called for each of them; `args` are numbers,
++ * names as '/Name', and null for anything else. What it returns (a string) takes the place of bytes from..to; null leaves them.
++ */
++export function rewrite(src, on) {
++  const out = [], n = src.length;
++  let i = 0, done = 0, args = [], start = -1;
++  const mark = at => { if (start < 0) start = at; };
++  while (i < n) {
++    const c = src[i];
++    if (SPACE[c]) { i++; continue; }
++    if (c === 37) { while (i < n && src[i] !== 10 && src[i] !== 13) i++; continue; }                         // % to the end of the line
++    if (c === 40) {                                                                                          // ( string )
++      mark(i);
++      let deep = 1; i++;
++      while (i < n && deep) { const d = src[i++]; if (d === 92) i++; else if (d === 40) deep++; else if (d === 41) deep--; }
++      args.push(null); continue;
++    }
++    if (c === 60 && src[i + 1] !== 60) { mark(i); while (i < n && src[i] !== 62) i++; i++; args.push(null); continue; }        // <hex>
++    if (c === 60 || c === 62) { mark(i); i += 2; args.push(null); continue; }                                // << and >>
++    if (c === 91 || c === 93 || c === 123 || c === 125 || c === 41) { mark(i); i++; args.push(null); continue; }
++    if (c === 47) { mark(i); let j = i + 1; while (j < n && !SPACE[src[j]] && !DELIM[src[j]]) j++; args.push(text(src, i, j)); i = j; continue; }
++    let j = i;
++    while (j < n && !SPACE[src[j]] && !DELIM[src[j]]) j++;
++    if (j === i) { i++; continue; }
++    if ((c >= 48 && c <= 57) || c === 43 || c === 45 || c === 46) { mark(i); args.push(number(src, i, j)); i = j; continue; }
++    const op = j - i <= 4 ? text(src, i, j) : '';
++    if (op === 'true' || op === 'null' || j - i === 5) { mark(i); args.push(null); i = j; continue; }
++    const from = start < 0 ? i : start;
++    if (op === 'BI') {                                                                                       // a picture in the stream: skip to its end
++      let k = j;
++      while (k < n && !(src[k] === 73 && src[k + 1] === 68 && SPACE[src[k - 1]] && SPACE[src[k + 2]])) k++;
++      const head = text(src, j, k);
++      k += 3;
++      while (k < n && !(src[k] === 69 && src[k + 1] === 73 && SPACE[src[k - 1]] && (k + 2 >= n || SPACE[src[k + 2]]))) k++;
++      const put = on('BI', [head], from, k + 2);
++      if (put != null) { out.push(src.subarray(done, from), latin(put)); done = k + 2; }
++      i = k + 2; args = []; start = -1; continue;
++    }
++    const put = on(op, args, from, j);
++    if (put != null) { out.push(src.subarray(done, from), latin(put)); done = j; }
++    i = j; args = []; start = -1;
++  }
++  out.push(src.subarray(done));
++  const all = new Uint8Array(out.reduce((t, b) => t + b.length, 0));
++  let at = 0;
++  for (const b of out) { all.set(b, at); at += b.length; }
++  return all;
++}
++const text = (b, i, j) => { let s = ''; for (; i < j; i++) s += String.fromCharCode(b[i]); return s; };
++const latin = s => { const b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b; };
++function number(b, i, j) {
++  let neg = false, v = 0, frac = 0;
++  if (b[i] === 45) { neg = true; i++; } else if (b[i] === 43) i++;
++  for (; i < j; i++) { const c = b[i]; if (c === 46) frac = 1; else if (c >= 48 && c <= 57) { v = v * 10 + c - 48; if (frac) frac *= 10; } }
++  return (neg ? -v : v) / (frac || 1);
++}
++
++/** Changes the colours of forms, pictures and patterns of one PDF (pdf-lib), already copied into it, to shades of one colour. */
++export class Tinter {
++  constructor(L, pdf, colour) {
++    this.L = L; this.ctx = pdf.context; this.c = rgbOf(colour); this.N = L.PDFName.of; this.done = new Map(); this.left = { shadings: 0, pictures: 0, spaces: 0 };
++  }
++  get(d, k) { return d ? d.lookup(this.N(k)) : undefined; }
++  /** What a colour space is, for our purposes: { n, rgb(values) } or { pattern }. */
++  space(o, res) {
++    const { L, ctx, N } = this, gray = { n: 1, rgb: v => [clip(v[0]), clip(v[0]), clip(v[0])] }, rgb = { n: 3, rgb: v => v.map(clip) }, cmyk = { n: 4, rgb: v => fromCmyk(...v) };
++    if (typeof o === 'string') o = N(o.slice(1));
++    o = ctx.lookup(o);
++    if (o instanceof L.PDFName) {
++      const s = o.decodeText();
++      if (s === 'DeviceGray' || s === 'G' || s === 'CalGray') return gray;
++      if (s === 'DeviceRGB' || s === 'RGB' || s === 'CalRGB') return rgb;
++      if (s === 'DeviceCMYK' || s === 'CMYK') return cmyk;
++      if (s === 'Pattern') return { pattern: true, n: 0 };
++      const named = this.get(this.get(res, 'ColorSpace'), s);
++      return named ? this.space(named, null) : null;
++    }
++    if (!(o instanceof L.PDFArray) || !o.size()) return null;
++    const kind = o.lookup(0) instanceof L.PDFName ? o.lookup(0).decodeText() : '';
++    if (kind === 'CalGray') return gray;
++    if (kind === 'CalRGB') return rgb;
++    if (kind === 'Lab') return { n: 3, rgb: v => { const t = clip(v[0] / 100); return [t, t, t]; } };
++    if (kind === 'ICCBased') { const s = o.lookup(1), k = s && s.dict ? this.get(s.dict, 'N') : null; return [gray, rgb, cmyk][[1, 3, 4].indexOf(k ? k.asNumber() : 3)] || rgb; }
++    if (kind === 'Pattern') return { pattern: true, n: 0, under: o.size() > 1 ? this.space(o.get(1), res) : null };
++    if (kind === 'Indexed' || kind === 'I') {
++      const base = this.space(o.get(1), res), t = o.lookup(3), bytes = t && t.contents ? L.decodePDFRawStream(t).decode() : t && t.asBytes ? t.asBytes() : null;
++      return base && bytes ? { n: 1, table: { base, bytes, hi: o.lookup(2).asNumber() }, rgb: v => base.rgb(Array.from({ length: base.n }, (_, i) => (bytes[Math.round(v[0]) * base.n + i] || 0) / 255)) } : null;
++    }
++    if (kind === 'Separation' || kind === 'DeviceN') {
++      // The full tint is what its function gives at 1; anything between is taken as a straight blend from white.
++      const alt = this.space(o.get(2), res), f = o.lookup(3), d = f && (f.dict || f), c1 = d instanceof L.PDFDict ? this.get(d, 'C1') : null;
++      const full = alt && c1 instanceof L.PDFArray ? alt.rgb(c1.asArray().map(x => ctx.lookup(x).asNumber())) : [0, 0, 0];
++      const many = o.lookup(1) instanceof L.PDFArray ? o.lookup(1).size() : 1;
++      return { n: many, rgb: v => { const t = clip(Math.max(...v)); return full.map(x => 1 - t * (1 - x)); } };
++    }
++    return null;
++  }
++  put(rgb, stroke) { return `${tinted(...rgb, this.c).map(num).join(' ')} ${stroke ? 'RG' : 'rg'}`; }
++  /** The content of a page or form in shades of the colour. `res` is changed along with it: what it leads to becomes the coloured copy. */
++  content(bytes, res, first = false) {
++    const gray = { n: 1, rgb: v => [clip(v[0]), clip(v[0]), clip(v[0])] };
++    let now = { fill: gray, stroke: gray };
++    const stack = [];
++    const out = rewrite(bytes, (op, a) => {
++      switch (op) {
++        case 'q': stack.push({ ...now }); return null;
++        case 'Q': if (stack.length) now = stack.pop(); return null;
++        case 'g': case 'G': now[op === 'g' ? 'fill' : 'stroke'] = gray; return this.put(gray.rgb(a.slice(-1)), op === 'G');
++        case 'rg': case 'RG': return this.put(a.slice(-3).map(clip), op === 'RG');
++        case 'k': case 'K': return this.put(fromCmyk(...a.slice(-4)), op === 'K');
++        case 'cs': case 'CS': {
++          const sp = this.space(a[a.length - 1], res), key = op === 'cs' ? 'fill' : 'stroke';
++          if (!sp) { this.left.spaces++; now[key] = null; return null; }
++          now[key] = sp;
++          return sp.pattern ? null : this.put(sp.rgb(sp.table ? [0] : Array(sp.n).fill(sp.n === 4 ? 0 : 0).map((v, i) => (sp.n === 4 && i === 3 ? 1 : 0))), op === 'CS');
++        }
++        case 'sc': case 'SC': case 'scn': case 'SCN': {
++          const sp = now[op[0] === 's' ? 'fill' : 'stroke'];
++          if (!sp || sp.pattern || a.some(v => typeof v !== 'number')) return null;
++          return this.put(sp.rgb(a.slice(-sp.n)), op[0] === 'S');
++        }
++        case 'sh': this.left.shadings++; return null;
++        case 'BI': return this.inline(a[0]);
++        default: return null;
++      }
++    });
++    this.resources(res);
++    if (!first) return out;
++    const black = tinted(0, 0, 0, this.c).map(num).join(' '), lead = latin(`${black} rg ${black} RG\n`), all = new Uint8Array(lead.length + out.length);
++    all.set(lead); all.set(out, lead.length);
++    return all;
++  }
++  inline() { this.left.pictures++; return null; }
++  /** Forms, pictures and patterns that a stream may use: the coloured copies take their place. */
++  resources(res) {
++    const { L, N, ctx } = this;
++    if (!(res instanceof L.PDFDict)) return;
++    for (const kind of ['XObject', 'Pattern']) {
++      const list = this.get(res, kind);
++      if (!(list instanceof L.PDFDict)) continue;
++      for (const [k, v] of list.entries()) {
++        const key = v instanceof L.PDFRef ? v.toString() : null;
++        if (key && this.done.has(key)) { list.set(k, this.done.get(key)); continue; }
++        const o = ctx.lookup(v), d = o && o.dict;
++        if (!d) { if (kind === 'Pattern') this.left.shadings++; continue; }
++        const sub = this.get(d, 'Subtype'), form = kind === 'Pattern' || sub === N('Form');
++        if (key) this.done.set(key, v);                       // in case it leads back to itself
++        const made = form ? this.form(o) : sub === N('Image') ? this.picture(o) : null;
++        if (made) { const ref = made instanceof L.PDFRef ? made : ctx.register(made); list.set(k, ref); if (key) this.done.set(key, ref); }
++      }
++    }
++  }
++  form(o) {
++    const { L, ctx, N } = this, res = this.get(o.dict, 'Resources');
++    let bytes;
++    try { bytes = L.decodePDFRawStream(o).decode(); } catch { this.left.pictures++; return null; }
++    const out = this.content(bytes, res), dict = {};
++    for (const [k, v] of o.dict.entries()) if (!['Filter', 'DecodeParms', 'Length'].includes(k.decodeText())) dict[k.decodeText()] = v;
++    return ctx.flateStream(out, dict);
++  }
++  /** Pictures with one channel or a table of colours get another table. The others go through a small function that does what tinted() does. */
++  picture(o) {
++    const { L, ctx, N } = this, d = o.dict, mask = this.get(d, 'ImageMask');
++    if (mask && String(mask) === 'true') return null;                                   // drawn in the colour in force
++    const cs = d.get(N('ColorSpace')), sp = cs ? this.space(cs, null) : null, bits = this.get(d, 'BitsPerComponent'), dec = this.get(d, 'Decode');
++    if (!sp || sp.pattern) { this.left.pictures++; return null; }                       // JPEG 2000 without a colour space, for one
++    const copy = new Map(d.entries()), set = (k, v) => copy.set(N(k), v), hex = list => L.PDFHexString.of(list.map(v => Math.round(clip(v) * 255).toString(16).padStart(2, '0')).join(''));
++    if (sp.n === 1 && (!bits || bits.asNumber() <= 8)) {
++      const hi = sp.table ? sp.table.hi : 2 ** (bits ? bits.asNumber() : 8) - 1, table = [];
++      for (let i = 0; i <= hi; i++) table.push(...tinted(...sp.rgb([sp.table ? i : i / hi]), this.c));
++      if (dec instanceof L.PDFArray && !sp.table) { const [p, q] = dec.asArray().map(x => ctx.lookup(x).asNumber()); if (p > q) { const t = []; for (let i = hi; i >= 0; i--) t.push(...table.slice(i * 3, i * 3 + 3)); table.splice(0, table.length, ...t); } copy.delete(N('Decode')); }
++      const arr = ctx.obj([]); arr.push(N('Indexed')); arr.push(N('DeviceRGB')); arr.push(ctx.obj(hi)); arr.push(hex(table));
++      set('ColorSpace', arr);
++    } else if (sp.n === 3 || sp.n === 4) {
++      const [r, g, b] = this.c.map(v => num(1 - v));
++      // The values are on the stack. First how dark it is (the least of red, green and blue, turned round), then the shade.
++      const dark = sp.n === 3 ? '2 copy gt {exch} if pop 2 copy gt {exch} if pop 1 exch sub' : '4 1 roll 2 copy lt {exch} if pop 2 copy lt {exch} if pop 1 exch sub exch 1 exch sub mul 1 exch sub';
++      const code = `{ ${dark} dup ${r} mul 1 exch sub exch dup ${g} mul 1 exch sub exch ${b} mul 1 exch sub }`;
++      const f = ctx.register(ctx.flateStream(latin(code), { FunctionType: 4, Domain: Array(sp.n * 2).fill(0).map((_, i) => i % 2), Range: [0, 1, 0, 1, 0, 1] }));
++      const arr = ctx.obj([]), names = ctx.obj([]);
++      for (const nm of sp.n === 3 ? ['R', 'G', 'B'] : ['C1', 'M1', 'Y1', 'K1']) names.push(N(nm));
++      arr.push(N('DeviceN')); arr.push(names); arr.push(N('DeviceRGB')); arr.push(f);
++      set('ColorSpace', arr);
++    } else { this.left.pictures++; return null; }
++    const dict = L.PDFDict.fromMapWithContext(copy, ctx);
++    return L.PDFRawStream.of(dict, o.contents);
++  }
++}
++
++const times = (p, q) => [p[0] * q[0] + p[2] * q[1], p[1] * q[0] + p[3] * q[1], p[0] * q[2] + p[2] * q[3], p[1] * q[2] + p[3] * q[3], p[0] * q[4] + p[2] * q[5] + p[4], p[1] * q[4] + p[3] * q[5] + p[5]];
++const inverse = ([a, b, c, d, e, f]) => { const t = a * d - b * c; return [d / t, -b / t, -c / t, a / t, (c * f - d * e) / t, (b * e - a * f) / t]; };
++const fix = m => m.map(v => Math.round(v * 1e6) / 1e6);
++/** What pdf.js calls the viewport's transform at scale 1: PDF space → the page as displayed (top left, y down). */
++export function viewOf(page) {
++  const b = page.getCropBox(), t = ((page.getRotation().angle % 360) + 360) % 360, x1 = b.x + b.width, y1 = b.y + b.height;
++  return t === 90 ? [0, 1, 1, 0, -b.y, -b.x] : t === 180 ? [-1, 0, 0, 1, x1, -b.y] : t === 270 ? [0, -1, -1, 0, y1, x1] : [1, 0, 0, -1, -b.x, y1];
++}
++
++/** All of a page's drawing as one form in `pdf`, with the pictures of its markups. Keeps to its own coordinates. */
++export function pageForm(L, src, index, pdf, { colour = null, markups = true, copier = L.PDFObjectCopier.for(src.context, pdf.context), left = null } = {}) {
++  const N = L.PDFName.of, page = src.getPage(index), node = page.node, ctx = pdf.context, box = page.getCropBox();
++  const streams = [], list = node.Contents();
++  for (const s of list instanceof L.PDFArray ? list.asArray().map(r => src.context.lookup(r)) : list ? [list] : []) {
++    if (s instanceof L.PDFRawStream) streams.push(L.decodePDFRawStream(s).decode());
++    else if (s && s.getUnencodedContents) streams.push(s.getUnencodedContents());
++  }
++  let bytes = new Uint8Array(streams.reduce((t, b) => t + b.length + 1, 0)), at = 0;
++  for (const b of streams) { bytes.set(b, at); at += b.length; bytes[at++] = 10; }
++  // The page's resources without what copying would drag along (the page itself, its neighbours).
++  const own = node.Resources(), res = own ? copier.copy(own) : ctx.obj({});
++  let extra = '';
++  if (markups) extra = drawMarkups(L, src, page, copier, res, ctx);
++  if (extra) { const b = latin(`\nQ\n${extra}`), all = new Uint8Array(2 + bytes.length + b.length); all.set(latin('q\n')); all.set(bytes, 2); all.set(b, 2 + bytes.length); bytes = all; }
++  if (colour) { const t = new Tinter(L, pdf, colour); bytes = t.content(bytes, res, true); if (left) Object.assign(left, t.left); }
++  return ctx.register(ctx.flateStream(bytes, {
++    Type: 'XObject', Subtype: 'Form', BBox: [box.x, box.y, box.x + box.width, box.y + box.height], Resources: res,
++    Group: { S: 'Transparency', CS: 'DeviceRGB', I: true, K: false },
++  }));
++}
++/** The markups on the page as they look, for the form: annotations are not part of a page's drawing. */
++function drawMarkups(L, src, page, copier, res, ctx) {
++  const N = L.PDFName.of, list = page.node.Annots(), out = [];
++  if (!list) return '';
++  let xo = res.lookup(N('XObject'));
++  if (!(xo instanceof L.PDFDict)) { xo = ctx.obj({}); res.set(N('XObject'), xo); }
++  list.asArray().forEach((r, i) => {
++    try {
++      const a = src.context.lookup(r), f = a.lookup(N('F')), flags = f ? f.asNumber() : 0;
++      if (flags & 2 || flags & 32 || ['Popup', 'Link'].includes(String(a.get(N('Subtype'))).slice(1))) return;
++      let ap = a.lookup(N('AP')), raw = ap && ap.get(N('N')), n = ap && ap.lookup(N('N'));
++      if (n instanceof L.PDFDict) { const s = a.lookup(N('AS')); raw = s && n.get(s); n = s && n.lookup(s); }
++      if (!n || !n.dict) return;
++      const nums = (d, k, or) => { const v = d.lookup(N(k)); return v instanceof L.PDFArray ? v.asArray().map(x => src.context.lookup(x).asNumber()) : or; };
++      const R = nums(a, 'Rect'), B = nums(n.dict, 'BBox'), m = nums(n.dict, 'Matrix', [1, 0, 0, 1, 0, 0]);
++      const pts = [[B[0], B[1]], [B[2], B[1]], [B[0], B[3]], [B[2], B[3]]].map(([x, y]) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]);
++      const x0 = Math.min(...pts.map(p => p[0])), x1 = Math.max(...pts.map(p => p[0])), y0 = Math.min(...pts.map(p => p[1])), y1 = Math.max(...pts.map(p => p[1]));
++      const rx = Math.min(R[0], R[2]), ry = Math.min(R[1], R[3]), sx = x1 - x0 ? Math.abs(R[2] - R[0]) / (x1 - x0) : 1, sy = y1 - y0 ? Math.abs(R[3] - R[1]) / (y1 - y0) : 1;
++      const name = `RedlineA${i}`;
++      xo.set(N(name), copier.copy(raw));
++      out.push(`q ${fix([sx, 0, 0, sy, rx - x0 * sx, ry - y0 * sy]).join(' ')} cm /${name} Do Q`);
++    } catch { /* a damaged markup is left out */ }
++  });
++  return out.join('\n');
++}
++
++/** A switchable layer in the PDF's own list. */
++function addLayer(L, pdf, name) {
++  const { PDFName, PDFDict, PDFArray, PDFHexString } = L, N = PDFName.of, ctx = pdf.context, sub = (o, k, make) => { let v = o.lookup(N(k)); if (!v || !(v instanceof make)) { v = make === PDFArray ? ctx.obj([]) : ctx.obj({}); o.set(N(k), v); } return v; };
++  const ref = ctx.register(ctx.obj({ Type: 'OCG', Name: PDFHexString.fromText(name) }));
++  const props = sub(pdf.catalog, 'OCProperties', PDFDict), d = sub(props, 'D', PDFDict);
++  sub(props, 'OCGs', PDFArray).push(ref); sub(d, 'Order', PDFArray).push(ref); sub(d, 'ON', PDFArray).push(ref);
++  return ref;
++}
++
++/**
++ * Add a page to `pdf` that is its page `index` with others laid over it. The drawing under them is not copied: the new page
++ * uses the same streams. layers: [{ src (pdf-lib document), index, m (overlay as displayed → page as displayed), colour, fade, name }].
++ * `paint`: 'rewrite' (as described above), or for comparison 'screen' and 'mask'.
++ */
++export function addOverlayPage(L, pdf, index, layers, { at = pdf.getPageCount(), paleBase = 1, paint = 'rewrite', onto = false } = {}) {
++  const N = L.PDFName.of, ctx = pdf.context, base = pdf.getPage(index), node = base.node, left = [];
++  let page = base;
++  const res = ctx.obj({}), own = node.Resources();
++  if (own) for (const [k, v] of own.entries()) { const o = ctx.lookup(v); res.set(k, o instanceof L.PDFDict ? L.PDFDict.fromMapWithContext(new Map(o.entries()), ctx) : v); }
++  const part = (k) => { let d = res.lookup(N(k)); if (!(d instanceof L.PDFDict)) { d = ctx.obj({}); res.set(N(k), d); } return d; };
++  const box = base.getCropBox(), back = inverse(viewOf(base)), lines = [];
++  if (paleBase < 1) { part('ExtGState').set(N('RedlinePale'), ctx.obj({ Type: 'ExtGState', ca: 1 - paleBase })); lines.push(`q /RedlinePale gs 1 1 1 rg ${box.x} ${box.y} ${box.width} ${box.height} re f Q`); }
++  layers.forEach((l, i) => {
++    const key = `RedlineOver${i}`, m = fix(times(back, times(l.m, viewOf(l.src.getPage(l.index))))), info = {};
++    const layer = addLayer(L, pdf, l.name), form = pageForm(L, l.src, l.index, pdf, { colour: paint === 'rewrite' ? l.colour : null, left: info });
++    left.push(info);
++    part('Properties').set(N(key), layer);
++    part('ExtGState').set(N(key), ctx.obj({ Type: 'ExtGState', BM: 'Multiply', ca: l.fade ?? 1, CA: l.fade ?? 1 }));
++    let use = form;
++    const b = l.src.getPage(l.index).getCropBox(), bbox = [b.x, b.y, b.x + b.width, b.y + b.height], rect = `${b.x} ${b.y} ${b.width} ${b.height} re f`, col = l.colour && rgbOf(l.colour).map(num).join(' ');
++    const group = { S: 'Transparency', CS: 'DeviceRGB', I: true, K: false };
++    if (paint === 'screen' && l.colour) {
++      // Greyed, then lightened with the colour: black becomes the colour, white stays white.
++      use = ctx.register(ctx.flateStream(latin(`1 1 1 rg ${rect} /P Do /G gs 0.5 0.5 0.5 rg ${rect} /S gs ${col} rg ${rect}`), {
++        Type: 'XObject', Subtype: 'Form', BBox: bbox, Group: group, Resources: { XObject: { P: form }, ExtGState: { G: { BM: 'Saturation' }, S: { BM: 'Screen' } } } }));
++    } else if (paint === 'mask' && l.colour) {
++      const soft = ctx.register(ctx.flateStream(latin(`1 1 1 rg ${rect} /P Do /D gs 1 1 1 rg ${rect}`), { Type: 'XObject', Subtype: 'Form', BBox: bbox, Group: { ...group, CS: 'DeviceGray' }, Resources: { XObject: { P: form }, ExtGState: { D: { BM: 'Difference' } } } }));
++      use = ctx.register(ctx.flateStream(latin(`/M gs ${col} rg ${rect}`), { Type: 'XObject', Subtype: 'Form', BBox: bbox, Group: group, Resources: { ExtGState: { M: { SMask: { Type: 'Mask', S: 'Luminosity', G: soft } } } } }));
++    }
++    part('XObject').set(N(key), use);
++    lines.push(`/OC /${key} BDC q /${key} gs ${m.join(' ')} cm /${key} Do Q EMC`);
++  });
++  const old = node.Contents(), refs = [];
++  const raw = node.get(N('Contents'));
++  if (old instanceof L.PDFArray) refs.push(...old.asArray()); else if (raw) refs.push(raw);
++  const pre = ctx.register(ctx.flateStream(latin('q\n'), {})), post = ctx.register(ctx.flateStream(latin(`\nQ\n${lines.join('\n')}\n`), {}));
++  if (onto) { node.set(N('Contents'), ctx.obj([pre, ...refs, post])); node.set(N('Resources'), res); }
++  else {
++    page = pdf.insertPage(at, [box.width, box.height]);
++    for (const k of ['MediaBox', 'CropBox', 'Rotate', 'UserUnit', 'VP']) { const v = node.get(N(k)) || (node.getInheritableAttribute && node.getInheritableAttribute(N(k))); if (v) page.node.set(N(k), v); }
++    page.node.set(N('Contents'), ctx.obj([pre, ...refs, post]));
++    page.node.set(N('Resources'), res);
++  }
++  page.node.set(N('Group'), ctx.obj({ S: 'Transparency', CS: 'DeviceRGB' }));
++  return { page, left };
++}
+diff --git a/app/js/overlay.js b/app/js/overlay.js
+new file mode 100644
+index 0000000..cb930e5
+--- /dev/null
++++ b/app/js/overlay.js
+@@ -0,0 +1,552 @@
++// Overlay: pages of other PDFs laid over the drawing, each in a colour of its own on clear paper.
++//
++// Every layer has pictures of its own on top of the page (#over): the whole page, and the part in view when zoomed in.
++// They hold line work as see-through ink, and the picture of the whole page is kept upright as in its own PDF and laid
++// by CSS: fading, switching, recolouring, and moving, sizing or turning it need no new drawing.
++// Which PDF lies how on which page is kept with the drawing (doc.over); the PDFs themselves in the files store under
++// "over.<sum>". The maths is in overlay-fit.js, the exported page in overlay-pdf.js.
++import { icon } from './icons.js';
++import { COLORS } from './ui.js';
++import { wordsFrom, wordsInCommon, nameOf } from './carry.js';
++import { lineUpPages, matrixOf, times, invert, apply, byPoints, settleIn } from './overlay-fit.js';
++import { readScales } from './scales.js';
++import { newId } from './tools.js';
++import * as store from './store.js';
++import { loadDoc } from './pdf-export.js';
++
++const BASE_PX = 4e6, DETAIL_PX = 6e6, MOST = 4;            // pixels for one layer: the page, the part in view; how many layers
++const INKS = ['#0891b2', '#db2777', '#16a34a', '#ea580c'];
++const rgbOf = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
++
++/**
++ * Turn a picture on white paper into ink on clear paper: the darker a point, the more of the colour. Without a colour
++ * each point keeps its own. Works in strips, so that no second copy of a large picture is needed.
++ */
++export function toInk(from, to, w, h, colour) {
++  const [cr, cg, cb] = colour ? rgbOf(colour) : [0, 0, 0], flat = colour ? (cb << 16) | (cg << 8) | cr : 0;
++  for (let y = 0; y < h; y += 256) {
++    const hh = Math.min(256, h - y), img = from.getImageData(0, y, w, hh), px = new Uint32Array(img.data.buffer), n = px.length;
++    if (colour) for (let i = 0; i < n; i++) {
++      const p = px[i];
++      if ((p & 0xffffff) === 0xffffff) { px[i] = 0; continue; }
++      const r = p & 255, g = (p >> 8) & 255, b = (p >> 16) & 255, a = 255 - (r < g ? (r < b ? r : b) : g < b ? g : b);
++      px[i] = ((a << 24) | flat) >>> 0;
++    } else for (let i = 0; i < n; i++) {
++      const p = px[i];
++      if ((p & 0xffffff) === 0xffffff) { px[i] = 0; continue; }
++      const r = p & 255, g = (p >> 8) & 255, b = (p >> 16) & 255, a = 255 - (r < g ? (r < b ? r : b) : g < b ? g : b), k = 255 / a, w0 = 255 - a;
++      px[i] = ((a << 24) | (((b - w0) * k) << 16) | (((g - w0) * k) << 8) | ((r - w0) * k)) >>> 0;
++    }
++    to.putImageData(img, 0, y);
++  }
++}
++
++export function initOverlay(app) {
++  const { h } = app.ui, over = document.getElementById('over'), stage = app.el.stage;
++  const live = new Map();          // layer id → { box, base, detail, at: { base, detail } } while a drawing is open
++  const pdfs = new Map();          // key of a file → promise of its pdf.js document
++  let picked = null, hand = null, busy = 0, run = 0, task = null, last = { base: null, detail: null }, changes = false;
++  const scratch = document.createElement('canvas');
++
++  const state = () => app.doc && app.doc.over;
++  const layers = () => (state() ? state().layers : []);
++  const cur = () => layers().find(l => l.id === picked) || layers()[0] || null;
++  const placeOf = (l, page = app.doc.pageIndex) => l.pages[page] || null;
++  const save = () => { app.saveSoon(); };
++  const short = name => name.replace(/\.pdf$/i, '');
++
++  // ---- files ------------------------------------------------------------------------
++  function pdfOf(l) {
++    if (l.key === 'self') return Promise.resolve(app.doc.pdf);
++    if (!pdfs.has(l.key)) pdfs.set(l.key, store.loadFile(l.key).then(buf => { if (!buf) throw new Error('gone'); return app.loadPdfjs(new Uint8Array(buf)); }));
++    return pdfs.get(l.key);
++  }
++  const forget = () => { for (const p of pdfs.values()) p.then(app.closePdf, () => {}); pdfs.clear(); };
++  /** Files under "over." that no drawing uses any more. */
++  async function sweep() {
++    const used = new Set([...(await store.listDocs()).flatMap(d => ((d.over || {}).layers || []).map(l => l.key)), ...layers().map(l => l.key)]);
++    for (const k of await store.fileKeys()) if (String(k).startsWith('over.') && !used.has(k)) await store.removeDoc(k);
++  }
++  const reads = new WeakMap();
++  /** What lining up needs to know about a page. */
++  async function read(pdf, i) {
++    if (!reads.has(pdf)) reads.set(pdf, new Map());
++    const had = reads.get(pdf);
++    if (!had.has(i)) had.set(i, (async () => {
++      const page = await pdf.getPage(i + 1), vp = page.getViewport({ scale: 1 }), text = await page.getTextContent().catch(() => ({ items: [] }));
++      return { page, w: vp.width, h: vp.height, words: wordsFrom(text.items, await app.annotsOf(i, pdf), vp.transform) };
++    })());
++    return had.get(i);
++  }
++
++  // ---- drawing ------------------------------------------------------------------------
++  const blank = c => { c.width = c.height = 0; };
++  function boxFor(l) {
++    if (!live.has(l.id)) {
++      const base = h('canvas'), detail = h('canvas', { class: 'det' }), box = h('div', { class: 'lay' }, base, detail);
++      base.width = base.height = detail.width = detail.height = 1;
++      live.set(l.id, { box, base, detail, at: {} });
++    }
++    return live.get(l.id);
++  }
++  /** Order, fade, on or off: all by style, nothing is drawn. The first in the list lies on top. */
++  function dress() {
++    const list = layers(), here = new Set(list.map(l => l.id));
++    for (const [id, v] of live) if (!here.has(id)) { v.box.remove(); blank(v.base); blank(v.detail); live.delete(id); }
++    for (const l of list.slice().reverse()) {
++      const v = boxFor(l), on = l.on && !!placeOf(l) && !changes;
++      over.append(v.box);
++      v.box.style.display = on ? '' : 'none';
++      v.box.style.opacity = l.fade;
++      v.box.style.mixBlendMode = l.under ? 'multiply' : '';
++    }
++    const pale = state() ? state().pale ?? 1 : 1;
++    app.el.base.style.opacity = app.el.detail.style.opacity = list.length && pale < 1 ? pale : '';
++  }
++  /** Lay the picture of the whole page by its fit. `hide` is a part of the sheet that the sharp picture covers. */
++  function lie(l) {
++    const v = boxFor(l), at = placeOf(l), { w: W, h: H } = app.viewer.size, c = v.base;
++    v.box.style.visibility = at && v.page === at.page ? '' : 'hidden';           // the picture may still be of the page before
++    if (!at || v.page !== at.page) return;
++    const m = matrixOf(at, v.w, v.h);
++    Object.assign(c.style, { left: 0, top: 0, width: `${v.w / W * 100}%`, height: `${v.h / H * 100}%`, transformOrigin: '0 0', transform: `translate(${m[4] / v.w * 100}%, ${m[5] / v.h * 100}%) matrix(${m.slice(0, 4).map(x => x.toFixed(9)).join(', ')}, 0, 0)` });
++    // Clear paper on clear paper: the coarse picture has to make way where the sharp one lies.
++    const d = v.sharp;
++    if (!d) { c.style.clipPath = ''; return; }
++    const back = invert(m), pts = [[d.x0, d.y0], [d.x0, d.y1], [d.x1, d.y1], [d.x1, d.y0], [d.x0, d.y0]].map(([x, y]) => { const p = apply(back, { x, y }); return `${p.x / v.w * 100}% ${p.y / v.h * 100}%`; });
++    c.style.clipPath = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${pts.join(', ')})`;
++  }
++  const hiddenLayers = () => JSON.stringify(app.doc.layerOff || null);
++  async function render(page, w, h, more) {
++    if (scratch.width !== w || scratch.height !== h) { scratch.width = w; scratch.height = h; }
++    const ctx = scratch.getContext('2d', { alpha: false, willReadFrequently: true });
++    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
++    task = page.render({ canvas: scratch, canvasContext: ctx, viewport: page.getViewport({ scale: 1 }), ...more });
++    await task.promise;
++    return ctx;
++  }
++  /** The whole page of a layer, upright as in its own PDF. Once per page: a new place needs no new picture. */
++  async function drawBase(l, pageNo, my) {
++    const pdf = await pdfOf(l), v = boxFor(l), what = `${pageNo} ${l.key === 'self' ? hiddenLayers() : ''} ${l.color ? 'ink' : 'own'}`;
++    if (my !== run || pageNo >= pdf.numPages || v.at.base === what) return;
++    const page = await pdf.getPage(pageNo + 1), vp = page.getViewport({ scale: 1 }), s = Math.min(3, Math.sqrt(BASE_PX / (vp.width * vp.height))), w = Math.round(vp.width * s), hh = Math.round(vp.height * s), t0 = performance.now();
++    // Drawing the whole page also notes where each of its strokes is; the part in view then draws only the strokes that touch it.
++    // On sheets with a million strokes that is a tenth of a second against several.
++    page.recordedBBoxes = null;
++    const ctx = await render(page, w, hh, { transform: [s, 0, 0, s, 0, 0], ...app.viewer.options(pdf), recordOperations: true });
++    if (my !== run) return;
++    const t1 = performance.now();
++    v.base.width = w; v.base.height = hh;
++    toInk(ctx, v.base.getContext('2d'), w, hh, l.color);
++    Object.assign(v, { page: pageNo, w: vp.width, h: vp.height, k: s, sharp: null }); v.at.base = what; v.painted = l.color; noDetail(v);
++    stats.push({ kind: 'base', w, h: hh, draw: Math.round(t1 - t0), ink: Math.round(performance.now() - t1) });
++    lie(l);
++  }
++  /** The part in view, as sharp as the screen shows it: { s, x0, y0, x1, y1 } as the viewer drew the page itself. */
++  async function drawSharp(l, area, my) {
++    const at = placeOf(l, area.page), pdf = await pdfOf(l), v = boxFor(l);
++    if (!at || my !== run || at.page >= pdf.numPages) return;
++    const page = await pdf.getPage(at.page + 1), m = matrixOf(at, v.w, v.h), { w: W, h: H } = app.viewer.size, most = Math.min(DETAIL_PX, 1.2e7 / Math.max(1, layers().filter(x => x.on && placeOf(x)).length));
++    const px = (area.x1 - area.x0) * (area.y1 - area.y0) * area.s ** 2, s = area.s * Math.min(1, Math.sqrt(most / px)), w = Math.max(1, Math.round((area.x1 - area.x0) * s)), hh = Math.max(1, Math.round((area.y1 - area.y0) * s)), more = {}, b = page.recordedBBoxes;
++    if (b) {
++      const back = invert(m), q = [[area.x0, area.y0], [area.x1, area.y0], [area.x0, area.y1], [area.x1, area.y1]].map(([x, y]) => apply(back, { x, y })), xs = q.map(p => p.x / v.w), ys = q.map(p => p.y / v.h), X0 = Math.min(...xs), X1 = Math.max(...xs), Y0 = Math.min(...ys), Y1 = Math.max(...ys);
++      more.operationsFilter = i => !b.isEmpty(i) && b.minX(i) <= X1 && b.maxX(i) >= X0 && b.minY(i) <= Y1 && b.maxY(i) >= Y0;
++    }
++    const t0 = performance.now(), ctx = await render(page, w, hh, { transform: times([s, 0, 0, s, -area.x0 * s, -area.y0 * s], m), ...app.viewer.options(pdf), ...more });
++    if (my !== run) return;
++    const t1 = performance.now(), c = v.detail, p = (a, of) => `${(a / of) * 100}%`;
++    c.width = w; c.height = hh;
++    toInk(ctx, c.getContext('2d'), w, hh, l.color);
++    v.at.detail = area; v.sharp = area;
++    Object.assign(c.style, { display: 'block', left: p(area.x0, W), top: p(area.y0, H), width: p(area.x1 - area.x0, W), height: p(area.y1 - area.y0, H) });
++    stats.push({ kind: 'detail', w, h: hh, draw: Math.round(t1 - t0), ink: Math.round(performance.now() - t1) });
++    lie(l);
++  }
++  const stats = [];
++  function noDetail(v) { v.detail.style.display = 'none'; v.sharp = null; v.at.detail = null; }
++  async function drawAll(only = null) {
++    const my = ++run, page = app.doc && app.doc.pageIndex;
++    try { if (task) task.cancel(); } catch { /* done */ }
++    for (const kind of ['base', 'detail']) for (const l of layers()) {
++      const at = placeOf(l);
++      if ((only && l !== only) || !l.on || !at || changes || (kind === 'detail' && (!last.detail || last.detail.page !== page))) continue;
++      try { if (kind === 'base') await drawBase(l, at.page, my); else if (boxFor(l).at.detail !== last.detail) await drawSharp(l, last.detail, my); } catch (e) {
++        if (e && e.name === 'RenderingCancelledException') return;
++        if (e && e.message === 'gone') { l.gone = true; paint(); continue; }
++        console.warn('overlay', e && e.message);
++      }
++      if (my !== run) return;
++    }
++    if (my === run) blank(scratch);
++  }
++  /** The viewer has just drawn the page itself (or its part in view): the layers follow. */
++  function drawn(what, area) {
++    if (what === 'page') { last = { base: null, detail: null }; for (const v of live.values()) { noDetail(v); v.box.style.visibility = 'hidden'; } return; }
++    if (what === 'none') { last.detail = null; for (const l of layers()) { noDetail(boxFor(l)); lie(l); } return; }
++    last[what] = area;
++    if (what === 'base') { last.detail = null; for (const l of layers()) { noDetail(boxFor(l)); lie(l); } }
++    if (layers().length) drawAll();
++  }
++  const again = l => drawAll(l);
++
++  // ---- a new layer ----------------------------------------------------------------------
++  const pick = h('input', { type: 'file', id: 'over-file', accept: 'application/pdf,.pdf', hidden: true });
++  document.body.append(pick);
++  pick.addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (f && app.doc) await add(f.name, new Uint8Array(await f.arrayBuffer())); });
++
++  /** From the More list: another page of this set, a drawing on this device, or a file. */
++  async function start() {
++    if (!app.doc) return;
++    if (layers().length >= MOST) return app.ui.toast(`${MOST} overlays are the most at once`);
++    const docs = (await store.listDocs()).filter(d => d.id !== app.doc.id).slice(0, 8);
++    app.ui.openSheet('Lay a PDF over this drawing', [
++      h('button', { class: 'btn primary over-pick', onclick: () => pick.click(), html: `${icon('files', 22)}<span>Choose a PDF</span>` }),
++      app.doc.pageCount > 1 ? h('button', { class: 'choice', onclick: () => { app.ui.closeSheet(); choosePage({ name: app.doc.name, key: 'self', pdf: app.doc.pdf }); } }, h('b', {}, 'Another page of this set'), h('span', {}, 'Power over lighting, one level over another.')) : null,
++      docs.length ? h('h3', { class: 'sheet-group' }, 'On this device') : null,
++      ...docs.map(d => h('button', { class: 'choice', onclick: async () => { const b = await store.loadFile(d.id); if (b) add(d.name, new Uint8Array(b)); } }, h('b', {}, d.name), h('span', {}, `${d.pageCount} ${d.pageCount === 1 ? 'page' : 'pages'}`))),
++    ].filter(Boolean));
++  }
++
++  /** The page of `pdf` most like the one in view, by the words they share; title blocks alone do not count for much. */
++  async function likeliest(pdf, skip = -1) {
++    const main = await read(app.doc.pdf, app.doc.pageIndex), scores = [], until = performance.now() + 12000;
++    for (let i = 0; i < pdf.numPages && performance.now() < until; i++) {
++      if (i === skip) continue;
++      if (i % 4 === 3) app.ui.busy(`Looking for the sheet that fits… ${i + 1} of ${pdf.numPages}`);
++      const p = await read(pdf, i), all = wordsInCommon(p.words, main.words), plan = all.filter(q => q.nx < main.w * 0.75 && q.ny < main.h * 0.8);
++      scores.push({ i, n: plan.length + all.length * 0.1 });
++    }
++    return scores.sort((a, b) => b.n - a.n);
++  }
++
++  async function add(name, bytes) {
++    app.ui.closeSheet();
++    const doc = app.doc;
++    app.ui.busy('Opening the overlay…');
++    try {
++      const key = `over.${app.sumOf(bytes)}`, pdf = await app.loadPdfjs(bytes);
++      if (app.doc !== doc) return app.closePdf(pdf);
++      await store.saveFile(key, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
++      if (pdfs.has(key)) app.closePdf(pdf); else pdfs.set(key, Promise.resolve(pdf));
++      let mpps = null;
++      try { mpps = (readScales(app.PDFLib, await loadDoc(app.PDFLib, bytes)) || []).map(v => (v && v.length ? v.slice().sort((a, b) => (b.box[2] - b.box[0]) * (b.box[3] - b.box[1]) - (a.box[2] - a.box[0]) * (a.box[3] - a.box[1]))[0].mpp : null)); } catch { /* it can be laid over all the same */ }
++      const src = { name, key, pdf: await pdfs.get(key), mpps };
++      let page = 0;
++      if (src.pdf.numPages > 1) {
++        const best = await likeliest(src.pdf);
++        if (app.doc !== doc) return;
++        // One page that stands out needs no question.
++        if (!best.length || best[0].n < 5 || (best[1] && best[1].n > best[0].n * 0.7)) { app.ui.busy(null); return choosePage(src, best.map(b => b.i)); }
++        page = best[0].i;
++      }
++      await put(src, page);
++    } catch (e) {
++      console.error(e);
++      app.ui.alert('That file would not open', 'It may not be a PDF, or it may be damaged.');
++    } finally { app.ui.busy(null); }
++  }
++
++  /** Small pictures of the pages, the likeliest first. */
++  function choosePage(src, order = null, then = i => put(src, i)) {
++    const all = Array.from({ length: src.pdf.numPages }, (_, i) => i).filter(i => !(src.key === 'self' && i === app.doc.pageIndex));
++    const list = order ? [...order.slice(0, 3), ...all.filter(i => !order.slice(0, 3).includes(i))] : all, grid = h('div', { class: 'page-grid' }), queue = [];
++    let on = true, going = false;
++    const pump = async () => { if (going) return; going = true; while (queue.length && on) { const { i, c } = queue.shift(); try { const p = await src.pdf.getPage(i + 1), v = p.getViewport({ scale: 1 }), vp = p.getViewport({ scale: Math.min(260 / v.width, 200 / v.height) }); c.width = vp.width; c.height = vp.height; await p.render({ canvas: c, canvasContext: c.getContext('2d'), viewport: vp }).promise; } catch { /* no picture */ } } going = false; };
++    const io = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); queue.push({ i: Number(e.target.dataset.i), c: e.target }); } pump(); }, { rootMargin: '200px' });
++    list.forEach((i, n) => { const c = h('canvas', { width: 4, height: 3, 'data-i': i }); grid.append(h('button', { class: 'page-tile', onclick: () => { app.ui.closeSheet(); then(i); } }, c, h('span', {}, src.key === 'self' ? app.sheets.nameOf(i) : `Page ${i + 1}`, order && n < 3 ? h('span', { class: 'badge' }, '  · likely') : null))); io.observe(c); });
++    app.ui.openSheet(`Which page of ${short(src.name)}?`, [order ? h('p', { class: 'muted' }, 'No single page fits this sheet clearly. The most likely ones come first.') : null, grid].filter(Boolean), { wide: true, onClose: () => { on = false; io.disconnect(); } });
++  }
++
++  async function put(src, page) {
++    const doc = app.doc, st = doc.over || (doc.over = { v: 1, pale: 1, layers: [] });
++    const used = new Set(st.layers.map(l => l.color)), l = { id: newId(), name: src.key === 'self' ? app.sheets.nameOf(page) : src.name, key: src.key, color: INKS.find(c => !used.has(c)) || INKS[0], fade: 0.8, on: true, under: true, mpps: src.mpps || null, pages: {} };
++    st.layers.unshift(l);
++    picked = l.id;
++    if (app.compare.on) app.compare.stop();
++    await fitOn(l, page);
++  }
++
++  // ---- lining up --------------------------------------------------------------------------
++  const mainMpp = () => app.scaleOf(app.doc.pageIndex);
++  const mppOf = (l, page) => (l.key === 'self' ? app.scaleOf(page) : (l.mpps || [])[page] || null);
++  /** The pictures on screen, for looking at the lines without drawing either sheet again. */
++  const picOf = l => { const v = boxFor(l); return { canvas: v.base, k: v.k, ink: true }; };
++  const mainPic = () => { const c = app.el.base, W = app.viewer.size.w; return last.base && last.base.page === app.doc.pageIndex && !changes && c.width > 1300 ? { canvas: c, k: c.width / W } : null; };
++  /** Lay page `page` of a layer on the sheet in view: at once in the middle, then where words and lines say. */
++  async function fitOn(l, page) {
++    const doc = app.doc, at = doc.pageIndex, still = () => app.doc === doc && doc.pageIndex === at && layers().includes(l);
++    busy++; l.busy = 'Opening…'; paint();
++    try {
++      const pdf = await pdfOf(l), [o, m] = [await read(pdf, page), await read(doc.pdf, at)];
++      if (!still()) return;
++      const had = l.pages[at], a = mppOf(l, page), b = mainMpp(), s = a && b ? a / b : Math.max(m.w, m.h) / Math.max(o.w, o.h);
++      if (!had || had.page !== page) l.pages[at] = { page, turn: 0, s, dx: (m.w - o.w * s) / 2, dy: (m.h - o.h * s) / 2, sure: 0, by: '' };
++      dress(); paint();
++      const v = boxFor(l);
++      for (let i = 0; i < 40 && still() && !(v.page === page && v.at.base); i++) { await drawAll(l); if (v.page !== page) await new Promise(r => setTimeout(r, 120)); }
++      if (!still()) return;
++      l.busy = 'Lining up…'; paint();
++      const f = await lineUpPages({ ...o, mpp: a, pic: picOf(l) }, { ...m, mpp: b, pic: mainPic() }, { options: app.viewer.options(pdf), mainOptions: app.viewer.options(doc.pdf), stop: () => !still(), say: (n, of) => { l.busy = `Trying the usual scales, ${n} of ${of}…`; paint(); } });
++      if (!f || !still()) return;
++      app.overlay.lastFit = f;
++      if (f.sure || !had) l.pages[at] = { page, turn: f.turn, s: f.s, dx: f.dx, dy: f.dy, sure: f.sure, by: f.by, votes: f.votes };
++      else app.ui.toast('It could not be lined up by itself. It stays where it was.');
++      v.box.classList.add('glide'); noDetail(v); lie(l); setTimeout(() => v.box.classList.remove('glide'), 450);
++      save();
++    } catch (e) { console.warn('line up', e); if (still()) app.ui.toast(e && e.message === 'gone' ? 'Its PDF is no longer on this device' : 'The overlay could not be read'); } finally { busy--; delete l.busy; if (app.doc === doc) paint(); }
++    if (still()) await again(l);
++  }
++  /** Dropped roughly by hand: it clicks in when the lines close by say clearly where. */
++  async function clickIn(size = false) {
++    const mine = hand, m = hand.m, at = app.doc.pageIndex, pdf = await pdfOf(mine.l), main = await read(app.doc.pdf, at);
++    const f = await settleIn({ ...mine.o, pic: picOf(mine.l) }, { ...main, pic: mainPic() }, m, { options: app.viewer.options(pdf), mainOptions: app.viewer.options(app.doc.pdf), look: mine.look, size }).catch(() => null);
++    if (hand !== mine || mine.m !== m || drag || !f || f.moved < 0.05) return;
++    mine.back.push({ m, pairs: [], half: null });
++    lay(f.m); mine.said = `Clicked in: the lines moved it ${f.moved < 1 ? 'less than a point' : `${Math.round(f.moved)} points`} more. Undo puts it back.`; paint();
++  }
++
++  // ---- by hand ------------------------------------------------------------------------------
++  // A sheet of glass over the stage takes the pointer: one finger (or the mouse) moves the overlay or picks points,
++  // two fingers and the wheel move the view as always.
++  const glass = h('div', { id: 'over-glass', hidden: true }), marks = h('div', { id: 'over-marks' }), loupe = h('canvas', { id: 'over-loupe', width: 296, height: 296, hidden: true });
++  glass.append(marks, loupe);
++  stage.append(glass);
++  const fingers = new Map();
++  let drag = null, pinch = null;
++
++  async function byHand(l, mode = 'move') {
++    if (!l || !placeOf(l)) return;
++    if (app.editing) app.commitEdit();
++    if (app.tool !== 'select') app.setTool('select');
++    if (changes) setChanges(false);
++    const o = await read(await pdfOf(l), placeOf(l).page), first = matrixOf(placeOf(l), o.w, o.h);
++    hand = { l, mode, first, was: { ...placeOf(l) }, m: first.slice(), o, pairs: [], half: null, back: [], look: {} };
++    l.on = true; picked = l.id;
++    glass.hidden = false; stage.classList.add('laying');
++    dress(); paint(); showMarks();
++  }
++  function endHand(keep) {
++    if (!hand) return;
++    const { l } = hand, doc = app.doc;
++    if (!keep) { l.pages[doc.pageIndex] = hand.was; noDetail(boxFor(l)); lie(l); }
++    hand = null; glass.hidden = true; loupe.hidden = true; marks.textContent = ''; stage.classList.remove('laying'); fingers.clear(); drag = pinch = null;
++    save(); paint(); again(l);
++  }
++  /** The layer lies differently: show it at once by moving its pictures, then draw it anew. */
++  function lay(m, { redraw = true } = {}) {
++    const { l } = hand, at = placeOf(l), v = boxFor(l);
++    l.pages[app.doc.pageIndex] = { page: at.page, m: m.slice(), sure: 2, by: 'hand' };
++    hand.m = m;
++    v.box.style.transform = ''; noDetail(v); lie(l);
++    clearTimeout(hand.timer);
++    if (redraw) hand.timer = setTimeout(() => again(l), 120);
++  }
++  const shiftBox = (dx, dy) => { const s = app.viewer.view.scale; boxFor(hand.l).box.style.transform = `translate(${dx * s}px, ${dy * s}px)`; };
++  const say = { from: 'Tap a corner on the overlay', to: 'Now tap the same corner on your drawing', from2: 'Good. Tap a second corner far away on the overlay, or press Done', to2: 'And the same corner on your drawing' };
++  const step = () => (hand.mode !== 'points' ? null : hand.half ? (hand.pairs.length ? 'to2' : 'to') : hand.pairs.length ? 'from2' : 'from');
++
++  function showMarks() {
++    marks.textContent = '';
++    if (!hand || hand.mode !== 'points') return;
++    const put = (p, cls, n) => { const q = app.viewer.toStage(p.x, p.y); marks.append(h('span', { class: `over-mark ${cls}`, style: `left:${q.x}px;top:${q.y}px;--c:${hand.l.color || '#111'}` }, n)); };
++    hand.pairs.forEach((p, i) => put(p.to, 'set', String(i + 1)));
++    if (hand.half) put(apply(hand.m, hand.half), 'half', String(hand.pairs.length + 1));
++  }
++  function tapPoint(p) {
++    if (app.snapTo) p = app.snapTo(p, hand.half ? null : hand.l) || p;               // the snap module, once it is there
++    hand.back.push({ m: hand.m.slice(), pairs: hand.pairs.slice(), half: hand.half });
++    if (!hand.half) hand.half = apply(invert(hand.m), p);                            // kept in the overlay's own points
++    else {
++      if (hand.pairs.length === 2) hand.pairs = [];
++      hand.pairs.push({ from: hand.half, to: p }); hand.half = null;
++      const l = hand.l, pageMpp = mppOf(l, placeOf(l).page), sizes = [pageMpp && mainMpp() ? pageMpp / mainMpp() : 0, app.viewer.size.w / hand.o.w, app.viewer.size.h / hand.o.w];
++      const f = byPoints(hand.pairs, hand.m, { sizes });
++      if (f) { hand.angle = f.angle; lay(f.m); } else app.ui.toast('Those two points are too close together');
++      if (hand.pairs.length === 2) { hand.mode = 'move'; hand.said = 'Size, turn and place are set. Drag it if it needs a touch more.'; clickIn(true); }
++    }
++    paint(); showMarks();
++  }
++  function undoHand() { const b = hand && hand.back.pop(); if (!b) return; Object.assign(hand, { pairs: b.pairs, half: b.half, mode: b.pairs.length || b.half || hand.mode === 'points' ? 'points' : 'move' }); lay(b.m); paint(); showMarks(); }
++
++  function showLoupe(e) {
++    const r = stage.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, v = app.viewer.view, W = app.viewer.size.w * v.scale, H = app.viewer.size.h * v.scale, Z = 2.6, S = 296, half = S / 2 / 2 / Z;
++    const ctx = loupe.getContext('2d'); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, S, S);
++    ctx.setTransform(2 * Z, 0, 0, 2 * Z, -(x - half) * 2 * Z, -(y - half) * 2 * Z);
++    const put = (c, el) => { if (!c.width || c.style.display === 'none') return; const b = el ? { x: v.tx + (parseFloat(c.style.left) / 100) * W, y: v.ty + (parseFloat(c.style.top) / 100) * H, w: (parseFloat(c.style.width) / 100) * W, h: (parseFloat(c.style.height) / 100) * H } : { x: v.tx, y: v.ty, w: W, h: H }; ctx.drawImage(c, b.x, b.y, b.w, b.h); };
++    const main = !hand.half ? 0.35 : 1, mine = hand.half ? 0.35 : 1, sharp = app.el.detail.style.display !== 'none';
++    ctx.globalAlpha = main; put(app.el.base); if (sharp) { ctx.globalAlpha = 1; ctx.fillStyle = '#fff'; put(app.el.detail, true); }
++    const lv = boxFor(hand.l); ctx.globalAlpha = mine; if (lv.detail.style.display === 'block') put(lv.detail, true); else put(lv.base);
++    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.strokeStyle = '#2563eb'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(S / 2, S / 2 - 40); ctx.lineTo(S / 2, S / 2 + 40); ctx.moveTo(S / 2 - 40, S / 2); ctx.lineTo(S / 2 + 40, S / 2); ctx.stroke();
++    loupe.hidden = false;
++    loupe.style.left = `${Math.max(4, Math.min(r.width - 152, x - 74))}px`; loupe.style.top = `${y > 210 ? y - 200 : y + 60}px`;
++  }
++
++  glass.addEventListener('pointerdown', e => {
++    if (e.pointerType === 'mouse' && e.button !== 0) return;               // the wheel button moves the view, as always
++    e.stopPropagation(); e.preventDefault();
++    try { glass.setPointerCapture(e.pointerId); } catch { /* fine */ }
++    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
++    if (fingers.size === 2) {
++      if (drag) { shiftBox(0, 0); drag = null; }
++      loupe.hidden = true;
++      const [a, b] = [...fingers.values()], v = app.viewer.view, r = stage.getBoundingClientRect();
++      pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2 - r.left, y: (a.y + b.y) / 2 - r.top, scale: v.scale, tx: v.tx, ty: v.ty };
++    } else if (fingers.size === 1) { drag = { x: e.clientX, y: e.clientY, p: app.viewer.toPage(e.clientX, e.clientY), touch: e.pointerType !== 'mouse', moved: false }; if (hand.mode === 'points' && drag.touch) showLoupe(e); }
++  });
++  glass.addEventListener('pointermove', e => {
++    if (!fingers.has(e.pointerId)) return;
++    e.stopPropagation();
++    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
++    if (pinch && fingers.size >= 2) {
++      const [a, b] = [...fingers.values()], r = stage.getBoundingClientRect(), k = Math.hypot(a.x - b.x, a.y - b.y) / Math.max(1, pinch.d), x = (a.x + b.x) / 2 - r.left, y = (a.y + b.y) / 2 - r.top, s = pinch.scale * k;
++      app.viewer.setView({ scale: s, tx: x - ((pinch.x - pinch.tx) / pinch.scale) * s, ty: y - ((pinch.y - pinch.ty) / pinch.scale) * s });
++      return;
++    }
++    if (!drag) return;
++    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 5) drag.moved = true;
++    if (hand.mode === 'move' && drag.moved) { const q = app.viewer.toPage(e.clientX, e.clientY); shiftBox(q.x - drag.p.x, q.y - drag.p.y); } else if (hand.mode === 'points' && drag.touch) showLoupe(e);
++  });
++  const lift = e => {
++    if (!fingers.delete(e.pointerId)) return;
++    e.stopPropagation();
++    if (pinch) { if (fingers.size < 2) { pinch = null; drag = null; app.viewer.settle(); } return; }
++    const d = drag; drag = null; loupe.hidden = true;
++    if (!d || !hand || e.type === 'pointercancel') return hand && shiftBox(0, 0);
++    const q = app.viewer.toPage(e.clientX, e.clientY);
++    if (hand.mode === 'points') return tapPoint(q);
++    if (d.moved) { hand.back.push({ m: hand.m.slice(), pairs: [], half: null }); const m = hand.m.slice(); m[4] += q.x - d.p.x; m[5] += q.y - d.p.y; hand.said = ''; lay(m); clickIn(); }
++  };
++  glass.addEventListener('pointerup', lift);
++  glass.addEventListener('pointercancel', lift);
++  document.addEventListener('keydown', e => {
++    if (!hand || e.target.closest('input, textarea')) return;
++    const by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
++    if (by) { const k = (e.shiftKey ? 10 : 1) / app.viewer.view.scale, m = hand.m.slice(); m[4] += by[0] * k; m[5] += by[1] * k; lay(m); } else if (e.key === 'Enter') endHand(true); else if (e.key === 'Escape') endHand(false); else if (e.key === 'z' && (e.ctrlKey || e.metaKey)) undoHand(); else return;
++    e.preventDefault(); e.stopImmediatePropagation();
++  }, true);
++
++  // ---- what changed ------------------------------------------------------------------------------
++  /** Grey for what both have, blue for only this drawing, red for only the overlay: the comparison, with the place found for the overlay. */
++  async function setChanges(on) {
++    const l = cur();
++    changes = !!on && !!l;
++    if (changes) { const pdf = await pdfOf(l), sizes = new Map(); for (const [p, at] of Object.entries(l.pages)) { const o = await read(pdf, at.page); sizes.set(Number(p), { page: at.page, m: matrixOf(at, o.w, o.h) }); } app.viewer.setCompare(pdf, i => sizes.get(i) || null); } else app.viewer.setCompare(null);
++    dress(); paint();
++  }
++
++  // ---- the bar --------------------------------------------------------------------------------------
++  const bar = h('div', { id: 'overbar', class: 'stage-ui', hidden: true, role: 'group', 'aria-label': 'Overlay' });
++  stage.append(bar);
++  const btn = (name, label, onclick, extra = {}) => h('button', { class: 'tb', 'aria-label': label, title: label, html: `${name ? icon(name, 22) : ''}<span>${label}</span>`, onclick, ...extra });
++  const only = (name, label, onclick, extra = {}) => h('button', { class: 'tb icon', 'aria-label': label, title: label, html: icon(name, 22), onclick, ...extra });
++  const verdict = at => !at ? ['warn', 'Not on this sheet'] : at.by === 'hand' ? ['', 'Placed by hand'] : at.sure === 2 ? ['good', at.votes >= 6 ? `Lined up: ${at.votes} words and the lines agree` : 'Lined up by its lines'] : at.sure === 1 ? ['warn', `Lined up by ${at.votes} words only. Check it.`] : ['warn', 'Could not line this up. Do it by hand.'];
++
++  function paint() {
++    const list = layers(), l = cur();
++    bar.hidden = !list.length;
++    stage.classList.toggle('overlaid', !!list.length);
++    bar.textContent = '';
++    if (!l) return;
++    if (hand) {
++      const s = step();
++      bar.append(h('div', { class: 'over-say', role: 'status' }, h('b', {}, s ? say[s] : 'Drag to move the overlay'), s ? null : h('span', {}, hand.said || (matchMedia('(pointer: coarse)').matches ? 'Two fingers move the page. It clicks in when the lines meet.' : 'It clicks in when the lines meet. Arrow keys nudge it; the wheel zooms.'))),
++        h('div', { class: 'over-do' },
++          h('div', { class: 'seg' }, h('button', { 'aria-pressed': String(hand.mode === 'move'), onclick: () => { hand.mode = 'move'; hand.half = null; hand.pairs = []; paint(); showMarks(); } }, 'Drag'), h('button', { 'aria-pressed': String(hand.mode === 'points'), onclick: () => { hand.mode = 'points'; hand.half = null; hand.pairs = []; paint(); showMarks(); } }, 'Match points')),
++          only('undo', 'Undo', undoHand, { disabled: !hand.back.length }), h('button', { class: 'tb', onclick: () => endHand(false) }, 'Cancel'), h('button', { class: 'tb primary', onclick: () => endHand(true) }, 'Done')));
++      return;
++    }
++    const at = placeOf(l), [kind, text] = l.gone ? ['warn', 'Its PDF is no longer on this device'] : l.busy ? ['', l.busy] : verdict(at);
++    const chips = h('div', { class: 'over-chips' }, list.map(x => h('button', {
++      class: 'over-chip', 'aria-pressed': String(x.on), 'aria-current': String(x === l), 'aria-label': `${short(x.name)}: ${x.on ? 'on' : 'off'}`, title: x === l || list.length === 1 ? 'Tap to switch it on or off' : 'Tap to choose it',
++      onclick: () => { if (x === cur()) toggle(x); else { picked = x.id; paint(); } },
++    }, h('span', { class: 'sw', style: `--c:${x.color || '#111'}` }), h('b', {}, short(x.name)))));
++    const fade = h('input', { type: 'range', min: 10, max: 100, step: 5, value: Math.round(l.fade * 100), 'aria-label': 'How strong the overlay is' });
++    fade.addEventListener('input', () => { l.fade = fade.value / 100; boxFor(l).box.style.opacity = l.fade; save(); });
++    bar.append(h('div', { class: 'over-say', role: 'status' }, chips, h('span', { class: changes ? '' : kind }, changes ? [h('i', { style: '--c:#2563eb' }), 'only in this drawing ', h('i', { style: '--c:#dc2626' }), 'only in the overlay'] : text)),
++      h('div', { class: 'over-do' }, changes ? null : h('label', { class: 'over-fade' }, h('span', {}, 'Fade'), fade),
++        l.gone || l.busy ? null : at ? btn('snip', 'Line up', e => lineUpPop(l, e.currentTarget)) : btn('snip', 'Lay it on this sheet', () => nextPage(l)),
++        only('more', 'Overlay options', e => options(l, e.currentTarget)), only('close', 'Take the overlay off', () => remove(l))));
++  }
++  function toggle(l) { l.on = !l.on; save(); if (changes) { setChanges(false); return; } dress(); paint(); if (l.on) drawAll(l); }
++  function lineUpPop(l, a) {
++    const go = f => () => { app.ui.closePop(); f(); };
++    app.ui.openPop(a, h('div', { class: 'over-pop' },
++      h('button', { class: 'choice', onclick: go(() => byHand(l, 'points')) }, h('b', {}, 'Match points'), h('span', {}, 'Tap a corner on each: one pair moves it, two set size and turn as well.')),
++      h('button', { class: 'choice', onclick: go(() => byHand(l, 'move')) }, h('b', {}, 'Drag it'), h('span', {}, 'Slide it over with a finger or the mouse.')),
++      h('button', { class: 'choice', onclick: go(() => fitOn(l, placeOf(l).page)) }, h('b', {}, 'Line up by itself again'), h('span', {}, 'By the words and lines both sheets have.'))));
++  }
++  function options(l, a) {
++    const st = state(), re = () => { app.ui.closePop(); dress(); paint(); save(); }, sw = (c, name) => h('button', { class: 'chip swatch', 'aria-label': name, title: name, 'aria-pressed': String(l.color === c), onclick: () => { recolour(l, c); re(); } }, h('span', { class: c ? 'sw' : 'sw mixed', style: c ? `--c:${c}` : null }));
++    const pale = h('input', { type: 'range', min: 10, max: 100, step: 5, value: Math.round((st.pale ?? 1) * 100), 'aria-label': 'How strong this drawing is' });
++    pale.addEventListener('input', () => { st.pale = pale.value / 100; dress(); save(); });
++    const row = (t, ...k) => h('div', { class: 'over-row' }, h('span', {}, t), ...k), seg = (opts, val, set) => h('div', { class: 'seg' }, opts.map(([v, t]) => h('button', { 'aria-pressed': String(v === val), onclick: () => { set(v); re(); } }, t)));
++    app.ui.openPop(a, h('div', { class: 'over-pop' },
++      h('div', { class: 'pop-grid' }, sw(null, 'Its own colours'), COLORS.filter(([c]) => c !== '#ffffff').map(([c, n]) => sw(c, n))),
++      row('Lies', seg([[true, 'Under the lines'], [false, 'On top']], l.under, v => { l.under = v; })),
++      row('This drawing', pale),
++      row('Show', seg([[false, 'Overlay'], [true, 'What changed']], changes, v => setChanges(v))),
++      h('div', { class: 'over-row wrap' },
++        h('button', { class: 'btn slim', onclick: async () => { app.ui.closePop(); const pdf = await pdfOf(l); choosePage({ name: l.name, key: l.key, pdf }, null, i => fitOn(l, i)); } }, 'Another page'),
++        layers().length > 1 ? h('button', { class: 'btn slim', onclick: () => { const list = st.layers, i = list.indexOf(l); list.splice(i, 1); list.splice(i ? i - 1 : list.length, 0, l); re(); } }, 'Move up') : null,
++        h('button', { class: 'btn slim', onclick: () => { app.ui.closePop(); start(); } }, 'Add another PDF'),
++        h('button', { class: 'btn slim', onclick: () => { app.ui.closePop(); exportPage(); } }, 'Export with overlay'))));
++  }
++  /** One colour to another is a wash over the ink; to or from its own colours needs the page drawn again. */
++  function recolour(l, c) {
++    const was = l.color; l.color = c;
++    if (!was || !c) return again(l);
++    const v = boxFor(l);
++    for (const k of [v.base, v.detail]) { const x = k.getContext('2d'); x.globalCompositeOperation = 'source-in'; x.fillStyle = c; x.fillRect(0, 0, k.width, k.height); x.globalCompositeOperation = 'source-over'; }
++  }
++  function remove(l) {
++    const st = state(), i = st.layers.indexOf(l);
++    if (changes) setChanges(false);
++    run++; try { if (task) task.cancel(); } catch { /* done */ }
++    st.layers.splice(i, 1);
++    if (!st.layers.length) app.doc.over = null; else drawAll();
++    dress(); paint(); app.saveNow().then(sweep).catch(() => {});
++    app.ui.toast(`${short(l.name)} taken off. Your drawing is as it was.`);
++  }
++  /** On a sheet the layer has no place on yet: find its page and line it up. */
++  async function nextPage(l) {
++    const pdf = await pdfOf(l);
++    if (pdf.numPages === 1) return fitOn(l, 0);
++    app.ui.busy('Looking for the sheet that fits…');
++    const best = await likeliest(pdf, l.key === 'self' ? app.doc.pageIndex : -1).finally(() => app.ui.busy(null));
++    if (!best.length || best[0].n < 5 || (best[1] && best[1].n > best[0].n * 0.7)) return choosePage({ name: l.name, key: l.key, pdf }, best.map(b => b.i), i => fitOn(l, i));
++    return fitOn(l, best[0].i);
++  }
++
++  // ---- in the PDF --------------------------------------------------------------------------------------
++  /** The sheet in view with what is laid over it, as an extra page behind it, or as a PDF of its own. */
++  async function build({ alone = false } = {}) {
++    const { addOverlayPage } = await import('./overlay-pdf.js'), L = app.PDFLib, i = app.doc.pageIndex, list = layers().filter(l => l.on && placeOf(l)).reverse();
++    const pdf = await loadDoc(L, await app.buildPdf({ flatten: false })), parts = [], srcs = new Map();
++    for (const l of list) {
++      if (!srcs.has(l.key)) srcs.set(l.key, l.key === 'self' ? pdf : await loadDoc(L, new Uint8Array(await store.loadFile(l.key))));
++      const at = placeOf(l), o = await read(await pdfOf(l), at.page);
++      parts.push({ src: srcs.get(l.key), index: at.page, m: matrixOf(at, o.w, o.h), colour: l.color, fade: l.fade, name: `Overlay: ${short(l.name)}` });
++    }
++    const { left } = addOverlayPage(L, pdf, i, parts, { at: i + 1, paleBase: state().pale ?? 1 });
++    if (alone) for (let k = pdf.getPageCount() - 1; k >= 0; k--) if (k !== i + 1) pdf.removePage(k);
++    return { bytes: await pdf.save(), left };
++  }
++  async function exportPage() {
++    app.ui.busy('Building PDF…');
++    try { const { bytes } = await build(); app.ui.deliver(bytes, app.exportName('with overlay'), 'application/pdf', 'The sheet with its overlay is the page after this one. Each overlay is a layer that Revu can switch off.'); } catch (e) { console.error(e); app.ui.alert('Export did not work', String(e.message)); } finally { app.ui.busy(null); }
++  }
++
++  // ---- opening, turning pages ------------------------------------------------------------------------------
++  app.on('doc', () => { endHand(false); forget(); changes = false; for (const v of live.values()) { v.box.remove(); blank(v.base); blank(v.detail); } live.clear(); picked = null; dress(); paint(); });
++  app.on('page', () => { if (hand) endHand(true); dress(); paint(); });
++  app.on('close', () => { endHand(false); forget(); for (const v of live.values()) v.box.remove(); live.clear(); paint(); });
++  const seeMarks = () => { if (hand) showMarks(); };
++  app.ui.addMore('revisions', { order: 8, icon: 'layers', title: 'Overlay another PDF', text: 'Lay one drawing over another, lined up by itself: a new background, another discipline, an older issue.', when: () => !!app.doc, onclick: start });
++  new ResizeObserver(() => stage.style.setProperty('--overbar', bar.hidden ? '0px' : `${bar.offsetHeight + 12}px`)).observe(bar);
++
++  app.overlay = {
++    start, add, drawn, byHand, endHand, tapPoint, build, setChanges, remove, fitOn, lay, toggle, recolour, stats, seeMarks, put, options, lineUpPop,
++    idle: () => new Promise(r => { const t = () => (busy ? setTimeout(t, 40) : r()); t(); }),
++    get layers() { return layers(); }, get hand() { return hand; }, get changes() { return changes; }, placeOf, matrixFor: async l => { const o = await read(await pdfOf(l), placeOf(l).page); return matrixOf(placeOf(l), o.w, o.h); },
++  };
++}
+diff --git a/app/js/store.js b/app/js/store.js
+index 6075706..5b8541e 100644
+--- a/app/js/store.js
++++ b/app/js/store.js
+@@ -42,6 +42,8 @@ export const loadFile = id => run(['files'], 'readonly', t => t.objectStore('fil
+ export const saveFile = (id, buffer) => run(['files'], 'readwrite', t => { t.objectStore('files').put(buffer, id); });
+ /** The pages and what is said about them together: never one without the other. */
+ export const saveBoth = (meta, buffer) => run(['docs', 'files'], 'readwrite', t => { t.objectStore('files').put(buffer, meta.id); t.objectStore('docs').put(meta); });
++/** Every key in the files store: the drawings by their id, and the PDFs laid over them ("over.…"). */
++export const fileKeys = async () => (await run(['files'], 'readonly', t => t.objectStore('files').getAllKeys())) || [];
+ export const removeDoc = id => run(['docs', 'files'], 'readwrite', t => {
+   t.objectStore('docs').delete(id);
+   t.objectStore('files').delete(id);
+diff --git a/app/js/viewer.js b/app/js/viewer.js
+index 44cf010..741ac9b 100644
+--- a/app/js/viewer.js
++++ b/app/js/viewer.js
+@@ -12,6 +12,29 @@ const invert = ([a, b, c, d, e, f]) => {
+   return [d / det, -b / det, -c / det, a / det, (c * f - d * e) / det, (b * e - a * f) / det];
+ };
+ 
++/**
++ * What two drawings have and have not in common, painted into the first (`d`, and `B`, are RGBA): grey for ink both have there,
++ * blue for ink only the first has, red for only the second. A line counts as had by both when the other has ink within a
++ * pixel of it, thinner or paler or not: another line weight, or a tenth of a point between the two, is not a change.
++ */
++export function changesOf(d, B, w, h) {
++  const n = w * h, p = new Uint8Array(n), q = new Uint8Array(n);
++  for (let i = 0, j = 0; j < n; i += 4, j++) {
++    if (d[i] + d[i + 1] + d[i + 2] < 765) p[j] = 255 - (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29 >> 8);
++    if (B[i] + B[i + 1] + B[i + 2] < 765) q[j] = 255 - (B[i] * 77 + B[i + 1] * 150 + B[i + 2] * 29 >> 8);
++  }
++  // The darkest within a pixel, but only for as long as it is needed: three rows at a time.
++  const near = (a, j, x, y) => { let m = a[j]; const l = x > 0, r = x < w - 1; if (l && a[j - 1] > m) m = a[j - 1]; if (r && a[j + 1] > m) m = a[j + 1]; for (const k of [y > 0 ? j - w : -1, y < h - 1 ? j + w : -1]) if (k >= 0) { if (a[k] > m) m = a[k]; if (l && a[k - 1] > m) m = a[k - 1]; if (r && a[k + 1] > m) m = a[k + 1]; } return m; };
++  for (let y = 0, j = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, j++, i += 4) {
++    const mine = p[j], theirs = q[j];
++    if (mine < 20 && theirs < 20) { d[i] = d[i + 1] = d[i + 2] = 255; continue; }
++    const added = mine >= 20 && near(q, j, x, y) < 24 ? mine : 0, gone = theirs >= 20 && near(p, j, x, y) < 24 ? theirs : 0, both = added || gone ? 0 : Math.max(mine, theirs);
++    d[i] = Math.max(0, 255 - both * 0.5 - added * 0.86 - gone * 0.12);
++    d[i + 1] = Math.max(0, 255 - both * 0.5 - added * 0.62 - gone * 0.86);
++    d[i + 2] = Math.max(0, 255 - both * 0.5 - added * 0.06 - gone * 0.86);
++  }
++}
++
+ /**
+  * `hooks.options(pdf)` gives extra settings for drawing a page of that PDF (layers off, single annotations hidden);
+  * `hooks.prepare(pdf, pageIndex)` is waited for just before a page is drawn.
+@@ -135,24 +158,19 @@ export function createViewer(els, onView, hooks = {}) {
+     const to = cmp.map ? cmp.map(pageIdx) : { page: cmp.pdf.numPages === 1 ? 0 : pageIdx };
+     if (!to || to.page < 0 || to.page >= cmp.pdf.numPages) return;
+     const op = await cmp.pdf.getPage(to.page + 1);
+-    if (to.dx || to.dy) at = { ...at, offsetX: (at.offsetX || 0) + (to.dx || 0) * at.scale, offsetY: (at.offsetY || 0) + (to.dy || 0) * at.scale };
++    let how = null;                       // `m`: the overlay's page as displayed → this page, for sheets that are turned or of another size
++    if (to.m) { const [a, b, c, d, e, f] = to.m, k = at.scale; how = [a * k, b * k, c * k, d * k, e * k + (at.offsetX || 0), f * k + (at.offsetY || 0)]; }
++    else if (to.dx || to.dy) at = { ...at, offsetX: (at.offsetX || 0) + (to.dx || 0) * at.scale, offsetY: (at.offsetY || 0) + (to.dy || 0) * at.scale };
+     const off = document.createElement('canvas');
+     off.width = canvas.width; off.height = canvas.height;
+     const octx = off.getContext('2d', { alpha: false, willReadFrequently: true });
+     octx.fillStyle = '#fff';
+     octx.fillRect(0, 0, off.width, off.height);
+-    overTask = op.render({ canvas: off, canvasContext: octx, viewport: op.getViewport(at), ...options(cmp.pdf) });
++    overTask = op.render({ canvas: off, canvasContext: octx, viewport: op.getViewport(how ? { scale: 1 } : at), ...(how ? { transform: how } : {}), ...options(cmp.pdf) });
+     await overTask.promise;
+     if (other !== cmp) return;
+     const A = ctx.getImageData(0, 0, canvas.width, canvas.height), B = octx.getImageData(0, 0, off.width, off.height).data, d = A.data;
+-    for (let i = 0; i < d.length; i += 4) {
+-      const mine = 255 - (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114), theirs = 255 - (B[i] * 0.299 + B[i + 1] * 0.587 + B[i + 2] * 0.114);
+-      if (mine < 20 && theirs < 20) { d[i] = d[i + 1] = d[i + 2] = 255; continue; }
+-      const both = Math.min(mine, theirs), added = mine - both, gone = theirs - both;
+-      d[i] = Math.max(0, 255 - both * 0.5 - added * 0.86 - gone * 0.12);
+-      d[i + 1] = Math.max(0, 255 - both * 0.5 - added * 0.62 - gone * 0.86);
+-      d[i + 2] = Math.max(0, 255 - both * 0.5 - added * 0.06 - gone * 0.86);
+-    }
++    changesOf(d, B, canvas.width, canvas.height);
+     ctx.putImageData(A, 0, 0);
+   }
+ 
+@@ -192,6 +210,7 @@ export function createViewer(els, onView, hooks = {}) {
+     base.width = off.width; base.height = off.height;
+     base.getContext('2d').drawImage(off, 0, 0);
+     layer.classList.remove('loading');
++    if (hooks.drawn) hooks.drawn('base', { page: pageIdx, s, x0: 0, y0: 0, x1: W, y1: H });
+     settle(0);
+   }
+ 
+@@ -199,7 +218,7 @@ export function createViewer(els, onView, hooks = {}) {
+     const my = gen;
+     if (!page) return;
+     const d = dpr(), want = view.scale * d;
+-    if (want <= baseScale * 1.08) { detail.style.display = 'none'; return; }
++    if (want <= baseScale * 1.08) { detail.style.display = 'none'; if (hooks.drawn) hooks.drawn('none', null); return; }
+     const s0 = stageSize();
+     const padX = (s0.w / view.scale) * 0.2, padY = (s0.h / view.scale) * 0.2;
+     const x0 = clamp(-view.tx / view.scale - padX, 0, W), x1 = clamp((s0.w - view.tx) / view.scale + padX, 0, W);
+@@ -226,6 +245,7 @@ export function createViewer(els, onView, hooks = {}) {
+       left: `${(x0 / W) * 100}%`, top: `${(y0 / H) * 100}%`,
+       width: `${((x1 - x0) / W) * 100}%`, height: `${((y1 - y0) / H) * 100}%`,
+     });
++    if (hooks.drawn) hooks.drawn('detail', { page: pageIdx, s, x0, y0, x1, y1 });
+   }
+ 
+   /** Call when the view has stopped moving: sharpens the visible area. */
+@@ -243,6 +263,7 @@ export function createViewer(els, onView, hooks = {}) {
+     W = rec.w; H = rec.h;
+     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+     detail.style.display = 'none';
++    if (hooks.drawn) hooks.drawn('page', { page: index });
+     layer.classList.add('loading');
+     base.width = base.height = 1;
+     fit();
