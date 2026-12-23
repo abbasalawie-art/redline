@@ -31,6 +31,7 @@ import { initLegend } from './legend.js';
 import { initCarry } from './carry.js';
 import { initExtPics } from './ext-pics.js';
 import { initRevuPanel } from './revu-panel.js';
+import { initDesktop } from './desktop.js';
 
 const VERSION = '0.6.1';
 const asset = p => new URL(p, import.meta.url).href;
@@ -162,9 +163,10 @@ const metaOf = () => ({
 });
 let held = null;          // a drawing whose stored copy is newer than what is on screen (a backup is coming in): not to be written over
 app.holdSave = id => { held = id; };
+/** Keep the drawing as it stands. False if it could not be written; it never rejects. */
 function saveNow() {
   clearTimeout(saveTimer);
-  return app.doc && app.doc.id !== held ? store.saveDoc(metaOf()).catch(err => console.warn('autosave', err)) : Promise.resolve();
+  return app.doc && app.doc.id !== held ? store.saveDoc(metaOf()).then(() => true, err => { console.warn('autosave', err); return false; }) : Promise.resolve(true);
 }
 const scheduleSave = () => { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); };
 app.saveSoon = scheduleSave;
@@ -759,6 +761,7 @@ app.openBytes = (name, bytes, { handle = null, modified = 0 } = {}) => inTurn(as
   } catch (e) {
     console.error(e);
     app.ui.alert('That file would not open', e && e.name === 'PasswordException' ? 'A password is needed to open it.' : 'It may not be a PDF, or it may be damaged.');
+    return false;
   } finally { app.ui.busy(null); }
 });
 
@@ -769,6 +772,7 @@ async function openStoredNow(id, handle = null, { replaced = false } = {}) {
     const [meta, buf] = await Promise.all([store.getDoc(id), store.loadFile(id)]);
     if (!meta || !buf) throw new Error('missing');
     if (handle) meta.handle = handle;
+    else if (meta.handle && !(await app.files.answers(meta.handle))) meta.handle = null;        // Save then asks where
     await showDoc(meta, new Uint8Array(buf));
     if (handle) saveNow();
   } catch (e) {
@@ -904,6 +908,7 @@ async function start() {
   initToolsets(app);
   initLegend(app);
   initCarry(app);
+  initDesktop(app);
   app.ui.refresh();
 
   $('file').addEventListener('change', async e => {
@@ -982,4 +987,4 @@ function keepUpToDate() {
     if (pick === 0) swap();
   });
 }
-start();
+app.started = start();          // over when the last drawing, or the start page, is up

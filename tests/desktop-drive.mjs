@@ -1,7 +1,7 @@
 // Runs a script inside the page of a running Redline.exe, through the debugging port that tests/desktop-test.ps1 opened
 // (WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=N; the program itself never opens one).
 //
-//   node tests/desktop-drive.mjs --port N <script.js> [--shots <folder>] [--timeout s] [--bare] [--arg text]
+//   node tests/desktop-drive.mjs --port N <script.js> [--shots <folder>] [--timeout s] [--bare]
 //   node tests/desktop-drive.mjs --live <folder> --port N --pfx <file> [--say <file>]
 //
 // The first is the body of an async function, as in tests/drive.mjs. It is given:
@@ -11,7 +11,6 @@
 //   shot(name)     saves a picture of the page to <folder>/<name>.png
 //   cdp(name, {})  a command of the debugging protocol: real key presses and clicks
 //   wait(ms), until(fn, ms)   until: tries fn until it gives something true
-//   arg            the text after --arg
 // --bare does not wait for the app and passes no `app`. Exit code 1 if anything failed.
 //
 // The second plays the app's own address on this PC, with a certificate of its own, so that the tests never touch the live site.
@@ -41,11 +40,18 @@ if (args.includes('--live')) {
     r.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'max-age=600' }).end(fs.readFileSync(f));
   }).listen(port, '127.0.0.1', () => console.log('listening'));
 } else {
-  const file = args.find((a, i) => !a.startsWith('--') && !['--port', '--shots', '--timeout', '--arg'].includes(args[i - 1]));
+  const file = args.find((a, i) => !a.startsWith('--') && !['--port', '--shots', '--timeout'].includes(args[i - 1]));
   const limit = Number(opt('--timeout', 60)) * 1000, shots = opt('--shots', '.');
-  let failed = 0;
-  const end = () => { console.log(failed ? `${failed} FAILED` : 'all good'); process.exit(failed ? 1 : 0); };
-  setTimeout(() => { failed++; console.log(`FAIL  gave up after ${limit / 1000} s`); end(); }, limit);
+  let failed = 0, ws = null, over = false;
+  const end = () => {
+    if (over) return;
+    over = true;
+    console.log(failed ? `${failed} FAILED` : 'all good');
+    process.exitCode = failed ? 1 : 0;
+    if (ws) ws.close();
+    setTimeout(() => process.exit(), 300).unref();
+  };
+  setTimeout(() => { if (over) return; failed++; console.log(`FAIL  gave up after ${limit / 1000} s`); end(); }, limit).unref();
   try {
     let target = null;
     for (let i = 0; i < 100 && !target; i++) {
@@ -53,12 +59,12 @@ if (args.includes('--live')) {
       if (!target) await wait(150);
     }
     if (!target) throw new Error('no page behind that port');
-    const ws = new WebSocket(target.webSocketDebuggerUrl);
+    ws = new WebSocket(target.webSocketDebuggerUrl);
     await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
     let id = 0;
     const waiting = new Map();
     const send = (method, params = {}) => new Promise((res, rej) => { const n = ++id; waiting.set(n, { res, rej }); ws.send(JSON.stringify({ id: n, method, params })); });
-    ws.onclose = () => { failed++; console.log('FAIL  the page went away'); end(); };
+    ws.onclose = () => { if (over) return; failed++; console.log('FAIL  the page went away'); end(); };
     ws.onmessage = async e => {
       const m = JSON.parse(e.data);
       if (m.id) { const w = waiting.get(m.id); waiting.delete(m.id); if (m.error) w.rej(new Error(m.error.message)); else w.res(m.result); return; }
@@ -79,6 +85,11 @@ if (args.includes('--live')) {
     await send('Page.enable');
     await send('Runtime.addBinding', { name: '__desk' });
     const bare = args.includes('--bare');
+    // The first page may still make way for another one: the program changes over to its own files when there is no connection.
+    for (let i = 0, up = bare; i < 300 && !up; i++) {
+      try { up = (await send('Runtime.evaluate', { expression: '!!(window.redline && window.redline.viewer && window.redline.files)' })).result.value; } catch { /* just now changing */ }
+      if (!up) await wait(100);
+    }
     const expression = `(async () => {
       const wait = ms => new Promise(r => setTimeout(r, ms));
       const until = async (fn, ms = 10000) => { for (const t = Date.now(); Date.now() - t < ms; await wait(50)) { const v = await fn(); if (v) return v; } return null; };
@@ -90,7 +101,7 @@ if (args.includes('--live')) {
       const log = (...a) => say({ text: a.map(show).join(' ') });
       const ok = (cond, what) => { say({ text: (cond ? 'ok    ' : 'FAIL  ') + what, fail: !cond }); return !!cond; };
       const shot = name => ask({ shot: name }), cdp = (method, params = {}) => ask({ method, params });
-      const app = window.redline, arg = ${JSON.stringify(opt('--arg', ''))};
+      const app = window.redline;
 ${fs.readFileSync(path.resolve(file), 'utf8')}
     })()`;
     const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true });

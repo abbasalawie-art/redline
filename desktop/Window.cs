@@ -159,7 +159,7 @@ namespace Redline
             web.NavigationStarting += Navigating;
             web.ContentLoading += delegate { if (stage == Stage.Asking) Wait(Stage.Loading, 90); };
             web.NavigationCompleted += Navigated;
-            web.FrameNavigationStarting += delegate(object o, CoreWebView2NavigationStartingEventArgs e) { if (!FrameMay(e.Uri)) { e.Cancel = true; Elsewhere(e.Uri, e.IsUserInitiated); } };
+            web.FrameNavigationStarting += delegate(object o, CoreWebView2NavigationStartingEventArgs e) { if (!FrameMay(e.Uri)) { e.Cancel = true; Elsewhere(e.Uri, false); } };          // the app has no links in frames: whatever wants out there was not clicked
             web.NewWindowRequested += delegate(object o, CoreWebView2NewWindowRequestedEventArgs e) { e.Handled = true; Elsewhere(e.Uri, e.IsUserInitiated); };
             web.LaunchingExternalUriScheme += delegate(object o, CoreWebView2LaunchingExternalUriSchemeEventArgs e) { e.Cancel = true; Elsewhere(e.Uri, e.IsUserInitiated); };
             web.PermissionRequested += Permission;
@@ -314,7 +314,7 @@ namespace Redline
                 || k == CoreWebView2PermissionKind.MultipleAutomaticDownloads           // several exports one after another
                 || k == CoreWebView2PermissionKind.PersistentStorage);                  // Windows is not to clear the drawings when the disk runs full
             e.State = yes ? CoreWebView2PermissionState.Allow : CoreWebView2PermissionState.Deny;
-            e.SavesInProfile = false;
+            e.SavesInProfile = yes && k == CoreWebView2PermissionKind.PersistentStorage;       // this one counts only while it is on record; the others are asked for each time
             e.Handled = true;
             if (!yes) Log.Write("refused: " + k);
         }

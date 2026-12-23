@@ -17,6 +17,8 @@
     host.addEventListener('message', async e => {
       const m = e.data;
       if (m.type === 'open') {
+        // The drawing of the last time is still being opened: it would land on top of these.
+        for (let i = 0; i < 200 && !app.doc && document.getElementById('home').hidden; i++) await new Promise(r => setTimeout(r, 50));
         for (const f of [...(e.additionalObjects || [])]) try { await app.files.openHandle(f); } catch { m.refused.push(f.name); }
         if (m.refused.length) app.ui.alert('Not everything could be opened', `${m.refused.join(', ')}.`);
       } else if (m.type === 'closing') {

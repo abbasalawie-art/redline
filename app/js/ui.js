@@ -464,6 +464,7 @@ export function initUI(app) {
   /** Hand a finished file to the user: the iOS share sheet where there is one, a download otherwise. */
   function deliver(bytes, name, mime, note, onDone = null) {
     const file = new File([bytes], name, { type: mime });
+    if (app.desktop) return app.desktop.save(file, onDone);          // the Windows program: its own "Save as" window
     const size = file.size;
     const canShare = !!(navigator.canShare && navigator.canShare({ files: [file] }));
     const share = async () => {
@@ -520,6 +521,7 @@ export function initUI(app) {
       h('button', { class: 'big', html: `${icon('plus')}<span>Open a PDF</span>`, onclick: () => app.files.openPicker() }),
       h('h2', {}, 'On this device'),
       docs.length ? list : h('div', { class: 'empty' }, 'Nothing here yet. PDFs you open are kept on this device with their markups, so they are ready when there is no signal.'),
+      !docs.length && app.desktop ? h('div', { class: 'empty' }, app.desktop.note) : null,
       h('button', { class: 'home-link', onclick: () => app.backup.open() }, 'Back up or restore everything on this device'),
       ios && !standalone ? h('div', { class: 'note', html: '<b>Install it:</b> tap the Share button in Safari, then <b>Add to Home Screen</b>. Redline then opens full screen and works offline.' }) : null));
   }

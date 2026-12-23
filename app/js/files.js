@@ -10,8 +10,9 @@ export function initFiles(app) {
   /** Open the file behind a handle, remembering the handle so Save can write to it. */
   async function openHandle(handle) {
     const file = await handle.getFile(), bytes = new Uint8Array(await file.arrayBuffer());
-    await app.openBytes(file.name, bytes, { handle, modified: file.lastModified });
+    const opened = await app.openBytes(file.name, bytes, { handle, modified: file.lastModified });
     app.sawFile(handle, bytes, file.lastModified);
+    return opened;
   }
 
   async function openPicker() {
@@ -31,11 +32,21 @@ export function initFiles(app) {
     return (await handle.requestPermission(opts)) === 'granted';
   }
 
-  let saving = false;
+  /**
+   * Does a link to a file, kept from the last time, still lead anywhere? Chrome, Edge and WebView2 give none back for a file under AppData, such as a
+   * PDF opened from a mail: the link then never answers, and a drawing that holds it can no longer be stored.
+   */
+  const answers = handle => Promise.race([
+    handle.queryPermission ? handle.queryPermission().then(() => true, () => true) : true,
+    new Promise(res => setTimeout(res, 1500, false)),
+  ]);
+
+  let saving = false, writing = Promise.resolve();
+  const save = how => (saving ? writing : (writing = write(how)));
   /** Write the drawing, with its markups still editable, into its own file. `as` asks where. */
-  async function save({ as = false } = {}) {
+  async function write({ as = false } = {}) {
     const doc = app.doc;
-    if (!doc || saving) return;
+    if (!doc) return;
     if (app.editing) app.commitEdit();
     app.tools.cancelPending();
     if (!canPick) return app.ui.exportSheet();
@@ -85,5 +96,6 @@ export function initFiles(app) {
     });
   }
 
-  app.files = { canPick, openPicker, openHandle, save };
+  // idle: when a Save that is running is over, however it ends. The Windows program does not close before that.
+  app.files = { canPick, openPicker, openHandle, save, answers, idle: () => writing.catch(() => {}) };
 }

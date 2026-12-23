@@ -83,7 +83,7 @@ namespace Redline
             {
                 List<string> files = new List<string>();
                 string line;
-                while (!string.IsNullOrEmpty(line = from.ReadLine()) && files.Count < Files.Most + 1) files.Add(line);
+                while (!string.IsNullOrEmpty(line = from.ReadLine()) && files.Count < 1000) files.Add(line);
                 to.WriteLine(window.OpenFiles(files) ? "ok" : "closing");
             }
             else if (word == "quit") to.WriteLine(window.Quit() ? "closing" : "stays");
