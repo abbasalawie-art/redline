@@ -1,6 +1,6 @@
 # Redline: the new interface, for the builders
 
-The pictures in this folder are the target; this text says what they cannot show. Where the two differ, the text wins.
+The pictures in this folder are the target; this text says what they cannot show. Where the two differ, the text wins. Files, owners, interfaces and events are in the plan (11).
 
 | File | Shows |
 |---|---|
@@ -83,7 +83,7 @@ New `app/js/layout.js`, the only place that decides. It sets `document.documentE
 - else `pad` if `matchMedia('(pointer: coarse)')`
 - else `pc`
 
-It is worked out again on resize, turning and change of the pointer. `?look=pc|pad|phone` overrides it, for trying things out. It gives `app.look` (`{ name, pc, pad, phone, tall }`; `tall` = higher than wide) and `app.emit('look')`. CSS keys on `[data-look=…]`; new rules do not use width queries for the choice of layout. The two present ones in `layers.js:214` and `sheets.js:10` read `app.look.phone` instead (a phone lying down is a phone).
+The size is that of `#app`, not of the window. It is worked out again on resize, turning and change of the pointer. While a text field has the cursor the look is not worked out again because of the height; it is when the field is left. `?look=pc|pad|phone` overrides it, for trying things out. It gives `app.look` (`{ name, pc, pad, phone, tall }`; `tall` = higher than wide) and `app.emit('look')`. CSS keys on `[data-look=…]`; new rules do not use width queries for the choice of layout. In step 1 every width query that chooses a layout becomes `[data-look=phone]`: `app.css` 389, 392, 454, 517, 521, 551, 626, 630, `revu-panel.css` 43 and 47, `toolsets.css` 8, and `layers.js:214`, `sheets.js:10` read `app.look.phone`. (389 is the other way round: it is for every look but the phone.) Queries for hover, colour scheme and motion stay. A phone lying down is a phone.
 
 **The PC look must work at 1180 x 820**: that is the size, with a mouse, that the tests run at.
 
@@ -111,6 +111,7 @@ status  30  #status
 | `#side` | left strip | new |
 | `#tabs` | file tabs | new |
 | `#stage` and all inside | the drawing | kept, untouched |
+| `#over` | the PDFs laid over the drawing, inside `#layer` below `#overlay` | new |
 | `#overbar` | overlay control (from the overlay trial) | new |
 | `#table` | markups table | new |
 | `#rail` | tools: strip, block or dock | kept |
@@ -155,13 +156,15 @@ Left to right on the PC (44 high, fields 28 high):
 4. The tool's own fields, in the space that is left: Shape (cloud, sketch), Fill opacity, Border, Scale (measuring tools), Counting + New count (count), Row, Turn, Mark colour (symbols), True size, Show size (sketch), Status (pin and any picked markup)
 5. At the right end: star (save as my own tool), Line up, Group, Copy, Delete. Grey until something is picked; Line up and Group need two
 
-`PROPS` in `ui.js` stays the only list of what applies to what; the bar draws the fixed places from it. The places in 3 that do not apply are drawn with class `.prop-off` and `disabled`, **not** `.prop`, because tests and `hands.js` look for `#props .prop`. All present classes inside `#props` stay (9). `app.emit('props', …)` goes on letting modules add fields.
+Nothing of 0.6 goes. With a markup picked, today's own actions (Edit, Note, Name, Add more, Calibrate, Check scale, Status, Read / History, Put it back, and what modules add on 'props') stay `.prop.act` in `.actions`, before Copy, with today's words as text or accessible name. Group reads Ungroup when what is picked is one group. The symbol in hand with its colour, New signature, the held tool-set tool (`.ts-held`) and My settings stand in place 4. The measured value of what is picked stands right after its name. What does not fit goes behind "More options", never away. On the phone all of these, the lock and the star are under "More options"; its short row (below) shows the first few as well.
+
+`PROPS` (today in `ui.js`, from step 1 in `props.js`) stays the only list of what applies to what; the bar draws the fixed places from it. The places in 3 that do not apply are drawn with class `.prop-off` and `disabled`, **not** `.prop`, because tests and `hands.js` look for `#props .prop`. All present classes inside `#props` stay (9). `app.emit('props', …)` goes on letting modules add fields.
 
 The first field is called Line where the thing also has a fill or a text colour, otherwise Colour (today's rule in `LABELS`).
 
 A click on a field opens today's choices in `#pop` under it. Width, Size and Opacity also change with the wheel over the field and with typing a number.
 
-**iPad** (50 high, 46 px targets): `#btn-undo`, `#btn-redo`, tool + lock, then only the fields that apply, star at the right. With something picked: Copy, Delete and "…" (Line up, Group, Edit) in place of the star. Open and Export are in the tab row. There is no Save button on the iPad: a web page cannot write back to the file there (today `#btn-save` is hidden for the same reason).
+**iPad** (50 high, 46 px targets): `#btn-undo`, `#btn-redo`, tool + lock, then only the fields that apply, star at the right. With something picked: Copy, Delete and "…" (Line up, Group, Edit) in place of the star. `+` (Open) and Export are in the tab row; `#btn-files` is the Files button of the strip. There is no Save button on the iPad: a web page cannot write back to the file there (today `#btn-save` is hidden for the same reason).
 
 **Phone**: `#props` is hidden while Select is in hand and nothing is picked. Otherwise 52 high: relatives as words (4.4), then snap (measuring and line tools only), colour, "More options". That button opens the rest **inside `#props`**, which then wraps upward to at most half the screen; the same button closes it. Picked: Edit, Status, Copy, Delete, colour, More.
 
@@ -200,25 +203,25 @@ Lying down (height <= 500): the dock is a column at the right, 62 wide, six plac
 
 ### 4.5 Left strip (`#side`)
 
-Files, Sheets, Layers, Symbols, Properties, Measurements, Find, a rule, **Overlay**; Settings at the bottom. PC: 36 x 36, tooltips. iPad: 58 x 54 with names (Measurements is "Measure" there). Each button opens its panel, or closes it if it is open; the open one is tinted. Overlay is a switch: no overlay yet: starts one; otherwise shows or hides all overlays, tinted while they show. The phone has no strip: these are in its menu.
+Files, Sheets, Layers, Symbols, Properties, Measurements, Find, a rule, **Overlay**; Settings at the bottom. PC: 36 x 36, tooltips. iPad: 58 x 54 with names (Measurements is "Measure" there; the names the code uses are in the plan). Each button opens its panel, or closes it if it is open; the open one is tinted. Overlay is a switch: no overlay yet: starts one; otherwise shows or hides all overlays, tinted while they show. The phone has no strip: these are in its menu.
 
 ### 4.6 File tabs (`#tabs`)
 
-PC 34 high above the drawing; iPad 48 high as the top row (menu button `#btn-more` 60 wide, tabs, `+`, Export at the right end). A tab: dot while `app.doc.dirty` (the same flag that lights Save today), name, cross (44 wide on touch). The name in the current tab is `#doc-name`. `+` opens the file picker. Too many: the row scrolls sideways and the current one is brought into view. Middle click closes.
+PC 34 high above the drawing; iPad 48 high as the top row (menu button `#btn-more` 60 wide, tabs, `+`, Export at the right end). A tab: dot while `app.doc.dirty` (the same flag that lights Save today), name, cross (44 wide on touch). The name in the current tab is `#doc-name`. `+` opens the file picker. Too many: the row scrolls sideways and the current one is brought into view. Middle click closes. When the current tab is closed, the one to its right shows, else the one to its left, else the start page (`#home`).
 
 - Tabs are kept in `prefs.tabs` (ids) and come back at the next start.
 - **Closing a tab asks nothing and loses nothing**: the drawing and its markups stay on the device, under Files. The first time, a short word: "Still under Files, with its markups."
 - Several PDFs dropped or picked at once open a tab each. A tool set (`.btx .bpx .redlinekit .json`) goes to Symbols as today.
 - Phone: no tabs. A tap on the heading opens Sheets; the menu has Files, with "Open now" above "On this device".
 
-Underneath stays **one `app.doc`**; `tabs.js` swaps what is behind it, as `round5/code/measure/tabs.js` tried: the drawing on screen plus two kept ready on the PC, plus one on touch; older ones are opened again from the store. View, sheet, undo and redo belong to each. Free a page's memory in `viewer.showPage` first (the trial names this as step one).
+Underneath stays **one `app.doc`**; `tabs.js` swaps what is behind it, as `round5/code/measure/patch-proto.py` tried: the drawing on screen plus two kept ready on the PC, plus one on touch; older ones are opened again from the store. View, sheet, undo and redo belong to each. The memory of a page is freed since 0.6.1.
 
 ### 4.7 Status bar (`#status`)
 
 | | PC 30 | iPad 44 | Press |
 |---|---|---|---|
 | Sheet | `#btn-prev` **E101** Lighting layout 2 of 6 `#btn-next` | the same; upright without the name | `#btn-pages` opens Sheets |
-| Zoom | - 97% + `#btn-fit` | 112% `#btn-fit`; upright only fit | the figure: 25 to 800 %, fit page, fit width, actual size |
+| Zoom | - 97% + `#btn-fit` | 112% `#btn-fit`; upright only fit | the figure: 25 to 800 %, fit page, fit width, actual size. 100 % is `viewer.actualSize()`: `Math.round(view.scale * 75)` % |
 | Prompt | tool name in 600, then **what comes next** | without the tool name | |
 | Snap | "Snap F3" and seven switches, 26 x 24, tinted when on | "Snap on" with the marks that are on; upright without marks | word: on or off. iPad: opens a list with the switch, the seven kinds and Level and upright |
 | Scale | Scale 1:50 | the same | opens Measurements |
@@ -228,7 +231,9 @@ Underneath stays **one `app.doc`**; `tabs.js` swaps what is behind it, as `round
 
 The **prompt** is `#hint` (same id, same `app.ui.hint()`), moved here on PC and iPad; on the phone it is a dark plate at the top left of the drawing. It says the next step, never the last one: "Click the first point.", "Click the second point. Tab for the next snap, Esc to stop.", "Drag a box, then tap for the note", "Tap each one. Done when finished.", "Slide to the second point, then lift". On touch say tap and lift, on the PC click. Today's `TIPS` and `.tip` texts in `ui.js` are the source; they leave the bar. `#toast` stays on the drawing.
 
-A state worth knowing takes the place of the snap word: "Reading lines…", "A picture, no lines to snap to". Unknown scale: "Scale not set" in `--danger`.
+`app.ui.hint(text)` shows a next step. `app.ui.hint(null)` goes back to the first prompt of the tool in hand; `#hint` is hidden only without a drawing, and on the phone also while Select is in hand and nothing was said. `#hint` holds the prompt alone; the tool name is an element beside it.
+
+A state worth knowing takes the place of the snap word: "Reading lines…", "A picture, no lines to snap to", and for `failed`: "The lines of this sheet could not be read". Unknown scale: "Scale not set" in `--danger`.
 
 ---
 
@@ -242,11 +247,13 @@ Seven kinds, in this order: Endpoint, Midpoint, Intersection, Centre, Quadrant, 
 - It catches the lines of this drawing and the markups on it, not those of an overlay (the trial reads `app.doc.pdf` only). While an overlay is on, the snap list says so: "Snaps to this drawing, not to the overlay."
 - F3 on or off (next match only while the Find bar is open, as the trial does). Tab: next snap near the cursor. Alt held: no snap. F8: Level and upright (`prefs.snap`, today's setting).
 - Keep the trial's click, click: a click at one end, the line follows, a click at the other. Dragging still works.
-- Drop the trial's floating `#snapbox`, `#snapswitch`, `#snapmore`; the status bar has the switches, filled from `KINDS`. `#snapmenu` becomes the iPad's list in `#pop`. Green `#0a8f3c` becomes `--snap`.
+- Drop the trial's floating `#snapbox`, `#snapswitch`, `#snapmore`; the status bar has the switches, filled from `app.snap.kinds`. `#snapmenu` becomes the iPad's list in `#pop`. Green `#0a8f3c` becomes `--snap`.
 
 ### 5.2 The live reading
 
 For Length, Run, Area, To scale while drawing or dragging an end: a white plate, 28 high (36 on touch), 1.5 px border and figures in the measure's colour, on the middle of the line and 8 px off it: **`□ 3.74 m □`**. The mark at each side is the kind of snap that end stands on, in green; **an end that is not on a snap has no mark**. That is the proof that the size was taken from the drawing. Run: total, ends of the last leg. Area: the area. Figures from `fmtLength` as today.
+
+While the plate or the magnifier shows, the draft (or the markup whose end is dragged) is drawn without its own figure. It comes back when the finger or the button is lifted.
 
 ### 5.3 Magnifier (touch)
 
@@ -269,13 +276,13 @@ Two or more: chips with colour and short name come before the name, the current 
 
 **Colours**: `INKS` in the trial becomes `['#ce5400', '#0891b2', '#db2777', '#16a34a']`. This drawing keeps its own colours. `changesOf` in `viewer.js`: same = grey, only here = `#0060be`, only in the overlay = `#ce5400`, instead of blue and red, because red is what the person marks up in. Both must hold as `multiply` on white.
 
-**Compare**: "What changed" replaces the menu line "Compare with another revision". `app.compare` and `#comparebar` stay in the code for `carry.js` and the tests (`layers`, `carry`, `on-top`, `report-more`); only the way in moves.
+**Compare**: The line "Compare with another revision" stays in `#btn-more` with its title and starts the overlay in What changed mode. In the PC menu Document the same entry is called "What changed". `app.compare` and `#comparebar` stay in the code for `carry.js` and the tests (`layers`, `carry`, `on-top`, `report-more`); only the way in is new.
 
 **Export**: a normal export leaves the overlay out and says so in the Export box ("The overlay is not in the file"), with a further choice there, "With the overlay".
 
 ### 5.5 What lies on the drawing
 
-`#btn-fit` floats only on the phone (46, bottom right). `#polybar`, `#carrybar`, `#comparebar`, `#findbar`, `#linkback`, `#layerchip` keep id, content and place, and take the new colours. They sit above `#overbar`, `#table` and the dock without extra work, because those are regions and not laid over the stage.
+On the phone `#btn-fit` floats (46, bottom right), and so do `#btn-prev` and `#btn-next` (46 each, a pair, bottom left; not when there is one sheet; not drawn in the pictures). `#polybar`, `#carrybar`, `#comparebar`, `#findbar`, `#linkback`, `#layerchip` keep id, content and place, and take the new colours. They sit above `#overbar`, `#table` and the dock without extra work, because those are regions and not laid over the stage.
 
 ---
 
@@ -286,7 +293,7 @@ Two or more: chips with colour and short name come before the name, the current 
 `openSheet(title, body, { wide, onClose, panel })` stays the one door, and `#sheet` stays its id and place in the page (a child of `body`).
 
 - **`panel: 'sheets'` on PC and iPad**: `#sheet[data-dock=side]`, fixed exactly over an empty grid column: `left: strip; top: under the bars; bottom: status; width: var(--panel-w)`. `#app[data-panel]` opens that column. No veil. `role="complementary"`.
-- **no `panel`, or any on the phone**: `data-dock=box`, as today: in the middle over a veil; on the phone from below.
+- **no `panel`, or any on the phone**: `data-dock=box`, as today: in the middle over a veil; on the phone from below. Except Layers: on the phone it stays today's `#layerpanel` on the lower half of the drawing, without a veil, and a switch never closes it.
 - A box opened while a panel is docked: move the panel's `.sheet-card` into a waiting element **in the same column** (it stays visible under the veil), remember its `onClose` and scroll place, and put it back when the box closes.
 
 **Three guards must change, or an open panel will jam the app** (found by reading):
@@ -299,7 +306,11 @@ Two or more: chips with colour and short name come before the name, the current 
 
 Give them `app.ui.boxOpen()`.
 
-**Closing.** `closeSheet()` closes whatever is open, as today (its many callers and the tests count on it). Add `closeSheet({ soft: true })`, which leaves a docked panel open, and use it where a pick in a panel should keep the panel: a sheet in Sheets, a match in Find, a symbol or saved tool in Symbols. On the phone soft closes as well. Esc closes a box; it does not close a panel.
+**Closing.** `closeSheet()` closes the box if one is open and gives the panel back. Only when no box is open does it close the docked panel. It never closes both. `closeSheet({ soft: true })` closes a box and never a docked panel; on the phone everything is a box, except Layers (above). `showDoc`, `openBytes` and every pick in a panel use soft. `openSheet` without `panel` never closes a docked panel; with `panel` it takes the place of the one that is open.
+
+`prefs.panel` is written only when the person opens or closes a panel (strip, key, menu row, x), never when code closes one. Esc in the empty field of a docked panel closes that panel; anywhere else Esc closes no panel.
+
+Code of a panel keeps its own elements in variables and does not look them up through `#sheet`, and asks `app.ui.panel === name`, not `!sheet.hidden`, because the panel is parked elsewhere while a box is open.
 
 ### 6.2 What is in each panel
 
@@ -330,13 +341,13 @@ Bar: Markups and how many | **All sheets / This sheet** | Filter (any word in th
 
 | Column | Width | From | |
 |---|---|---|---|
-| Subject | 122 | tool icon, `kindOf(m)` | |
+| Subject | 122 | tool icon, `app.report.kindOf(m)` | |
 | Sheet | 68 | `app.sheets.short` | |
-| Comments | rest | `wordsOf(m)`; count: its name; pin: note and "2 photos" | |
-| Measured | 92 | `measureRow`, right-aligned, DIN | |
-| Author | 104 | `author(m)` for those from the file (`report.js`), the name in Settings for own ones | |
-| Date | 158 | `m.made` | **own markups have none today**: set `made: 'D:YYYYMMDDHHmmSS+hh\'mm\''` where a markup is born (every `id: newId()` in `tools.js`, `kit.js`, `search.js`, `legend.js`). `pdf-export.js:375` already writes it. Older ones: empty |
-| Status | 116 | `m.review`, pins `statusOf`; with a sign, never colour alone | a click changes it |
+| Comments | rest | `app.report.wordsOf(m)`; count: its name; pin: note and "2 photos" | |
+| Measured | 92 | `app.report.measureRow`, right-aligned, DIN | |
+| Author | 104 | `app.report.authorOf(m)`, which already gives the name in Settings for own markups | |
+| Date | 158 | `m.made` | **own markups have none today**: step 1 sets it wherever a markup is born, a copy included, with `madeNow()` from `shapes.js`, which gives `D:YYYYMMDDHHmmSS+hh'mm'`. `pdf-export.js:375` already writes it. Older ones: empty |
+| Status | 116 | `app.statusFor(m)`, for pins and markups alike; with a sign, never colour alone | a click changes it (`app.setStatus`) |
 | Colour | 72 | 14 px square | |
 | Layer | 112 | `m.oc` | only markups that came from Revu carry one. Read only |
 
@@ -346,7 +357,7 @@ A click picks the markup and goes to it (sheet too); double click zooms to it; a
 
 ## 7. Right-click and hold
 
-New. `tools.js:702` prevents `contextmenu` today; keep that and open `#menu` instead. PC: right-click. Touch: hold still 0.5 s with Select (with a drawing tool, holding is the magnifier). Moving more than 8 px calls it off. Rows 28 on the PC, 44 on touch. It picks what it is opened on.
+New. `tools.js:702` prevents `contextmenu` today; that stays. `menu.js` has listeners of its own on `#stage` and opens `#menu`. PC: right-click. Touch: hold still 0.5 s with Select (with a drawing tool, holding is the magnifier). Moving more than 8 px calls it off. Rows 28 on the PC, 44 on touch. It picks what it is opened on.
 
 | On | Rows |
 |---|---|
@@ -355,13 +366,16 @@ New. `tools.js:702` prevents `contextmenu` today; keep that and open `#menu` ins
 | The sheet | Paste here · Text, Cloud+, Callout, Pin here · Measure from here (starts Length with its first point here, snapped) · Fit page · Layers, Drawing scale |
 | A link | Go there · Copy address |
 | A tab | Close, Close the others |
-| A sheet in the panel | Turn, Earlier, Later, Pull out, Delete |
+| A sheet in the panel | Turn, Earlier, Later, Pull out, Delete: for that sheet, not only for the one in view |
+| A row of the markups table | picks it, then the rows of a markup |
+
+Cloud+ here takes the tool and shows its prompt; the cloud itself has to be drawn.
 
 ---
 
 ## 8. Nothing is lost: today's "…" menu and buttons
 
-`app.ui.addMore(group, { order, icon, title, text, onclick, when })` stays, with one new optional field `menu: 'file' | 'edit' | 'view' | 'document' | 'markup' | 'measure' | 'help'`, and `key`. The PC menus and the touch list are built from the **same** entries.
+`app.ui.addMore` stays and gets new fields (they are in the plan). One entry can be both the line in `#btn-more` and a row in a PC menu: 'file', 'edit', 'view', 'document', 'markup', 'measure' or 'help'. There it can have another name and do another thing, as the table shows. The PC menus and the touch list are built from the **same** entries; what only the PC menus have (Undo, Copy, Zoom in) stays out of `#btn-more`.
 
 **`#btn-more` keeps opening `#sheet` with `.choice` rows and the very same titles**, in every look (tests press it, also at 1180 with a mouse, where the button itself is not shown). On touch it is the menu button.
 
@@ -374,7 +388,7 @@ New. `tools.js:702` prevents `contextmenu` today; keep that and open `#menu` ins
 | Show links on this page (only if there are any) | View > Links on this sheet | menu | menu |
 | Drawing scale | status bar; strip; Measure > Drawing scale | status bar, strip | menu; "More options" of a measuring tool |
 | Go on checking (n left) (only if so) | Document | menu | menu |
-| Compare with another revision | Document > What changed (overlay in that mode) | Overlay | menu |
+| Compare with another revision | Document > What changed (overlay in that mode) | Overlay; menu | menu |
 | Bring markups to a new revision | Document | menu | menu |
 | *new* Overlay another PDF | strip; Document | strip | menu |
 | Text to Word | File | menu | menu |
@@ -384,32 +398,38 @@ New. `tools.js:702` prevents `contextmenu` today; keep that and open `#menu` ins
 
 The rest of the PC menus: **File** Open, Save, Save as, Export, Flatten into a copy, Text to Word, Back up or restore, Settings. **Edit** Undo, Redo, Cut, Copy, Paste, Paste in place, Duplicate, Delete, Select all, Line up ›, Group, Ungroup, Order ›. **View** Fit page, Fit width, Actual size, Zoom in, Zoom out | each panel, Markups table | Overlay, Links on this sheet, Snaps ›, Level and upright. **Document** Next, Previous, First, Last sheet | Turn, Blank page, Add a PDF, Pull out, Delete page | Overlay another PDF, What changed, Bring markups, Go on checking. **Markup** the tools of groups 1 to 3 with their keys, Signature, Symbols, Markups table, Add legend, Excel, Site report. **Measure** Length, Run, Area, Count, To scale | Drawing scale, Measure something known, Check every sheet | Snaps ›. **Help** Keyboard shortcuts, version.
 
-Today's top bar: Files -> `#btn-files`: PC the Open button, iPad and phone the Files panel or page. Name -> tab. Page -> status bar (phone: heading). Undo, redo -> bar (phone: heading). List -> status bar (phone: heading). Save, Export -> PC bar, iPad tab row (phone: menu, first two rows).
+Today's top bar: Files -> `#btn-files`: PC the Open button, iPad the Files button of the strip, phone the menu. Name -> tab. Page -> status bar (phone: heading). Undo, redo -> bar (phone: heading). List -> status bar (phone: heading). Save -> PC bar (not on the iPad, 4.2). Export -> PC bar, iPad tab row. On the phone Files, Save and Export are the first rows of the menu.
 
 ---
 
 ## 9. Ids and classes that must survive
 
-The 26 scripts in `tests/features` find things by these. Keep them, wherever they now stand:
+The 27 scripts in `tests/features` find things by these. Keep them, wherever they now stand:
 
 - `#app #topbar #props #rail #stage[data-tool] #layer #base #detail #overlay #fields #found #marks #draft #sel #editor #btn-fit #hint #toast #home #pop #sheet #busy #busy-text #file #file-camera #file-photo #file-kit #file-merge`
 - `#btn-files #doc-name #btn-prev #btn-pages #page-label #btn-next #btn-undo #btn-redo #btn-list #btn-more #btn-save #btn-export`
 - `#polybar #comparebar #carrybar #linkback #links #landed #findbar #layerpanel #layerchip` and all `.lay-* .carry-* .lnk`
 - `#sheet h2 .sheet-head .sheet-body .sheet-card .choice b .rowbtn .seg.wide .btn .btn.primary .page-tile .page-tools .page-list .pages-find .sc-line .leg-row .leg-tick .logo-box .photo-pad .line-in .kit .sym .kit-bar`, `[aria-label="Close"]`
 - in `#props`: `.prop .act .act.danger .actions .prop-title .seg .rv .ts-held .leg-title`; `#pop button`, `#pop .chip`; `#leg-title #leg-counts #cal-len #rep-job #set-author #set-finger #set-snap`
+  - Fields stay direct children of `#props`. Groups are made with an empty `<i class="prop-rule">` between them, not with wrappers. The first child is always the block with tool or name and lock (`.prop-title`), in every look.
+  - The star keeps the text "Save", hidden from the eye only.
+  - `app.emit('props', { m, type, props, actions, act })` keeps its five fields and is emitted before `.actions` is put in. For several picked, and for Select with nothing picked, nothing is emitted, as today.
 - `[data-id] [data-handle] [data-rail] [data-page]`
 
 `#overlay` is the **markup SVG**. The PDF laid over the drawing is `#over`, its bar `#overbar`. Do not mix them up.
 
-**Checks that will have to change, because the place they check has changed** (known from reading; the run will tell the rest):
+**Checks that will have to change, because the place they check has changed** (known from reading; the run will tell the rest). Who may change which script is in the plan:
 
 | Check | Now |
 |---|---|
 | `sheets.js:61` text of `#page-label` | "E101 Ground floor… 1 of 3" (phone "E101", then "1 of 3") |
-| `first-use.js:108-118` file name fading out in the top bar | a tab row that is too full scrolls; `#btn-files` is still clear of `#btn-pages` |
+| `first-use.js:104-118` narrow `#app`; the file name fading out in the top bar | in `layout.js` the size is that of `#app`, not of the window, read by the same `ResizeObserver`; the check of the file name goes to `tabs.js`: a tab row that is too full scrolls. `#btn-files` is still clear of `#btn-pages` |
+| `layers.js:43` the More list has gone | check that no `.choice` is left and `app.ui.boxOpen()` is false |
+| `layers.js` keeps `#layerpanel` (PC and iPad; the phone: 6.1) | the element is made once, is given to `openSheet` as its body, and in `onClose` is hidden and put back under `#app`, never thrown away |
 | `layers.js:51` page beside the panel, `:63`, `:158` the chip clear of `#btn-fit` | still true, now by the column |
 | those that expect `#sheet` hidden after a pick in Sheets, Find or Symbols | at PC width the panel stays: check `app.ui.boxOpen()` |
-| `revu-panel.js:152, 243` at widths under 1000 | unchanged by width, but look at them |
+| `safety.js` a photo only Undo knows | close the tab before expecting it to be swept (task 6) |
+| `revu-panel.js:152, 243` at widths under 1000 | the look decides now, not the width (3.1); at the four sizes of the tests that is the same, but look at them |
 
 Add to `tests/drive.mjs`: `--ipad` (touch, 1180 x 820) beside `--phone`. Every script then runs four ways: mouse 1180 x 820, mouse 1680 x 950, `--ipad`, `--phone`; and one run of each in `--dark`.
 
@@ -427,7 +447,8 @@ All keys in `keys.js` stay as they are. Changed or new:
 | Alt (held) | no snap while drawing |
 | Alt+L, Alt+U | markups table (phone: the sheet) |
 | Alt+T, Alt+X, Ctrl+F | Sheets, Symbols, Find panel; again closes it |
-| Esc | in this order: menu, box, half-drawn shape, tool, picked markup |
+| Esc | in this order, one step at a press: menu or pop-up, box, overlay being placed by hand, half-drawn shape, tool, picked markup |
+| With the cursor in a field of a docked panel | Ctrl+F, Alt+T, Alt+X, F3, F8 and F1 still work; Esc empties the field, then closes the panel. All other keys belong to the field |
 
 F1 lists them from the same table `DEFS`, new ones included.
 
@@ -437,30 +458,11 @@ F1 lists them from the same table `DEFS`, new ones included.
 
 The files everybody needs are `index.html`, `app.css`, `ui.js`, `main.js`. So one person goes first and alone.
 
-**Step 1, one builder, alone.** `layout.js`; tokens and aliases; the grid with all regions of 3.2, empty ones included; CSS split into one file per region (`frame.css menus.css bar.css rail.css tabs.css status.css panels.css table.css overlay.css`); `openSheet` with `panel`, waiting column, `boxOpen()`, soft closing, the three guards; `ResizeObserver` and no jump; new icons; `--ipad` for the tests. Today's buttons stand in the new places and work. **All 26 scripts pass before step 2 begins.** It hands over these, fixed from then on:
+**Step 1, one builder, alone.** `layout.js`; tokens and aliases; the grid with all regions of 3.2, empty ones included; CSS split into one file per region (`frame.css menus.css bar.css rail.css side.css tabs.css status.css panels.css table.css overlay.css snap.css`); `openSheet` with `panel`, waiting column, `boxOpen()`, soft closing, the three guards; `ResizeObserver` and no jump; new icons; `--ipad` for the tests. Today's buttons stand in the new places and work. **The 27 scripts all pass before step 2 begins.**
 
-```
-app.look                      { name, pc, pad, phone, tall }         event 'look'
-app.ui.openSheet(t, body, { wide, onClose, panel })   closeSheet({ soft })   boxOpen()   togglePanel(name)
-app.ui.addMore(group, { order, icon, title, text, onclick, when, menu, key, checked })
-app.menu.open(rows, { x, y } | element)    rows: { title, icon, key, onclick, checked, off, sub } | '-'
-app.ui.hint(text)             the prompt, wherever it stands
-app.table.toggle()            app.overlay.toggleAll()                app.tabs.list / show(id) / close(id)
-app.snap.kinds, setKind(k, on), on, toggle(), state   event 'snap'
-```
+Files, owners, interfaces and events are in the plan, `docs/superpowers/plans/2026-12-24-redline-0.7.md`. For these the plan wins over this text.
 
-**Step 2, side by side.** Each builder touches only the files in the row, and asks step 1's builder for anything else.
-
-| | Builds | Owns |
-|---|---|---|
-| A | menu line, `#btn-more` list, right-click and hold, keys | new `menus.js`, `keys.js`, `menus.css`; the `contextmenu` line in `tools.js` (agree with D) |
-| B | tool strip, block and dock, All tools, properties bar, prompt texts | `ui.js` from `RAIL` to `PROPS`, `rail.css`, `bar.css` |
-| C | markups table, status bar, dates on markups | new `table.js`, `status.js`, `table.css`, `status.css`; one line each where markups are born |
-| D | snaps, live reading, magnifier | `snap.js`, `snap-lines.js`, `tools.js`, `editor.js` |
-| E | file tabs, then (not at the same time) the overlay | `tabs.js`, `viewer.js`, `store.js`, `files.js`, `compare.js`, `overlay*.js`, `showDoc` in `main.js`, their CSS |
-| F | panels at 236 and 300 wide: Files, Sheets, Layers, Symbols, Properties, Measurements, Find | `pages.js`, `sheets.js`, `layers.js`, `kit.js`, `search.js`, `scales.js`, `revu-panel.js`, `panels.css` and their own CSS files |
-
-Take the trials' code as it is and change only what this text says. E does tabs before the overlay because both change `showDoc`, and the overlay must then be kept per drawing (`doc.over`).
+**Step 2, side by side.** Take the new files of the trials as they are and change what this text says. Their changes to existing files are examples: write them anew into today's code, and only into files of your task. `viewer.room` and `viewer.letGo` of 0.6.1 stay. File tabs are built before the overlay, by the same builder, because both change `showDoc`, and the overlay must then be kept per drawing (`doc.over`).
 
 **Step 3, one builder.** Join, all scripts in all four ways, `tools/build-sw.mjs` for the new files (offline), pictures of every look beside the ones here, then a try on the real iPad.
 
