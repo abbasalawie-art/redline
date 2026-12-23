@@ -545,6 +545,9 @@ export function initUI(app) {
           const vp1 = page.getViewport({ scale: 1 });
           const vp = page.getViewport({ scale: Math.min(260 / vp1.width, 200 / vp1.height) });
           canvas.width = Math.round(vp.width); canvas.height = Math.round(vp.height);
+          // The sheet in view has a picture already: asking pdf.js would make it read the whole sheet a second time.
+          const plain = !(await app.annotsOf(i, d.pdf)).some(a => a.subtype === 'Widget');
+          if (plain && app.viewer.copySmall(page, canvas)) continue;
           await app.revu.prepare(d.pdf, i);
           await page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport: vp, ...app.viewer.options(d.pdf) }).promise;
         } catch { /* skip this thumbnail */ }

@@ -181,11 +181,11 @@ export function initReport(app) {
 
   // ---- pictures for the report -------------------------------------------
   /** A picture of the drawing around a pin, with every markup on it. */
-  async function snapshot(pdf, m) {
+  async function snapshot(pdf, m, keep) {
     const info = await app.viewer.pageInfo(m.page);
     const w = Math.min(info.w, 320 * info.k), hh = Math.min(info.h, w * 0.62);
     const r = { x: Math.max(0, Math.min(info.w - w, m.p.x - w / 2)), y: Math.max(0, Math.min(info.h - hh, m.p.y - hh / 2)), w, h: hh };
-    const canvas = await app.viewer.renderRegion(m.page, r, 820 / w, { background: '#ffffff', source: pdf });
+    const canvas = await app.viewer.renderRegion(m.page, r, 820 / w, { background: '#ffffff', source: pdf, keep });
     const { width, height } = canvas;
     try { return { bytes: await canvasBytes(canvas, 'image/jpeg', 0.82), mime: 'image/jpeg', w: width, h: height }; }
     finally { canvas.width = canvas.height = 0; }          // a report can have a hundred of them
@@ -208,7 +208,8 @@ export function initReport(app) {
       const snaps = new Map();
       if (kind !== 'xlsx' && g.pins.length) {
         const pdf = await app.loadPdfjs(await app.buildPdf({ flatten: true, photoPages: false }));
-        try { for (const m of g.pins) snaps.set(m.id, await snapshot(pdf, m)); } finally { app.closePdf(pdf); }
+        const by = [...g.pins].sort((a, b) => a.page - b.page);         // sheet by sheet, so that each is read once
+        try { for (const [i, m] of by.entries()) snaps.set(m.id, await snapshot(pdf, m, !!by[i + 1] && by[i + 1].page === m.page)); } finally { app.closePdf(pdf); }
       }
       const photos = g.pins.reduce((n, m) => n + photosOf(m).filter(id => assets.get(id)).length, 0);
       const plural = (n, w) => `${n} ${n === 1 ? w : `${w}s`}`;

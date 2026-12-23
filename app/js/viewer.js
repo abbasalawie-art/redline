@@ -17,34 +17,82 @@ const invert = ([a, b, c, d, e, f]) => {
  * `hooks.prepare(pdf, pageIndex)` is waited for just before a page is drawn.
  */
 export function createViewer(els, onView, hooks = {}) {
-  const { stage, layer, base, detail, svg } = els;
+  const { stage, layer, base, detail, svg } = els, PATH = hooks.PATH ?? 91;         // pdf.js's number for "draw this path"
   const view = { scale: 1, tx: 0, ty: 0 };
   let pdf = null, page = null, W = 1, H = 1, baseScale = 1, fitScale = 1;
-  let gen = 0, baseTask = null, detailTask = null, overTask = null, settleTimer = 0;
+  let gen = 0, turn = 0, done = false;    // `gen` counts what is drawn, `turn` the sheets asked for; `done`: the picture shows the sheet as it is now
+  let baseTask = null, detailTask = null, overTask = null, settleTimer = 0;
+  let sharp = 0;                          // counts the sharp pictures asked for
   let pageIdx = 0, other = null;          // `other`: { pdf, map } a second PDF laid over this one, to show what changed
   const options = src => (hooks.options ? hooks.options(src) : {});
   const info = new Map();     // page index → { w, h, k, matrix }
 
-  // pdf.js keeps the drawing steps and pictures of every page it has drawn until it is told to let go of them: some
-  // 100 MB for a dense sheet, so leafing through a set filled the memory of an iPad. Kept are the page in view and
-  // the few before it, so that turning back is quick, as long as those are light. All others are let go at once.
+  // pdf.js keeps the drawing steps and pictures of every page it has drawn until it is told to let go of them: a few
+  // hundred MB for a dense sheet, so leafing through a set filled the memory of an iPad. Kept are the page in view and
+  // the two before it, so that turning back is quick, as long as those are light. All others are let go at once. Of the
+  // last few sheets the finished picture is kept as well (10 to 20 MB each): it shows at once while the sheet is drawn anew.
   const near = [];            // the pages drawn here, the one in view last
+  const whole = new WeakSet();          // those that have been drawn to the end, so that what they weigh is known
   let theirs = null;          // the page of the other PDF, when comparing
-  const room = { pages: 2, mb: 120, ...(hooks.room || {}) };      // besides the page in view
+  const pictures = [];        // { page, scale, canvas }, the oldest first
+  const room = { pages: 2, mb: 250, pictures: 3, ...(hooks.room || {}) };      // besides the page in view
 
-  /** About how many megabytes pdf.js holds of a page. If a later pdf.js keeps them elsewhere, nothing but the page in view stays. */
+  /** About how many megabytes pdf.js holds of a page (measured on 118 sheets). If a later pdf.js keeps them elsewhere, nothing but the page in view stays. */
   function weight(p) {
+    if (!whole.has(p)) return Infinity;         // left before it was finished: its pictures may still be on their way
     try {
       let mb = 0;
-      for (const s of p._intentStates.values()) mb += (s.operatorList ? s.operatorList.fnArray.length : 0) * 0.002;
+      for (const s of p._intentStates.values()) for (const f of s.operatorList ? s.operatorList.fnArray : []) mb += f === PATH ? 0.0021 : 0.0002;
       for (const [, o] of p.objs) if (o && o.width && o.height) mb += (o.width * o.height * 4) / 1e6;
       return mb;
     } catch { return Infinity; }
   }
-  /** A page has been drawn for something else than the stage (a small picture, a report): forget its steps, unless it is needed here. */
+  /**
+   * pdf.js reads a page again, and keeps both, when it is to be drawn in another way (form fields on the picture) or
+   * after other markups of the PDF were hidden. Only what the stage would use now is worth keeping.
+   */
+  function trim(p) {
+    try {
+      const now = p._transport.getRenderingIntent('display', { annotationMode: FORMS_ON_TOP, ...options(pdf) }.annotationMode).cacheKey;
+      for (const [key, s] of p._intentStates) if (key !== now && s.operatorList && s.operatorList.lastChunk && !(s.renderTasks && s.renderTasks.size)) p._intentStates.delete(key);
+    } catch { /* another pdf.js, or its PDF is closed */ }
+  }
+  /** A page has been drawn for something else than the stage (a small picture, a report): forget the steps that were for that. */
   function letGo(p) {
-    if (!p || near.includes(p) || p === theirs) return;
+    if (!p || p === theirs) return;
+    if (near.includes(p)) return trim(p);
+    whole.delete(p);
     try { p.cleanup(); } catch { /* its PDF is closed */ }          // still being drawn: pdf.js does it when that is over
+  }
+  /** Other markups of the PDF are hidden than before: what is kept of its pages shows, or was read for, how it was. */
+  function outdated() {
+    forgetPictures();
+    for (const old of near.splice(0)) letGo(old);
+    if (page) near.push(page);
+  }
+  /** Keep the picture of the page in view before another takes its place. */
+  function keepPicture() {
+    if (!page || other || !done) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = base.width; canvas.height = base.height;
+    canvas.getContext('2d').drawImage(base, 0, 0);
+    forgetPicture(page);
+    pictures.push({ page, scale: baseScale, canvas });
+    while (pictures.length > room.pictures) drop(pictures.shift().canvas);
+  }
+  function forgetPicture(p) {
+    const k = pictures.findIndex(x => x.page === p);
+    if (k >= 0) drop(pictures.splice(k, 1)[0].canvas);
+  }
+  const forgetPictures = () => { for (const x of pictures.splice(0)) drop(x.canvas); };
+  /** Draw page `p` small into `canvas` from the picture that is there already. False if there is none. */
+  function copySmall(p, canvas) {
+    const from = other ? null : p === page && done ? base : (pictures.find(x => x.page === p) || {}).canvas;
+    if (!from) return false;
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(from, 0, 0, canvas.width, canvas.height);
+    return true;
   }
   function nowIn(p) {
     const k = near.indexOf(p);
@@ -57,6 +105,8 @@ export function createViewer(els, onView, hooks = {}) {
   /** Hand the memory of a canvas back now: Safari counts canvases against a limit of its own and is slow to clear them away. */
   const drop = canvas => { canvas.width = canvas.height = 0; };
   function hideDetail() {
+    sharp++;                  // one that is on its way must not come back afterwards
+    try { detailTask && detailTask.cancel(); } catch { /* fine */ }
     detail.style.display = 'none';
     detail.width = detail.height = 1;
   }
@@ -198,11 +248,13 @@ export function createViewer(els, onView, hooks = {}) {
     ctx.putImageData(A, 0, 0);
   }
 
-  /** Draw the page again as it stands now. What is on screen stays until the new picture is ready. */
-  function refresh() {
+  /** Draw the page again as it stands now. What is on screen stays until the new picture is ready. `anew`: other markups of the PDF are hidden than before. */
+  function refresh({ anew = false } = {}) {
     if (!page) return;
     gen++;
+    done = false;
     cancelTasks();
+    if (anew) outdated(); else forgetPictures();         // a layer may have been switched: they show how it was
     renderBase().catch(err => console.warn('page render', err));
   }
 
@@ -211,6 +263,7 @@ export function createViewer(els, onView, hooks = {}) {
    * belongs there and by how many points to shift it: { page, dx, dy }, or null for none.
    */
   function setCompare(pdfOrNull, map = null) {
+    if (pdfOrNull) forgetPictures();
     other = pdfOrNull ? { pdf: pdfOrNull, map } : null;
     const was = theirs;
     theirs = null;
@@ -232,6 +285,9 @@ export function createViewer(els, onView, hooks = {}) {
       baseScale = s;
       base.width = off.width; base.height = off.height;
       base.getContext('2d').drawImage(off, 0, 0);
+      whole.add(page);
+      done = true;
+      trim(page);
     } catch (e) {
       if (e && e.name === 'RenderingCancelledException') return;
       throw e;
@@ -243,7 +299,7 @@ export function createViewer(els, onView, hooks = {}) {
   async function renderDetail() {
     const my = gen;
     if (!page) return;
-    const d = dpr(), want = view.scale * d;
+    const d = dpr(), mine = ++sharp, want = view.scale * d;
     if (want <= baseScale * 1.08) return hideDetail();
     const s0 = stageSize();
     const padX = (s0.w / view.scale) * 0.2, padY = (s0.h / view.scale) * 0.2;
@@ -259,7 +315,7 @@ export function createViewer(els, onView, hooks = {}) {
     try { detailTask && detailTask.cancel(); } catch { /* fine */ }
     try {
       await renderInto(off, { scale: s, offsetX: -x0 * s, offsetY: -y0 * s }, 'detail');
-      if (my !== gen) return;
+      if (my !== gen || mine !== sharp) return;
       detail.width = off.width; detail.height = off.height;
       detail.getContext('2d').drawImage(off, 0, 0);
     } catch (e) {
@@ -280,17 +336,30 @@ export function createViewer(els, onView, hooks = {}) {
   }
 
   async function showPage(index) {
+    const my = ++turn, src = pdf, late = () => my !== turn || pdf !== src;       // turned on in the meantime: that sheet is the one to show
     gen++;
     cancelTasks();
-    page = await pdf.getPage(index + 1);
+    const p = await src.getPage(index + 1);
+    if (late()) return null;
+    const rec = await pageInfo(index);
+    if (late()) return null;
+    gen++;                    // the sheet before may have been drawn again while this one was fetched
+    cancelTasks();
+    keepPicture();
+    page = p;
+    done = false;
     pageIdx = index;
     nowIn(page);
-    const rec = await pageInfo(index);
     W = rec.w; H = rec.h;
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     hideDetail();
-    layer.classList.add('loading');
-    base.width = base.height = 1;
+    const was = other ? null : pictures.find(x => x.page === page);
+    layer.classList.toggle('loading', !was);
+    if (was) {
+      base.width = was.canvas.width; base.height = was.canvas.height;
+      base.getContext('2d').drawImage(was.canvas, 0, 0);
+      baseScale = was.scale;
+    } else base.width = base.height = 1;
     fit();
     renderBase().catch(err => console.warn('page render', err));
     return rec;
@@ -298,9 +367,9 @@ export function createViewer(els, onView, hooks = {}) {
 
   /**
    * A picture of part of a page: r in page units, `pxPerPt` pixels per point.
-   * Without `background` the paper is left see-through (for stickers).
+   * Without `background` the paper is left see-through (for stickers). `keep`: another one of the same page comes next.
    */
-  async function renderRegion(index, r, pxPerPt, { background = 'rgba(0,0,0,0)', source = pdf } = {}) {
+  async function renderRegion(index, r, pxPerPt, { background = 'rgba(0,0,0,0)', source = pdf, keep = false } = {}) {
     const p = await source.getPage(index + 1);
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(r.w * pxPerPt));
@@ -309,15 +378,18 @@ export function createViewer(els, onView, hooks = {}) {
     if (hooks.prepare) await hooks.prepare(source, index);
     try {
       await p.render({ canvas, canvasContext: canvas.getContext('2d'), viewport, background, ...options(source) }).promise;
-    } finally { letGo(p); }
+    } finally { if (!keep) letGo(p); }
     return canvas;
   }
 
   function setDocument(doc) {
     gen++;
+    turn++;
+    done = false;
     cancelTasks();
     pdf = doc; page = null;
     info.clear();
+    forgetPictures();
     for (const old of near.splice(0)) letGo(old);
   }
 
@@ -329,7 +401,7 @@ export function createViewer(els, onView, hooks = {}) {
   }
 
   return {
-    view, setView, fit, fitWidth, actualSize, zoomAt, setCompare, refresh, options, toPage, toStage, settle, showPage, setDocument, pageInfo, resized, renderRegion, letGo, room,
+    view, setView, fit, fitWidth, actualSize, zoomAt, setCompare, refresh, options, toPage, toStage, settle, showPage, setDocument, pageInfo, resized, renderRegion, letGo, outdated, copySmall, room,
     get size() { return { w: W, h: H }; },
     get fitScale() { return fitScale; },
   };

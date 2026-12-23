@@ -92,11 +92,11 @@ export function initRevu(app) {
       }
     }
     const store = doc.pdf.annotationStorage;
-    let here = false;
-    for (const [ref, page] of want) if (!hidden.has(ref)) { store.setValue(ref, NO_VIEW); here = here || page === doc.pageIndex; }
-    for (const [ref, page] of hidden) if (!want.has(ref)) { store.remove(ref); here = here || page === doc.pageIndex; }
+    let here = false, any = false;
+    for (const [ref, page] of want) if (!hidden.has(ref)) { store.setValue(ref, NO_VIEW); any = true; here = here || page === doc.pageIndex; }
+    for (const [ref, page] of hidden) if (!want.has(ref)) { store.remove(ref); any = true; here = here || page === doc.pageIndex; }
     hidden = want;
-    if (here && draw) app.viewer.refresh();
+    if (here && draw) app.viewer.refresh({ anew: true }); else if (any && draw) app.viewer.outdated();      // on other sheets: drawn when they are shown
     if (draw) app.extPics.want(app.markups.filter(isLifted));        // a stamp that is drawn here from now on needs its picture
   }
   app.on('doc', () => {

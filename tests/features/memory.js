@@ -18,6 +18,8 @@ const held = async () => {
   for (let i = 0; i < app.doc.pageCount; i++) { const p = await app.doc.pdf.getPage(i + 1); if ([...p._intentStates.values()].some(s => s.operatorList)) out.push(i); }
   return out;
 };
+/** How many times pdf.js keeps the sheet in view: once is enough. */
+const lists = async (i = app.doc.pageIndex, pdf = app.doc.pdf) => [...(await pdf.getPage(i + 1))._intentStates.values()].filter(s => s.operatorList).length;
 const heldSoon = async most => { let k; for (let i = 0; i < 40; i++) { k = await held(); if (k.length <= most) break; await T.wait(50); } return k; };
 const picture = () => { const c = app.el.base, d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let s = c.width * 7 + c.height; for (let i = 0; i < d.length; i += 97) s = (s * 31 + d[i]) >>> 0; return s; };
 
@@ -37,6 +39,26 @@ ok(k.length <= (room ? room.pages : 1) + 1, `after leafing through ${N} sheets t
 ok(k.includes(N - 1), 'the sheet in view is one of them');
 await app.goPage(0); await drawn();
 ok(picture() === first, 'a sheet that was let go is drawn the same again');
+await app.goPage(1); await drawn(); await T.wait(100);
+const one = picture();
+await app.goPage(2); await drawn(); await T.wait(100);
+await app.goPage(1);
+ok(!app.el.layer.classList.contains('loading') && picture() === one, 'turning back shows the sheet at once');
+await T.wait(300);
+ok(picture() === one, 'and it is the same once it is drawn anew');
+
+// A key held down: a turn comes while the sheet before is still on its way. The last one asked for is what shows.
+let wrong = 0;
+for (let r = 0; r < 4; r++) {
+  const went = [3, 4, 5, 6, 1].map(i => app.goPage(i));
+  await Promise.all(went); await drawn(); await T.wait(60);
+  if (app.doc.pageIndex !== 1 || picture() !== one) wrong++;
+}
+ok(!wrong, `turning on before a sheet has come shows the last one asked for (${wrong} of 4 wrong)`);
+// Something is drawn anew just then (a layer, a markup of Revu's): the turn must not get lost.
+await app.goPage(4); await drawn();
+const turn = app.goPage(1); app.viewer.refresh(); await turn; await drawn(); await T.wait(200);
+ok(picture() === one && app.viewer.size.w === 842, 'a redraw in the middle of a turn does not stop the turn');
 
 // Turning fast, so that sheets are left while they are still being drawn.
 for (let i = 0; i < N; i++) app.goPage(i);
@@ -57,6 +79,7 @@ await T.wait(200);
 k = await heldSoon((room ? room.pages : 1) + 1);
 ok(k.length <= (room ? room.pages : 1) + 1 && k.includes(5), `with the list open: ${k.length} kept`);
 const small = tiles();
+ok(await lists() === 1, 'the sheet in view is not read a second time for it');
 app.ui.closeSheet();
 ok(picture() === five, 'the sheet in view is untouched');
 
@@ -68,15 +91,19 @@ await T.wait(50);
 ok(!(await held()).includes(away), 'that sheet is let go afterwards');
 const c2 = await app.viewer.renderRegion(5, { x: 0, y: 0, w: 300, h: 200 }, 2);
 ok((await held()).includes(5), 'the one in view is not let go when a picture of it is made');
+ok(await lists() === 1, 'and it is kept once, not twice');
 
 // Zoomed in: the sharp picture still comes, and no canvas is left lying about.
 app.viewer.zoomAt(6, 300, 300); await T.wait(700);
 ok(app.el.detail.style.display === 'block' && app.el.detail.width > 100, 'the sharp picture of the part in view');
 app.viewer.fit(); await T.wait(400);
-const left = side.filter(x => x !== c && x !== c2 && !small.includes(x) && !x.isConnected && x.width * x.height > 40000);
+ok(app.el.detail.style.display === 'none' && app.el.detail.width === 1, 'its memory is handed back when it is not needed');
+app.viewer.zoomAt(6, 300, 300); await T.wait(165); app.viewer.fit(); await T.wait(500);
+ok(app.el.detail.style.display === 'none' && app.el.detail.width === 1, 'also when it was still on its way');
+const left = side.filter(x => x !== c && x !== c2 && !small.includes(x) && !x.isConnected && x.width * x.height > 40000), kept = room ? room.pictures : 0;
 
 document.createElement = real;
-ok(!left.length, `canvases on the side are handed back (${left.length} of ${side.length} left)`);
+ok(left.length <= kept, `canvases on the side are handed back, but for the pictures of the last ${kept} sheets (${left.length} of ${side.length} left)`);
 
 // Heavy sheets: only the one in view. `mb` is what may be held besides it.
 if (room) {
@@ -93,6 +120,46 @@ for (const i of [10, 11, 12, 13]) { await app.goPage(i); await drawn(); await T.
 let theirs = 0;
 for (let i = 1; i <= N; i++) { const p = await other.getPage(i); if ([...p._intentStates.values()].some(s => s.operatorList)) theirs++; }
 ok(theirs <= 1, `comparing: ${theirs} of the other PDF's sheets are kept`);
-app.viewer.setCompare(null); await T.wait(200);
+app.viewer.setCompare(null); await T.wait(300);
+theirs = 0;
+for (let i = 1; i <= N; i++) { const p = await other.getPage(i); if ([...p._intentStates.values()].some(s => s.operatorList)) theirs++; }
+ok(!theirs, `after comparing none of them (${theirs})`);
 app.closePdf(other);
+
+// Scanned sheets: hardly any steps, but a large picture on each. Those count as well, also when a sheet is left before its picture has come.
+{
+  const d = await PDFDocument.create(), W = 2400, H = 1600;
+  for (let p = 0; p < 6; p++) {
+    const page = d.addPage([842, 595]), grey = new Uint8Array(W * H);
+    for (let i = 0; i < grey.length; i++) grey[i] = (i * (p + 3)) >> 9;
+    const ref = d.context.register(d.context.flateStream(grey, { Type: 'XObject', Subtype: 'Image', Width: W, Height: H, ColorSpace: 'DeviceGray', BitsPerComponent: 8 }));
+    page.node.setXObject(app.PDFLib.PDFName.of('Scan'), ref);
+    page.node.addContentStream(d.context.register(d.context.flateStream('q 842 0 0 595 0 0 cm /Scan Do Q')));
+  }
+  await app.openBytes('scans.pdf', await d.save()); await drawn(); await T.wait(200);
+  const was = room.mb; room.mb = 10;
+  await app.goPage(1); await drawn(); await app.goPage(2); await drawn();
+  k = await heldSoon(1);
+  ok(k.length === 1 && k[0] === 2, `scans: a heavy picture counts, only the sheet in view is kept (${k})`);
+  for (const i of [3, 4, 5, 0]) { app.goPage(i); await T.wait(40); }
+  await drawn(); await T.wait(600);
+  k = await heldSoon(1);
+  ok(k.length === 1 && k[0] === 0, `flicked through: the same (${k})`);
+  room.mb = was;
+}
+
+// Markups that came with the PDF are hidden once they are changed here. pdf.js reads the sheet again for that: the old one must go.
+{
+  const d = await PDFDocument.load(await made(300)), { PDFName, PDFString } = app.PDFLib, page = d.getPages()[0];
+  const boxes = [...Array(8).keys()].map(i => d.context.register(d.context.obj({ Type: 'Annot', Subtype: 'Square', Rect: [50 + i * 60, 60, 90 + i * 60, 100], C: [1, 0, 0], F: 4, NM: PDFString.of(`BOX${i}`), T: PDFString.of('Office') })));
+  page.node.set(PDFName.of('Annots'), d.context.obj(boxes));
+  await app.openBytes('office.pdf', await d.save()); await drawn(); await T.wait(1500);
+  const theirsNow = app.markups.filter(m => app.revu.isGhost(m));
+  ok(theirsNow.length === 8, `${theirsNow.length} markups came with the PDF`);
+  for (const m of theirsNow.slice(0, 6)) { app.select(m.id); app.nudge(20, 0); await T.wait(120); }
+  await drawn(); await T.wait(500);
+  ok(app.markups.filter(m => !app.revu.isGhost(m)).length >= 6, 'six of them were moved');
+  ok(await lists() === 1, `the sheet is still kept once (${await lists()} times)`);
+}
+document.createElement = real;
 ok(!window.__errs.length, `nothing went wrong on the way ${window.__errs.join(' | ')}`);

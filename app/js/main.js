@@ -821,7 +821,10 @@ app.replaceBytes = async (bytes, markups, pageIndex, { vps = null, revu = null, 
   closePdf(old);
 };
 
-app.goPage = async i => {
+let goes = 0, going = null;
+/** Show a sheet. Done when it is there, or, if another was asked for in the meantime, when that one is. */
+app.goPage = i => { const n = ++goes; return (going = goNow(i, n)); };
+async function goNow(i, n) {
   if (app.editing) app.commitEdit();
   app.tools.cancelPending();
   const doc = app.doc;
@@ -830,19 +833,22 @@ app.goPage = async i => {
   app.sel = null;
   app.el.marks.textContent = ''; groups.clear(); app.el.sel.textContent = '';
   app.el.fields.textContent = ''; app.el.found.textContent = '';
-  doc.pageInfo = await app.viewer.showPage(doc.pageIndex);
+  const info = await app.viewer.showPage(doc.pageIndex);
+  if (!info) return n === goes ? undefined : going;          // turned on already: the call that came later does the rest
   if (app.doc !== doc) return;
+  doc.pageInfo = info;
   app.renderAll();
   app.forms.render();
   app.search.render();
   app.emit('page', doc.pageIndex);
   app.ui.refresh();
   scheduleSave();
-};
+}
 
 /** Show a markup: go to its page, select it and bring it to the middle of the screen. */
 app.reveal = async m => {
   if (m.page !== app.doc.pageIndex) await app.goPage(m.page);
+  if (!app.doc || m.page !== app.doc.pageIndex) return;          // turned on already
   if (app.tool !== 'select') app.setTool('select');
   app.select(m.id);
   const b = app.shapesOf(m).bbox, st = app.el.stage.getBoundingClientRect(), v = app.viewer.view;
@@ -871,6 +877,7 @@ async function start() {
   app.viewer = createViewer(app.el, () => { app.renderSelection(); if (app.editing) app.editorReposition(); }, {
     options: pdf => ({ ...app.layers.renderOptions(pdf), ...app.revu.renderOptions(pdf) }),
     prepare: (pdf, i) => app.revu.prepare(pdf, i),
+    PATH: pdfjs.OPS.constructPath,
   });
   initUI(app);
   initScales(app);
