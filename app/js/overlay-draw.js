@@ -7,7 +7,7 @@
 //   detail  the part in view, as sharp as the screen, when zoomed in
 // Fading, switching and recolouring need no new drawing. Moved, sized or turned they are laid by CSS until they are drawn anew.
 import { matrixOf, times, invert, apply } from './overlay-fit.js';
-import { table, turned } from './dark.js';
+import { layer, onFills, turned } from './dark.js';
 
 const touch = window.matchMedia('(pointer: coarse)').matches;
 /**
@@ -27,21 +27,22 @@ function relay(canvas, by) {
 
 /**
  * Turn a picture on white paper into ink on clear paper: the darker a point, the more of the colour. Without a colour each point
- * keeps its own. Works in strips, so that no second copy of a large picture is needed. `dark`: for a dark sheet, light ink of its own colours. `thick`: one colour laid on thicker, by a list.
+ * keeps its own. Works in strips, so that no second copy of a large picture is needed. `dark`: for a dark sheet, light ink of its own colours; `words`: what lies on its strong fills (onFills in dark.js). `thick`: one colour laid on thicker, by a list.
  */
-export function toInk(from, to, w, h, colour, dark = false, thick = null) {
-  const t = dark && !colour && table('#000000');
+export function toInk(from, to, w, h, colour, dark = false, thick = null, words = null) {
+  const lay = dark && !colour && layer('#000000');
   const [cr, cg, cb] = colour ? rgbOf(colour) : [0, 0, 0], flat = (cb << 16) | (cg << 8) | cr;
   for (let y = 0; y < h; y += 256) {
     const img = from.getImageData(0, y, w, Math.min(256, h - y)), px = new Uint32Array(img.data.buffer), n = px.length;
+    if (lay) { if (words) words(px, y, n / w, lay); else lay(px, 0, n); }
     for (let i = 0; i < n; i++) {
       const p = px[i];
-      if ((p & 0xffffff) === 0xffffff) { px[i] = 0; continue; }
-      if (t) {
-        const q = t[((p >>> 6) & 0x3f000) | ((p >>> 4) & 0xfc0) | ((p >>> 2) & 63)], r = q & 255, g = (q >> 8) & 255, b = (q >> 16) & 255, a = r > g ? (r > b ? r : b) : g > b ? g : b, k = a ? 255 / a : 0;
-        px[i] = ((a << 24) | ((b * k) << 16) | ((g * k) << 8) | (r * k)) >>> 0;
+      if (lay) {
+        const r = p & 255, g = (p >> 8) & 255, b = (p >> 16) & 255, a = r > g ? (r > b ? r : b) : g > b ? g : b, k = a ? 255 / a : 0;
+        px[i] = a ? ((a << 24) | ((b * k) << 16) | ((g * k) << 8) | (r * k)) >>> 0 : 0;
         continue;
       }
+      if ((p & 0xffffff) === 0xffffff) { px[i] = 0; continue; }
       const r = p & 255, g = (p >> 8) & 255, b = (p >> 16) & 255, a = 255 - (r < g ? (r < b ? r : b) : g < b ? g : b);
       if (colour) { px[i] = (((thick ? thick[a] : a) << 24) | flat) >>> 0; continue; }
       const k = 255 / a, w0 = 255 - a;
@@ -184,6 +185,9 @@ export function createPictures(app, over, { layers, on, placeOf, pdfOf, lost, wo
   const strong = () => (app.darkSheet.on ? THICK : null), heavy = what => (weights.get(what) || 0) > ROOM.steps;
   const count = () => layers().filter(l => on(l) && placeOf(l)).length;
 
+  /** In its own colours on a dark sheet: what of the picture just drawn lies on a strong fill, or null. False: another drawing has begun. */
+  const wordsIn = (l, ctx, w, hh, my) => (app.darkSheet.on && !inkOf(l) ? onFills(ctx, w, hh, '#000000', () => my !== run) : null);
+
   /** The whole page of a layer, upright as in its own PDF. Once per page: a new place needs no new picture. */
   async function drawBase(l, my) {
     const pdf = await pdfOf(l), at = placeOf(l), v = boxFor(l);
@@ -199,11 +203,12 @@ export function createPictures(app, over, { layers, on, placeOf, pdfOf, lost, wo
     let ctx;
     try { ctx = await render(page, w, hh, { transform: [s, 0, 0, s, 0, 0], ...app.viewer.options(pdf), recordOperations: true }); } catch (e) { letGo(page, what); throw e; }
     remember(what, page);
-    if (my !== run) return letGo(page, what);
+    const words = my === run && await wordsIn(l, ctx, w, hh, my);
+    if (my !== run || words === false) return letGo(page, what);
     const t1 = performance.now();
     putBy(v);
     v.base.width = w; v.base.height = hh;
-    toInk(ctx, v.base.getContext('2d'), w, hh, inkOf(l), app.darkSheet.on);
+    toInk(ctx, v.base.getContext('2d'), w, hh, inkOf(l), app.darkSheet.on, null, words);
     Object.assign(v, { page: at.page, k: s, what, colour: inkOf(l), from: page });
     noPart(v); note('base', w, hh, t0, t1);
     lie(l);
@@ -222,11 +227,12 @@ export function createPictures(app, over, { layers, on, placeOf, pdfOf, lost, wo
     const t0 = performance.now();
     let ctx;
     try { ctx = await render(page, w, hh, { transform: times([s, 0, 0, s, 0, 0], m), ...app.viewer.options(await pdfOf(l)) }); } finally { if (!read) letGo(page, what); }
+    const words = my === run && await wordsIn(l, ctx, w, hh, my);
     if (my === run && v.gliding) await v.gliding;
-    if (my !== run) return;
+    if (my !== run || words === false) return;
     const t1 = performance.now(), c = v.fine;
     c.width = w; c.height = hh;
-    toInk(ctx, c.getContext('2d'), w, hh, inkOf(l), app.darkSheet.on, strong());
+    toInk(ctx, c.getContext('2d'), w, hh, inkOf(l), app.darkSheet.on, strong(), words);
     v.whole = { what, m, s: area.s, W, H }; v.colour = inkOf(l);
     note('fine', w, hh, t0, t1);
     lie(l);
@@ -242,11 +248,12 @@ export function createPictures(app, over, { layers, on, placeOf, pdfOf, lost, wo
     const what = v.what, m = matrix(at), t0 = performance.now();
     let ctx;
     try { ctx = await render(page, w, hh, { transform: times([s, 0, 0, s, -area.x0 * s, -area.y0 * s], m), ...app.viewer.options(pdf), ...touching(at, v.what, area) }); } finally { letGo(page, what); }
+    const words = my === run && await wordsIn(l, ctx, w, hh, my);
     if (my === run && v.gliding) await v.gliding;
-    if (my !== run) return;
+    if (my !== run || words === false) return;
     const t1 = performance.now(), c = v.detail, p = (a, of) => `${(a / of) * 100}%`;
     c.width = w; c.height = hh;
-    toInk(ctx, c.getContext('2d'), w, hh, inkOf(l), app.darkSheet.on, strong());
+    toInk(ctx, c.getContext('2d'), w, hh, inkOf(l), app.darkSheet.on, strong(), words);
     v.sharp = v.part = area; v.lay = m;
     Object.assign(c.style, { display: 'block', left: p(area.x0, W), top: p(area.y0, H), width: p(area.x1 - area.x0, W), height: p(area.y1 - area.y0, H) });
     note('part', w, hh, t0, t1);

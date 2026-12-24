@@ -13,6 +13,8 @@ export const PICTURES = {
   'a photo with a white sky': [true, (u, v, x, y) => (v < 0.35 && !(u > 0.3 && u < 0.7 && v > 0.2) ? [255, 255, 255] : site(u, v, x, y))],
   'a photo with slanted corners': [true, (u, v, x, y) => (Math.abs(x - 130) / 130 + Math.abs(y - 100) / 100 > 1.45 ? [255, 255, 255] : site(u, v, x, y))],
   'a photo of a dark plant room': [true, (...a) => site(...a).map(c => Math.round(c * 0.3))],
+  // A lamp or a pump out of a catalogue: a round thing with light on it, its cord right across, and else only the wall behind it.
+  'a thing before a white wall': [true, (u, v, x, y) => { const s = (u - 0.5) / 0.14, k = noise(x, y, 5); return Math.abs(y - 6 - x * 0.7) < 1.2 && Math.abs(s) >= 1 ? [60, 58, 56] : Math.abs(s) < 1 && v > 0.12 && v < 0.9 ? [150, 120, 96].map((c, i) => Math.max(0, Math.min(255, Math.round(c * (0.35 + 0.9 * Math.sqrt(1 - s * s)) * (1.1 - 0.4 * v) + 24 * Math.sin(v * 17 + i) + k)))) : [255, 255, 255]; }],
   'a scan': [false, scan([255, 255, 255])], 'a scan of grey paper': [false, scan([206, 205, 202])], 'a scan of yellowed paper': [false, scan([238, 226, 198])],
   'a scan with a coloured stamp': [false, (u, v, x, y) => (x > 150 && x < 230 && y > 30 && y < 80 && (x < 154 || x > 226 || y < 34 || y > 76 || (y % 14 < 6 && x % 9 < 5)) ? [214, 48, 60] : scan([250, 249, 246])(u, v, x, y))],
   'a scan with a filled stamp': [false, (u, v, x, y) => (x > 150 && x < 230 && y > 30 && y < 80 ? [70, 110, 200] : scan([250, 249, 246])(u, v, x, y))],

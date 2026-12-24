@@ -89,6 +89,49 @@ await test('eight million dots in less than 150 ms', async () => {
   const c = { width: w, height: h, getContext: () => ({ getImageData: (x, y, bw, bh) => ({ data: new Uint8ClampedArray(px.slice(y * w, (y + bh) * w).buffer), width: bw, height: bh }), putImageData() {} }) };
   table(); let best = 1e9; for (let i = 0; i < 6; i++) { const t0 = performance.now(); await darken(c); best = Math.min(best, performance.now() - t0); }
   assert.ok(best < 150, `${best} ms`); console.log(`      ${best.toFixed(0)} ms`);
+  // The same with yellow and cyan notes over a third of it, full of words.
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (x % 300 < 170 && y % 200 < 120) px[y * w + x] = x % 300 > 8 && x % 300 < 160 && y % 12 > 3 && (x * 7 + (y >> 1) * 3) % 8 < 3 ? 0xff0000ff : x % 600 < 300 ? 0xff00ffff : 0xffffff00;
+  best = 1e9; for (let i = 0; i < 6; i++) { const t0 = performance.now(); await darken(c); best = Math.min(best, performance.now() - t0); }
+  console.log(`      ${best.toFixed(0)} ms with notes`); assert.ok(best < 300, `${best} ms with notes`);
+});
+
+// A yellow note with a black frame, 40..240 x 40..140, and in it words of a colour, black ones and the half dots of thin ones; a red line comes in from the paper.
+const note = (fill, word) => (x, y) => {
+  if (x < 40 || x >= 240 || y < 40 || y >= 140) return x >= 240 && x < 300 && (y === 90 || y === 91) ? word : [255, 255, 255];
+  if (x < 42 || x >= 238 || y < 42 || y >= 138) return [0, 0, 0];
+  if (x >= 200 && (y === 90 || y === 91)) return word;
+  const letter = (left, top) => { const u = x - left, v = y - top; return u >= 0 && u < 40 && v >= 0 && v < 20 && (u % 10 < 3 || (v < 3 && u % 10 < 7)); };
+  return letter(60, 50) ? word : letter(60, 80) ? [0, 0, 0] : letter(60, 110) ? mix(fill, [0, 0, 0], 0.35) : x === 105 && y > 50 && y < 130 ? mix(fill, word, 0.5) : fill;
+};
+await test('words on a strong fill keep their own colour, and can be read', async () => {
+  for (const [name, fill, word, least] of [['red on yellow', '#ffff00', '#ff0000', 2.6], ['blue on yellow', '#ffff00', '#0000ff', 3.5], ['blue on cyan', '#00ffff', '#0000ff', 3.5], ['red on cyan', '#00ffff', '#ff0000', 2.4], ['red on orange', '#ffc000', '#ff0000', 2], ['grey on yellow', '#ffff00', '#707070', 2.6], ['red on a highlight', '#fff200', '#c00000', 3], ['blue on a pale note', '#ffff80', '#0000ff', 2.6]]) {
+    const F = rgb(fill), I = rgb(word), at = note(F, I), c = canvasOf(320, 200, at); await darken(c); const f = hex(c.dot(150, 60)), k = (x, y) => contrast(hex(c.dot(x, y)), f);
+    assert.deepEqual(c.dot(150, 60), look(F), `${name}: the fill as the table has it`);
+    assert.ok(k(61, 55) >= least, `${name}: ${k(61, 55)}`); { const d = c.dot(61, 55), n = I.indexOf(Math.max(...I)); assert.ok(name.startsWith('grey') || d.every((v, i) => i === n || v * 3 < d[n]), `${name}: still that colour, ${d}`); }
+    assert.ok(k(61, 85) >= (fill === '#ffff80' ? 3 : 4.5), `black on ${fill}: ${k(61, 85)}`); assert.ok(k(61, 115) > 1.5, `thin black words on ${fill}: ${k(61, 115)}`); assert.ok(k(105, 100) > 1.2, `half a dot of ${name}: ${k(105, 100)}`);
+    for (const [x, y] of [[40, 90], [41, 90], [100, 41], [239, 60]]) assert.deepEqual(c.dot(x, y), [255, 255, 255], `the frame at ${x}, ${y}`);
+    for (const x of [205, 230, 250, 290]) assert.deepEqual(c.dot(x, 90), look(I), `the line that goes on over the edge, at ${x}`); assert.deepEqual(c.dot(10, 10), rgb(GROUND));
+  }
+  // Words close to the frame, the note at any height: a small note 100 x 36, five dots of yellow round one line of letters.
+  for (let dy = 0; dy < 16; dy++) {
+    const c = canvasOf(300, 200, (x, y) => { const u = x - 90, v = y - 60 - dy; if (u < 0 || u >= 100 || v < 0 || v >= 22) return [255, 255, 255]; if (!u || !v || u === 99 || v === 21) return [0, 0, 255]; return v > 5 && v < 15 && u > 5 && u < 94 && (u % 9 < 2 || (v < 8 && u % 9 < 7)) ? [0, 0, 255] : [0, 255, 255]; }); await darken(c);
+    const d = [96, 99, 135, 180].map(x => c.dot(x, 67 + dy)).filter(q => q[1] < 60); assert.ok(d.length >= 3 && d.every(q => q[0] < 40 && q[2] > 100), `${dy} lower: ${[96, 99, 135, 180].map(x => c.dot(x, 67 + dy)).join(' | ')}`); assert.ok(c.dot(90, 70 + dy)[0] > 150, 'the frame');
+  }
+  // Over the seam of two strips, and at the rim of the picture, where the note goes on out of sight.
+  const F = [255, 255, 0], I = [255, 0, 0], c = canvasOf(300, 600, (x, y) => (x < 200 && y > 200 && y < 330 ? (y > 240 && y < 300 && x % 20 < 5 ? I : F) : [255, 255, 255])); await darken(c);
+  for (const [x, y] of [[21, 250], [21, 256], [22, 290], [1, 270]]) { const d = c.dot(x, y); assert.ok(d[0] < 190 && d[1] < 30, `${x}, ${y}: ${d}`); }
+  // A line under the note that lets a hair of it through does not tie its words to the frame.
+  const thin = canvasOf(320, 200, (x, y) => { const v = note(F, I)(x, y); return String(v) === String(F) && y > 55 && y < 60 ? [250, 250, 4] : v; }); await darken(thin); assert.ok(thin.dot(61, 57)[0] < 190, `${thin.dot(61, 57)}`);
+  // Letters as Windows draws them, their edges in colours: some of those dots are nearly white.
+  const edged = canvasOf(320, 200, (x, y) => { const pale = [255, 255, 128]; if (x < 40 || x >= 240 || y < 40 || y >= 140) return [255, 255, 255]; return x > 60 && x < 200 && y > 60 && y < 75 ? [[206, 219, 222], [90, 138, 185], [0, 0, 255], [255, 219, 222], pale, [180, 140, 230]][(x + y) % 6] : pale; }); await darken(edged);
+  for (let x = 70; x < 90; x++) for (let y = 62; y < 70; y++) if ((x + y) % 6 === 2) assert.ok(edged.dot(x, y)[0] < 40 && edged.dot(x, y)[2] < 190, `${x}, ${y}: ${edged.dot(x, y)}`);
+  // A grey room seen close by, a note in it and no paper in sight: the room is as grey as from far.
+  const room = canvasOf(300, 200, (x, y) => (x > 100 && x < 180 && y > 80 && y < 130 ? F : [180, 180, 180])); await darken(room); assert.deepEqual(room.dot(20, 20), look([180, 180, 180]));
+});
+
+await test('what lies on paper, on a pale fill or beside a strong one stays as the table has it', async () => {
+  const at = (x, y) => (x > 20 && x < 120 && y > 20 && y < 80 ? (x % 9 < 2 && y > 30 && y < 70 ? [200, 0, 0] : [255, 255, 200]) : x > 160 && x < 260 && y > 20 && y < 80 ? (x > 200 && x < 215 ? [255, 255, 255] : x > 190 && x < 225 ? [0, 0, 160] : [0, 255, 255]) : y > 100 && y < 104 ? [0, 255, 255] : x === 50 ? [0, 0, 0] : [255, 255, 255]), c = canvasOf(300, 140, at); await darken(c);
+  for (let y = 0; y < 140; y++) for (let x = 0; x < 300; x++) assert.deepEqual(c.dot(x, y), look(at(x, y)), `${x}, ${y}`);
 });
 
 await test('the colour of a markup: its own if it can be seen', () => {
@@ -135,6 +178,16 @@ await test('what is a photo is judged by what is in it', async () => {
     if (/frame|slanted/.test(name)) for (const [x, y] of [[103, 83], [356, 276]]) if (String(c.dot(x, y)) !== String(rgb(GROUND))) wrong.push(`${name}: white is left at ${x}, ${y}: ${c.dot(x, y)}`);
   }
   assert.deepEqual(wrong, []);
+});
+
+await test('pictures on one another and beside one another are judged one by one', () => {
+  const [, plan] = PICTURES['a scan'], corners = (x0, y0, x1, y1) => [x0, y1, x0, y0, x1, y1], put = (x, y, [x0, y0, x1, y1], at) => at((x - x0) / (x1 - x0), (y - y0) / (y1 - y0), x - x0, y - y0), on = (x, y, b) => x >= b[0] && x < b[2] && y >= b[1] && y < b[3];
+  // A photo on a plan as large as the sheet, each a picture of its own.
+  const A = [300, 40, 460, 160], [page, c] = sheetWith((x, y) => (on(x, y, A) ? put(x, y, A, site) : plan(x / 500, y / 400, x, y)), [...corners(0, 0, 1, 1), ...corners(0.6, 0.1, 0.92, 0.4)]), got = photosOn(page, c);
+  assert.equal(got.length, 1, JSON.stringify(got)); assert.ok(Math.abs(got[0].x - 600) < 3 && Math.abs(got[0].w - 320) < 5, JSON.stringify(got));
+  // Three that touch and do not make up a box: two photos, and a plan at the corner.
+  const P = [50, 40, 200, 160], Q = [50, 160, 200, 280], S = [200, 160, 350, 280], [three, d] = sheetWith((x, y) => (on(x, y, P) ? put(x, y, P, site) : on(x, y, Q) ? put(x, y, Q, plan) : on(x, y, S) ? put(x, y, S, site) : [255, 255, 255]), [P, Q, S].flatMap(b => corners(b[0] / 500, b[1] / 400, b[2] / 500, b[3] / 400))), of = photosOn(three, d);
+  assert.deepEqual(of.map(r => [Math.round(r.x / 100), Math.round(r.y / 80)]).sort(), [[1, 1], [4, 4]], JSON.stringify(of));
 });
 
 await test('a photo laid askew keeps its shape, and the lines beside it go dark', async () => {

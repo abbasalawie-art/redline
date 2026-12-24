@@ -80,6 +80,107 @@ export function onDark(colour, ground = GROUND) {
 }
 
 const breath = () => new Promise(go => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); go(); }; c.port2.postMessage(0); });
+const grounds = new Map(), BAND = 16, INK = 0, PALE = 1, FILL = 2, idx = p => ((p >>> 6) & 0x3f000) | ((p >>> 4) & 0xfc0) | ((p >>> 2) & 63);
+/** What each colour of the table is to what lies on it: PALE, paper or a pale fill; FILL, one so strong and light that dark words were read on it; else INK. */
+function kindsOf(ground) {
+  if (grounds.has(ground)) return grounds.get(ground);
+  const t = table(ground), k = new Uint8Array(t.length), Lg = bright(rgbOf(ground)), l = Float64Array.from({ length: 256 }, (_, i) => lin(i)), of = p => 0.2126 * l[p & 255] + 0.7152 * l[(p >> 8) & 255] + 0.0722 * l[(p >> 16) & 255];
+  for (let i = 0; i < k.length; i++) {
+    const r = Math.round((i & 63) * 255 / 63), g = Math.round(((i >> 6) & 63) * 255 / 63), b = Math.round((i >> 12) * 255 / 63), L = 0.2126 * l[r] + 0.7152 * l[g] + 0.0722 * l[b], to = of(t[i]);
+    if (Math.max(r, g, b) - Math.min(r, g, b) > 100 && L > 0.2 && to <= L && to + 0.05 > 2.8 * (Lg + 0.05)) k[i] = FILL; else if (Math.min(r, g, b) >= 200) k[i] = PALE;          // not less: half a dot of blue on yellow is a light grey
+  }
+  grounds.set(ground, k);
+  return k;
+}
+/** Lays the table over some of the dots of a picture. Most of a sheet is long runs of paper. */
+export function layer(ground = GROUND) {
+  const t = table(ground);
+  return (px, from, end) => { let last = 0, to = 0; for (let i = from; i < end; i++) { const p = px[i]; if (p !== last) { last = p; to = t[idx(p)]; } px[i] = to; } };
+}
+/**
+ * What lies on a strong light fill: the red words of a yellow note, a black number on a cyan duct. On the fill's dark colour red or blue would
+ * be as light as the fill itself and be gone, so here everything keeps its own colour and only gets darker with the fill, as if less light fell on it.
+ * On a fill is what has nothing but the fill all round it. A piece of ink that reaches the paper anywhere, such as the frame of the note or a line
+ * that goes on over its edge, is of the paper as a whole, so no line and no letter changes colour half way.
+ * Null if there is none, false if it was given up; else a function that colours some rows, and has `lay` do what is not on a fill. Rows from the top on.
+ */
+export async function onFills(ctx, w, h, ground, late) {
+  const t = table(ground), kind = kindsOf(ground), seen = new Map(), bands = Math.ceil(h / BAND), x0 = new Int32Array(bands).fill(w), x1 = new Int32Array(bands), strips = async fn => { for (let y = 0; y < h; y += 256) { await breath(); if (late && late()) return false; const rows = Math.min(256, h - y); fn(new Uint32Array(ctx.getImageData(0, y, w, rows).data.buffer), y, rows); } return true; };
+  // The colours that lie there as a surface: five dots in a row and more, with the same above and below.
+  if (!await strips((px, y, rows) => {
+    for (let r = 1; r < rows - 1; r += 3) {
+      const at = r * w; let last = px[at], from = 0;
+      for (let x = 1; x <= w; x++) {
+        const p = x < w ? px[at + x] : -1; if (p === last) continue;
+        if (x - from > 4 && kind[idx(last)] === FILL) { const mid = at + ((x + from) >> 1); if (px[mid - w] === last && px[mid + w] === last) { seen.set(last, (seen.get(last) || 0) + x - from); const b = Math.floor((y + r) / BAND); if (from < x0[b]) x0[b] = from; if (x > x1[b]) x1[b] = x; } }
+        last = p; from = x;
+      }
+    }
+  })) return false;
+  const fills = [...seen].filter(([, n]) => n > 40).sort((a, b) => b[1] - a[1]).slice(0, 40).map(([p]) => p); if (!fills.length) return null;
+  // For every band of rows between which columns to look: as far as there is a fill in it or in the two above and below, a little on, and to the rim if it is near: a letter may be cut by it.
+  const span = b => { let l = w, r = 0; for (let n = Math.max(0, b - 2); n <= Math.min(bands - 1, b + 2); n++) if (x1[n]) { l = Math.min(l, x0[n] - 24); r = Math.max(r, x1[n] + 24); } return r > l ? [l < 200 ? 0 : l, r > w - 200 ? w : r] : [0, 0]; }, ink = pieces(w, h, span, kind, fills);
+  if (!await strips(ink.read)) return false;
+  // How each fill dims its own light, part by part: at the fill's own colour just what the table has for it.
+  const l = Float64Array.from({ length: 256 }, (_, i) => lin(i)), parts = p => [p & 255, (p >> 8) & 255, (p >> 16) & 255], dims = fills.map(p => { const c = parts(p), to = parts(t[idx(p)]), k = lum(to.map(v => l[v])) / lum(c.map(v => l[v])); return c.map((v, i) => { const off = l[to[i]] - k * l[v]; return Uint8Array.from({ length: 256 }, (_, j) => enc(Math.max(0, Math.min(1, k * l[j] + off)))); }); });
+  const { runs, m, on } = ink.done(); let next = 0;
+  return (px, y, rows, lay) => {
+    let i = 0; const base = y * w, end = base + rows * w;
+    for (; next < m && runs[next * 3] < end; next++) {
+      const f = on(runs[next * 3 + 2]); if (f < 0) continue;
+      const from = runs[next * 3] - base, to = from + runs[next * 3 + 1], [R, G, B] = dims[f]; lay(px, i, from); i = to;
+      for (let j = from; j < to; j++) { const p = px[j]; px[j] = ((255 << 24) | (B[(p >> 16) & 255] << 16) | (G[(p >> 8) & 255] << 8) | R[p & 255]) >>> 0; }
+    }
+    lay(px, i, px.length);
+  };
+}
+/**
+ * The pieces of ink that hang together, found row by row, in each band of rows between the columns `span` gives for it. `read` takes the rows from the top on; `done` gives the runs of ink, three numbers each (where, how long, of which piece), and
+ * `on`, on which fill a piece lies, or -1.
+ */
+function pieces(w, h, span, kind, fills) {
+  const PAPER = -1, END = -99, OUT = -98, more = (a, n) => { const b = new Int32Array(Math.max(n, a.length * 2)); b.set(a); return b; };          // END: the end of the picture says nothing. OUT: what goes on to the side, where there is no fill, is not on one
+  // -2 and less: a fill, or what differs from one by a hair, such as a line under a note that lets a little of it through. Else 0, ink.
+  const code = new Map(), codeOf = p => { let c = code.get(p); if (c === undefined) { const i = fills.findIndex(f => Math.abs((f & 255) - (p & 255)) < 14 && Math.abs(((f >> 8) & 255) - ((p >> 8) & 255)) < 14 && Math.abs(((f >> 16) & 255) - ((p >> 16) & 255)) < 14); code.set(p, c = i < 0 ? 0 : -2 - i); } return c; };
+  let above = new Int32Array(w).fill(END), row = new Int32Array(w), n = 1, m = 0, x0 = 0, x1 = w;
+  let of = new Int32Array(4096), paper = new Int32Array(4096), fill = new Int32Array(4096), which = new Int32Array(4096), rim = new Int32Array(4096), runs = new Int32Array(12288);
+  const root = i => { while (of[i] !== i) i = of[i] = of[of[i]]; return i; };
+  const read = (px, y, rows) => {
+    for (let r = 0; r < rows; r++) {
+      if ((y + r) % BAND === 0) { const [l, e] = span((y + r) / BAND); if (y + r) { above.fill(0, l, Math.min(e, Math.max(l, x0))); above.fill(0, Math.max(l, Math.min(e, x1)), e); } x0 = l; x1 = e; }          // what lies over the new columns is not known: 0
+      if (x1 <= x0) continue;
+      const W = x1 - x0;
+      if (n + W >= of.length) { of = more(of, n + W + 1); paper = more(paper, n + W + 1); fill = more(fill, n + W + 1); which = more(which, n + W + 1); rim = more(rim, n + W + 1); }
+      if ((m + W) * 3 >= runs.length) runs = more(runs, (m + W) * 3 + 3);
+      const A = above, R = row, O = of, P = paper, F = fill, C = which, E = rim, Q = runs, at = r * w; let last = -1, what = PAPER, left = x0 ? OUT : END, start = 0, id = n, k = m;
+      const up = i => { while (O[i] !== i) i = O[i] = O[O[i]]; return i; };
+      for (let x = x0; x < x1; x++) {
+        const p = px[at + x]; let a = A[x];
+        if (p !== last) { last = p; const c = kind[idx(p)]; what = c === FILL ? codeOf(p) : c === PALE && ((p & 0xf0f0f0) === 0xf0f0f0 || px[at + x + 1] === p) ? PAPER : 0; }          // a pale dot by itself is the edge of a letter, drawn in three colours
+        if (what) {          // paper or a fill
+          if (left > 0) { if (what === PAPER) P[left]++; else { F[left]++; C[left] = -2 - what; } Q[k * 3] = at + x + y * w - (x - start); Q[k * 3 + 1] = x - start; Q[k * 3 + 2] = left; k++; }
+          if (a > 0) { a = up(a); if (what === PAPER) P[a]++; else { F[a]++; C[a] = -2 - what; } }
+          left = R[x] = what; continue;
+        }
+        if (a > 0) a = up(a);
+        if (left > 0) {
+          if (a > 0 && a !== left && (left = up(left)) !== a) { const b = a < left ? left : a; left = a < left ? a : left; O[b] = left; P[left] += P[b]; F[left] += F[b]; E[left] += E[b]; if (F[b]) C[left] = C[b]; }
+        } else {
+          const before = left; start = x; if (a > 0) left = a; else { left = id++; O[left] = left; }
+          if (before === PAPER) P[left]++; else if (before === END) E[left]++; else if (before === OUT) P[left] += 1e5; else { F[left]++; C[left] = -2 - before; }
+        }
+        if (a === PAPER) P[left]++; else if (a === END) E[left]++; else if (a < 0) { F[left]++; C[left] = -2 - a; }
+        R[x] = left;
+      }
+      if (left > 0) { if (x1 < w) P[left] += 1e5; else E[left]++; Q[k * 3] = at + start + y * w; Q[k * 3 + 1] = x1 - start; Q[k * 3 + 2] = left; k++; }
+      n = id; m = k; above = R; row = A;
+    }
+  };
+  // It lies on a fill if nothing of it is at the paper. A hair is let by: half a dot at the corner of a letter. What is cut by the end of the
+  // picture more than it touches a fill is a ground itself, say a grey room with a note in it, seen close by.
+  const done = () => ({ runs, m, on: i => { i = root(i); return fill[i] && paper[i] <= fill[i] * 0.03 && rim[i] <= fill[i] ? which[i] : -1; } });
+  return { read, done };
+}
 /** Between which columns a shape without dents lies in row `y`: `pts` are its corners in turn. */
 function rowOf(pts, y) {
   let l = Infinity, r = -Infinity;
@@ -95,8 +196,9 @@ function rowOf(pts, y) {
 export const placed = (r, k, dx = 0, dy = 0) => ({ x: r.x * k + dx, y: r.y * k + dy, w: r.w * k, h: r.h * k, ...(r.pts && { pts: r.pts.map(p => ({ x: p.x * k + dx, y: p.y * k + dy })) }) });
 /** Lay the table over a picture, strip by strip with a pause between. `keep`: places that stay as they are, in pixels: boxes, or in one the shape with the corners `pts`. False if it was given up because `late()` said so. */
 export async function darken(canvas, { ground = GROUND, keep = [], late } = {}) {
-  const { width: w, height: h } = canvas, ctx = canvas.getContext('2d'), t = table(ground);
+  const { width: w, height: h } = canvas, ctx = canvas.getContext('2d'), lay = layer(ground);
   const stay = keep.map(k => { const x0 = Math.max(0, Math.round(k.x)), y0 = Math.max(0, Math.round(k.y)); return { pts: k.pts, x0, y0, x1: Math.min(w, Math.round(k.x + k.w)), y1: Math.min(h, Math.round(k.y + k.h)) }; }).filter(k => k.x1 > k.x0 && k.y1 > k.y0);
+  const words = await onFills(ctx, w, h, ground, late); if (words === false) return false;
   for (let y = 0; y < h; y += 256) {
     if (y) await breath();
     if (late && late()) return false;
@@ -105,12 +207,7 @@ export async function darken(canvas, { ground = GROUND, keep = [], late } = {}) 
       const [l, e] = k.pts ? rowOf(k.pts, r + 0.5) : [k.x0, k.x1], x0 = Math.max(k.x0, Math.round(l)), x1 = Math.min(k.x1, Math.round(e)), at = (r - y) * w;
       if (x1 > x0) saved.push([at + x0, px.slice(at + x0, at + x1)]);
     }
-    let last = 0, to = 0;
-    for (let i = 0; i < px.length; i++) {
-      const p = px[i];
-      if (p !== last) { last = p; to = t[((p >>> 6) & 0x3f000) | ((p >>> 4) & 0xfc0) | ((p >>> 2) & 63)]; }          // most of a sheet is long runs of paper
-      px[i] = to;
-    }
+    if (words) words(px, y, rows, lay); else lay(px, 0, px.length);
     for (const [i, cut] of saved) px.set(cut, i);
     ctx.putImageData(img, 0, y);
   }
@@ -119,14 +216,14 @@ export async function darken(canvas, { ground = GROUND, keep = [], late } = {}) 
 
 /**
  * Where the photos on a page are, in points of the page: { x, y, w, h } and, if one does not fill its box, the corners `pts` of its shape.
- * Pictures that touch count as one (drivers cut photos into bands); one of less than 0.4 % of the sheet is none. What is a photo is
+ * Pieces that lie edge to edge count as one (drivers cut photos into bands); one of less than 0.4 % of the sheet is none. What is a photo is
  * judged by what is in it (isPhoto): a scan or a plan put in as a picture goes dark with the rest. `canvas`: the whole sheet as drawn,
  * before any of this. pdf.js has noted where the pictures are.
  */
 export function photosOn(page, canvas) {
   const list = page.imageCoordinates, { width: w, height: h } = canvas, { width: W, height: H } = page.getViewport({ scale: 1 });
   if (!list || !list.length) return [];
-  const boxes = [], hair = 1 / 4096;          // they are noted that coarsely: rather a hair less than a rim of white round a photo
+  const boxes = [], near = 0.002, hair = 1 / 4096;          // they are noted that coarsely: rather a hair less than a rim of white round a photo
   for (let i = 0; i + 5 < list.length; i += 6) {
     const [ax, ay, bx, by, cx, cy] = list.subarray(i, i + 6), pts = [{ x: ax, y: ay }, { x: bx, y: by }, { x: bx + cx - ax, y: by + cy - ay }, { x: cx, y: cy }], xs = pts.map(p => p.x), ys = pts.map(p => p.y);
     const b = { x0: Math.max(0, Math.min(...xs)), y0: Math.max(0, Math.min(...ys)), x1: Math.min(1, Math.max(...xs)), y1: Math.min(1, Math.max(...ys)) };
@@ -134,15 +231,19 @@ export function photosOn(page, canvas) {
     if (b.x1 > b.x0 && b.y1 > b.y0) boxes.push(b);
   }
   boxes.sort((a, b) => a.x0 - b.x0);
-  const of = boxes.map((_, i) => i), root = i => { while (of[i] !== i) i = of[i] = of[of[i]]; return i; }, near = 0.002;
-  if (boxes.length < 6000) for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length && boxes[j].x0 <= boxes[i].x1 + near; j++) if (boxes[j].y0 <= boxes[i].y1 + near && boxes[j].y1 >= boxes[i].y0 - near) of[root(j)] = root(i);
+  // Pieces of one picture lie edge to edge and go equally far to both sides. What only overlaps is another picture, on it or under it.
+  const like = (a, b) => Math.abs(a - b) < near, bands = (a, b) => b.y0 <= a.y1 + near && b.y1 >= a.y0 - near && (a.pts && b.pts ? true : (like(a.x0, b.x0) && like(a.x1, b.x1)) || (like(a.y0, b.y0) && like(a.y1, b.y1)));
+  const of = boxes.map((_, i) => i), root = i => { while (of[i] !== i) i = of[i] = of[of[i]]; return i; };
+  if (boxes.length < 6000) for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length && boxes[j].x0 <= boxes[i].x1 + near; j++) if (bands(boxes[i], boxes[j])) of[root(j)] = root(i);
   const groups = new Map();
   boxes.forEach((b, i) => { const r = root(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(b); });
   const out = [], area = b => (b.x1 - b.x0) * (b.y1 - b.y0);
-  for (const g of groups.values()) {
+  const sets = [...groups.values()];
+  for (const g of sets) {
     const all = { x0: Math.min(...g.map(b => b.x0)), y0: Math.min(...g.map(b => b.y0)), x1: Math.max(...g.map(b => b.x1)), y1: Math.max(...g.map(b => b.y1)) }, sum = g.reduce((s, b) => s + area(b), 0);
     if (Math.min(sum, area(all)) < 0.004) continue;
-    const solid = !g.some(b => b.pts) && sum > area(all) * 0.95, parts = solid ? [all] : g;          // bands of one photo make one box; pictures that only touch at a corner do not
+    const askew = g.every(b => b.pts), solid = !g.some(b => b.pts) && sum > area(all) * 0.95, parts = solid ? [all] : g;
+    if (!solid && !askew && g.length > 1) { sets.push(...g.map(b => [b])); continue; }          // bands of one photo fill their box; these are pictures of their own
     const x = Math.floor(all.x0 * w), y = Math.floor(all.y0 * h), bw = Math.min(w - x, Math.max(1, Math.round((all.x1 - all.x0) * w))), bh = Math.min(h - y, Math.max(1, Math.round((all.y1 - all.y0) * h)));
     if (bw * bh < 400) continue;          // on a small picture of the sheet there is nothing to judge by
     const px = new Uint32Array(canvas.getContext('2d').getImageData(x, y, bw, bh).data.buffer), corners = b => (b.pts || [{ x: b.x0, y: b.y0 }, { x: b.x1, y: b.y0 }, { x: b.x1, y: b.y1 }, { x: b.x0, y: b.y1 }]).map(p => ({ x: p.x * w - x, y: p.y * h - y }));
@@ -209,7 +310,8 @@ function isPhoto(px, w, h, mask, share) {
     const p = px[i], key = ((p >> 3) & 31) | ((p >> 6) & 0x3e0) | ((p >> 9) & 0x7c00); bins.set(key, (bins.get(key) || 0) + 1);
   }
   let H = 0; for (const v of bins.values()) H -= v / deep * Math.log(v / deep);
-  const many = Math.exp(H), photo = deep > n * 0.33 && (many > 16 || (many > 6 && rough > deep * 0.4)) && !(share > 0.6 && light > n * 0.45);
+  // A thing before a plain wall: there is much paper, but the thing has more tones than the ink of any drawing.
+  const many = Math.exp(H), photo = ((deep > n * 0.33 && (many > 16 || (many > 6 && rough > deep * 0.7))) || (deep > n * 0.08 && many > 45 && rough > deep * 0.7)) && !(share > 0.6 && light > n * 0.45);
   if (!photo && night < n * 0.6) return null;
   // Askew in a white box: the shape round all that is not white, if there is hardly any white in it.
   const ends = [];
