@@ -243,6 +243,8 @@ export function initKeys(app) {
     const typing = tick ? null : field, button = tick ? field : e.target.closest && e.target.closest('button, a[href], [role="separator"]');
     const key = comboOf(e);
     if (!key) return;
+    // Pages are being changed, a Save is written, another drawing is on its way: what a key did to the drawing now would be lost with it.
+    if (!document.getElementById('busy').hidden) { if (!typing && (actions.has(key) || key === 'F1')) e.preventDefault(); return; }
     if (key === 'Esc') return stepBack(e, typing);
     if (app.ui.boxOpen()) {                // everything else is for the box
       const same = PANELS[key] && app.ui.panel === PANELS[key];

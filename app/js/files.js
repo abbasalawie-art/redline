@@ -102,7 +102,7 @@ export function initFiles(app) {
       }
       if ((!handle || pick === 1) && !(handle = await askWhere(doc))) return;
       app.ui.busy('Saving…');
-      const bytes = await app.buildPdf({});
+      const was = doc.changedAt, bytes = await app.buildPdf({});
       // A large drawing takes seconds to build. Revu, or a colleague, may have saved the file in them.
       const then = pick === 0 && now && await handle.getFile().catch(() => null);
       if (then && (then.lastModified !== now.lastModified || then.size !== now.size)) {
@@ -120,6 +120,7 @@ export function initFiles(app) {
       const written = await handle.getFile().catch(() => null);
       doc.fileTime = written ? written.lastModified : Date.now();
       app.markSaved(bytes);
+      if (doc.changedAt !== was) app.touch();          // changed while it was written: that is not in the file
       app.ui.toast(`Saved to ${handle.name}`);
     } catch (e) {
       console.error(e);

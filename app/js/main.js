@@ -706,7 +706,7 @@ function letGo() {
   app.tools.abort();
   app.tools.cancelPending();
 }
-/** Before another drawing comes into view: what is half done belongs to this one. A photo on its way in is waited for, and so is a Save that is running. */
+/** Before another drawing comes into view: what is half done belongs to this one. A photo on its way in is waited for, and so are a Save and a change of the pages. */
 async function finish() {
   app.ui.closeSheet({ soft: true });
   if (app.editing) app.commitEdit();
@@ -714,6 +714,7 @@ async function finish() {
   letGo();
   await app.pins.kept();
   await app.files.idle();
+  await app.pagesTool.idle();
 }
 
 /** A drawing as the app has it while it is open, from what is stored of it. */
