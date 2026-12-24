@@ -74,10 +74,10 @@ export function initDesktop(app) {
 
   // Finished files, by the address of what is in them: Windows asks where one goes, and it counts as handed over only once it is written.
   const out = new Map();
-  /** Hand a finished file to Windows, which asks where to put it. */
-  function save(file, onDone = null) {
+  /** Hand a finished file to Windows, which asks where to put it. `wrong`: said with the message that it is saved. */
+  function save(file, onDone = null, wrong = '') {
     const url = URL.createObjectURL(file), a = document.createElement('a');
-    out.set(url, { onDone, from: sheet.firstElementChild });
+    out.set(url, { onDone, wrong, from: sheet.firstElementChild });
     a.href = url; a.download = file.name;
     document.body.append(a); a.click(); a.remove();
   }
@@ -87,7 +87,7 @@ export function initDesktop(app) {
     if (!good) return;                         // called off, or the program has said what went wrong: the choices are still open
     if (x && x.onDone) x.onDone();
     if (x && !sheet.hidden && sheet.firstElementChild === x.from) app.ui.closeSheet();
-    app.ui.toast(`Saved to ${name}`);
+    app.ui.toast(`Saved to ${name}${x && x.wrong ? `. ${x.wrong}` : ''}`);
   }
 
   host.addEventListener('message', e => {

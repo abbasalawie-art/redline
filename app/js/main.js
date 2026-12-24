@@ -883,18 +883,16 @@ app.openBytes = (name, bytes, { handle = null, modified = 0, behind = false, qui
     }
     if (moved) { here = await store.listDocs().catch(() => []); app.ui.busy(says); }
     const named = [...only, ...here.filter(d => !only.some(o => o.id === d.id))].filter(d => d.name === name);
-    let replaces = null, before = null, again = false;          // the copy whose place it takes, and the one it comes after: that may stay as well
+    let replaces = null, before = null;          // the copy whose place it takes, and the one it comes after: that may stay as well
     if (named.length) {
       pdf = await loadPdfjs(bytes, probe);
       const fp = (pdf.fingerprints || [])[0] || null;
       const mine = named.filter(d => (d.fp ? d.fp === fp : d.srcSize === bytes.length));
       const twin = mine.find(d => (d.srcSum ? d.srcSum === sum : d.srcSize === bytes.length));
-      again = !!twin && !(twin.dirty ?? (twin.markups || []).length > 0) && await app.overlay.lacks(twin);          // the file has an overlay that is not here, and nothing is lost by reading it once more
       let old = twin;          // one whose pages could not be stored has nothing to carry on with, unless this is the very same file
       for (const d of mine) if (!old && (only.includes(d) || await store.hasFile(d.id))) old = d;
-      let keep = !!twin && !again;
-      if (again) replaces = before = old;
-      else if (old && !twin) {
+      let keep = !!twin;
+      if (old && !twin) {
         if (old.dirty ?? (old.markups || []).length > 0) {
           app.ui.busy(null);
           const pick = await app.ui.choose('This drawing is already on this device',
@@ -909,10 +907,12 @@ app.openBytes = (name, bytes, { handle = null, modified = 0, behind = false, qui
       }
       if (keep) {
         closePdf(pdf);
+        const more = twin && !(twin.dirty ?? (twin.markups || []).length > 0) && (await app.overlay.lacking(twin)).length ? await overlaysAgain(twin.id, bytes, probe.password) : null;          // the file has an overlay that is not here. With changes that are not in the file its sheets may be others by now
         const pages = async () => (await importPdf(PDFLib, bytes, probe.password)).baseBytes;
         if (behind) await joinTab(old, { handle, pages, time: (old.srcSum ? old.srcSum === sum : old.srcSize === bytes.length) ? modified : 1 });
         else await openStoredNow(old.id, handle, { pages, again: true });
         if (!twin && !behind) app.ui.toast('Carried on with the copy on this device');
+        if (more && !behind) { const also = app.overlay.tell(more.over ? more : null); app.ui.toast([more.said || (also ? '' : 'Opened again, with the overlay that was missing here'), also ? also.text : ''].filter(Boolean).join(' '), (also && also.act) || undefined); }
         return;
       }
     }
@@ -937,10 +937,7 @@ app.openBytes = (name, bytes, { handle = null, modified = 0, behind = false, qui
     // What lay over the copy that was here lies over this one: in the same place where the sheet is the same, to be lined up again where it is not.
     let laid = before && before.over ? await app.overlay.along(before.over, () => pagesOf(before.id), imp.baseBytes, { passwords: [before.password || probe.password, probe.password] }) : null;
     // A file with the overlay in it: it is one here too, not a page of the drawing.
-    came = imp.over ? await app.overlay.fromFile(imp.over, laid && laid.over).catch(e => {
-      console.warn('the overlay in the file', e);
-      return { over: null, missing: imp.over.over.layers.map(l => l.name), said: 'The overlay in it would not open here: that is only in the file.', done() {} };
-    }) : null;
+    came = await overlaysOf(imp, laid && laid.over);
     const short = came ? came.said : '';
     if (came && came.missing.length) meta.overIn = came.missing;
     if (laid) { meta.over = laid.over; delete meta.over.filed; }
@@ -965,8 +962,7 @@ app.openBytes = (name, bytes, { handle = null, modified = 0, behind = false, qui
     if (behind) return;
     const said = app.overlay.tell(laid), over = short ? { text: [short, said && said.text].filter(Boolean).join(' '), act: said && said.act } : said;
     if (word) app.ui.alert(...(over ? [word[0], `${word[1]} ${over.text}`] : word));
-    else if (again && !over) app.ui.toast('Opened again, with the overlay that was missing here');
-    else if ((replaces && !again) || over) app.ui.toast([replaces && !again ? 'Opened the newer copy of this drawing' : '', over ? over.text : ''].filter(Boolean).join('. '), (over && over.act) || undefined);
+    else if (replaces || over) app.ui.toast([replaces ? 'Opened the newer copy of this drawing' : '', over ? over.text : ''].filter(Boolean).join('. '), (over && over.act) || undefined);
     else if (imp.markups.length || theirs.length) {
       const n = theirs.length, mine = imp.markups.length;
       app.ui.toast(!n ? `${mine} Redline ${mine === 1 ? 'markup is' : 'markups are'} editable again` : !mine ? `${n} ${n === 1 ? 'markup' : 'markups'} from Revu can be edited here` : `${mine + n} markups can be edited, ${n} of them from Revu`);
@@ -978,6 +974,22 @@ app.openBytes = (name, bytes, { handle = null, modified = 0, behind = false, qui
   } finally { if (came) came.done(); app.ui.busy(null); }
 });
 
+/** The overlays that a file had in it, for a drawing that has `had` over it already (fromFile in overlay.js). Null if it had none. */
+const overlaysOf = async (imp, had) => (imp.over ? app.overlay.fromFile(imp.over, had).catch(e => {
+  console.warn('the overlay in the file', e);
+  return { over: null, missing: imp.over.over.layers.map(l => l.name), said: 'The overlay in it would not open here: that is only in the file.', done() {} };
+}) : null);
+/** The very file that a drawing here came from has overlays that this device has not: they are taken out of it once more, and all else of the drawing stays as it is. */
+async function overlaysAgain(id, bytes, password) {
+  const r = app.doc && app.doc.id === id ? app : aside.get(id), d = r ? r.doc : await store.getDoc(id), came = d && await overlaysOf(await importPdf(PDFLib, bytes, password), d.over);
+  if (!came) return null;
+  try {
+    if (came.over) d.over = came.over;
+    d.overIn = came.missing.length ? came.missing : null;
+    if (r === app) { app.overlay.renew(); await saveNow(); } else if (r) await keepAside(r); else await store.saveDoc(d);
+    return came;
+  } finally { came.done(); }
+}
 /** The pages of a drawing that is here, as they are stored, or in memory if there was no room for them. */
 async function pagesOf(id) { const { doc } = app.drawings().find(r => r.doc.id === id) || {}; return (doc && doc.loose && doc.bytes) || store.loadFile(id); }
 /** A new drawing that is not to be shown now: it is stored, and waits behind the one in view. `word`, `laid`: what is to be said about it when it is first looked at. */

@@ -103,6 +103,18 @@ await part('no hurry', async () => {
   } finally { proto.createWritable = make; if (go) go(); }
   ok(await inFile(hs[A]) === 1 && await inFile(hs[B]) === 0, `(${await inFile(hs[A])}, ${await inFile(hs[B])})`);
 });
+await part('exported with an overlay that is not lined up, or not in it', async () => {
+  await three(A); const ov = app.overlay, { deliver } = app.ui, own = { ui: { ...app.ui }, desktop: app.desktop }; (await import('/js/dialogs.js')).initDialogs(own); app.ui.deliver = own.ui.deliver;          // the app's own, which the harness puts another in place of
+  let uri = ''; const caught = e => { if (e.target.download) { e.preventDefault(); uri = e.target.href; } }, toast = () => ($('toast').hidden ? '' : $('toast').innerText.replace(/\s+/g, ' ').trim());
+  const send = async () => { uri = ''; app.ui.exportSheet(); await until(() => /With the overlay/.test($('sheet').innerText)); await press([...$('sheet').querySelectorAll('.choice')].find(b => /^With the overlay/.test(b.textContent))); await until(() => uri); $('toast').hidden = true; tell({ type: 'saved', uri, name: 'Copy.pdf' }); await T.wait(60); return toast(); };
+  window.addEventListener('click', caught, true);
+  try {
+    await ov.add('Example architect.pdf', await made('Power')); await ov.idle(); const at = { page: 0, w: 842, h: 595, turn: 0, s: 1, dx: 0, dy: 0, by: 'hand' }, l = ov.layers()[0], [name] = [app.sheets.nameOf(0)];
+    l.pages = { 0: { ...at, met: true } }; const good = await send(); ok(good === 'Saved to Copy.pdf', `lined up: ${good}`);
+    l.pages = { 0: { ...at, met: false } }; const off = await send(); ok(off === `Saved to Copy.pdf. On ${name} it is not lined up.`, `not lined up: ${off}`); await shot(`${tag}-export`);
+    l.pages = { 0: { ...at, met: true } }; await store.dropFile(l.key, () => false); const none = await send(); ok(/^Saved to Copy\.pdf\. Example architect would not open and is not in it\.$/.test(none), `not in it: ${none}`);
+  } finally { window.removeEventListener('click', caught, true); app.ui.deliver = deliver; app.ui.closeSheet({ soft: true }); }
+});
 await part('in the browser', async () => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); ok(!e.defaultPrevented && !window.onbeforeunload, 'closing the window of a browser asks nothing'); });
 
 app.desktop = null; await wipe(); for await (const f of dir.keys()) await dir.removeEntry(f);

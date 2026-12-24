@@ -77,6 +77,10 @@ export function initFiles(app) {
   const askWithout = (handle, names) => app.ui.choose(`Saving takes ${names.length === 1 ? 'an overlay' : 'overlays'} out of this file`,
     `${handle.name} has ${names.join(' and ')} over it, and Redline cannot get at ${names.length === 1 ? 'that' : 'those'} on this device. Once it is saved, ${names.length === 1 ? 'the overlay is' : 'they are'} gone for everyone who opens the file.`,
     ['Save as a new file', 'Save without the overlay', 'Cancel']);
+  /** The same, for a drawing that does not know its file. Asked before the window of Windows: a file that is chosen there is emptied at once. */
+  const askLacking = (doc, names) => app.ui.choose(`The ${names.length === 1 ? 'overlay' : 'overlays'} will not be in it`,
+    `${doc.name} came with ${names.join(' and ')} over it, and Redline cannot get at ${names.length === 1 ? 'that' : 'those'} on this device. If you choose the file it came from, ${names.length === 1 ? 'the overlay is' : 'they are'} gone for everyone who opens it.`,
+    ['Choose where to save', 'Cancel']);
   const isSame = async (a, b) => !!b && (a === b || (!!a.isSameEntry && await a.isSameEntry(b).catch(() => false)));
 
   /**
@@ -113,13 +117,15 @@ export function initFiles(app) {
         }
         if (pick !== 0 && pick !== 1) return;
       }
+      const gone = doc.handle ? [] : await app.overlay.lacking(doc);
+      if (gone.length && await askLacking(doc, gone) !== 0) return;
       if ((!handle || pick === 1) && !(handle = await askWhere(doc))) return;
       if (left(doc)) return;
       app.ui.busy('Saving…');
       const was = doc.changedAt, built = await app.overlay.forSave().catch(e => { console.error(e); return null; });
       if (left(doc)) return;
       if (!built) { app.ui.busy(null); return void app.ui.alert('That did not save', 'Redline could not put the PDF together, so the file is as it was. Close other drawings and try again.'); }
-      const { bytes, without } = built;
+      const { bytes, without, absent } = built;
       // Overlays that the file has and that are not to be had here: they would be gone for everybody who opens it.
       while (without.length && await isSame(handle, doc.handle)) {
         app.ui.busy(null);
@@ -147,7 +153,7 @@ export function initFiles(app) {
       Object.assign(doc, { fileTime: written ? written.lastModified : Date.now(), srcSize: bytes.length, srcSum: app.sumOf(bytes) });
       if (app.doc === doc) app.markSaved(bytes);          // else it waits behind another by now, and what was half done on it was added after this
       if (app.doc === doc && doc.changedAt !== was) app.touch();          // changed while it was written: that is not in the file
-      app.ui.toast(`Saved to ${handle.name}${without.length ? `. ${without.length === 1 ? 'The overlay is' : 'Overlays are'} not in it: ${without.join(', ')}` : ''}`);
+      app.ui.toast(`Saved to ${handle.name}${absent.length ? `. ${absent.length === 1 ? 'The overlay is' : 'Overlays are'} not in it: ${absent.join(', ')}` : ''}`);
       return true;
     } catch (e) {
       console.error(e);

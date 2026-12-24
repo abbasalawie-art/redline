@@ -33,6 +33,19 @@ await part('no room for it when the file is opened', async () => {
   await app.openBytes('Shared.pdf', SHARED.slice()); await ready(); await go(1); ok(ov.layers().length === 1 && !app.doc.overIn && await until(() => ov.pics.ready(ov.layers()[0])), `opened once more with room: the overlay is there (${words()})`); ok((await store.listDocs()).length === 1 && toast() === 'Opened again, with the overlay that was missing here', `in the place of the one that was here (${toast()})`);
   await failing('DataError', async () => { await wipe(); await app.openBytes('Shared.pdf', SHARED.slice()); await ready(); }); ok(/^The overlay in it would not open here: that is only in the file/.test(toast()), `any other error: ${toast()}`);
 });
+const typed = async no => { app.report.details(); await T.wait(60); $('rep-job').value = no; $('rep-addr').value = '1 Example Street'; [...box.querySelectorAll('button')].find(b => b.textContent === 'Done').click(); await T.wait(40); app.ui.closeSheet(); await app.saveNow(); };
+/** What a drawing opened again has to have still. */
+const kept = () => [app.doc.id, app.doc.job.number, app.doc.job.address, app.doc.pageIndex, app.redoStack.length, app.doc.synced && app.doc.synced.join()].join(' | ');
+await part('opened again: the overlay comes, and what was typed for the drawing, its sheet and its Undo stay', async () => {
+  await wipe(); await failing('QuotaExceededError', async () => { await app.openBytes('Shared.pdf', SHARED.slice()); await ready(); }); await typed('J-100'); await draw(); app.undo(); await go(2); app.doc.synced = [1, 2]; const was = kept(); ok(/ \| J-100 \| 1 Example Street \| 2 \| 1 \| 1,2$/.test(was) && !app.doc.dirty, was);
+  await failing('QuotaExceededError', async () => { await app.openBytes('Shared.pdf', SHARED.slice()); await ready(); }); ok(kept() === was && /^There was no room/.test(toast()) && app.doc.overIn, `still no room: ${toast()} (${kept()})`);
+  await app.openBytes('Shared.pdf', SHARED.slice()); await ready(); ok(kept() === was && !app.doc.overIn && ov.layers().length === 1 && toast() === 'Opened again, with the overlay that was missing here', `with room: ${toast()} (${kept()})`); await go(1); ok(await until(() => ov.pics.ready(ov.layers()[0])), `and it is there (${words()})`);
+  // Behind its tab, and closed: the same.
+  for (const how of ['behind another', 'closed']) {
+    await failing('QuotaExceededError', async () => { await wipe(); await app.openBytes('Shared.pdf', SHARED.slice()); await ready(); }); await typed('J-200'); const { id } = app.doc; if (how === 'closed') await app.tabs.close(id); else await app.openBytes('Other.pdf', await P.arch(L)); await T.wait(150);
+    await app.openBytes('Shared.pdf', SHARED.slice()); await ready(); await go(1); ok(app.doc.id === id && app.doc.job.number === 'J-200' && ov.layers().length === 1 && await until(() => ov.pics.ready(ov.layers()[0])) && (await store.listDocs()).filter(d => d.name === 'Shared.pdf').length === 1, `${how}: the same drawing, with its overlay (${toast()})`);
+  }
+});
 
 if (!app.files.canPick || !app.look.pc) { await wipe(); log('the rest left out: files are written back on a PC only'); return; }
 
@@ -67,6 +80,23 @@ await part('its PDF has gone from this device, and its sheet was looked at', asy
   await again(1, lose); await until(() => /no longer/.test(words())); ok(/no longer on this device/.test(words()), words()); await asked(h, /^Saving takes an overlay out of this file/);
   // Chosen again it goes in again.
   await ov.add('Example architect.pdf', await P.arch(L), { instead: ov.layers()[0] }); await ov.idle(); await draw(); ok(await app.files.save() && (await inIt(app.doc.handle)).startsWith(WITH), `its PDF chosen again: Save puts it in again (${await inIt(app.doc.handle)})`);
+});
+await part('saved without it: opened again it is the same drawing, and nothing is said of an overlay', async () => {
+  const h = await shared('Shared.pdf'); await go(1); await typed('J-300'); await again(1, lose); await draw(); const s = app.files.save(); await until(asks); await answer('Save without the overlay'); await s; await app.saveNow(); const was = kept(); $('toast').hidden = true;
+  await app.files.openHandle(h); await ready(); ok(kept() === was && !toast(), `${kept()} (${toast()})`);
+});
+await part('one of your own over it as well, not in the file yet, and its PDF has gone', async () => {
+  const h = await shared('Shared.pdf'); await go(1); const k0 = await overKeys(); await ov.add('My own.pdf', await P.arch(L, { changed: true })); await ov.idle(); await until(() => ov.placeOf(ov.layers().find(l => l.name === 'My own.pdf'))); await typed('J-400');
+  await again(1, async () => { for (const k of await overKeys()) if (!k0.includes(k)) await store.dropFile(k, () => false); }); await until(() => /no longer/.test(words()));
+  const was = kept(); $('toast').hidden = true; await app.files.openHandle(h); await ready(); ok(kept() === was && !toast(), `opened again: the same drawing, and nothing is said (${kept()}; ${toast()})`);
+  await draw(); let done = false; const save = app.files.save().then(r => { done = true; return r; }); await until(() => done || asks()); ok(done && await save, `Save does not ask: the file never had it (${asks()})`); if (!done) await answer('Cancel'); ok((await inIt(h)).startsWith(WITH) && toast() === 'Saved to Shared.pdf. The overlay is not in it: My own', `${await inIt(h)}, and it is said: ${toast()}`);
+});
+await part('no link to the file it came from: it is asked before the window of Windows', async () => {
+  await wipe(); await put('Shared.pdf', SHARED); await failing('QuotaExceededError', async () => { await app.openBytes('Shared.pdf', SHARED.slice()); await ready(); }); await draw(); where = await put('New.pdf', new Uint8Array()); let picked = 0; const pick = window.showSaveFilePicker; window.showSaveFilePicker = (...a) => { picked++; return pick(...a); };
+  try {
+    let done = false, s = app.files.save().then(r => { done = true; return r; }); await until(() => done || asks()); ok(!done && !picked && /^The overlay will not be in it Shared\.pdf came with Example architect over it/.test(asks()), `asked: ${asks()}`); await shot(`${tag}-no-link`); if (done) return; await answer('Cancel'); ok(!(await s) && !picked && app.doc.dirty, 'Cancel: nothing is chosen and nothing written');
+    s = app.files.save(); await until(asks); await answer('Choose where to save'); ok(await s && picked === 1 && (await inIt(where)).startsWith(OUT), `then it is saved (${toast()})`); await draw(); ok(await app.files.save() && !asks(), 'and from then on without a question');
+  } finally { window.showSaveFilePicker = pick; where = null; }
 });
 await part('the same, and its sheet was never looked at', async () => { const h = await shared('Shared.pdf'); await go(0); await again(0, lose); ok(!ov.layers()[0].lost, 'nobody knows yet'); await asked(h, /^Saving takes an overlay out of this file/); });
 await part('its PDF needs a password', async () => {

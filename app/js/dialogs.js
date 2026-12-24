@@ -9,10 +9,10 @@ const insert = (list, item) => { list.push(item); list.sort((a, b) => (a.order ?
 export function initDialogs(app) {
   const { h, toast, busy, alert, openSheet, closeSheet, moreEntries } = app.ui;
 
-  /** Hand a finished file to the user: the iOS share sheet where there is one, a download otherwise. */
-  function deliver(bytes, name, mime, note, onDone = null) {
+  /** Hand a finished file to the user: the iOS share sheet where there is one, a download otherwise. `wrong`: what of the note is not as it should be. */
+  function deliver(bytes, name, mime, note, onDone = null, wrong = '') {
     const file = new File([bytes], name, { type: mime });
-    if (app.desktop) return app.desktop.save(file, onDone);          // the Windows program: its own "Save as" window
+    if (app.desktop) return app.desktop.save(file, onDone, wrong);          // the Windows program: its own "Save as" window, and of the note only what is wrong
     const size = file.size;
     const canShare = !!(navigator.canShare && navigator.canShare({ files: [file] }));
     const share = async () => {
