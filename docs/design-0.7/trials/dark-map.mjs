@@ -1,4 +1,4 @@
-// Trial for SPEC 5.6: the colour a colour of the sheet gets on the dark ground. Contrast on white in, contrast on dark out, hue kept.
+// Trial for SPEC 5.6, the first rule: contrast on white in, contrast on dark out, hue kept. Since 0.7.1 the rule is table() in app/js/dark.js: with this one yellow, cyan and lime all but vanished.
 export const G=[30,34,40];
 export const lin=v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;}, enc=v=>Math.round(255*(v<=.0031308?v*12.92:1.055*v**(1/2.4)-.055));
 export const lum=c=>.2126*c[0]+.7152*c[1]+.0722*c[2], L=c=>lum(c.map(lin)), C=(a,b)=>{const x=L(a),y=L(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);};

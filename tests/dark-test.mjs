@@ -1,7 +1,7 @@
 // The dark drawing without the screen: the colours of the table, what can still be told apart, where photos are, and how a markup is
 // drawn on the dark sheet. Usage: node tests/dark-test.mjs
 import assert from 'node:assert/strict';
-import { GROUND, table, darken, onDark, turned, contrast, photosOn, placed, dressed } from '../app/js/dark.js';
+import { GROUND, CHANGED, table, darken, onDark, turned, contrast, photosOn, placed, dressed } from '../app/js/dark.js';
 import { PICTURES, site } from './pictures.js';
 
 let n = 0;
@@ -147,6 +147,17 @@ await test('a photo laid askew keeps its shape, and the lines beside it go dark'
   assert.deepEqual(c.dot(250, 200), mid); assert.deepEqual(c.dot(...put(-110, 0).map(Math.round)), edge); let bright = 0;
   for (let y = 0; y < 400; y++) for (let x = 0; x < 500; x++) if (!inside(x + 0.5, y + 0.5) && x % 12 && Math.min(...c.dot(x, y)) > 240) bright++;
   assert.ok(bright < 60, `${bright} dots beside it are still white`); assert.deepEqual(c.dot(108, 90), [255, 255, 255], 'a line in the corner of its box is light now');
+});
+
+await test('What changed: the two colours for every kind of eye, on white and on dark', () => {
+  // How they look to somebody without red, without green, without blue (Machado, Oliveira and Fernandes, 2009).
+  const lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }, enc = v => Math.round(255 * (v <= 0.0031308 ? Math.max(0, v) * 12.92 : 1.055 * Math.min(1, v) ** (1 / 2.4) - 0.055));
+  const EYES = { everybody: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], 'no red': [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]], 'no green': [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.01182, 0.04294, 0.968881]], 'no blue': [[1.255528, -0.076749, -0.178779], [-0.078411, 0.930809, 0.147602], [0.004733, 0.691367, 0.3039]] };
+  const as = (c, m) => { const l = c.map(lin); return m.map(r => enc(r[0] * l[0] + r[1] * l[1] + r[2] * l[2])); }, here = rgb(CHANGED.here), there = rgb(CHANGED.there), same = [128, 128, 128];
+  for (const [on, ground, by] of [['white', '#ffffff', c => c], ['dark', GROUND, c => look(c)]]) {
+    for (const c of [here, there]) { assert.ok(contrast(hex(by(c)), ground) >= 4, `${hex(c)} on ${on}: ${contrast(hex(by(c)), ground)}`); assert.ok(contrast(hex(by(mix(PAPER, c, 0.5))), ground) >= (on === 'dark' ? 3 : 2), `half a dot of ${hex(c)} on ${on}`); }
+    for (const [who, m] of Object.entries(EYES)) for (const part of [1, 0.5]) { const [h, t, s] = [here, there, same].map(c => as(by(mix(PAPER, c, part)), m)); assert.ok(apart(h, t) > 0.24 * (part < 1 ? 0.58 : 1), `${who}, on ${on}: ${apart(h, t)}`); assert.ok(Math.min(apart(h, s), apart(t, s)) > 0.11 * (part < 1 ? 0.7 : 1), `${who}, on ${on}, from what is the same: ${apart(h, s)}, ${apart(t, s)}`); }
+  }
 });
 
 await test('a markup on the dark sheet', () => {
