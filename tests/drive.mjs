@@ -12,6 +12,9 @@
 //   shot(name)     saves a picture of the screen to tests/out/<name>.png
 //   log(...)       prints a line
 //   ok(cond, what) prints a pass or a FAIL line and remembers failures
+//   hand           a real hand on the keyboard, the mouse and the glass, through the browser itself. What T does are events a
+//                  script makes up: they move no focus, press no button that has it, and Tab goes nowhere.
+//                  hand.key('Tab'), hand.key('Alt+Shift+L'), hand.click(element) or (x, y), hand.drag(x1, y1, x2, y2), hand.tap(...)
 // What it returns is printed as JSON. Exit code 1 if anything failed, threw, or an error reached the page's console.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -88,6 +91,11 @@ try {
     } else if (m.method === 'Runtime.bindingCalled' && m.params.name === '__say') {
       const s = JSON.parse(m.params.payload);
       if (s.fail) failed++;
+      if (s.send) {
+        for (const [method, params] of s.send) await send(method, params).catch(err => { failed++; console.log('FAIL  the hand:', err.message); });
+        await send('Runtime.evaluate', { expression: `window.__shots[${JSON.stringify(s.key)}]()` });
+        return;
+      }
       if (s.shot) {
         const { data } = await send('Page.captureScreenshot', { format: 'png' });
         fs.mkdirSync(path.join(root, 'tests/out'), { recursive: true });
@@ -100,6 +108,7 @@ try {
   };
   await send('Runtime.enable');
   await send('Page.enable');
+  await send('Emulation.setFocusEmulationEnabled', { enabled: true });       // it has the focus, whatever window is in front on this PC
   await send('Runtime.addBinding', { name: '__say' });
   await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: touch ? 2 : 1, mobile: touch });
   if (touch) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
@@ -115,12 +124,33 @@ try {
     const show = v => (typeof v === 'string' ? v : JSON.stringify(v));
     const log = (...a) => say({ text: a.map(show).join(' ') });
     const ok = (cond, what) => { say({ text: (cond ? 'ok    ' : 'FAIL  ') + what, fail: !cond }); return !!cond; };
+    const answer = o => new Promise(res => { const key = Math.random().toString(36).slice(2); window.__shots[key] = res; say({ ...o, key }); });
+    const spot = (e, y) => { if (!(e instanceof Element)) return [e, y]; const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+    const mouse = (type, x, y, buttons = 0) => ['Input.dispatchMouseEvent', { type, x, y, buttons, button: type === 'mouseMoved' && !buttons ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1 }];
+    const glass = (type, at) => ['Input.dispatchTouchEvent', { type, touchPoints: at ? [{ x: at[0], y: at[1] }] : [] }];
+    const CODES = { Tab: 9, Enter: 13, Esc: 27, Space: 32, End: 35, Home: 36, Left: 37, Up: 38, Right: 39, Down: 40, Delete: 46 };
+    const NAMES = { Esc: 'Escape', Space: ' ', Left: 'ArrowLeft', Up: 'ArrowUp', Right: 'ArrowRight', Down: 'ArrowDown' };
+    const hand = {
+      key(combo) {
+        const parts = combo.split('+'), k = parts.pop(), modifiers = parts.reduce((n, m) => n | { Alt: 1, Ctrl: 2, Shift: 8 }[m], 0), letter = /^[A-Za-z]$/.test(k), f = /^F(\\d+)$/.exec(k);
+        const key = NAMES[k] || (letter ? (modifiers & 8 ? k.toUpperCase() : k.toLowerCase()) : k), code = letter ? 'Key' + k.toUpperCase() : /^\\d$/.test(k) ? 'Digit' + k : k === 'Space' ? 'Space' : key;
+        const windowsVirtualKeyCode = f ? 111 + Number(f[1]) : CODES[k] || k.toUpperCase().charCodeAt(0), text = modifiers & 3 ? undefined : k === 'Enter' ? '\\r' : key.length === 1 ? key : undefined;
+        const what = { key, code, modifiers, windowsVirtualKeyCode };
+        return answer({ send: [['Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', text, ...what }], ['Input.dispatchKeyEvent', { type: 'keyUp', ...what }]] });
+      },
+      click(e, y) { const p = spot(e, y); return answer({ send: [mouse('mouseMoved', ...p), mouse('mousePressed', ...p, 1), mouse('mouseReleased', ...p)] }); },
+      drag(x1, y1, x2, y2, n = 6) {
+        const way = Array.from({ length: n }, (_, i) => mouse('mouseMoved', x1 + ((x2 - x1) * (i + 1)) / n, y1 + ((y2 - y1) * (i + 1)) / n, 1));
+        return answer({ send: [mouse('mouseMoved', x1, y1), mouse('mousePressed', x1, y1, 1), ...way, mouse('mouseReleased', x2, y2)] });
+      },
+      tap(e, y) { return answer({ send: [glass('touchStart', spot(e, y)), glass('touchEnd')] }); },
+    };
     const shot = name => new Promise(res => { const key = Math.random().toString(36).slice(2); window.__shots[key] = res; requestAnimationFrame(() => requestAnimationFrame(() => say({ shot: name, key }))); });
     await import('/tests/harness.js');
     const T = window.T, app = window.redline;
-    return await (async (app, T, shot, log, ok) => {
+    return await (async (app, T, shot, log, ok, hand) => {
 ${body}
-    })(app, T, shot, log, ok);
+    })(app, T, shot, log, ok, hand);
   })()`;
   const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true });
   if (r.exceptionDetails) {
