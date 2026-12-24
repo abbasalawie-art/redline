@@ -620,7 +620,7 @@ export function initCarry(app) {
     const doc = app.doc;
     if (!layers.length || hasOwn(doc)) return '';
     const cur = layers.some(l => l.id === over.cur) ? over.cur : layers[0].id, got = await app.overlay.along(
-      { ...over, out: [], mode: 'overlay', cur, layers }, () => bytes || store.loadFile(old.id), doc.bytes, { hints: new Map(plan.map(s => [s.page, s.to])), passwords: [old.password, doc.password] });
+      { ...over, out: [], mode: 'overlay', filed: false, cur, layers }, () => bytes || store.loadFile(old.id), doc.bytes, { hints: new Map(plan.map(s => [s.page, s.to])), passwords: [old.password, doc.password] });
     if (app.doc !== doc || !got) return '';
     doc.over = got.over;
     app.overlay.renew();

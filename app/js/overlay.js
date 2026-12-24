@@ -571,8 +571,8 @@ export function initOverlay(app) {
    * one it is laid on from that; else from what was in the file. Gives { over, changed, gone, done }: done once the drawing is stored.
    */
   async function fromFile({ over: came, files, changed, gone }, had = null) {
-    const done = [];
-    for (const l of came.layers) {
+    const done = [], end = () => done.forEach(f => f());
+    for (const l of came.layers) try {
       if (l.key === 'self') continue;
       done.push(await expect([l.key]));
       if (await store.hasFile(l.key)) continue;
@@ -581,9 +581,9 @@ export function initOverlay(app) {
       if (!(await store.hasFile(key))) await store.saveFile(key, b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
       for (const at of Object.values(l.pages)) at.page = pages.indexOf(at.page);
       Object.assign(l, { key, was, color: null, mpps });
-    }
+    } catch (e) { end(); throw e; }
     const over = merge(had, came), odd = new Set(over.layers.flatMap(l => Object.entries(l.pages).filter(([, at]) => at.check).map(([i]) => Number(i))));
-    return { over: { ...over, filed: true }, changed: changed.filter(i => odd.has(i)), gone, done: () => done.forEach(f => f()) };
+    return { over: { ...over, filed: true }, changed: changed.filter(i => odd.has(i)), gone, done: end };
   }
   async function exportWith() {
     if (!app.doc.writable) return app.ui.exportSheet();

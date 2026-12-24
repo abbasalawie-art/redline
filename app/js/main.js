@@ -924,6 +924,7 @@ app.openBytes = (name, bytes, { handle = null, modified = 0, behind = false, qui
     let laid = before && before.over ? await app.overlay.along(before.over, () => pagesOf(before.id), imp.baseBytes, { passwords: [before.password || probe.password, probe.password] }) : null;
     // A file with the overlay in it: it is one here too, not a page of the drawing.
     came = imp.over ? await app.overlay.fromFile(imp.over, laid && laid.over).catch(e => { console.warn('the overlay in the file', e); return null; }) : null;
+    const short = imp.over && !came ? 'There was no room on this device for the overlay in it: that is only in the file.' : '';
     if (laid) { meta.over = laid.over; delete meta.over.filed; }
     if (came) { meta.over = came.over; laid = { over: came.over, changed: [...new Set([...(laid ? laid.changed : []), ...came.changed])].sort((a, b) => a - b), gone: (laid ? laid.gone : 0) + came.gone, unsure: !!laid && laid.unsure }; }
     meta.vps = imp.vps;
@@ -944,9 +945,9 @@ app.openBytes = (name, bytes, { handle = null, modified = 0, behind = false, qui
     else { await showDoc(meta, imp.baseBytes, pdf, { instead }); if (came) await saveNow(); else saveNow(); }
     if (instead && !aside.has(instead)) { await store.removeDoc(instead).catch(() => {}); assets.sweep(); }
     if (behind) return;
-    const over = app.overlay.tell(laid);
+    const said = app.overlay.tell(laid), over = short ? { text: [short, said && said.text].filter(Boolean).join(' '), act: said && said.act } : said;
     if (word) app.ui.alert(...(over ? [word[0], `${word[1]} ${over.text}`] : word));
-    else if (replaces || over) app.ui.toast([replaces ? 'Opened the newer copy of this drawing' : '', over ? over.text : ''].filter(Boolean).join('. '), over && over.act);
+    else if (replaces || over) app.ui.toast([replaces ? 'Opened the newer copy of this drawing' : '', over ? over.text : ''].filter(Boolean).join('. '), (over && over.act) || undefined);
     else if (imp.markups.length || theirs.length) {
       const n = theirs.length, mine = imp.markups.length;
       app.ui.toast(!n ? `${mine} Redline ${mine === 1 ? 'markup is' : 'markups are'} editable again` : !mine ? `${n} ${n === 1 ? 'markup' : 'markups'} from Revu can be edited here` : `${mine + n} markups can be edited, ${n} of them from Revu`);
