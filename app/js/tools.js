@@ -272,6 +272,12 @@ export function initTools(app) {
     const p = onPage(pagePt(e));
     g = { kind: 'lasso', pts: [[p.x, p.y]], hit: m ? m.id : null, sx: e.clientX, sy: e.clientY };
   }
+  /** Backspace on the way: the last stretch of the loop goes, and it carries on from there to the pointer. */
+  function lassoBack() {
+    const { pts } = g, far = 40 / view().scale;
+    for (let d = 0; pts.length > 1 && d < far;) { const a = pts.pop(), b = pts[pts.length - 1]; d += Math.hypot(a[0] - b[0], a[1] - b[1]); }
+    if (pts.length >= 3) app.renderDraft(selectDraft({ type: 'polygon', pts })); else app.clearDraft();
+  }
   function finishLasso(done) {
     app.clearDraft();
     const b = ptsBounds(done.pts);
@@ -320,6 +326,15 @@ export function initTools(app) {
     const lifted = () => hereMarkups().filter(app.revu.isLifted);
     if (theirs) { const had = lifted(); app.revu.sync(); for (const m of new Set([...had, ...lifted()])) app.renderOne(m); }
     eraserDraft(g.last);
+  }
+
+  /**
+   * A text box in what was dragged open: as in Revu it lies there and is as wide as that. Its height goes with the words, and
+   * where there is no room for a word its width does too.
+   */
+  function textIn(m, r) {
+    const { size, pad, lh } = layoutText(m, app.font);
+    m.box = { ax: r3(r.x), ay: r3(r.y + pad + lh / 2), align: 'l', w: r.w >= 2 * size + 2 * pad ? r3(r.w) : null };
   }
 
   /** A new markup of this tool, as far as it does not depend on where it is. A line is an arrow with no head. */
@@ -404,7 +419,11 @@ export function initTools(app) {
     } else if (m.type === 'callout') {
       noteAt(m, p);
     } else if (m.type === 'text') {
-      m.box.ax = p.x; m.box.ay = p.y;
+      // Until it has clearly moved it is a click.
+      if (Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < 10) { m.box = { ax: g.start.x, ay: g.start.y, align: 'l', w: null }; return app.clearDraft(); }
+      const r = normRect(g.start, p);
+      textIn(m, r);
+      return app.renderDraft(selectDraft({ type: 'rect', rect: r }));
     } else {
       m.rect = normRect(g.start, p);
     }
@@ -640,8 +659,8 @@ export function initTools(app) {
     if (poly.pts.length) { drawPoly(); app.snap.placed(); again(); } else endPoly();
     app.ui.refresh();
   }
-  /** Undo half-way through a shape takes back its last point. False if there is none: then it is for what was drawn before. */
-  function takeBack() { if (!poly) return false; polyUndo(); return true; }
+  /** Undo or Backspace half-way through a shape takes back its last point, or a stretch of the loop of the lasso. False if there is none: then it is for what was drawn before. */
+  function takeBack() { if (g && g.kind === 'lasso') { lassoBack(); return true; } if (!poly) return false; polyUndo(); return true; }
 
   /** Leave nothing half-made behind: an unplaced note, or a shape still being tapped out. */
   function cancelPending({ discard = false } = {}) {

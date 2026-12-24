@@ -117,6 +117,7 @@ export function initKeys(app) {
     ['Tools', ['Alt+Shift+C'], 'Count', tool('count')],
     ['Tools', ['1', '2', '3', '4', '5', '6', '7', '8', '9'], 'Saved tool 1 to 9', null, { say: '1 … 9' }],
     ['Tools', ['Enter'], 'Finish a shape drawn point by point', null],
+    ['Tools', ['Backspace'], 'Take back the last point of a shape that is being drawn', null],
     ['Tools', ['Alt'], 'Held down: no snap while drawing', null],
     ['Tools', ['Shift'], 'Held down: a line goes level, upright or at 45 degrees', null],
     ['Tools', ['Esc'], 'One step back: a menu or box closed, a half-drawn shape dropped, the tool put down', null],
@@ -127,7 +128,7 @@ export function initKeys(app) {
     ['Edit', ['Ctrl+X', 'Shift+Delete'], 'Cut', () => app.cutSelected()],
     ['Edit', ['Ctrl+V', 'Shift+Insert'], 'Paste in the middle of the screen', () => app.paste(false)],
     ['Edit', ['Ctrl+Shift+V'], 'Paste in place', () => app.paste(true)],
-    ['Edit', ['Delete', 'Backspace'], 'Delete', () => app.deleteSelected()],
+    ['Edit', ['Delete', 'Backspace'], 'Delete', () => app.deleteSelected()],             // Backspace: see below
     ['Edit', ['Ctrl+D'], 'Duplicate: copy and paste in one', () => app.duplicateSelected()],
     ['Edit', ['Ctrl+A'], 'Select everything on the page', () => app.selectAll()],
     ['Edit', ['Shift+click', 'Ctrl+click'], 'Add a markup to what is picked, or take it out', null],
@@ -200,6 +201,7 @@ export function initKeys(app) {
     actions.set(k, () => nudge(dx, dy, false));
     actions.set(`Shift+${k}`, () => nudge(dx, dy, true));
   }
+  actions.set('Backspace', () => { if (!app.tools.takeBack()) app.deleteSelected(); });
   for (const [k, same] of [['Shift+=', '='], ['Shift+-', '-']]) actions.set(k, actions.get(same));       // the plus is typed with Shift
 
   function help() {
@@ -289,7 +291,8 @@ export function initKeys(app) {
     const fn = actions.get(key);
     if (!fn) return;
     e.preventDefault();
-    if (e.repeat && !REPEATS.has(key)) return;
+    // Backspace goes on from point to point, but never from the last one to what is picked.
+    if (e.repeat && !REPEATS.has(key) && !(key === 'Backspace' && half())) return;
     fn();
   });
 

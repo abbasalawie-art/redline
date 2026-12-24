@@ -128,7 +128,7 @@ try {
     const spot = (e, y) => { if (!(e instanceof Element)) return [e, y]; const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
     const mouse = (type, x, y, buttons = 0) => ['Input.dispatchMouseEvent', { type, x, y, buttons, button: type === 'mouseMoved' && !buttons ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1 }];
     const glass = (type, at) => ['Input.dispatchTouchEvent', { type, touchPoints: at ? [{ x: at[0], y: at[1] }] : [] }];
-    const CODES = { Tab: 9, Enter: 13, Esc: 27, Space: 32, End: 35, Home: 36, Left: 37, Up: 38, Right: 39, Down: 40, Delete: 46 };
+    const CODES = { Backspace: 8, Tab: 9, Enter: 13, Esc: 27, Space: 32, End: 35, Home: 36, Left: 37, Up: 38, Right: 39, Down: 40, Delete: 46 };
     const NAMES = { Esc: 'Escape', Space: ' ', Left: 'ArrowLeft', Up: 'ArrowUp', Right: 'ArrowRight', Down: 'ArrowDown' };
     const hand = {
       key(combo) {

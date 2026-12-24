@@ -25,6 +25,25 @@ export function snapRatio(r) {
   return near(r, n, 0.01) ? n : r;
 }
 
+/** Outside 1:1 to 1:5000, with a little room, nothing is drawn: a length was typed in the wrong unit. */
+const ODD = r => !(r >= 0.95 && r <= 5500);
+/** A ratio as it is said: "1:100", and "10:1" for what is drawn larger than it is. */
+const ratioSaid = r => (r >= 0.95 ? scaleLabel(r * MPP_PER_RATIO) : `${Math.round(1 / r)}:1`);
+const LENGTHS = { mm: 0.001, cm: 0.01, m: 1 };
+/**
+ * A length as people type it: "1200", "1.2 m", "1,2", "3 600 mm". Without a unit it is in `unit`. Of two marks the last is
+ * the decimal one. A single mark before three digits is one too, but not in millimetres: "3,600 mm" is 3600.
+ * Gives { metres, unit, figure, text }, or null.
+ */
+export function lengthIn(typed, unit) {
+  const t = /^\s*(\d[\d\s.,]*|[.,]\d+)\s*(mm|cm|m)?\s*$/i.exec(typed);
+  if (!t) return null;
+  const u = (t[2] || unit).toLowerCase(), figure = t[1].trim(), s = figure.replace(/\s+(?=\d{3}(\D|$))/g, ''), marks = [...s.matchAll(/[.,]/g)].map(m => m.index);
+  const last = marks.length ? marks[marks.length - 1] : -1, group = (u === 'mm' && marks.length < 2) || (marks.length > 1 && s[marks[0]] === s[last]);
+  const n = /\s/.test(s) ? NaN : Number(last < 0 || (group && /^\d{3}$/.test(s.slice(last + 1))) ? s.replace(/[.,]/g, '') : `${s.slice(0, last).replace(/[.,]/g, '')}.${s.slice(last + 1)}`);
+  return n > 0 ? { metres: n * LENGTHS[u], unit: u, figure, text: `${figure} ${u}` } : null;
+}
+
 /** Metres in a unit as Revu and Acrobat name it, 0 for a blank (AutoCAD: drawing units), null if it is not one we know. */
 export function unitMetres(text) {
   const t = String(text ?? '').trim().toLowerCase().replace(/\.$/, '');
@@ -548,19 +567,45 @@ export function initScales(app) {
   });
 
   /** Set the scale from a line whose real length is known. */
-  function calibrate(m) {
+  /**
+   * Ask for the true length of a line and set the scale from it. The unit stands beside the figure, the one last used is
+   * chosen, and one that is typed counts before it. `was`: what had been typed, when it is asked again.
+   */
+  function calibrate(m, was = '') {
     const pts = Math.hypot(m.p2.x - m.p1.x, m.p2.y - m.p1.y);
-    const input = h('input', { type: 'text', inputmode: 'decimal', id: 'cal-len', placeholder: 'e.g. 3.6' });
-    const apply = all => {
-      const t = /^\s*(\d*[.,]?\d+|\d+[.,])\s*(mm|m)?\s*$/i.exec(input.value), metres = t ? parseFloat(t[1].replace(',', '.')) * (/mm/i.test(t[2] || '') ? 0.001 : 1) : 0;
-      if (!(metres > 0) || !(pts > 0)) return app.ui.toast('Type the real length in metres');
-      app.ui.closeSheet();
-      setHand(metres / pts, all);
+    let unit = app.prefs.calUnit === 'mm' ? 'mm' : 'm';
+    const input = h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', id: 'cal-len', value: was }), says = h('p', { class: 'muted cal-says', role: 'status' });
+    const read = () => lengthIn(input.value, unit), ratioOf = l => l.metres / pts / MPP_PER_RATIO;
+    /** The same figure in the other of the two units, if only that gives a scale drawings are made at. */
+    const other = l => { const o = lengthIn(l.figure, l.unit === 'mm' ? 'm' : 'mm'); return ODD(ratioOf(o)) ? null : o; };
+    const units = h('div', { class: 'seg', role: 'group', 'aria-label': 'Unit' }, ['mm', 'm'].map(u => h('button', { type: 'button', 'data-unit': u, onclick: () => { const l = read(); unit = u; if (l) input.value = l.figure; paint(); } }, u)));
+    function paint() {
+      const l = read(), now = l ? l.unit : unit, r = l && pts > 0 ? ratioOf(l) : 0;
+      for (const b of units.children) b.setAttribute('aria-pressed', String(b.dataset.unit === now));
+      input.placeholder = now === 'mm' ? 'e.g. 3600' : 'e.g. 3.6';
+      const o = r && ODD(r) && other(l);
+      says.textContent = !r ? '' : ODD(r) ? `${l.text} makes the scale ${ratioSaid(r)}. Drawings are not made at that scale.${o ? ` ${o.text} makes it ${ratioSaid(ratioOf(o))}.` : ''}`
+        : `${l.text} makes the scale ${ratioSaid(r)}.${USUAL.includes(snapRatio(r)) ? '' : ' That is no usual scale. It can be right on a reduced or enlarged print.'}`;
+    }
+    const apply = async all => {
+      const l = read();
+      if (!l || !(pts > 0)) return app.ui.toast('Type the real length, such as 1200 mm or 1.2 m');
+      const use = x => { if (x.unit !== 'cm') { app.prefs.calUnit = x.unit; app.savePrefs(); } setHand(x.metres / pts, all); };
+      const r = ratioOf(l);
+      if (!ODD(r)) { app.ui.closeSheet(); return use(l); }
+      const doc = app.doc, o = other(l), ways = [...(o ? [o] : []), null, l];
+      const pick = await app.ui.choose('Is that the length?', `${l.text} makes the scale ${ratioSaid(r)}. Drawings are made at scales from 1:1 to 1:5000.`,
+        ways.map(x => (x ? `Use ${x.text}, ${ratioSaid(ratioOf(x))}` : 'Type it again')));
+      if (pick < 0 || app.doc !== doc || !app.getMarkup(m.id)) return;
+      if (ways[pick]) use(ways[pick]); else calibrate(m, input.value);
     };
+    input.addEventListener('input', paint);
     input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); apply(false); } });
+    paint();
     app.ui.openSheet('Calibrate', [
       h('p', {}, 'How long is this line in real life?'),
-      h('div', { class: 'field' }, h('label', { for: 'cal-len' }, 'Length in metres'), input),
+      h('div', { class: 'field' }, h('label', { for: 'cal-len' }, 'Its real length'), h('div', { class: 'cal-row' }, input, units)),
+      says,
       h('div', { class: 'row' },
         h('button', { class: 'btn primary', onclick: () => apply(false) }, 'Set for this page'),
         h('button', { class: 'btn', onclick: () => apply(true) }, 'Set for every page')),

@@ -58,6 +58,7 @@ The same keys as Bluebeam Revu, for everything Redline also does. **F1** shows t
 | Alt+Shift+L / Q / A / C | Length, Polylength (cable run), Area, Count |
 | 1 to 9 | Saved tools |
 | Ctrl+Z, Ctrl+Y | Undo, Redo |
+| Backspace | While a shape is being drawn point by point, take back the last point. Otherwise delete, like Delete |
 | Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+Shift+V | Copy, Cut, Paste, Paste in place |
 | Ctrl+A | Select everything on the page |
 | Shift+click, Shift+drag | Add a markup to what is picked (or take it out), pick everything in a box |
@@ -130,7 +131,7 @@ On the iPad and the phone, what has no button of its own is behind ⋯. On a PC 
 | Cloud | Drag a box. **Shape** in the options bar switches to *Corners* (tap each corner, then Done) or *Freehand* (draw a loop). |
 | Cloud+ | Drag the cloud, then tap where the note goes and type. |
 | Callout | Drag from the thing you are pointing at to where the text goes, then type. |
-| Text | Tap and type. **Retype** covers existing words (see below). |
+| Text | Tap and type, or drag a box as wide as the text is to be. **Retype** covers existing words (see below). |
 | Arrow | Drag. The head is at the end of the drag. The options bar switches between **Arrow**, **Line** (no head) and **Polyline** (tap each point, then Done; it can have an arrowhead on its last point). The rail button shows whichever you used last. |
 | Pen, Highlight | Draw. **Eraser**, beside Pen in the options bar, rubs out parts of pen and highlighter strokes. |
 | Shape | **Box** and **Ellipse**: drag. **Polygon**: tap each corner, then Done (or tap the first corner again). **To scale**: a box or oval of a true size in millimetres, such as a 600 x 600 light or an 850 x 250 board. Tap to place it at the drawing's scale, or drag out a size. |
@@ -256,7 +257,7 @@ This cuts each row of a legend sheet (a vector PDF plotted from CAD) into a symb
 
 Drawings plotted from CAD usually carry their true scale, and Redline uses it. The title block is read as well: if it says something else (1:100 printed on a sheet plotted at 1:50) you are told before you measure. A sheet with several views at different scales measures each view at its own. A measurement that runs from one view into another, or lies outside them all, says which scale it was measured at.
 
-Where the PDF has no scale, the one in the title block is offered. You can also set it yourself (⋯ › *Drawing scale*), for this page or every page. If the PDF is a reduced print, draw a Length over a dimension you know, tap it, and tap **Calibrate**. Changing the scale updates the measurements already drawn, and Undo puts both back. On a sheet with several views you are asked first, because one scale set by hand then goes for all of them. You are asked too when a scale for every page would change other sheets. A scale set by hand is kept in the exported file. Measurements made in Revu keep the scale they were made at.
+Where the PDF has no scale, the one in the title block is offered. You can also set it yourself (⋯ › *Drawing scale*), for this page or every page. If the PDF is a reduced print, draw a Length over a dimension you know, tap it, and tap **Calibrate**. Choose mm or m beside the figure, or type it with its unit. The scale it comes to is shown before you set it, and Redline asks first when no drawing is made at that scale. Changing the scale updates the measurements already drawn, and Undo puts both back. On a sheet with several views you are asked first, because one scale set by hand then goes for all of them. You are asked too when a scale for every page would change other sheets. A scale set by hand is kept in the exported file. Measurements made in Revu keep the scale they were made at.
 
 In Revu, lengths, runs, areas, sketches to scale and counts arrive as Revu's own measurements, with their values in its columns.
 

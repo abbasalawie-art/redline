@@ -378,6 +378,10 @@ table.keys td:last-child { text-align: right; font-weight: 600; white-space: now
   font-size: 12px; font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden;
 }
 
+.cal-row { display: flex; align-items: center; gap: 8px; }
+.cal-row input { flex: 1; min-width: 0; }
+.cal-says { min-height: 2.9em; }          /* so that the buttons under it stay where they are */
+
 .sc-warn { display: flex; gap: 12px; margin-bottom: 14px; padding: 13px 14px 4px; border: 1px solid var(--danger); border-radius: var(--r2); }
 .sc-warn .ic { color: var(--danger); }
 .sc-warn > div { flex: 1; min-width: 0; }

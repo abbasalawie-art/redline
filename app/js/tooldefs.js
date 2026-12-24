@@ -56,7 +56,7 @@ export const PROMPT = {
     click: 'Draw a loop round markups to pick them. Click one to add it or take it out.',
     tap: 'Draw a loop round markups to pick them. Tap one to add it or take it out.',
   },
-  text: { click: 'Click where the text goes.', tap: 'Tap where the text goes.' },
+  text: { click: 'Click where the text goes, or drag a box for it.', tap: 'Tap where the text goes, or drag a box for it.' },
   retype: {
     click: 'Click a line of text to retype it. Or drag a box over anything to cover it and type on top.',
     tap: 'Tap a line of text to retype it. Or drag a box over anything to cover it and type on top.',

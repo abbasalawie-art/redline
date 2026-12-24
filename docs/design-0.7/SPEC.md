@@ -361,7 +361,7 @@ Panel 236 wide on the PC (drag its edge, 200 to 420, `prefs.panelW`), 300 on the
 | Measurements | the Drawing scale box of today: facts, 1:n chips, other scale, this page / every page, Measure something known, Check every sheet. Above it the totals on this sheet: runs, areas, counts by name |
 | Find | the word, the matches; `#findbar` steps |
 
-Boxes stay boxes: Export, Settings, Shortcuts, Back up, Report details, the Markups sheet with its reports, Pin, Signature, Calibrate, Bring markups, Replies, questions. New in Settings: Tools right / left, and the seven snaps with Level and upright (`#set-snap` keeps its id).
+Boxes stay boxes: Export, Settings, Shortcuts, Back up, Report details, the Markups sheet with its reports, Pin, Signature, Calibrate, Bring markups, Replies, questions. Calibrate has mm and m beside its figure (`.seg`, the one last used is chosen, one that is typed counts before it), says under the field what scale it comes to, and asks before it takes one outside 1:1 to 1:5000. New in Settings: Tools right / left, and the seven snaps with Level and upright (`#set-snap` keeps its id).
 
 ### 6.3 The drawing must not jump
 
@@ -488,6 +488,7 @@ All keys in `keys.js` stay as they are. Changed or new:
 | Alt+L, Alt+U | markups table (phone: the sheet) |
 | Alt+T, Alt+X, Ctrl+F | Sheets, Symbols, Find panel; again closes it. Ctrl+F with Find open and the cursor elsewhere puts the cursor in its field, with the old word marked; only from there does it close it |
 | Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+W | next drawing, the one before, close the drawing; in a browser tab these stay with the browser |
+| Backspace | half-way through a shape: its last point, or with the lasso the last stretch of the loop; held down it goes on, and stops when the shape is gone. Otherwise Delete. In a text it is a letter |
 | Esc | in this order, one step at a press: menu or pop-up, box, overlay being placed by hand, what is held down and being dragged (it goes back), half-drawn shape, tool, picked markup |
 | With the cursor in a field of a docked panel | Ctrl+F, Alt+T, Alt+X, F3, F8, F1, Ctrl+S, Ctrl+Shift+S, Ctrl+E, Ctrl+P, Ctrl+O, Ctrl+K, Alt+L, Alt+U and the tab keys still work, and what is being typed is taken in first; Esc empties the field, then closes the panel. All other keys belong to the field |
 
