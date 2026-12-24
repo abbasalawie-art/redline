@@ -503,7 +503,7 @@ static class Shell {
   }
 
   if (Part 'Removing') {
-    function Fill { New-Item -ItemType Directory "$data\WebView2\Default" -Force | Out-Null; [IO.File]::WriteAllText("$data\WebView2\Default\drawing", 'kept'); foreach ($f in 'window.txt', 'redline.log') { [IO.File]::WriteAllText("$data\$f", 'x') } }
+    function Fill { New-Item -ItemType Directory "$data\WebView2\Default" -Force | Out-Null; [IO.File]::WriteAllText("$data\WebView2\Default\drawing", 'kept'); New-Item -ItemType Directory "$data\Exports" | Out-Null; foreach ($f in 'window.txt', 'redline.log', 'write-test-0.tmp') { [IO.File]::WriteAllText("$data\$f", 'x') } }
     [void](Setup $v1 $root); Fill; $kept = @(Files $data)
     $hold = [IO.File]::Open("$prog\Redline.exe", 'Open', 'Read', 'Read'); $was = @(State $root)
     $code = Setup $v1 $root @('/uninstall', '/drawings:delete'); $hold.Close()
@@ -521,7 +521,7 @@ static class Shell {
     Same @('Redline\') @((Files $root) -match '^[^\\]+\\$') 'and nothing else is left in the folder'
     Same @() @(Keys '') 'nor in the keys'
     $code = Setup $v1 $root '/uninstall'; Ok ($code -eq 1) "removing what is not there: $words"
-    [void](Setup $v1 $root); [IO.File]::WriteAllText("$data\of somebody else.txt", 'x')
+    [void](Setup $v1 $root); New-Item -ItemType Directory "$data\WebView2.removing" | Out-Null; [IO.File]::WriteAllText("$data\of somebody else.txt", 'x')
     $code = Setup $v1 $root @('/uninstall', '/drawings:delete')
     Ok ($code -eq 0) "with the drawings ($code $words)"
     Same @('of somebody else.txt') (@(Files $data) -replace ' [0-9A-F-]{17}$', '') 'a file in the data folder that Redline did not make stays'

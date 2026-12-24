@@ -632,7 +632,7 @@ namespace Redline.Setup
     {
         const string ProgId = "Redline.PDF.1", PlanName = "update.txt", PlanFirst = "Redline update 1", RunOnceName = "Redline Setup";
         const string WhatItIs = "Opens and marks up PDF drawings";
-        /// <summary>What the program keeps in its data folder: the drawings with everything else of the page, and three small files of its own.</summary>
+        /// <summary>What the program keeps in its data folder: the drawings with everything else of the page, small files of its own, and an empty folder.</summary>
         const string Drawings = "WebView2", Going = "WebView2.removing";
         static readonly string[] SmallData = { "window.txt", "window.txt.new", "redline.log" };
 
@@ -1043,6 +1043,8 @@ namespace Redline.Setup
                 if (!all) return;
                 if (Disk.Exists(from)) { Disk.Move(from, going, 12000); Disk.DropAll(going); }
                 foreach (string f in SmallData) Disk.Delete(At.Data + "\\" + f);
+                if (Disk.Exists(At.Data)) foreach (string f in Disk.In(At.Data)) if (f.StartsWith("write-test-", StringComparison.Ordinal) && f.EndsWith(".tmp", StringComparison.Ordinal)) Disk.Delete(At.Data + "\\" + f);
+                Disk.DropEmpty(At.Data + "\\Exports");
                 Disk.DropEmpty(At.Data);
             }
             catch (Exception e)
