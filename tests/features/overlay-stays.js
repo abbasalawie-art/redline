@@ -191,4 +191,21 @@ await part('taken over from another window', async () => {
   await app.handOver(id); const now = await store.getDoc(id); ok(!app.doc && now.over.layers.map(l => l.name).join() === 'Example architect.pdf,There.pdf', `what was laid on there is still there (${now.over.layers.map(l => l.name)})`);
   await app.openStored(id); await ready(); await go(1); ok(ov.layers().length === 2 && out(FLOOR) < 1 && words() === 'Lined up by itself', 'and here it lies as it did');
 });
+
+await part('brought to a new revision with the markups', async () => {
+  await laid(); await box(); await app.saveNow(); const old = app.doc.id, was = JSON.stringify(app.doc.over.layers);
+  const bring = async (bytes, name = NAME) => { const dt = new DataTransfer(), f = $('carry-file'); dt.items.add(new File([bytes], name, { type: 'application/pdf' })); f.files = dt.files; f.dispatchEvent(new Event('change')); ok(await until(() => !$('sheet').hidden && !!$('sheet').querySelector('.carry-rows')), 'the sheets are up'); };
+  const go_ = async () => { const b = [...$('sheet').querySelectorAll('button')].find(x => /^Bring over/.test(x.textContent)); await press(b); await until(() => app.carry.active); await ready(); await T.wait(200); };
+  const rev = async edit => { const d = await loadDoc(L, SHEETS.elec); await edit(d); return d.save(); };
+  // A sheet is put in before, and the first of the two with an overlay has changed.
+  const b = await rev(d => { d.insertPage(1, [500, 500]); wall(2)(d); }); await bring(b); ok(/The overlay goes along too\./.test($('sheet').innerText), 'the list of sheets says that the overlay goes along'); await shot(`${tag}-carry-sheets`); await go_();
+  const said = toast(); ok(app.doc.id !== old && app.markups.length === 1 && ov.layers().length === 1, `the new revision has it too: ${said}`); ok(/^1 markup brought over\. Check its place\. .+ has changed: line up the overlay there again\.$/.test(said), 'and the message says where to look'); await shot(`${tag}-carry`);
+  await go(2); ok(words() === 'This sheet has changed. Line it up again.' && out(FLOOR) < 1, words()); await go(3); ok(!place().check && words() === 'Lined up by itself' && out(FLOOR) < 1, `the sheet that is the same: ${words()}`); await until(() => ov.pics.ready(layer())); ok(!layer().lost, 'its PDF is there');
+  ok(JSON.stringify((await store.getDoc(old)).over.layers) === was, 'the old revision keeps its own'); ok((await files()).length === 1, 'one PDF for both'); const fresh = app.doc.id; await app.saveNow(); ok((await store.getDoc(fresh)).over.layers.length === 1, 'and so it is stored');
+  // Taken off the new one, and brought there once more: it stays off.
+  await press(on('Take the overlay off')); app.carry.stop && app.carry.stop(); await app.saveNow(); await app.openStored(old); await ready(); const f = $('carry-file'), dt = new DataTransfer(); dt.items.add(new File([b], NAME, { type: 'application/pdf' })); f.files = dt.files; f.dispatchEvent(new Event('change'));
+  await until(() => !$('sheet').hidden && [...$('sheet').querySelectorAll('button')].some(x => /Bring them again/.test(x.textContent))); await press([...$('sheet').querySelectorAll('button')].find(x => /Bring them again/.test(x.textContent))); await until(() => !!$('sheet').querySelector('.carry-rows')); ok(!/goes along too/.test($('sheet').innerText), 'a second time nothing is said of it'); await go_(); ok(app.doc.id === fresh && !ov.layers().length && !/overlay/.test(toast()), `and it stays off (${toast()})`);
+  // The new revision was laid over the old one, to see what changed: it does not go over itself.
+  await laid(); await box(); const c = await rev(wall(1)); await ov.add('Next revision.pdf', c); await settled(); ok(ov.layers().length === 2, 'the new revision lies over the old one'); await bring(c, 'Next revision.pdf'); await go_(); ok(ov.layers().map(l => l.name).join() === 'Example architect.pdf' && !bar.hidden, `only the other one goes along (${ov.layers().map(l => l.name)})`);
+});
 await wipe();

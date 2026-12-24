@@ -513,6 +513,7 @@ export function initCarry(app) {
       for (let i = 0; i < doc.pageCount; i++) stay.locked += (await app.annotsOf(i, doc.pdf)).filter(a => a && (a.annotationFlags & 128) && !(a.annotationFlags & 34) && !['Link', 'Widget', 'Popup'].includes(a.subtype) && !(a.titleObj && a.titleObj.str === 'AutoCAD SHX Text')).length;
       const rows = matchPages(olds, news, marked).map(r => ({ ...r, n: list.filter(m => m.page === r.page).length }));
       app.ui.busy(null);
+      stay.over = hasOwn(twin) ? 0 : oversOf(doc, sum).length;
       const pairs = await askSheets(name, rows, olds, news, skipped, stay);
       if (!pairs || app.doc !== doc) return;
 
@@ -567,6 +568,7 @@ export function initCarry(app) {
         h('div', { class: 'carry-rows' }, rows.map(line)),
         skipped ? h('p', { class: 'muted' }, `${plural(skipped, 'stamp or picture', 'stamps or pictures')} made in Revu could not be read, so ${skipped === 1 ? 'it is' : 'they are'} left out. ${skipped === 1 ? 'It stays' : 'They stay'} on the old drawing.`) : null,
         stay.locked || stay.replies ? h('p', { class: 'muted' }, `${[stay.locked && plural(stay.locked, 'locked Revu markup'), stay.replies && plural(stay.replies, 'reply', 'replies')].filter(Boolean).join(' and ')} not brought over: only on the old drawing.`) : null,
+        stay.over ? h('p', { class: 'muted' }, `The ${stay.over > 1 ? 'overlays go' : 'overlay goes'} along too.`) : null,
         h('p', { class: 'muted' }, 'The drawing you have open stays on this device as it is.'),
         h('div', { class: 'row' }, go, h('button', { class: 'btn', onclick: () => app.ui.closeSheet() }, 'Cancel')),
       ].filter(Boolean), { wide: true, onClose: () => resolve(answer) });
@@ -609,9 +611,27 @@ export function initCarry(app) {
 
   const spareName = (name, taken) => { const base = name.replace(/\.pdf$/i, ''); for (let i = 1; ; i++) { const n = `${base} (new revision${i > 1 ? ` ${i}` : ''}).pdf`; if (!taken.has(n)) return n; } };
 
+  /** The PDFs that lie over a drawing (overlay.js), without the new revision itself: that one may have been laid over it to see what changed. */
+  const oversOf = (d, sum) => ((d.over && d.over.layers) || []).filter(l => l.key !== `over.${sum}`);
+  /** Has it overlays of its own, or had it some that were taken off? Then it keeps to that. */
+  const hasOwn = d => !!(d && d.over && ((d.over.layers || []).length || (d.over.out || []).length));
+  /** What lies over the old revision lies over the new one as well, sheet by sheet; the old one keeps it too. Gives what there is to say about it. */
+  async function coverToo(over, layers, bytes, old, plan) {
+    const doc = app.doc;
+    if (!layers.length || hasOwn(doc)) return '';
+    const cur = layers.some(l => l.id === over.cur) ? over.cur : layers[0].id, got = await app.overlay.along(
+      { ...over, out: [], mode: 'overlay', cur, layers }, () => bytes || store.loadFile(old.id), doc.bytes, { hints: new Map(plan.map(s => [s.page, s.to])), passwords: [old.password, doc.password] });
+    if (app.doc !== doc || !got) return '';
+    doc.over = got.over;
+    app.overlay.renew();
+    const { text = '' } = app.overlay.tell(got) || {};
+    return text && ` ${text}`;
+  }
+
   /** Open the new revision as a drawing of its own and add the copies, as one step that undo takes back. */
   async function putOn(old, name, bytes, modified, twin, plan, skipped) {
     const was = { id: old.id, name: old.name, scale: JSON.parse(JSON.stringify(old.scale)), job: { ...old.job } };
+    const over = JSON.parse(JSON.stringify(old.over || null)), layers = over ? oversOf({ over }, app.sumOf(bytes)) : [], oldBytes = old.bytes;
     app.ui.busy('Opening the new revision…');
     if (twin) {
       await app.openStored(twin.id);
@@ -624,7 +644,8 @@ export function initCarry(app) {
       if (!app.doc || app.doc === old || app.doc.name !== for_now) return;        // it said what was wrong
       app.doc.name = name;
     }
-    const doc = app.doc, here = new Map(app.markups.map(m => [m.id, m]));
+    const doc = app.doc, covers = await coverToo(over, layers, oldBytes, old, plan), here = new Map(app.markups.map(m => [m.id, m]));
+    if (app.doc !== doc) return;
     // An id made from an object number (a.12) means nothing in another file: the markup itself has to be the same.
     const already = (id, u) => {
       const m = here.get(id);
@@ -639,7 +660,7 @@ export function initCarry(app) {
     const added = sets.flatMap(s => s.made.filter(m => keep.has(m)));
     if (!added.length) {
       app.ui.refresh(); app.saveNow();
-      return app.ui.toast(twice ? 'The new revision already has these markups on it' : 'Nothing was brought over');
+      return app.ui.toast(`${twice ? 'The new revision already has these markups on it' : 'Nothing was brought over'}${covers && `.${covers}`}`);
     }
 
     // Pins keep their numbers, unless the new revision has a pin with that number.
@@ -671,7 +692,7 @@ export function initCarry(app) {
     doc.carried = c;
     app.changed();
     app.saveNow();
-    app.ui.toast(`${plural(added.length, 'markup')} brought over${twice ? `, ${twice} already there` : skipped ? `. ${skipped} from Revu left behind` : ''}. ${added.length > 1 ? 'Check each one.' : 'Check its place.'}`);
+    app.ui.toast(`${plural(added.length, 'markup')} brought over${twice ? `, ${twice} already there` : skipped ? `. ${skipped} from Revu left behind` : ''}. ${added.length > 1 ? 'Check each one.' : 'Check its place.'}${covers}`);
     await review();
   }
 
