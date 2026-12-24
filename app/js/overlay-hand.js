@@ -41,7 +41,7 @@ export function createHand(app, pics, { placeOf, placeAt, begin, end, sizes, gue
     if (app.tool !== 'select') app.setTool('select');
     app.select(null);
     const at = placeOf(l);
-    hand = { l, doc: app.doc, page: app.doc.pageIndex, mode, was: { ...at }, m: matrixOf(at, at.w, at.h), met: at.by === 'hand' ? at.met : undefined, pairs: [], half: null, back: [], said: '', miss: '', look: {} };
+    hand = { l, doc: app.doc, page: app.doc.pageIndex, mode, was: { ...at }, m: matrixOf(at, at.w, at.h), met: at.by === 'hand' && !at.check ? at.met : undefined, pairs: [], half: null, back: [], said: '', miss: '', look: {} };
     glass.hidden = false; stage.classList.add('laying');
     begin(l); marksNow();
     const mine = hand;

@@ -208,6 +208,9 @@ export function initOverlay(app) {
       const src = { name, key, pdf: await pdfs.get(key), mpps: await scalesOf(bytes, locks.get(key)), mode };
       if (!still()) return later();
       if (instead) {
+        const { was } = instead;
+        if (was) for (const at of Object.values(instead.pages)) at.page = was.pages[at.page] ?? at.page;          // what came in with a file has only the pages that were in it
+        if (key !== (was || instead).key) await swapped(instead, src.pdf);
         Object.assign(instead, { name, key, mpps: src.mpps }); delete instead.lost; delete instead.was;
         app.ui.busy(null); changed(); await pics.draw(instead);
         return;
@@ -228,6 +231,13 @@ export function initOverlay(app) {
       else if (/Password|destroyed/i.test(`${e && e.name} ${e && e.message}`)) app.ui.toast('It was not opened');
       else app.ui.alert('That file would not open', 'It may not be a PDF, or it may be damaged.');
     } finally { if (still()) app.ui.busy(null); if (!asks) settled(key); }
+  }
+  /** Another PDF than the one it was lined up with: it lies where that one lay, and what was said of the fit was said of that one. */
+  async function swapped(l, pdf) {
+    for (const [i, at] of Object.entries(l.pages)) {
+      const { w, h } = at.page < pdf.numPages ? await read(pdf, at.page) : at, { turn, s, dx, dy, met, ...rest } = at;
+      l.pages[i] = { ...rest, w, h, m: matrix(at), check: 'other' };
+    }
   }
   /** Metres a point on each of its pages, as the PDF says: the largest view. That gives the size at once. */
   async function scalesOf(bytes, password) {
@@ -366,7 +376,7 @@ export function initOverlay(app) {
     begin(l) { const st = state(); halt(l); st.cur = l.id; st.off = false; l.on = true; changed(); if (!pics.ready(l)) pics.draw(l); },
     end({ l, doc, page, was, back }, keep) {
       if (!keep && back.length) l.pages[page] = was;
-      if (keep && !back.length && was.check) { const { check, ...at } = l.pages[page]; l.pages[page] = { ...at, sure: 2, by: 'hand' }; }          // looked at, and it is right as it lies
+      if (keep && !back.length && was.check) { const { check, met, ...at } = l.pages[page]; l.pages[page] = { ...at, sure: 2, by: 'hand' }; }          // looked at, and it is right as it lies. That the lines meet was said of the sheet before
       if (keep && JSON.stringify(l.pages[page]) !== JSON.stringify(was)) { drop(l, page); if (app.doc === doc) { app.pushUndo({ lie: l.id, sheet: page, place: was }); app.ui.refresh(); } }
       if (app.doc !== doc) return;
       pics.moved(l); changed(); pics.draw(l);
@@ -413,7 +423,7 @@ export function initOverlay(app) {
 
   // ---- the bar --------------------------------------------------------------------------------------
   // On a phone the button beside it says the second half.
-  const CHECK = { sheet: 'This sheet has changed. Line it up again.', over: 'The sheet laid over it has changed. Line it up again.', maybe: 'This sheet may have changed. Check its place.' };
+  const CHECK = { sheet: 'This sheet has changed. Line it up again.', over: 'The sheet laid over it has changed. Line it up again.', maybe: 'This sheet may have changed. Check its place.', other: 'It is another PDF now. Check its place.' };
   const verdict = l => {
     const at = placeOf(l);
     return l.busy ? ['', l.busy] : !l.lost && pending(l) ? ['', 'Not lined up yet'] : l.lost === 'gone' ? ['bad', 'Its PDF is no longer on this device'] : l.lost === 'page' ? ['bad', 'That page is no longer in its PDF'] : l.lost ? ['bad', 'Its PDF would not open'] : !at ? ['', l.left ? 'The sheet it was on has gone' : 'Not on this sheet'] : at.check ? ['warn', (CHECK[at.check] || CHECK.maybe).split(app.look.phone ? /\. .*$/ : null)[0]] : at.by === 'hand' ? (at.met ? ['good', 'Matched by hand'] : at.met === false ? ['warn', app.look.phone ? 'By hand. The lines do not meet.' : 'Placed by hand. The lines do not meet.'] : ['', 'Placed by hand'])
@@ -565,8 +575,8 @@ export function initOverlay(app) {
   }
 
   // ---- in the PDF --------------------------------------------------------------------------------------
-  /** The sheets that have something laid over them, for the export: { index, layers }, the lowest first. `every`: what is hidden now as well. */
-  const laid = (every = false) => Array.from({ length: app.doc ? app.doc.pageCount : 0 }, (_, index) => ({ index, layers: layers().filter(l => (l.on || every) && !l.lost && placeOf(l, index) && !pending(l, index)).reverse() })).filter(s => s.layers.length);
+  /** The sheets that have something laid over them, for the export: { index, layers }, the lowest first. `every`: what is hidden now as well, and what is just being lined up once more, where it lies. */
+  const laid = (every = false) => Array.from({ length: app.doc ? app.doc.pageCount : 0 }, (_, index) => ({ index, layers: layers().filter(l => (l.on || every) && !l.lost && placeOf(l, index) && (!pending(l, index) || (every && placeOf(l, index).by))).reverse() })).filter(s => s.layers.length);
   /** The drawing with its markups, and behind each sheet that has overlays the same sheet with them. */
   async function build(sheets = laid()) {
     const { addOverlayPages } = await import('./overlay-pdf.js'), L = app.PDFLib, { doc } = app, over = JSON.parse(JSON.stringify(state())), pdf = await loadDoc(L, await app.buildPdf({ flatten: false })), srcs = new Map();
@@ -604,7 +614,7 @@ export function initOverlay(app) {
   }
   async function exportWith() {
     if (!app.doc.writable) return app.ui.exportSheet();
-    const n = laid().length, loose = laid().filter(s => s.layers.some(l => { const at = placeOf(l, s.index); return at.check || (!at.sure && at.by !== 'hand'); })).map(s => app.sheets.nameOf(s.index));
+    const n = laid().length, loose = laid().filter(s => s.layers.some(l => { const at = placeOf(l, s.index); return at.check || at.met === false || (!at.sure && at.by !== 'hand'); })).map(s => app.sheets.nameOf(s.index));
     app.ui.busy('Building PDF…');
     try {
       const { bytes } = await build();

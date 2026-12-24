@@ -709,8 +709,9 @@ export async function readLines({ steps, OPS, vp, shows = () => true, words = nu
 export async function tidy(L, rest = null) {
   const n = L.count, a = L.seg.a, fl = L.flag.a;
   // Hatch: in drawing order, six or more parallel lines a small even distance apart. A line broken round a word comes as
-  // several pieces on the same straight line, and a line left out makes a double step.
-  let first = 0, rows = 0, step = 0, ux = 0, uy = 0, ox = 0, oy = 0;
+  // several pieces on the same straight line, and a line left out makes a double step. It goes on across: the two sides of a wall, piece after
+  // piece, only go to and fro. `lo`, `hi`: how far across it has come, from its first line at fx, fy.
+  let first = 0, rows = 0, step = 0, ux = 0, uy = 0, ox = 0, oy = 0, fx = 0, fy = 0, lo = 0, hi = 0;
   const close = to => { if (rows >= 5) for (let j = first; j < to; j++) { fl[j] |= HATCH; L.stat.hatch++; } };
   for (let i = 0; i < n; i++) {
     const j = i * 4, dx = a[j + 2] - a[j], dy = a[j + 3] - a[j + 1], l = Math.hypot(dx, dy);
@@ -721,11 +722,11 @@ export async function tidy(L, rest = null) {
       if (d < 0.08) ok = rows > 0;                                            // another piece of the same line
       else if (d < 16) {
         const k = step ? Math.round(d / step) : 1;
-        if (!step || (k >= 1 && k <= 4 && Math.abs(d - k * step) < 0.1 + 0.02 * step)) { if (!step) step = d; rows++; ok = true; }
+        if (!step || (k >= 1 && k <= 4 && Math.abs(d - k * step) < 0.1 + 0.02 * step)) { if (!step) step = d; const s = (a[j] - fx) * uy - (a[j + 1] - fy) * ux; if (s > hi + step / 2) { hi = s; rows++; } else if (s < lo - step / 2) { lo = s; rows++; } ok = true; }
       }
       if (ok) { ox = a[j]; oy = a[j + 1]; }
     }
-    if (!ok) { close(i); first = i; rows = 0; step = 0; if (l > 0.3) { ux = dx / l; uy = dy / l; } else ux = uy = 0; ox = a[j]; oy = a[j + 1]; }
+    if (!ok) { close(i); first = i; rows = 0; step = 0; if (l > 0.3) { ux = dx / l; uy = dy / l; } else ux = uy = 0; ox = fx = a[j]; oy = fy = a[j + 1]; lo = hi = 0; }
   }
   close(n);
   // doubles

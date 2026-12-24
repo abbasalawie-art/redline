@@ -29,7 +29,8 @@ async function read(bytes, [ox, oy] = [0, 0]) {
   for (const k in all) { const g = cells[k] = new Map(); for (const p of all[k]) { const c = `${Math.round(p[0])},${Math.round(p[1])}`; if (!g.has(c)) g.set(c, []); g.get(c).push(p); } }
   const has = (k, x, y, by = 0.04) => { const [a, b] = at(x, y); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) if ((cells[k].get(`${Math.round(a) + i},${Math.round(b) + j}`) || []).some(p => Math.hypot(p[0] - a, p[1] - b) < by)) return true; return false; };
   const caught = (x, y, kinds = S.USUAL) => { const [a, b] = at(x, y), q = G.find(a + 1, b - 1, 5, kinds); return q && Math.hypot(q.x - a, q.y - b) < 0.05 ? q.kind : 0; };
-  return { L, all, has, caught };
+  const near = (x, y, dx, dy, R) => { const [a, b] = at(x, y); return G.find(a + dx, b + dy, R, S.USUAL); };          // what is caught beside it, within R
+  return { L, all, has, caught, near };
 }
 /** Pieces [[x1, y1, x2, y2], …] as a CAD writes them: one path each, all in one path, in one form, or a form placed again and again. */
 const stroke = ([a, b, c, d]) => `${f(a)} ${f(b)} m ${f(c)} ${f(d)} l`;
@@ -42,6 +43,15 @@ function lay(pieces, how, forms) {
 }
 const row = (x, y, lengths, gaps, a = 0) => { let t = 0; return lengths.map((l, i) => { const p = [x + t * Math.cos(a), y + t * Math.sin(a), x + (t + l) * Math.cos(a), y + (t + l) * Math.sin(a)]; t += l + [gaps].flat()[i % [gaps].flat().length]; return p; }); };
 const lost = (r, pieces) => pieces.reduce((n, [a, b, c, d]) => n + !r.has('end', a, b) + !r.has('end', c, d) + !r.has('mid', (a + c) / 2, (b + d) / 2), 0);
+
+// ---- walls drawn as two lines ------------------------------------------------------------------------------------------------------
+// Piece after piece along one line of the building, side and side in turn: a row of even steps to and fro, which is no hatch. Its corners count in full.
+{
+  const y0 = 400, t = 2.83, wall = i => [[300 + i * 120, y0, 400 + i * 120, y0], [300 + i * 120, y0 + t, 400 + i * 120, y0 + t]], walls = Array.from({ length: 8 }, (_, i) => wall(i)).flat(), door = [340, y0 + 34, 346, y0 + 60];
+  const r = await read(await sheet(lay([...walls, door], 'a path each', {}))), q = r.near(300, y0, 3, 3, 60); ok(!r.L.stat.hatch && q && q.d < 5, `a corner of a wall beside a door: the corner is caught by a finger close to it (${q && q.d.toFixed(1)} points away, ${r.L.stat.hatch} lines taken for a hatch)`);
+  // A real hatch goes on in one direction, and still gives way to the line beside it.
+  const hatch = Array.from({ length: 26 }, (_, i) => [600 + i * t, 700, 600 + i * t, 760]), h = await read(await sheet(lay([...hatch, [560, 700, 594, 700]], 'a path each', {}))), k = h.near(594, 700, 4.5, 0, 26); ok(h.L.stat.hatch === 26 && k && Math.abs(k.d - 4.5) < 0.1, `a hatch gives way to the line beside it (${h.L.stat.hatch} lines of 26, caught ${k && k.d.toFixed(1)} points away)`);
+}
 
 // ---- battens ---------------------------------------------------------------------------------------------------------------------
 {
