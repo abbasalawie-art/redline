@@ -17,14 +17,14 @@ const XY = async (x, y) => { await to(x, y); return ['.st-x', '.st-y'].map(q => 
 if (pc && innerWidth >= 1000) for (const quarters of [0, 1, 2, 3]) {
   const { PDFDocument, degrees } = app.PDFLib, pdf = await PDFDocument.load(new Uint8Array(await (await fetch('/tests/test-features.pdf')).arrayBuffer()));
   pdf.getPages()[0].setRotation(degrees(90 * quarters));
-  await T.fresh('/tests/test-2page.pdf'); await app.openBytes(`turned ${quarters}.pdf`, await pdf.save()); await ready(); await app.scales.ensure(); await T.wait(60);
+  await T.fresh('/tests/test-2page.pdf'); await app.openBytes(`turned ${quarters}.pdf`, await pdf.save()); await ready(); await app.scales.ensure(); app.setTool('pen'); await T.wait(60);          // with a short first step: X and Y give way to a long one in a small window
   const say = quarters ? `, sheet turned by ${quarters * 90}` : '', [big, small] = app.doc.vps[0], [a, b, c, d, e, f] = app.doc.pageInfo.matrix, det = a * d - b * c;
   /** A view of the PDF on the sheet as it is seen: left, right, top, bottom. */
   const seenBox = ({ box }) => { const at = [[0, 1], [2, 3]].map(([i, j]) => { const x = box[i] - e, y = box[j] - f; return [(d * x - c * y) / det, (a * y - b * x) / det]; }); return { l: Math.min(at[0][0], at[1][0]), r: Math.max(at[0][0], at[1][0]), t: Math.min(at[0][1], at[1][1]), b: Math.max(at[0][1], at[1][1]) }; };
   /** Two points in a view, as the cursor says and as the Length tool measures; the figures end at a hundredth, the mouse at a dot of the screen. */
   const both = async (v, name) => {
     const w = v.r - v.l, h = v.b - v.t, p = [v.l + w * 0.2, v.t + h * 0.3], q = [v.l + w * 0.8, v.t + h * 0.3], u = [v.l + w * 0.2, v.t + h * 0.7], from = await XY(...p), right = await XY(...q), down = await XY(...u), made = [];
-    for (const end of [q, u]) { app.setTool('dim'); await T.wait(30); T.drag(...p, ...end); await T.wait(60); const m = app.markups.at(-1); made.push(Math.hypot(m.p2.x - m.p1.x, m.p2.y - m.p1.y) * m.mpp); } app.setTool('select'); app.select(null);
+    for (const end of [q, u]) { app.setTool('dim'); await T.wait(30); T.drag(...p, ...end); await T.wait(60); const m = app.markups.at(-1); made.push(Math.hypot(m.p2.x - m.p1.x, m.p2.y - m.p1.y) * m.mpp); } app.select(null); app.setTool('pen');
     const got = [right[0] - from[0], from[1] - down[1]], near = got.every((g, i) => Math.abs(g - made[i]) <= 0.011 + 2 * app.scaleAt(0, [p]) / app.viewer.view.scale);
     ok(near && Math.abs(right[1] - from[1]) < 0.011 && Math.abs(down[0] - from[0]) < 0.011, `${name}${say}: across ${got[0].toFixed(2)} m by the cursor, ${made[0].toFixed(2)} m by the Length tool; up ${got[1].toFixed(2)} and ${made[1].toFixed(2)}`);
     return from;
