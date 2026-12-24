@@ -32,7 +32,8 @@ export function initPagesSheet(app) {
         // The sheet in view has a picture already: asking pdf.js would make it read the whole sheet a second time.
         if (!(await app.hasFields(d.pdf, i)) && app.viewer.copySmall(page, canvas)) return;
         await app.revu.prepare(d.pdf, i);
-        await page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport: vp, ...app.viewer.options(d.pdf) }).promise;
+        await page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport: vp, recordImages: true, ...app.viewer.options(d.pdf) }).promise;
+        await app.darkSheet.small(canvas, page);
       } catch { /* this one stays white */ }
       app.viewer.letGo(page);
     }

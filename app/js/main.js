@@ -5,6 +5,7 @@ import { makeFont } from './text.js';
 import { buildShapes, translate, TEXT_TYPES, FILL_TYPES, HEAD_TYPES, SHAPE_FILL_TYPES, MEASURE_TYPES, DASH_TYPES, statusOf, pinColour, scalePoints, fitSketch, madeNow } from './shapes.js';
 import { el, drawMarkup, drawSelection, drawPicked, setAssets } from './render-svg.js';
 import { createViewer } from './viewer.js';
+import { initDark } from './dark.js';
 import { exportPdf, importPdf } from './pdf-export.js';
 import { clamp } from './geometry.js';
 import * as store from './store.js';
@@ -153,7 +154,7 @@ app.renderOne = (m, { above = null, bare = false } = {}) => {
   if (!g) { g = el('g', { 'data-id': m.id }); groups.set(m.id, g); app.el.marks.insertBefore(g, above); }
   g.classList.toggle('editing', app.editing === m.id);
   // A markup made in Revu that has not been changed here is already in the picture of the page: only its grab areas are needed.
-  drawMarkup(g, app.shapesOf(m, { bare }), { ghost: app.revu.isGhost(m) && (!app.revu.isLifted(m) || !app.layers.isOn(m.oc)) && app.editing !== m.id });
+  drawMarkup(g, app.shapesOf(m, { bare }), { dark: app.darkSheet.on, ghost: app.revu.isGhost(m) && (!app.revu.isLifted(m) || !app.layers.isOn(m.oc)) && app.editing !== m.id });
 };
 /** Take one markup off the screen: it has been removed or replaced. Gives what lies right above it, for renderOne to put something in its place. */
 app.dropOne = id => { const g = groups.get(id), above = g ? g.nextSibling : null; if (g) { g.remove(); groups.delete(id); } return above; };
@@ -171,11 +172,11 @@ app.renderSelection = () => {
   const m = ms[0];
   drawSelection(app.el.sel, m ? app.shapesOf(m) : null, px, { editing: !!m && app.editing === m.id, fine: app.mouse });
 };
-app.renderDraft = (m, { bare = false } = {}) => drawMarkup(app.el.draft, app.shapesOf(m, { bare }), { hit: false });
+app.renderDraft = (m, { bare = false } = {}) => drawMarkup(app.el.draft, app.shapesOf(m, { bare }), { hit: false, dark: app.darkSheet.on });
 /** Several things at once in the draft layer: a row of symbols, or a symbol and its guide lines. */
 app.renderDrafts = list => {
   app.el.draft.textContent = '';
-  for (const m of list) { const g = el('g'); app.el.draft.appendChild(g); drawMarkup(g, app.shapesOf(m), { hit: false }); }
+  for (const m of list) { const g = el('g'); app.el.draft.appendChild(g); drawMarkup(g, app.shapesOf(m), { hit: false, dark: app.darkSheet.on }); }
 };
 app.clearDraft = () => { app.el.draft.textContent = ''; };
 
@@ -683,7 +684,7 @@ async function loadPdfjs(bytes, doc) {
   };
   return task.promise;
 }
-app.loadPdfjs = bytes => loadPdfjs(bytes, { password: app.doc && app.doc.password });
+app.loadPdfjs = (bytes, lock = { password: app.doc && app.doc.password }) => loadPdfjs(bytes, lock);          // `lock` is given the password that opened it
 app.closePdf = closePdf;
 
 // ---- several drawings open ------------------------------------------------------
@@ -1101,6 +1102,7 @@ app.removeStored = async id => {
     if (app.doc && app.doc.id === id) putDown();
     assets.sweep();
   });
+  app.overlay.sweep().catch(() => {});
 };
 
 /**
@@ -1200,6 +1202,7 @@ async function start() {
   initUI(app);
   initKeys(app);           // early: the others say here what Esc does in them
   initMenu(app);
+  initDark(app);           // before anything is drawn on the sheet
   initScales(app);
   initLayers(app);
   initSheets(app);

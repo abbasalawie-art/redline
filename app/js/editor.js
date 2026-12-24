@@ -24,7 +24,7 @@ export function initEditor(app) {
       padding: `${pad * S}px`,
       width: `${(inner + 2 * pad) * S + 2}px`,
       height: `${(tb.h + tb.lh) * S}px`,
-      color: m.textColor,
+      color: app.darkSheet.words(m),
       transform: `translate(${at.x}px, ${at.y}px) scale(${v.scale / S})`,
     });
   }

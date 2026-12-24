@@ -1,4 +1,5 @@
 // Draws shape lists (from shapes.js) as SVG on top of the page.
+import { GROUND, dressed, kindOf } from './dark.js';
 const NS = 'http://www.w3.org/2000/svg';
 const XLINK = 'http://www.w3.org/1999/xlink';
 
@@ -27,16 +28,32 @@ function tintFilter(svg, colour) {
   }
   return id;
 }
+/** A picture of a symbol turned for the dark sheet: black lines light, white the colour of the sheet. `hue`: the colours in it stay what they are. */
+function turnFilter(svg, hue) {
+  const id = hue ? 'turn-hue' : 'turn';
+  if (!svg.querySelector(`#${id}`)) {
+    let defs = svg.querySelector('defs');
+    if (!defs) { defs = el('defs'); svg.insertBefore(defs, svg.firstChild); }
+    // Each part of the new colour is `lift` + (1 - lift) x (1 - the old one); with `hue` the negative is turned half round the wheel on top.
+    const wheel = hue ? [[-0.574, 1.43, 0.144], [0.426, 0.43, 0.144], [0.426, 1.43, -0.856]] : [[1, 0, 0], [0, 1, 0], [0, 0, 1]], lift = [1, 3, 5].map(i => parseInt(GROUND.slice(i, i + 2), 16) / 255);
+    const rows = wheel.map((r, i) => [...r.map(v => (-v * (1 - lift[i])).toFixed(4)), 0, 1]);
+    const f = el('filter', { id, x: 0, y: 0, width: 1, height: 1, 'color-interpolation-filters': 'sRGB' });
+    f.appendChild(el('feColorMatrix', { type: 'matrix', values: [...rows.flat(), 0, 0, 0, 1, 0].join(' ') }));
+    defs.appendChild(f);
+  }
+  return id;
+}
 
 /**
  * Fill group `g` with the markup's shapes. With `hit`, add fat invisible grab areas.
- * `ghost`: only the grab areas, for a markup that the picture of the page already shows.
+ * `ghost`: only the grab areas, for a markup that the picture of the page already shows. `dark`: on a dark sheet (dark.js), for whoever draws on
+ * the stage; never for what is exported or shown in a list.
  */
-export function drawMarkup(g, shapes, { hit = true, ghost = false } = {}) {
+export function drawMarkup(g, shapes, { hit = true, ghost = false, dark = false } = {}) {
   g.textContent = '';
   const hits = [];
   for (const part of shapes.parts) {
-    for (const it of part.items) {
+    for (const it of dark ? dressed(part) : part.items) {
       if (it.t === 'path') {
         const d = pathD(it.d);
         const p = el('path', {
@@ -63,6 +80,10 @@ export function drawMarkup(g, shapes, { hit = true, ghost = false } = {}) {
         if (it.blend) im.style.mixBlendMode = it.blend;
         if (a && a.url) { im.setAttribute('href', a.url); im.setAttributeNS(XLINK, 'xlink:href', a.url); }
         if (it.tint && g.ownerSVGElement) im.setAttribute('filter', `url(#${tintFilter(g.ownerSVGElement, it.tint)})`);
+        else if (dark && a && g.ownerSVGElement) {
+          const turn = kind => { if (kind !== 'own') im.setAttribute('filter', `url(#${turnFilter(im.ownerSVGElement || g.ownerSVGElement, kind === 'mixed')})`); }, kind = kindOf(a, k => im.isConnected && turn(k));
+          if (kind) turn(kind);
+        }
         g.appendChild(im);
       } else {
         const t = el('text', {

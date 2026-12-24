@@ -46,6 +46,8 @@ export const hasFile = id => run(['files'], 'readonly', t => t.objectStore('file
 export const saveFile = (id, buffer) => run(['files'], 'readwrite', t => { t.objectStore('files').put(buffer, id); });
 /** The pages and what is said about them together: never one without the other. */
 export const saveBoth = (meta, buffer) => orWithoutLink(meta, m => run(['docs', 'files'], 'readwrite', t => { t.objectStore('files').put(buffer, m.id); t.objectStore('docs').put(m); }));
+/** The ids of all files, those that are not a drawing (overlay.js) among them. */
+export const fileKeys = () => run(['files'], 'readonly', t => t.objectStore('files').getAllKeys());
 export const removeDoc = id => run(['docs', 'files'], 'readwrite', t => {
   t.objectStore('docs').delete(id);
   t.objectStore('files').delete(id);

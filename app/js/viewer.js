@@ -1,16 +1,57 @@
 // Shows one page: a whole-page picture underneath, plus a sharp re-render of just the
 // visible area once zooming or panning stops. Markups live in an SVG on top.
 import { clamp, sheetFactor } from './geometry.js';
+import { GROUND, CHANGED, darken, photosOn } from './dark.js';
+export { CHANGED };
 
 const BASE_MAX_PX = 5e6;      // whole-page picture budget (pixels)
 const DETAIL_MAX_PX = 8e6;    // visible-area picture budget
 export const MAX_SCALE = 12;
-const FORMS_ON_TOP = 2;       // pdf.js leaves form fields off the picture; Redline draws the answers itself
+export const FORMS_ON_TOP = 2;       // pdf.js leaves form fields off the picture; Redline draws the answers itself
 
 const invert = ([a, b, c, d, e, f]) => {
   const det = a * d - b * c;
   return [d / det, -b / det, -c / det, a / det, (c * f - d * e) / det, (b * e - a * f) / det];
 };
+
+// ---- what changed ----------------------------------------------------------------
+const PALE = 20, STRIP = 256;          // from how dark on a point counts as ink (0 to 255); rows at a time
+const taken = hex => [1, 3, 5].map(i => 1 - parseInt(hex.slice(i, i + 2), 16) / 255);          // what the colour takes from the white of the paper
+/** How dark each point of a picture is, 0 to 255. In strips: a second copy of a large picture is more than an iPad may have to spare. */
+export function inkOf(ctx, w, h) {
+  const out = new Uint8Array(w * h);
+  for (let y = 0, j = 0; y < h; y += STRIP) {
+    const { data: d } = ctx.getImageData(0, y, w, Math.min(STRIP, h - y));
+    for (let i = 0; i < d.length; i += 4, j++) if (d[i] + d[i + 1] + d[i + 2] < 765) out[j] = 255 - ((d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8);
+  }
+  return out;
+}
+/**
+ * Two sheets as one picture: grey for what both have, a colour each for what only one has. A line counts as the same if the other
+ * sheet has ink within a point of it: another line width, or a fit that is out by a hair, is no change. `mine` and `other` are from
+ * inkOf; `put(rgba, y, rows)` is given the picture strip by strip.
+ */
+export function changesOf(mine, other, w, h, put) {
+  const near = (a, j, x, y) => {          // the darkest within a point
+    let m = a[j];
+    const l = x > 0, r = x < w - 1;
+    if (l && a[j - 1] > m) m = a[j - 1];
+    if (r && a[j + 1] > m) m = a[j + 1];
+    for (let k = y > 0 ? j - w : j + w, end = y < h - 1 ? j + w : j - w; k <= end; k += 2 * w) { if (a[k] > m) m = a[k]; if (l && a[k - 1] > m) m = a[k - 1]; if (r && a[k + 1] > m) m = a[k + 1]; }
+    return m;
+  };
+  const alone = (v, a, j, x, y) => v >= PALE && near(a, j, x, y) < Math.min(24, v * 0.6), H = taken(CHANGED.here), T = taken(CHANGED.there);
+  for (let y0 = 0; y0 < h; y0 += STRIP) {
+    const rows = Math.min(STRIP, h - y0), d = new Uint8ClampedArray(w * rows * 4).fill(255);
+    for (let y = y0, j = y0 * w, i = 0; y < y0 + rows; y++) for (let x = 0; x < w; x++, j++, i += 4) {
+      const p = mine[j], q = other[j];
+      if (p < PALE && q < PALE) continue;
+      const added = alone(p, other, j, x, y) ? p : 0, gone = alone(q, mine, j, x, y) ? q : 0, grey = added || gone ? 0 : (p > q ? p : q) * 0.5;
+      for (let k = 0; k < 3; k++) d[i + k] = 255 - grey - added * H[k] - gone * T[k];
+    }
+    put(d, y0, rows);
+  }
+}
 
 /**
  * `hooks.options(pdf)` gives extra settings for drawing a page of that PDF (layers off, single annotations hidden);
@@ -26,7 +67,13 @@ export function createViewer(els, onView, hooks = {}) {
   let gen = 0, turn = 0, done = false;    // `gen` counts what is drawn, `turn` the sheets asked for; `done`: the picture shows the sheet as it is now
   let baseTask = null, detailTask = null, overTask = null, settleTimer = 0;
   let sharp = 0;                          // counts the sharp pictures asked for
-  let pageIdx = 0, other = null;          // `other`: { pdf, map } a second PDF laid over this one, to show what changed
+  let drawnPart = null;                   // { s, x0, y0, x1, y1 } of the sharp picture that is there
+  let pageIdx = 0, other = null;          // `other`: { pdf, map, taken } a second PDF laid over this one, to show what changed
+  // Dark drawing (dark.js): the last thing done to a picture before it is shown. Kept pictures are always the way the sheet is shown now.
+  let dark = false, baseDark = false;      // `baseDark`: what is on the stage at this moment
+  let looks = 0, mixing = false;           // counts the switches; `mixing`: the whole sheet is going dark just now
+  let baseRun = Promise.resolve(), sharpening = false;
+  const photos = new WeakMap();            // page → where its photos are: settled once, from the picture of the whole sheet
   const options = src => (hooks.options ? hooks.options(src) : {});
   const drawn = (what, area) => { if (hooks.drawn) hooks.drawn(what, area); };
   const info = new Map();     // page index → { w, h, k, matrix }
@@ -48,6 +95,10 @@ export function createViewer(els, onView, hooks = {}) {
   /** About how many megabytes pdf.js holds of a page (measured on 118 sheets). If a later pdf.js keeps them elsewhere, nothing but the page in view stays. */
   function weight(p) {
     if (!whole.has(p)) return Infinity;         // left before it was finished: its pictures may still be on their way
+    return heavy(p);
+  }
+  /** The same for a page of any PDF that has been drawn to its end. */
+  function heavy(p) {
     try {
       let mb = 0;
       for (const s of p._intentStates.values()) for (const f of s.operatorList ? s.operatorList.fnArray : []) mb += f === PATH ? 0.0021 : 0.0002;
@@ -72,6 +123,12 @@ export function createViewer(els, onView, hooks = {}) {
     whole.delete(p);
     try { p.cleanup(); } catch { /* its PDF is closed */ }          // still being drawn: pdf.js does it when that is over
   }
+  /** Something is drawn beside this sheet, for which there is no room with what is kept of it: over `most` MB that goes, and is read again when the sheet is zoomed. */
+  function spare(most) {
+    if (!page || heavy(page) <= most) return false;
+    try { page.cleanup(); } catch { return false; }          // still being drawn: when that is over
+    return true;
+  }
   /**
    * Other markups of the PDF are hidden than before: what is kept of its pages shows, or was read for, how it was.
    * The page in view keeps its steps until it is drawn again: the Layers list reads them.
@@ -83,7 +140,7 @@ export function createViewer(els, onView, hooks = {}) {
   }
   /** Keep the picture of the page in view before another takes its place. */
   function keepPicture() {
-    if (!page || other || !done) return;
+    if (!page || other || !done || baseDark !== dark) return;
     const canvas = document.createElement('canvas');
     canvas.width = base.width; canvas.height = base.height;
     canvas.getContext('2d').drawImage(base, 0, 0);
@@ -99,7 +156,7 @@ export function createViewer(els, onView, hooks = {}) {
   const forgetPictures = () => { for (const x of pictures.splice(0)) drop(x.canvas); };
   /** Draw page `p` small into `canvas` from the picture that is there already. False if there is none. */
   function copySmall(p, canvas) {
-    const from = other ? null : p === page && done ? base : (pictures.find(x => x.page === p) || {}).canvas;
+    const from = other ? null : p === page && done && baseDark === dark ? base : (pictures.find(x => x.page === p) || {}).canvas;
     if (!from) return false;
     const ctx = canvas.getContext('2d');
     ctx.imageSmoothingQuality = 'high';
@@ -219,53 +276,103 @@ export function createViewer(els, onView, hooks = {}) {
 
   /** `at` = { scale, offsetX, offsetY } of the picture wanted, the same for both PDFs when comparing. */
   async function renderInto(canvas, at, which) {
-    const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: !!other });
+    const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: !!other || dark });
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     const my = gen, p = page;
     if (hooks.prepare) await hooks.prepare(pdf, pageIdx);
     if (my !== gen || p !== page) return;
-    const task = page.render({ canvas, canvasContext: ctx, viewport: page.getViewport(at), annotationMode: FORMS_ON_TOP, ...options(pdf) });
+    const task = page.render({ canvas, canvasContext: ctx, viewport: page.getViewport(at), annotationMode: FORMS_ON_TOP, recordImages: which === 'base' && !photos.has(p), ...options(pdf) });
     if (which === 'base') baseTask = task; else detailTask = task;
     await task.promise;
-    if (other) await overlay(ctx, canvas, at);
+    if (my !== gen) return;
+    if (which === 'base' && dark) findPhotos(p, canvas);
+    if (other) await overlay(ctx, canvas, at, which);
+    if (!dark || my !== gen) return;
+    const now = looks;
+    if (which === 'base') mixing = true;
+    try { await darken(canvas, { keep: photosIn(p, at), late: () => my !== gen || now !== looks }); } finally { if (which === 'base' && my === gen) mixing = false; }
   }
+  function findPhotos(p, canvas) { if (!photos.has(p) && p.imageCoordinates) photos.set(p, photosOn(p, canvas)); }
+  /** Its photos as places in a picture of the page. What changed is no longer a photo. */
+  const photosIn = (p, at) => (other ? [] : (photos.get(p) || []).map(r => ({ x: r.x * at.scale + (at.offsetX || 0), y: r.y * at.scale + (at.offsetY || 0), w: r.w * at.scale, h: r.h * at.scale })));
 
   /**
-   * Comparing: draw the other PDF's page the same way and mix the two.
-   * What both have goes grey, what only this drawing has goes blue, what only the other has goes red.
+   * The sheet dark, or white again. Settled when it is so on the stage. To dark the table is laid over the pictures that are there: nothing is
+   * drawn or read again. There is no way back from it, so a white sheet is drawn anew, out of the steps that pdf.js still has.
    */
-  async function overlay(ctx, canvas, at) {
-    const cmp = other;
+  async function setDark(on) {
+    if (dark === !!on) return;
+    dark = !!on;
+    const mine = ++looks, late = () => mine !== looks;
+    forgetPictures();
+    for (const at of [...left, ...small]) dropLeft(at);
+    if (!page) { baseDark = dark; return; }
+    // One that is still being drawn goes on: it is made dark, or not, at the very end. Unless it is at that already.
+    if (!done && mixing) refresh();
+    const my = gen;
+    if (dark && done && (photos.has(page) || page.imageCoordinates || other)) {
+      if (!other) findPhotos(page, base);
+      const again = sharpening, seen = detail.style.display === 'block' && drawnPart;
+      if (again) { sharp++; sharpening = false; try { detailTask && detailTask.cancel(); } catch { /* fine */ } }
+      const still = sharp, sheet = await darkCopy(base, { scale: baseScale }, late), part = seen && sheet ? await darkCopy(detail, { scale: seen.s, offsetX: -seen.x0 * seen.s, offsetY: -seen.y0 * seen.s }, late) : null;
+      if (sheet && !late() && my === gen) {
+        base.getContext('2d').drawImage(sheet, 0, 0);
+        baseDark = true;
+        if (part && still === sharp) detail.getContext('2d').drawImage(part, 0, 0); else if (seen && still === sharp) hideDetail();
+        if (again) settle(0);
+      }
+      for (const c of [sheet, part]) if (c) drop(c);
+      return;
+    }
+    if (done) refresh();
+    if (dark && base.width > 1 && !layer.classList.contains('loading') && !baseDark) {          // an earlier picture that is up until the sheet is drawn
+      const now = gen, rough = await darkCopy(base, { scale: baseScale }, late);
+      if (rough && !late() && now === gen && !done) { base.getContext('2d').drawImage(rough, 0, 0); baseDark = true; hideDetail(); }
+      if (rough) drop(rough);
+      return;
+    }
+    // White again: until it is drawn the dark sheet stays for a moment, so that nothing flickers; if it takes longer it is shown as being drawn.
+    const now = gen;
+    await Promise.race([baseRun, new Promise(go => setTimeout(go, 180))]);
+    if (!late() && now === gen && !done && baseDark !== dark) { hideDetail(); layer.classList.add('loading'); }
+  }
+  async function darkCopy(from, at, late) {
+    const c = document.createElement('canvas'), my = gen;
+    c.width = from.width; c.height = from.height;
+    c.getContext('2d', { alpha: false, willReadFrequently: true }).drawImage(from, 0, 0);
+    if (await darken(c, { keep: photosIn(page, at), late: () => late() || my !== gen })) return c;
+    drop(c);
+    return null;
+  }
+
+  /** Comparing: draw the other PDF's page the same way and mix the two (changesOf). */
+  async function overlay(ctx, canvas, at, which) {
+    const cmp = other, { width: w, height: h } = canvas;
     // Which of its pages goes over this one, and how far its drawing has to move to line up.
     const to = cmp.map ? cmp.map(pageIdx) : { page: cmp.pdf.numPages === 1 ? 0 : pageIdx };
     if (!to || to.page < 0 || to.page >= cmp.pdf.numPages) return;
     const op = await cmp.pdf.getPage(to.page + 1);
     if (other !== cmp) return;
     if (op !== theirs) { const was = theirs; theirs = op; letGo(was); }
-    if (to.dx || to.dy) at = { ...at, offsetX: (at.offsetX || 0) + (to.dx || 0) * at.scale, offsetY: (at.offsetY || 0) + (to.dy || 0) * at.scale };
+    let how = null;                       // `m`: its page as displayed laid on this one, for a sheet that is turned or of another size
+    if (to.m) { const [a, b, c, d, e, f] = to.m, k = at.scale; how = [a * k, b * k, c * k, d * k, e * k + (at.offsetX || 0), f * k + (at.offsetY || 0)]; }
+    else if (to.dx || to.dy) at = { ...at, offsetX: (at.offsetX || 0) + (to.dx || 0) * at.scale, offsetY: (at.offsetY || 0) + (to.dy || 0) * at.scale };
     const off = document.createElement('canvas');
-    off.width = canvas.width; off.height = canvas.height;
+    off.width = w; off.height = h;
     const octx = off.getContext('2d', { alpha: false, willReadFrequently: true });
     octx.fillStyle = '#fff';
-    octx.fillRect(0, 0, off.width, off.height);
-    let A, B;
+    octx.fillRect(0, 0, w, h);
+    let there;
     try {
-      overTask = op.render({ canvas: off, canvasContext: octx, viewport: op.getViewport(at), ...options(cmp.pdf) });
+      const part = which === 'detail' && { x0: -(at.offsetX || 0) / at.scale, y0: -(at.offsetY || 0) / at.scale, x1: (w - (at.offsetX || 0)) / at.scale, y1: (h - (at.offsetY || 0)) / at.scale };
+      overTask = op.render({ canvas: off, canvasContext: octx, viewport: op.getViewport(how ? { scale: 1 } : at), ...(how ? { transform: how } : {}), ...options(cmp.pdf), ...(to.more ? to.more(op, part) : {}) });
       await overTask.promise;
       if (other !== cmp) return;
-      A = ctx.getImageData(0, 0, canvas.width, canvas.height); B = octx.getImageData(0, 0, off.width, off.height).data;
+      there = inkOf(octx, w, h);
+      if (to.done) to.done(op);
     } finally { drop(off); }
-    const d = A.data;
-    for (let i = 0; i < d.length; i += 4) {
-      const mine = 255 - (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114), theirs = 255 - (B[i] * 0.299 + B[i + 1] * 0.587 + B[i + 2] * 0.114);
-      if (mine < 20 && theirs < 20) { d[i] = d[i + 1] = d[i + 2] = 255; continue; }
-      const both = Math.min(mine, theirs), added = mine - both, gone = theirs - both;
-      d[i] = Math.max(0, 255 - both * 0.5 - added * 0.86 - gone * 0.12);
-      d[i + 1] = Math.max(0, 255 - both * 0.5 - added * 0.62 - gone * 0.86);
-      d[i + 2] = Math.max(0, 255 - both * 0.5 - added * 0.06 - gone * 0.86);
-    }
-    ctx.putImageData(A, 0, 0);
+    changesOf(inkOf(ctx, w, h), there, w, h, (d, y, rows) => ctx.putImageData(new ImageData(d, w, rows), 0, y));
   }
 
   /** Draw the page again as it stands now. What is on screen stays until the new picture is ready. `anew`: other markups of the PDF are hidden than before. */
@@ -278,16 +385,22 @@ export function createViewer(els, onView, hooks = {}) {
       outdated();
       try { page.cleanup(); } catch { /* closed */ }          // it is read again now: not both at a time
     } else forgetPictures();         // a layer may have been switched: they show how it was
-    renderBase().catch(err => console.warn('page render', err));
+    photos.delete(page);             // the photo may be on that layer: where they are is looked at anew
+    page.imageCoordinates = null;
+    baseRun = renderBase().catch(err => console.warn('page render', err));
   }
 
   /**
    * Lay another PDF over this one (or pass null to stop), and redraw. `map(pageIndex)` can say which of its pages
-   * belongs there and by how many points to shift it: { page, dx, dy }, or null for none.
+   * belongs there and by how many points to shift it: { page, dx, dy }, or with a matrix { page, m }, or null for none. `more(page, part)`
+   * may add settings for drawing that page (all of it, or a part), `done(page)` hears that it is drawn. Only one can lie there: when
+   * somebody else lays another, `taken()` says so to the one before.
    */
-  function setCompare(pdfOrNull, map = null) {
+  function setCompare(pdfOrNull, map = null, taken = null) {
     if (pdfOrNull) forgetPictures();
-    other = pdfOrNull ? { pdf: pdfOrNull, map } : null;
+    const before = other;
+    other = pdfOrNull ? { pdf: pdfOrNull, map, taken } : null;
+    if (before && other && before.taken && before.taken !== taken) before.taken();
     const was = theirs;
     theirs = null;
     letGo(was);
@@ -301,12 +414,15 @@ export function createViewer(els, onView, hooks = {}) {
   }
   async function renderBase() {
     const my = gen, s = baseSize();
+    mixing = false;
     const off = document.createElement('canvas');
     off.width = Math.max(1, Math.round(W * s));
     off.height = Math.max(1, Math.round(H * s));
     try {
       await renderInto(off, { scale: s }, 'base');
       if (my !== gen) return;
+      if (baseDark !== dark) hideDetail();
+      baseDark = dark;
       baseScale = s;
       base.width = off.width; base.height = off.height;
       base.getContext('2d').drawImage(off, 0, 0);
@@ -339,6 +455,7 @@ export function createViewer(els, onView, hooks = {}) {
     off.width = Math.max(1, Math.round((x1 - x0) * s));
     off.height = Math.max(1, Math.round((y1 - y0) * s));
     try { detailTask && detailTask.cancel(); } catch { /* fine */ }
+    sharpening = true;
     try {
       await renderInto(off, { scale: s, offsetX: -x0 * s, offsetY: -y0 * s }, 'detail');
       if (my !== gen || mine !== sharp) return;
@@ -347,13 +464,14 @@ export function createViewer(els, onView, hooks = {}) {
     } catch (e) {
       if (e && e.name === 'RenderingCancelledException') return;
       throw e;
-    } finally { drop(off); }
+    } finally { drop(off); if (mine === sharp) sharpening = false; }
     trim(page);
     Object.assign(detail.style, {
       display: 'block',
       left: `${(x0 / W) * 100}%`, top: `${(y0 / H) * 100}%`,
       width: `${((x1 - x0) / W) * 100}%`, height: `${((y1 - y0) / H) * 100}%`,
     });
+    drawnPart = { s, x0, y0, x1, y1 };
     drawn('detail', { page: pageIdx, s, x0, y0, x1, y1 });
   }
 
@@ -390,6 +508,7 @@ export function createViewer(els, onView, hooks = {}) {
       base.getContext('2d').drawImage(was.canvas, 0, 0);
       baseScale = was.scale;
     } else base.width = base.height = 1;
+    baseDark = dark;
     if (then) asLeft(then); else fit();
     uncover();
     if (then && was && was === then.picture && !was.rough && Math.abs(baseSize() / baseScale - 1) < 1e-3) {
@@ -397,7 +516,7 @@ export function createViewer(els, onView, hooks = {}) {
       done = true;
       drawn('base', { page: pageIdx, s: baseScale, x0: 0, y0: 0, x1: W, y1: H });
       settle(0);
-    } else renderBase().catch(err => console.warn('page render', err));
+    } else baseRun = renderBase().catch(err => console.warn('page render', err));
     dropLeft(back);
     back = null;
     return rec;
@@ -408,7 +527,7 @@ export function createViewer(els, onView, hooks = {}) {
   function leave() {
     if (!page) return null;
     const r = stage.getBoundingClientRect(), { w, h } = stageSize(), at = { page: pageIdx, W, H, scale: view.scale, tx: view.tx, ty: view.ty, w, h, left: r.left, top: r.top, fit: Math.abs(view.scale - fitScale) < 1e-6, picture: null };
-    if (!other && (done || base.width > 1)) {          // one that is not finished yet will do until it is drawn
+    if (!other && baseDark === dark && (done || base.width > 1)) {          // one that is not finished yet will do until it is drawn
       const canvas = document.createElement('canvas');
       canvas.width = base.width; canvas.height = base.height;
       canvas.getContext('2d').drawImage(base, 0, 0);
@@ -516,7 +635,10 @@ export function createViewer(els, onView, hooks = {}) {
   }
 
   return {
-    view, setView, fit, fitWidth, actualSize, zoomAt, setCompare, refresh, options, toPage, toStage, settle, showPage, setDocument, leave, dropLeft, shrink, coverWith, uncover, pageInfo, resized, renderRegion, letGo, outdated, copySmall, room,
+    view, setView, fit, fitWidth, actualSize, zoomAt, setCompare, refresh, options, toPage, toStage, settle, showPage, setDocument, leave, dropLeft, shrink, coverWith, uncover, pageInfo, resized, renderRegion, letGo, spare, outdated, copySmall, room, weight: heavy, setDark,
+    /** The sheet as it is on the stage now: the colour of its paper if it is dark, else null. */
+    get ground() { return baseDark ? GROUND : null; },
+    get comparing() { return !!other; },
     get size() { return { w: W, h: H }; },
     get shown() { return page ? pageIdx : -1; },          // while a turn is on its way still the sheet before
     get fitScale() { return fitScale; },
