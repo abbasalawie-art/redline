@@ -120,7 +120,7 @@ export function initOverlay(app) {
       if (more.length) every.append(h('button', { class: 'btn over-all', onclick: e => { e.currentTarget.replaceWith(...more.map(list)); } }, `Show all ${rest.length}`));
       box.replaceChildren(...[
         tabs.length || doc.pageCount > 1 ? h('h3', { class: 'sheet-group' }, 'Open now') : null,
-        ...tabs.map(t => row(t.name, of(about.get(t.id)), fetch(t.id, t.name))),
+        ...tabs.map(t => row(t.when ? `${t.name}, ${t.when}` : t.name, of(about.get(t.id)), fetch(t.id, t.name))),
         doc.pageCount > 1 ? row('Another sheet of this set', changes ? 'The same plan on another sheet.' : 'Power over lighting, or one level over another.', () => { app.ui.closeSheet(); choosePage({ name: doc.name, key: 'self', pdf: doc.pdf, mode }); }) : null,
         rest.length ? h('h3', { class: 'sheet-group' }, 'On this device') : null, rest.length ? every : null,
         h('button', { class: 'btn primary over-pick', onclick: () => choose({ mode }), html: `${icon('files', 22)}<span>Choose a PDF…</span>` })].filter(Boolean));

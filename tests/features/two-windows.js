@@ -69,6 +69,22 @@ r.prefs.author = 'Site'; r.savePrefs(); app.savePrefs(); ok(store.loadPrefs().au
   ok(w.redline.doc && w.redline.doc.id === e103 && w.redline.markups.length === 1 && $w('sheet').hidden, `and the other window then has the one it asked for (${w.redline.doc && w.redline.doc.name})`);
   box(app, 800); await app.saveNow(); await w.redline.openStored(e101); await ready(w.redline);
 }
+// Called off in the second window: the first keeps the drawing, whenever it gets to it. Asked for again after that it is handed over as ever.
+{
+  const d = w.document, button = words => [...d.querySelectorAll('#sheet .row button')].find(x => x.textContent.trim() === words), theirs = () => w.redline.doc && w.redline.doc.id;
+  await app.tabs.show(e102); await ready(app); const n = app.markups.length;
+  for (const away of [() => button('Cancel').click(), () => w.redline.ui.closeSheet()]) {
+    app.ui.busy('Building PDF…'); const go = w.redline.openStored(e102); await until(() => button('Cancel')); away(); await go; app.ui.busy(null); await T.wait(700);
+    ok(app.doc && app.doc.id === e102 && app.markups.length === n && theirs() === e101 && $('home').hidden, `called off in the other window: it stays open here (${app.doc ? app.doc.name : 'no drawing'}; there ${w.redline.doc && w.redline.doc.name})`);
+  }
+  app.ui.busy('Building PDF…'); const first = w.redline.openStored(e102); await until(() => button('Cancel')); button('Cancel').click(); await first;
+  const again = w.redline.openStored(e102); await T.wait(200); app.ui.busy(null); await again; await ready(w.redline);
+  ok(theirs() === e102 && !app.doc, `asked for again it is handed over (${w.redline.doc && w.redline.doc.name})`);
+  // A window that goes away while it waits has called it off as well.
+  await app.tabs.show(e102); await ready(app); await w.redline.openStored(e101); await ready(w.redline);
+  app.ui.busy('Building PDF…'); w.redline.openStored(e102); await T.wait(400); const old = w.redline; w.location.reload(); await until(() => w.redline && w.redline !== old && w.redline.started); await w.redline.started; app.ui.busy(null); await T.wait(700);
+  ok(app.doc && app.doc.id === e102, `reloaded while it was waiting: it stays open here (${app.doc ? app.doc.name : 'no drawing'})`); await ready(w.redline);
+}
 // Thrown away here while it is open there.
 await app.removeStored(e101); await T.wait(100); ok(await kept('E101.pdf') === 'gone' && !w.redline.doc, 'removed in the one, it is put down in the other and does not come back');
 await w.redline.saveNow(); ok(await kept('E101.pdf') === 'gone', 'nor later');

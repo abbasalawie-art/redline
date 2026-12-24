@@ -1,6 +1,7 @@
 // The start page: the PDFs kept on this device.
 import { icon } from './icons.js';
 import * as store from './store.js';
+import { DOT, intoOf, isDirty } from './tabs.js';
 import { count, dayOf, onceAFrame, unlessPressed } from './panel-parts.js';
 
 /** "today 14:05", "yesterday", "5 days ago", "3 Nov 2026", by the days of the calendar. */
@@ -25,19 +26,19 @@ export function initHome(app) {
     try { docs = await store.listDocs(); } catch { /* storage unavailable */ }
     const tabs = new Map(app.tabs.list.map(t => [t.id, t]));
     const row = d => {
-      const tab = tabs.get(d.id), inView = !!app.doc && app.doc.id === d.id, n = marked(inView ? app.markups : d.markups);
+      const tab = tabs.get(d.id), inView = !!app.doc && app.doc.id === d.id, n = marked(inView ? app.markups : d.markups), dot = isDirty(inView ? app.doc : tab || d) ? DOT[tab ? tab.into : intoOf(d)][0] : null;
       return h('div', { class: 'doc', 'data-doc': d.id, 'aria-current': inView ? 'true' : null },
         h('button', { class: 'doc-open', title: d.name, onclick: () => (inView ? here(d.id) : tab ? app.tabs.show(d.id) : app.openStored(d.id)) },
-          h('span', { class: 'doc-name' }, tab && tab.dirty ? h('i', { class: 'tab-dot doc-dot', role: 'img', 'aria-label': 'Not saved in the file yet', title: 'Changes that are not in the file yet' }) : null, d.name),
+          h('span', { class: 'doc-name' }, dot ? h('i', { class: 'tab-dot doc-dot', role: 'img', 'aria-label': dot, title: dot }) : null, d.name),
           h('span', { class: 'doc-meta' }, h('span', {}, d.pageCount ? count(d.pageCount, 'page') : 'Not opened yet'), h('span', { class: 'doc-marks' }, count(n, 'markup')),
-            d.srcSize ? h('span', {}, sizeOf(d.srcSize)) : null, h('span', {}, ago(d.updated)))),
+            d.srcSize ? h('span', {}, sizeOf(d.srcSize)) : null, tab && tab.when ? h('span', { class: 'doc-when' }, tab.when) : null, h('span', {}, ago(d.updated)))),
         // Without a row of tabs this is where one is closed. The list stays, whatever comes into view behind it.
         tab && app.look.phone ? h('button', { class: 'tb icon doc-shut', style: 'align-self: center; color: var(--ink-2)', 'aria-label': `Close ${d.name}`, title: 'Close   (it stays on this device)', html: icon('close'), onclick: async () => { await app.tabs.close(d.id); again(); } }) : null,
         h('button', {
           class: 'doc-del', 'aria-label': `Remove ${d.name}`, title: 'Remove from this device', html: icon('trash', 22),
           onclick: async () => {
             if (!window.confirm(`Remove "${d.name}" and its markups from this device?`)) return;
-            if (inView) await closeFirst(d.id);
+            if (inView) await app.tabs.close(d.id, { quiet: true });          // the one beside it comes into view; that it stays under Files is not said of one that goes for good
             await app.removeStored(d.id);
             again();
           },
@@ -46,12 +47,6 @@ export function initHome(app) {
     const list = some => (some.length ? h('div', { class: 'doc-list' }, some.map(row)) : null);
     // In the order of the tabs, not of the last change: a list that is worked from must not jump about.
     return { open: list([...tabs.keys()].map(id => docs.find(d => d.id === id)).filter(Boolean)), rest: list(docs.filter(d => !tabs.has(d.id))) };
-  }
-  /** The one in view is to go for good: its tab is closed, so that the one beside it comes into view. That it stays under Files is not said then. */
-  async function closeFirst(id) {
-    const said = app.prefs.tabClosed;
-    app.prefs.tabClosed = true;
-    try { await app.tabs.close(id); } finally { app.prefs.tabClosed = said; app.savePrefs(); }
   }
   const NONE = 'Nothing here yet. PDFs you open are kept on this device with their markups, so they are ready when there is no signal.';
 

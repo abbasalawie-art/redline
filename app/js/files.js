@@ -83,7 +83,7 @@ export function initFiles(app) {
   let saving = false, writing = Promise.resolve();
   // Pressed while another drawing comes, it waits and saves that one: it would build the one that comes and write it into the file of the one that goes.
   const save = how => (saving ? writing : app.opening() ? app.whenFree().then(() => save(how)) : (writing = write(how)));
-  /** Write the drawing, with its markups still editable, into its own file. `as` asks where. */
+  /** Write the drawing, with its markups still editable, into its own file. `as` asks where. True once it is in a file. */
   async function write({ as = false } = {}) {
     const doc = app.doc;
     if (!doc) return;
@@ -131,6 +131,7 @@ export function initFiles(app) {
       if (app.doc === doc) app.markSaved(bytes);          // else it waits behind another by now, and what was half done on it was added after this
       if (app.doc === doc && doc.changedAt !== was) app.touch();          // changed while it was written: that is not in the file
       app.ui.toast(`Saved to ${handle.name}`);
+      return true;
     } catch (e) {
       console.error(e);
       app.ui.busy(null);
@@ -148,5 +149,5 @@ export function initFiles(app) {
   }
 
   // idle: when a Save that is running is over, however it ends. The Windows program does not close before that.
-  app.files = { canPick, openPicker, openHandle, openAll, save, answers, idle: () => writing.catch(() => {}) };
+  app.files = { canPick, openPicker, openHandle, openAll, save, allowed, answers, idle: () => writing.then(() => {}, () => {}) };
 }

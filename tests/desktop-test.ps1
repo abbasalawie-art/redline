@@ -133,6 +133,7 @@ function Get-Log { Read-Text (Join-Path $script:folder 'redline.log') }
 function Get-Asked { Read-Text (Join-Path $script:folder 'asked.log') }
 function Set-Answers([string[]]$lines) { [IO.File]::WriteAllLines((Join-Path $script:folder 'answers.txt'), $lines) }
 function Get-Window { Wait-For { $script:main.Refresh(); @([Win]::Of($script:main.Id) | Sort-Object { -[Win]::At($_).Width } | Where-Object { [Win]::At($_).Width -gt 300 })[0] } 8000 }
+function Close-Window { [void][Win]::PostMessage((Get-Window), 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }          # as the cross, Alt+F4 and the taskbar do
 <# Stop the web engine of this test's Redline from outside: the process of the page, or the whole of it. Gives how many were stopped. #>
 function Stop-Engine([string]$type) {
   $n = 0
@@ -179,6 +180,7 @@ const click = async el => { const r = el.getBoundingClientRect(), x = r.x + r.wi
 const button = words => [...document.querySelectorAll('button')].find(b => b.offsetParent && b.textContent.includes(words));
 const opened = name => until(() => app.doc && app.doc.name === name && home.hidden && !stage.querySelector('#layer.loading'), 15000);
 const cloud = async () => { const n = app.markups.length, r = stage.getBoundingClientRect(); await key('c', 'KeyC'); const x = r.x + r.width / 2, y = r.y + r.height / 2, d = 12 * n; await drag(x - 90 + d, y - 60 + d, x + 60 + d, y + 40 + d); await key('Escape', 'Escape', 0, 27); return until(() => app.markups.length === n + 1, 4000); };
+const asks = words => until(() => !sheet.hidden && /^\s*Save before closing\?/.test(sheet.innerText) && sheet.innerText.includes(words), 6000), later = words => { const b = button(words); setTimeout(() => b.click(), 400); };          // later: the program ends with it, and this script should be over by then
 const said = words => until(() => !toast.hidden && toast.textContent.includes(words), 15000);
 
 '@
@@ -494,10 +496,12 @@ $checks['tabs'] = {
   $then = & $sum; Check ($then[0] -eq $now[0] -and $then[1] -ne $now[1]) 'saves into that file only'
   # A change in one, the next one in view, and the cross at once
   [void](Invoke-Page ($js + $tabs + "await cloud(); app.tabs.next(-1); ok(await opened('E211 Power.pdf') && tabs() === '>E211 E212*', 'a change in one, and then the other is in view (' + tabs() + ')');"))
-  [void][Win]::PostMessage((Get-Window), 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
-  Check ($script:main.WaitForExit(10000) -and (Get-Asked) -notmatch '(?m)^ask') 'the cross closes the window; all of it could be kept, so nothing is asked'
+  Close-Window
+  [void](Invoke-Page ($js + "ok(await asks('E212 Lighting.pdf does not have the last markups yet'), 'the cross asks about the one whose file does not have it (' + sheet.innerText.replace(/\s+/g, ' ') + ')'); later('Close without saving');"))
+  Check ($script:main.WaitForExit(10000) -and (Get-Asked) -notmatch '(?m)^ask') 'closed without saving; all of it could be kept, so nothing else is asked'
   [void](Start-Redline)
   [void](Invoke-Page ($js + $tabs + "ok(await opened('E211 Power.pdf') && await until(() => tabs() === '>E211 E212*'), 'both tabs are back, and the dot says which has changes that are not in its file (' + tabs() + ')');"))
+  if ($Drawings) { Close-Window; [void](Invoke-Page ($js + "ok(await asks('E212 Lighting.pdf does not have the last markups yet'), 'the cross knows it too, though that one has not been in view since the start'); await click(button('Go back')); ok(await until(() => sheet.hidden), 'Go back');")) }
   & $press 0x09 $true $false
   [void](Invoke-Page ($js + $tabs + "ok(await opened('E212 Lighting.pdf') && app.markups.length === 2, 'nothing is lost in the one that was not in view (' + app.markups.length + ')');"))
   if ($Drawings) {
@@ -531,8 +535,9 @@ await key('t', 'KeyT'); const r = stage.getBoundingClientRect(); await drag(r.x 
 await until(() => app.editing); await cdp('Input.insertText', { text: 'Half a sentence' });
 ok(app.editing && document.activeElement.value === 'Half a sentence', 'a text is being typed');
 '@))
-  [void][Win]::PostMessage((Get-Window), 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
-  Check ($script:main.WaitForExit(10000)) 'the cross closes the window'
+  Close-Window
+  [void](Invoke-Page ($js + "ok(await asks('E301.pdf does not have the last markups yet'), 'the cross asks first: the file has none of it'); later('Close without saving');"))
+  Check ($script:main.WaitForExit(10000)) 'and closes the window'
   [void](Start-Redline)
   [void](Invoke-Page ($js + @'
 await opened('E301.pdf');
@@ -547,6 +552,101 @@ app.saveNow = async () => false;
   $t = [Diagnostics.Stopwatch]::StartNew(); $code = Quit-Redline; $s = $t.Elapsed.TotalSeconds
   Check ($code -eq 0 -and $s -gt 7.5 -and $s -lt 13) ("no answer in 8 seconds: it asks, and closes when told to ({0:n1} s, {1})" -f $s, $code)
   Check ($script:main.HasExited) 'the program is gone'
+}
+
+$checks['unsaved'] = {
+  # Closing while PDFs lack the last markups: one box for all of them, in the page, without a clock. Whoever cannot wait for a person does not wait behind it.
+  New-Data 'unsaved'
+  $a = New-Pdf 'unsaved\E311 Power.pdf'; $b = New-Pdf 'unsaved\E312 Lighting.pdf' 'test-2page.pdf'; $c = New-Pdf 'unsaved\E313 Data.pdf'
+  $sum = { "$((Get-FileHash $a).Hash) $((Get-FileHash $b).Hash)" }; $was = & $sum
+  $r = 0; $native = { @((Get-Asked) -split "`n" | Where-Object { $_ -match '^ask' }).Count }
+  $two = $js + @'
+const list = () => app.tabs.list.map(t => t.name.slice(0, 4) + (t.dirty ? '*' : '')).join(' ');
+const both = async () => { await until(() => ['E311', 'E312'].every(n => list().includes(n)) && app.doc, 15000); for (const t of app.tabs.list.slice(0, 2)) { app.tabs.show(t.id); await opened(t.name); if (!app.doc.dirty) await cloud(); } return until(() => /E311\*/.test(list()) && /E312\*/.test(list())); };
+const dots = async () => await until(async () => (await app.tabs.lacking()).length === 2, 15000) && opened('E312 Lighting.pdf');          // both files are open again
+const box = () => asks('E311 Power.pdf, E312 Lighting.pdf');
+'@
+  [void](Start-Redline @($a, $b))
+  [void](Invoke-Page ($two + "ok(await both(), 'two drawings with changes that are not in their files (' + list() + ')');"))
+  Close-Window
+  [void](Invoke-Page ($two + "ok(await box(), 'the cross asks once, about both (' + sheet.innerText.replace(/\s+/g, ' ') + ')'); await wait(9500); ok(await box(), 'there is no hurry: after nine seconds it is still there'); await shot('closing');"))
+  Check (-not $script:main.HasExited -and (& $native) -eq 0) 'and the program does not take that for a page that gives no answer'
+  Check ((Start-Second) -eq 0) 'Redline is started once more meanwhile: no file, so the window comes to the front'
+  [void](Invoke-Page ($two + "ok(await box(), 'with the question'); await click(button('Go back')); ok(await until(() => sheet.hidden), 'Go back');")); Start-Sleep -Milliseconds 600
+  Check (-not $script:main.HasExited -and (Get-Log) -match 'the person stays') 'the window stays'
+  Check ((Start-Second @($c)) -eq 0) 'a file from a second start'
+  [void](Invoke-Page ($two + "ok(await opened('E313 Data.pdf'), 'opens as usual after that'); await app.tabs.close(app.doc.id, { quiet: true });"))
+  Close-Window; [void](Invoke-Page ($two + "ok(await box(), 'asked again');"))
+  Check ((Start-Second @($c)) -eq 0) 'a file from a second start while it asks'
+  [void](Invoke-Page ($two + "ok(await opened('E313 Data.pdf') && sheet.hidden, 'the question goes, the window stays, and the file opens'); await app.tabs.close(app.doc.id, { quiet: true });"))
+  Close-Window; [void](Invoke-Page ($two + "ok(await box(), 'the cross');")); Close-Window; Start-Sleep -Milliseconds 700
+  [void](Invoke-Page ($two + "ok(await box() && document.querySelectorAll('#sheet .row button').length === 3, 'and the cross once more: it goes on asking');"))
+  Check (-not $script:main.HasExited -and (& $native) -eq 0 -and (& $sum) -eq $was) 'nothing else is asked, and no file is touched'
+
+  # A setup that brings an update, and Windows shutting down
+  $t = [Diagnostics.Stopwatch]::StartNew(); $code = Quit-Redline
+  Check ($code -eq 0 -and $script:main.WaitForExit(3000) -and $t.Elapsed.TotalSeconds -lt 12) ("--quit, as the setup says it, closes behind the question ({0:n1} s)" -f $t.Elapsed.TotalSeconds)
+  Check ((& $native) -eq 0 -and (& $sum) -eq $was) 'without another question, and without writing into a file'
+  [void](Start-Redline @($a, $b)); [void](Invoke-Page ($two + "ok(await dots(), 'all of it is there again, with the dots (' + list() + ')');"))
+  Close-Window; [void](Invoke-Page ($two + "ok(await box(), 'the question once more');"))
+  $t = [Diagnostics.Stopwatch]::StartNew(); $w = Get-Window
+  Check ([Win]::Ask($w, 0x11, 0, 12000, [ref]$r) -and $r -eq 1 -and $t.Elapsed.TotalSeconds -lt 5) ("Windows shuts down behind it: the program says yes after {0:n1} s" -f $t.Elapsed.TotalSeconds)
+  [void][Win]::PostMessage($w, 0x16, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep -Milliseconds 500
+  [void](Invoke-Page ($two + "ok(await until(() => sheet.hidden), 'Windows stays on after all: the question is gone, and the window is there');"))
+  Close-Window; [void](Invoke-Page ($two + "ok(await box(), 'and the next cross asks again');"))
+  Check ([Win]::Ask($w, 0x11, 0, 12000, [ref]$r) -and $r -eq 1) 'Windows shuts down once more'
+  [void][Win]::PostMessage($w, 0x16, [IntPtr]1, [IntPtr]::Zero); Check ($script:main.WaitForExit(8000) -and (& $native) -eq 0) 'this time for good, and the program ends with it'
+
+  # The page, or the whole engine, dies behind the question
+  foreach ($type in 'renderer', '') {
+    [void](Start-Redline @($a, $b)); [void](Invoke-Page ($two + "ok(await dots(), 'started again'); await until(() => navigator.serviceWorker.controller); await wait(400);"))
+    Close-Window; [void](Invoke-Page ($two + "ok(await box(), 'the question');")); $before = & $native
+    Check ((Stop-Engine $type) -ge 1) "$(if ($type) { 'the page' } else { 'the web engine' }) is stopped from outside while it asks"
+    Start-Sleep -Milliseconds 1200
+    [void](Invoke-Page ($two + "ok(await until(() => list().includes('E311*') && list().includes('E312*'), 20000) && sheet.hidden, 'it starts again, with everything, and without the question (' + list() + ')');"))
+    Check (-not $script:main.HasExited -and (& $native) -eq $before) 'the window stays, and nothing else is asked'
+    Check ((Quit-Redline) -eq 0) 'closed'
+  }
+  # A page that no longer moves
+  [void](Start-Redline @($a, $b)); [void](Invoke-Page ($two + "ok(await dots(), 'started again');"))
+  Close-Window; [void](Invoke-Page ($two + "ok(await box(), 'the question, and then the page stands still'); setTimeout(() => { const t = performance.now(); while (performance.now() - t < 15000); }, 500);")); Start-Sleep -Milliseconds 900
+  Set-Answers 'Close anyway'; $t = [Diagnostics.Stopwatch]::StartNew(); Close-Window
+  Check ($script:main.WaitForExit(20000) -and (& $native) -eq 1 -and (Get-Asked) -match 'could not save your last change') ("the cross once more: after 8 seconds the program asks by itself, and closes ({0:n1} s)" -f $t.Elapsed.TotalSeconds)
+
+  # Save all: one of the files is held by another program, then none
+  [void](Start-Redline @($a, $b)); [void](Invoke-Page ($two + "ok(await dots(), 'started again');"))
+  $lock = [IO.File]::Open($a, 'Open', 'Read', 'Read')
+  try {
+    Close-Window; [void](Invoke-Page ($two + "ok(await box(), 'the question'); await click(button('Save all')); ok(await until(() => !sheet.hidden && /That did not save/.test(sheet.innerText), 15000), 'Save all, but another program holds one of them: it says so (' + sheet.innerText.replace(/\s+/g, ' ').slice(0, 90) + ')'); ok(app.doc.name === 'E311 Power.pdf' && list() === 'E311* E312', 'with that drawing in view; the other is saved (' + list() + ')'); app.ui.closeSheet();"))
+  } finally { $lock.Close() }
+  Start-Sleep -Milliseconds 500; $now = & $sum
+  Check (-not $script:main.HasExited -and ($now -split ' ')[0] -eq ($was -split ' ')[0] -and ($now -split ' ')[1] -ne ($was -split ' ')[1]) 'the window stays'
+  [void](Invoke-Page ($two + "app.tabs.show(app.tabs.list[1].id); await opened('E312 Lighting.pdf'); await cloud(); ok(list() === 'E311* E312*', 'the other is changed again (' + list() + ')');"))
+  Close-Window; [void](Invoke-Page ($two + "ok(await box(), 'the question'); later('Save all');"))
+  Check ($script:main.WaitForExit(12000)) 'Save all, and the program closes by itself'
+  $then = & $sum; Check (($then -split ' ')[0] -ne ($now -split ' ')[0] -and ($then -split ' ')[1] -ne ($now -split ' ')[1]) 'both files have what was in Redline'
+  [void](Start-Redline); [void](Invoke-Page ($two + "ok(await opened('E312 Lighting.pdf') && await until(() => list() === 'E311 E312'), 'at the next start the same drawing is in view, and no dot is left (' + list() + ')');"))
+  Close-Window; Check ($script:main.WaitForExit(8000) -and (& $native) -eq 1) 'and the cross closes at once'
+
+  # A server that takes its time: the cross once more while a file is being written
+  $slow = "const make = FileSystemFileHandle.prototype.createWritable; FileSystemFileHandle.prototype.createWritable = async function (...a) { await new Promise(r => { window.goOn = r; }); return make.apply(this, a); };"
+  [void](Start-Redline @($a)); [void](Invoke-Page ($two + $slow + "await opened('E311 Power.pdf'); await until(() => app.doc.handle); await cloud(); ok(app.doc.dirty, 'a change, and a server that is slow');"))
+  Close-Window; [void](Invoke-Page ($two + "ok(await asks('E311 Power.pdf does not'), 'the question'); await click(sheet.querySelector('.row button')); ok(await until(() => window.goOn), 'Save, and it takes long');"))
+  Set-Answers 'Go back'; Close-Window
+  Check ([bool](Wait-For { (Get-Asked) -match 'ask: A file is still being written' })) 'the cross once more: the program says that a file is still being written'
+  Check (-not $script:main.HasExited) 'and stays, if the person goes back'
+  $p = Start-Program @('--quit', '--data', $script:folder); Start-Sleep -Milliseconds 1200
+  [void](Invoke-Page ($two + "ok(app.desktop, 'a setup asks it to close now'); setTimeout(() => goOn(), 200);"))
+  Check ($p.WaitForExit(20000) -and $p.ExitCode -eq 0 -and (& $sum) -ne $then) 'the file is written to its end, and then it closes'
+
+  # The same with the question of the program as a real window: it does not stand in the way of a setup either
+  [void](Start-Redline @($b) @{ 'REDLINE_TEST' = 'windows' }); [void](Invoke-Page ($two + $slow + "await opened('E312 Lighting.pdf'); await until(() => app.doc.handle); await cloud(); ok(app.doc.dirty, 'a change');"))
+  Close-Window; [void](Invoke-Page ($two + "ok(await asks('E312 Lighting.pdf does not'), 'the question'); await click(sheet.querySelector('.row button')); ok(await until(() => window.goOn), 'and a slow server');"))
+  Close-Window; Check ([bool](Get-Question)) 'the window that asks whether to wait'
+  $p = Start-Program @('--quit', '--data', $script:folder); Start-Sleep -Milliseconds 1200
+  Check (-not @([Win]::Of($script:main.Id) | Where-Object { $_ -ne (Get-Window) -and [Win]::At($_).Width -gt 200 }).Count) 'goes when a setup asks'
+  [void](Invoke-Page ($two + "ok(true, 'the server is done'); setTimeout(() => goOn(), 200);"))
+  Check ($p.WaitForExit(20000) -and $p.ExitCode -eq 0) 'and the program closes'
 }
 
 $checks['going back'] = {
@@ -964,6 +1064,42 @@ $checks['release day'] = {
     [void](Invoke-Page ($js + "ok(await opened('E503.pdf') && app.markups.length === 1 && app.version === app.desktop.version, 'with the drawing and its cloud (' + app.version + ')'); const c = await caches.open((await caches.keys())[0]); ok((await caches.keys()).length === 1 && await c.match('./js/tabs.js'), 'the offline copy is the new one'); await shot('day-after');"))
     Check ((Quit-Redline) -eq 0 -and (Get-Asked) -notmatch '(?m)^ask') 'and nobody was asked anything'
   } finally { Stop-Live }
+}
+
+$checks['pairs'] = {
+  # The page updates itself, the program only with a setup. The page of 0.7.0 in this program, and this page in the program of 0.7.0 (its commit, built here).
+  $old = Join-Path $Work 'v070'; New-Item -ItemType Directory $old | Out-Null
+  Push-Location $root; try { & git archive --format=zip -o "$old.zip" f53f89b } finally { Pop-Location }
+  Expand-Archive "$old.zip" $old
+  $a = New-Pdf 'pairs\E511.pdf'; $b = New-Pdf 'pairs\E512.pdf' 'test-2page.pdf'
+  $change = "await until(() => app.tabs.list.length === 2 && app.doc, 15000); for (const t of app.tabs.list) { app.tabs.show(t.id); await opened(t.name); await cloud(); } ok(app.tabs.list.every(t => t.dirty), 'two drawings with changes that are not in their files');"
+  $new = $script:exe
+  try {
+    New-Data 'pairs-page'
+    Start-Live "$old\app"
+    [void](Start-Redline @($a, $b))
+    [void](Invoke-Page ($js + "ok(await opened('E512.pdf') && app.version === '0.7.0' && redlineProgram.version !== '0.7.0', 'the page of ' + app.version + ' in the program of ' + redlineProgram.version); $change"))
+    $t = [Diagnostics.Stopwatch]::StartNew(); Close-Window
+    Check ($script:main.WaitForExit(7000) -and (Get-Asked) -notmatch '(?m)^ask') ("it knows no such question: the cross closes, as with 0.7.0 ({0:n1} s)" -f $t.Elapsed.TotalSeconds)
+    [void](Start-Redline); [void](Invoke-Page ($js + "ok(await opened('E512.pdf') && app.markups.length === 1 && app.version === '0.7.0', 'nothing is lost'); app.saveNow = () => new Promise(() => {});"))
+    Set-Answers 'Close anyway'; $t = [Diagnostics.Stopwatch]::StartNew(); Close-Window
+    Check ($script:main.WaitForExit(14000) -and $t.Elapsed.TotalSeconds -gt 7.5 -and (Get-Asked) -match 'could not save your last change') 'a page of 0.7.0 that gives no answer: asked after 8 seconds, as before'
+
+    if (-not (Test-Path (Join-Path $root 'desktop\lib'))) { Write-Host '      left out: the program of 0.7.0, which needs desktop\lib to be built'; return }
+    Copy-Item (Join-Path $root 'desktop\lib') "$old\desktop\lib" -Recurse
+    & powershell -NoProfile -ExecutionPolicy Bypass -File "$old\desktop\build.ps1" | Out-Null
+    $script:exe = "$old\desktop\out\Redline\Redline.exe"
+    New-Data 'pairs-program'
+    Start-Live "$home_\app"
+    [void](Start-Redline @($a, $b))
+    [void](Invoke-Page ($js + "ok(await opened('E512.pdf') && redlineProgram.version === '0.7.0' && app.version !== '0.7.0', 'the page of ' + app.version + ' in the program of ' + redlineProgram.version); $change"))
+    $t = [Diagnostics.Stopwatch]::StartNew(); Close-Window
+    Check ($script:main.WaitForExit(7000) -and (Get-Asked) -notmatch '(?m)^ask') ("that program gives 8 seconds and no more, so nothing is asked: the cross closes, as it did ({0:n1} s)" -f $t.Elapsed.TotalSeconds)
+    [void](Start-Redline @($a)); [void](Invoke-Page ($js + "ok(await opened('E511.pdf') && app.markups.length === 1 && app.tabs.list.every(t => t.dirty), 'nothing is lost, and the dots say so'); await until(() => app.doc.handle); app.tabs.close(app.doc.id); ok(await said('Its PDF does not have the last markups yet'), 'closing a drawing says it'); await click(toast.querySelector('button')); ok(await said('Saved to E511.pdf'), 'and Save saves it');"))
+    $r = 0; Check ([Win]::Ask((Get-Window), 0x11, 0, 12000, [ref]$r) -and $r -eq 1) 'Windows may shut down'
+    [void][Win]::PostMessage((Get-Window), 0x16, [IntPtr]::Zero, [IntPtr]::Zero)
+    Check ((Quit-Redline) -eq 0 -and (Get-Asked) -notmatch '(?m)^ask') '--quit closes it, and nobody was asked anything'
+  } finally { Stop-Live; $script:exe = $new }
 }
 
 $checks['slow'] = {

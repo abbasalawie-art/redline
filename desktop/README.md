@@ -24,7 +24,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests/desktop-test.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File tests/setup-test.ps1 -Program desktop\out\Redline
 ```
 
-About six and three minutes; they need Node. Both work in a folder and a registry key of their own, with windows outside the visible screen, and clear up behind them. Your own Redline, your drawings and the live site are not touched. `-Only <name>` runs one part. `-Pictures <folder>` keeps pictures of the program. What is said at the top of each script about `-Drawings` and `-Far` is for saving after a restart.
+About eight and three minutes; they need Node. Both work in a folder and a registry key of their own, with windows outside the visible screen, and clear up behind them. Your own Redline, your drawings and the live site are not touched. `-Only <name>` runs one part. `-Pictures <folder>` keeps pictures of the program. What is said at the top of each script about `-Drawings` and `-Far` is for saving after a restart.
 
 ## What goes where on a PC
 
