@@ -8,6 +8,7 @@
 import { icon } from './icons.js';
 import { TEXT_TYPES, MEASURE_TYPES, DASHES, measureOf, fmtSize, PIN_STATUS, statusOf } from './shapes.js';
 import { TOOLS, MODES, RELATIVES, TOOL_NAME, COLORS } from './tooldefs.js';
+import { unlessPressed } from './panel-parts.js';
 import * as store from './store.js';
 
 const CAN_FAVOURITE = new Set(['cloud', 'cloudplus', 'callout', 'text', 'arrow', 'line', 'polyline', 'pen', 'hl', 'rect', 'ellipse', 'polygon', 'sketch', 'dim', 'path', 'area']);
@@ -574,7 +575,7 @@ export function initProps(app) {
     if (app.look.phone) { layOutPhone(all); props.scrollTop = open ? top : 0; } else { props.classList.remove('open'); layOut(all); }
   }
   /** What is behind "More options" is drawn again with the bar: it shows what it is set to now, and stays open meanwhile. */
-  function draw() {
+  function drawNow() {
     const now = [app.doc, app.tool, ...app.picked()];
     app.ui.redraw(props, renderProps, now);
     const list = pop.hidden ? null : pop.querySelector('.more-list');
@@ -582,6 +583,8 @@ export function initProps(app) {
     app.ui.redraw(list, () => fill(list), now);
     if (!list.firstElementChild) closePop();
   }
+  /** Nor is a button of it, or of a list that dropped down from it, taken away while it is being pressed. */
+  const draw = () => unlessPressed([props, pop], drawNow);
 
   /** Say what a count is counting ("Downlights"). */
   function nameCount(m) {

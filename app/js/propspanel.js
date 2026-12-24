@@ -5,7 +5,7 @@ import { MEASURE_TYPES, TEXT_TYPES, measureOf, photosOf, fmtLength, fmtArea, sta
 import { isoOf } from './foreign.js';
 import { PROPS } from './props.js';
 import { TOOLS } from './tooldefs.js';
-import { count, dayOf, onceAFrame } from './panel-parts.js';
+import { count, dayOf, onceAFrame, unlessPressed } from './panel-parts.js';
 
 /** What can be given a comment here. The rest has words of its own (a note, a pin, the name of what is counted), or a figure in that place in Revu. */
 const COMMENTED = new Set(['cloud', 'rect', 'ellipse', 'polygon', 'line', 'arrow', 'polyline', 'pen', 'hl']);
@@ -153,7 +153,8 @@ export function initPropsPanel(app) {
     if (m) single(m); else if (ms.length) several(ms); else none();
   }
   const isUp = () => app.ui.panel === 'props' && !!app.doc;
-  const paint = () => { if (isUp()) app.ui.redraw(list, draw, [app.doc, ...app.picked()]); };
+  const pop = document.getElementById('pop');
+  const paint = () => unlessPressed([list, pop], () => { if (isUp()) app.ui.redraw(list, draw, [app.doc, ...app.picked()]); });
 
   app.ui.registerPanel('props', { title: 'Properties', icon: 'props', open() { if (!app.doc) return; app.ui.openSheet('Properties', list, { panel: 'props', onClose: settle }); paint(); } });
   app.on('state', onceAFrame(paint));

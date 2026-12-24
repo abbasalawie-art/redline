@@ -51,6 +51,41 @@ export function onceAFrame(fn) {
   return () => { if (!asked) asked = requestAnimationFrame(() => { asked = 0; fn(); }); };
 }
 
+/**
+ * Draw a part of the window anew, but never while a button in it is being pressed: it would be gone before it is let go, and the press
+ * with it. `boxes`: the part itself, and what else a press may be in that must not be lost, #pop for one. The draw then waits until the
+ * press is over, or has turned out to be none, and of several only the last is done.
+ */
+export function unlessPressed(boxes, draw) {
+  if (pressed && boxes.some(b => b.contains(pressed))) return void due.set(boxes[0], draw);
+  due.delete(boxes[0]);
+  draw();
+}
+const due = new Map();                  // the part → how it is drawn
+let pressed = null, byKey = false, soon = 0;
+function letGo() {
+  clearTimeout(soon); soon = 0; pressed = null;
+  const all = [...due.values()];
+  due.clear();
+  for (const draw of all) draw();
+}
+const letGoIn = ms => { clearTimeout(soon); soon = setTimeout(letGo, ms); };
+const goesDown = (what, key = false) => { clearTimeout(soon); soon = 0; pressed = what; byKey = key; if (!what && due.size) letGoIn(0); };
+const under = (e, what = 'button, a, label, input, select, textarea') => (e.target.closest ? e.target.closest(what) : null);
+const on = (type, fn) => window.addEventListener(type, fn, true);
+// What the press does comes with the click, and the cursor leaves the field that was typed in before that: after a mouse within the
+// same breath, after a finger or a pencil a moment later, when the browser makes up a press of the mouse for them.
+on('pointerdown', e => { if (!e.button) goesDown(under(e)); });
+on('mousedown', e => { if (!e.button) goesDown(under(e)); });
+on('pointerup', e => { if (pressed) letGoIn(e.pointerType === 'mouse' ? 0 : 400); });
+on('mouseup', () => { if (pressed) letGoIn(0); });
+on('pointercancel', () => { if (pressed) letGo(); });
+on('pointermove', e => { if (pressed && !byKey && !soon && e.pointerType === 'mouse' && !e.buttons) letGoIn(0); });          // let go outside the window
+on('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { if (under(e, 'button')) goesDown(under(e, 'button'), true); } });
+on('keyup', () => { if (pressed && byKey) letGoIn(0); });
+on('click', () => { if (pressed || due.size) { pressed = null; letGoIn(0); } });          // from here on it draws as ever
+on('blur', e => { if (e.target === window && pressed) letGo(); });
+
 /** "3 markups", "1 markup". */
 export const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** "24 Dec 2026", as dates are written on this device; nothing if it is not one. With `time` also the hour. */
