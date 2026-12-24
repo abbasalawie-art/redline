@@ -189,7 +189,7 @@ const metaOf = ({ doc, markups } = app) => ({
   id: doc.id, name: doc.name, updated: Date.now(), pageCount: doc.pageCount, pageIndex: doc.pageIndex,
   markups, writable: doc.writable, srcSize: doc.srcSize, srcSum: doc.srcSum, form: doc.form, scale: doc.scale, job: doc.job,
   dirty: !!doc.dirty, handle: doc.handle || undefined, fileTime: doc.fileTime || undefined,
-  fp: doc.fp || undefined, changedAt: doc.changedAt || undefined,
+  fp: doc.fp || undefined, changedAt: doc.changedAt || undefined, backAt: doc.backAt || undefined,
   vps: doc.vps || undefined, layers: doc.layers || undefined, lost: doc.lost || undefined, revu: doc.revu || undefined, carried: doc.carried || undefined,
   synced: doc.synced || undefined, apart: doc.apart || undefined, over: doc.over || undefined, overIn: doc.overIn || undefined,
 });
@@ -280,7 +280,12 @@ function timeTravel(from, to) {
   app.sel = null;
   app.changed();
   const { filed } = app.doc;
-  if (filed && filed.step === step && stepNow() === step) { app.doc.dirty = false; app.doc.changedAt = filed.at; app.ui.refresh(); }
+  if (filed && filed.step === step && stepNow() === step) {
+    app.doc.dirty = false; app.doc.changedAt = filed.at;
+    // As old as it was, beside its file. A backup has it with what was taken back just now: for the next one it is something new, or the other device keeps that.
+    if ((app.doc.synced || []).some(s => s > filed.at)) app.doc.backAt = Date.now();
+    app.ui.refresh();
+  }
   // Nothing on the sheet shows it.
   if (many && !(sc.def && !Object.keys(sc.pages).length)) app.ui.toast('The scale of every page is as it was before');
   else if (scaled) app.ui.toast(`Scale ${app.scales.label(on)} on ${many ? 'every page' : on === app.doc.pageIndex ? 'this page' : app.sheets.nameOf(on)}`);
@@ -762,6 +767,7 @@ const docFrom = (meta, bytes) => ({
   // dirty = it has changes that are not in any file yet. Drawings from before this was tracked count as changed if marked up.
   dirty: meta.dirty ?? (meta.markups || []).length > 0, handle: meta.handle || null, fileTime: meta.fileTime || null,
   fp: meta.fp || null, changedAt: meta.changedAt || meta.updated || null,
+  backAt: meta.backAt || null,    // when Undo brought it back to what is in its file, if a backup had seen it with more on it since (backup.js)
   vps: meta.vps || null,          // the scaled views on each page, as the PDF gives them
   layers: meta.layers || null,    // layers switched on or off here: { name: true | false }
   lost: meta.lost || null,        // layers the PDF has but does not list (ocg.js)

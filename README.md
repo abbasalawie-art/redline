@@ -268,7 +268,7 @@ Snaps catch the lines of your drawing, not those of the overlay. A scan can be l
 
 ### Backup
 
-⋯ › **Back up or restore** (also at the foot of the Files screen). **Make a backup** puts every drawing, markup, photo, tray symbol and setting on the device into one zip file: save it to OneDrive. **Restore** brings one back. It adds what is missing and updates drawings that are newer in the backup, and never deletes anything. A drawing that was changed both here and in the backup is kept twice, the one from the backup with that in its name. It is also the way to move everything to another device. A backup holds everything in memory while it is made, so with many large drawing sets on an iPad it can fail: remove what you no longer need first.
+⋯ › **Back up or restore** (also at the foot of the Files screen). **Make a backup** puts every drawing, markup, photo, tray symbol and setting on the device into one zip file: save it to OneDrive. **Restore** brings one back. It adds what is missing and updates drawings that are newer in the backup, and never deletes anything. A drawing that was changed both here and in the backup is kept twice, the one from the backup with that in its name. It is also the way to move everything to another device. A backup holds everything in memory while it is made, so with many large drawing sets on an iPad it can fail: remove what you no longer need first. If something in a backup finds no room when you restore it, the rest comes in all the same and Redline names what is missing: make room and restore the same backup once more.
 
 ### Measuring
 

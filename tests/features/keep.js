@@ -148,6 +148,32 @@ await part('backups, more', async () => {
   ok(opened && (await store.getDoc(id)).markups.length === 1, `a PDF opened while a backup comes in: ${(await store.getDoc(id)).markups.length} of 1 markups of E101 are there`);
 });
 
+// ---- backups: Undo back to what is in the file, and a device that is full ------------------------------------------
+await part('backups, undone and full', async () => {
+  // Saved and backed up; one more box, backed up as well; that box undone, backed up. The other device brings in the three, one after the other.
+  const boxAt = y => draw('rect', 60, y), first = async () => { await wipe(); const id = await open('E101.pdf', await (await make([[['E101', 60, 60]]])).save()); await boxAt(100); app.markSaved(); return id; };
+  let id = await first(); const at = app.doc.changedAt, z1 = await pack(); await boxAt(200); const z2 = await pack(); app.undo(); await T.wait(20); ok(!app.doc.dirty && app.doc.changedAt === at, 'undone: nothing to save, and it is as old as its file'); const z3 = await pack(), a = await leave();
+  await wipe(); await restore(z1); await restore(z2); ok(await here() === 'E101.pdf 1p 2m', 'the other device has the second box'); let said = await restore(z3); ok(await here() === 'E101.pdf 1p 1m' && /1 updated/.test(said), `and the backup made after the Undo takes it off there (${await here()}; ${said})`); await restore(z2); await restore(z1); ok(await here() === 'E101.pdf 1p 1m', 'the older ones do not bring it back');
+  await goTo(a, id); await restore(z2); ok(await here() === 'E101.pdf 1p 1m', 'nor on the first device'); await restore(z3); ok(await here() === 'E101.pdf 1p 1m', 'which has the last one already');
+  // Undone and done again, twice: each backup has what was on the sheet when it was made.
+  id = await first(); await pack(); const all = [], want = []; await boxAt(200); for (const f of [null, app.undo, app.redo, app.undo, app.redo]) { if (f) f(); await T.wait(20); all.push(await pack()); want.push(app.markups.length); } await wipe(); const got = []; for (const z of all) { await restore(z); got.push((await store.listDocs())[0].markups.length); } ok(got.join() === want.join() && got.join() === '2,1,2,1,2', `undone and done again with a backup each time: ${got} of ${want}`);
+  // Undone with no backup in between: it is still the state that both have.
+  id = await first(); await pack(); const b0 = await leave(); await boxAt(200); app.undo(); await T.wait(20); const z = await pack(); await goTo(b0, id); await boxAt(300); said = await restore(z); ok(await here() === 'E101.pdf 1p 2m' && /1 already up to date/.test(said), `drawn and undone there between two backups, marked up here: no second drawing (${await here()})`);
+
+  // Full: what finds no room is named, the rest comes, and the same backup brings the rest later.
+  const ov = app.overlay, plan = async (t, more = 0) => (await make([[[t, 60, 60], ['OFFICE 12', 200, 300], ['STORE 7', 300, 500], ['x'.repeat(more), 60, 700]]], { id: t.slice(0, 1).toLowerCase() + '1' })).save(), keys = async () => (await store.fileKeys()).filter(k => String(k).startsWith('over.')).length;
+  await wipe(); id = await open('E101.pdf', await plan('E101')); await boxAt(100); await ov.add('Example architect.pdf', await plan('A101')); await ov.idle(); await app.saveNow(); await open('E102.pdf', await plan('F102')); await boxAt(100); const packed = await pack(); await wipe(); await ov.sweep();
+  const put = IDBObjectStore.prototype.put, { warn } = console; let full = () => false; IDBObjectStore.prototype.put = function (v, k) { if (full(this.name, v, k)) throw new DOMException('full', 'QuotaExceededError'); return put.call(this, ...(k === undefined ? [v] : [v, k])); }; console.warn = () => {};
+  try {
+    full = (s, v, k) => String(k).startsWith('over.'); said = await restore(packed); ok(await here() === 'E101.pdf 1p 1m, E102.pdf 1p 1m' && !(await keys()), `no room for the overlay: the drawings are here all the same (${await here()})`);
+    ok(/^Not all of the backup is here yet: 2 drawings added\. There was no room on this device for the overlay Example architect\. .*restore the same backup again/.test(said), said);
+    await app.openStored(id); await until(() => app.doc.id === id && app.doc.pageInfo); await until(() => (ov.layers()[0] || {}).lost); full = () => false; said = await restore(packed); ok(/^Backup restored: /.test(said) && await keys() === 1 && await until(() => ov.layers()[0] && !ov.layers()[0].lost && ov.pics.ready(ov.layers()[0])), `with room the same backup brings it, on the drawing in view as well (${said.slice(0, 60)})`);
+    await wipe(); await ov.sweep(); full = (s, v) => s === 'docs' && v.name === 'E101.pdf'; said = await restore(packed); ok(await here() === 'E102.pdf 1p 1m' && !(await keys()) && /no room on this device for E101\.pdf\./.test(said), `no room for one drawing: the other comes (${await here()}; ${said})`);
+    full = () => false; await restore(packed); ok(await here() === 'E101.pdf 1p 1m, E102.pdf 1p 1m' && await keys() === 1, 'and with room it comes too, with its overlay');
+  } finally { IDBObjectStore.prototype.put = put; console.warn = warn; }
+  await wipe();
+});
+
 // ---- backups: many rounds between three devices ------------------------------------------------------------------
 await part('rounds', async () => {
   // Only the store is used, so it is quick. Everybody only ever adds something; second copies are removed now and then. Then nothing may be missing after a backup was
