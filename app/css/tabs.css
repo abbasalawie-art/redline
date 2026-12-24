@@ -14,9 +14,9 @@
 .tab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #doc-name { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #doc-name.tight { color: transparent; text-overflow: clip; }
-/* A line between two that are not in view. */
+/* A line behind each that is not in view, but not beside the one that is. */
 .tab:not(.cur)::after { content: ""; position: absolute; right: 0; top: var(--line-in); bottom: var(--line-in); width: 1px; background: var(--rule); }
-.tab:has(+ .tab.cur)::after, .tab:last-of-type::after { display: none; }
+.tab:has(+ .tab.cur)::after { display: none; }
 
 /* One that has to be read from the device first: its tab comes forward at once, and so does the picture of the sheet as it was left
    (js/viewer.js). The veil comes only if that takes longer than a moment. */

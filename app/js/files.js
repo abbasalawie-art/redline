@@ -39,7 +39,7 @@ export function initFiles(app) {
         bad.push(x.name);
       }
     }
-    if (shown > 1) app.ui.toast(`The first of ${shown} is in view.${app.look.phone ? ' The others are under Files.' : ''}`);
+    if (shown > 1) app.ui.toast(`The first of ${shown} is in view${app.look.phone ? ', the others are under Files' : ''}`);
     if (many && bad.length) app.ui.alert(bad.length === 1 ? 'One file would not open' : `${bad.length} files would not open`, `${bad.join(', ')}. ${bad.length === 1 ? 'It' : 'They'} may be damaged, not a PDF, or locked with a password.`);
   }
 
