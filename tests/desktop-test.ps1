@@ -467,6 +467,59 @@ await key('s', 'KeyS', 2); await wait(600); ok(true, 'Ctrl+S for a drawing whose
   }
 }
 
+$checks['tabs'] = {
+  # Several drawings open in the program: the title of the window, each Save into its own file, and closing with work in a tab that is not in view.
+  New-Data 'tabs'
+  $in = if ($Drawings) { $Drawings } else { "$Work\pdfs\tabs" }
+  $a = New-Pdf 'E211 Power.pdf' 'test-a1.pdf' $in; $b = New-Pdf 'E212 Lighting.pdf' 'test-2page.pdf' $in; $c = New-Pdf 'E213 Data.pdf' 'test-a1.pdf' $in
+  $sum = { "$((Get-FileHash $a).Hash) $((Get-FileHash $b).Hash) $((Get-FileHash $c).Hash)" -split ' ' }
+  $tabs = "const tabs = () => app.tabs.list.map(t => (t.current ? '>' : '') + t.name.slice(0, 4) + (t.dirty ? '*' : '')).join(' ');"
+  $press = { param([int]$k, [bool]$ctrl, [bool]$shift) [void][Win]::Key((Get-Window), $k, $ctrl, $shift) }
+  $named = { param([string]$n) [bool](Wait-For { [Win]::Text((Get-Window)) -eq "$n - Redline" }) }
+  [void](Start-Redline @($a)); [void](Invoke-Page ($js + $tabs + "ok(await opened('E211 Power.pdf') && tabs() === '>E211', 'one drawing, one tab (' + tabs() + ')'); await cloud();"))
+  Check ((Start-Second @($b)) -eq 0) 'a second PDF comes by Open with while the first is being worked on'
+  [void](Invoke-Page ($js + $tabs + "ok(await opened('E212 Lighting.pdf') && tabs() === 'E211* >E212', 'it gets a tab of its own, and the first stays, with its change (' + tabs() + ')');"))
+  Check (& $named 'E212 Lighting.pdf') 'the window is called after the one in view'
+  $was = & $sum
+  & $press 0x09 $true $false
+  Check (& $named 'E211 Power.pdf') 'Ctrl+Tab goes on to the next drawing, and so does the title of the window'
+  [void](Invoke-Page ($js + $tabs + "ok(await opened('E211 Power.pdf') && app.markups.length === 1, 'with its cloud (' + tabs() + ')'); await cloud();"))
+  & $press 0x53 $true $false
+  [void](Invoke-Page ($js + $tabs + "ok(await said('Saved to E211 Power.pdf') && await until(() => tabs() === '>E211 E212'), 'Ctrl+S saves the one in view (' + tabs() + ')');"))
+  $now = & $sum; Check ($now[0] -ne $was[0] -and $now[1] -eq $was[1]) 'into its own file; the other file is as it was'
+  & $press 0x09 $true $true
+  Check (& $named 'E212 Lighting.pdf') 'Ctrl+Shift+Tab goes back'
+  [void](Invoke-Page ($js + "await opened('E212 Lighting.pdf'); await cloud();")); & $press 0x53 $true $false
+  [void](Invoke-Page ($js + $tabs + "ok(await said('Saved to E212 Lighting.pdf') && !app.doc.dirty, 'Ctrl+S there');"))
+  $then = & $sum; Check ($then[0] -eq $now[0] -and $then[1] -ne $now[1]) 'saves into that file only'
+  # A change in one, the next one in view, and the cross at once
+  [void](Invoke-Page ($js + $tabs + "await cloud(); app.tabs.next(-1); ok(await opened('E211 Power.pdf') && tabs() === '>E211 E212*', 'a change in one, and then the other is in view (' + tabs() + ')');"))
+  [void][Win]::PostMessage((Get-Window), 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+  Check ($script:main.WaitForExit(10000) -and (Get-Asked) -notmatch '(?m)^ask') 'the cross closes the window; all of it could be kept, so nothing is asked'
+  [void](Start-Redline)
+  [void](Invoke-Page ($js + $tabs + "ok(await opened('E211 Power.pdf') && await until(() => tabs() === '>E211 E212*'), 'both tabs are back, and the dot says which has changes that are not in its file (' + tabs() + ')');"))
+  & $press 0x09 $true $false
+  [void](Invoke-Page ($js + $tabs + "ok(await opened('E212 Lighting.pdf') && app.markups.length === 2, 'nothing is lost in the one that was not in view (' + app.markups.length + ')');"))
+  if ($Drawings) {
+    & $press 0x53 $true $false
+    [void](Invoke-Page ($js + "ok(await said('Saved to E212 Lighting.pdf') && !app.doc.dirty, 'after a restart Ctrl+S still knows the file of that tab');"))
+    $last = & $sum; Check ($last[0] -eq $then[0] -and $last[1] -ne $then[1] -and (Get-Asked) -notmatch '(?m)^save as') 'and writes into that one only'
+  }
+  # Work in a tab that is not in view cannot be stored: the program has to say so
+  [void](Invoke-Page ($js + $tabs + "const put = IDBObjectStore.prototype.put, id = app.doc.id; window.storeAgain = () => { IDBObjectStore.prototype.put = put; }; IDBObjectStore.prototype.put = function (v, k) { if (v && v.id === id) throw new DOMException('full', 'QuotaExceededError'); return put.call(this, v, k); }; await cloud(); await app.tabs.next(-1); ok(await opened('E211 Power.pdf') && tabs() === '>E211 E212*', 'a change that finds no room, and then another drawing in view (' + tabs() + ')');"))
+  Check ((Quit-Redline) -eq 1 -and (Get-Asked) -match 'ask: Redline could not save your last change') 'closing asks first, though that drawing is not in view'
+  [void](Invoke-Page ($js + $tabs + "storeAgain(); app.ui.closeSheet(); ok(await app.saveNow() === true, 'with room again it is stored');"))
+  # Ctrl+W is for the drawing, not for the program
+  & $press 0x57 $true $false
+  Check (& $named 'E212 Lighting.pdf') 'Ctrl+W closes the drawing and shows the next one'
+  & $press 0x57 $true $false
+  Check ([bool](Wait-For { [Win]::Text((Get-Window)) -eq 'Redline' })) 'with the last one the start page comes, and the program stays'
+  # Several at once
+  Check ((Start-Second @($a, $b, $c)) -eq 0) 'three files at once by Open with'
+  [void](Invoke-Page ($js + $tabs + "ok(await until(() => tabs().replace(/\*/g, '') === 'E211 E212 >E213', 15000), 'three tabs, the last in view (' + tabs() + ')'); await wait(300); await app.tabs.next(-1); await opened('E212 Lighting.pdf'); ok(app.markups.length === 3, 'each with what was on it (' + app.markups.length + ')');"))
+  Check ((Quit-Redline) -eq 0) 'closed'
+}
+
 $checks['closing'] = {
   New-Data 'closing'
   $a = New-Pdf 'closing\E301.pdf'
@@ -724,19 +777,22 @@ $checks['keys of the app'] = {
 await opened('E612.pdf'); window.came = []; window.did = [];
 addEventListener('keydown', e => came.push((e.ctrlKey ? 'Ctrl+' : '') + (e.altKey && e.key !== 'Alt' ? 'Alt+' : '') + (e.shiftKey ? 'Shift+' : '') + (e.key === 'Alt' ? 'Alt' : e.code)), true);
 const no = what => async () => { did.push(what); throw new DOMException('no', 'AbortError'); }; window.showSaveFilePicker = no('Save as'); window.showOpenFilePicker = no('Open');
-app.ui.exportSheet = () => did.push('Export'); app.table.toggle = () => did.push('Table'); app.snap.toggle = () => did.push('Snaps'); app.menu.bar = () => did.push('Menus');
+app.ui.exportSheet = () => did.push('Export'); app.table.toggle = () => did.push('Table'); app.snap.toggle = () => did.push('Snaps'); app.menu.bar = () => did.push('Menus'); app.tabs.next = d => did.push(d > 0 ? 'Next' : 'Previous'); app.tabs.close = () => did.push('Close');
+Object.defineProperty(app.snap, 'level', { get: () => false, set: () => did.push('Level') });
 const save = app.files.save; app.files.save = o => { did.push(o && o.as ? 'Save as' : 'Save'); };
 ok(true, 'listening');
 '@))
   $w = Get-Window
-  $all = @(@('Ctrl+KeyS', 0x53, 1, 0, 0, 'Save'), @('Ctrl+Shift+KeyS', 0x53, 1, 1, 0, 'Save as'), @('Ctrl+KeyO', 0x4F, 1, 0, 0, 'Open'), @('Ctrl+KeyP', 0x50, 1, 0, 0, 'Export'), @('Ctrl+KeyE', 0x45, 1, 0, 0, 'Export'), @('F3', 0x72, 0, 0, 0, 'Snaps'), @('F10', 0x79, 0, 0, 0, 'Menus'), @('Alt+KeyL', 0x4C, 0, 0, 1, 'Table'), @('Alt+KeyU', 0x55, 0, 0, 1, 'Table'))
+  $all = @(@('Ctrl+KeyS', 0x53, 1, 0, 0, 'Save'), @('Ctrl+Shift+KeyS', 0x53, 1, 1, 0, 'Save as'), @('Ctrl+KeyO', 0x4F, 1, 0, 0, 'Open'), @('Ctrl+KeyP', 0x50, 1, 0, 0, 'Export'), @('Ctrl+KeyE', 0x45, 1, 0, 0, 'Export'), @('F3', 0x72, 0, 0, 0, 'Snaps'), @('F10', 0x79, 0, 0, 0, 'Menus'), @('Alt+KeyL', 0x4C, 0, 0, 1, 'Table'), @('Ctrl+Tab', 0x09, 1, 0, 0, 'Next'), @('Ctrl+Shift+Tab', 0x09, 1, 1, 0, 'Previous'), @('Ctrl+KeyW', 0x57, 1, 0, 0, 'Close'), @('F8', 0x77, 0, 0, 0, 'Level'), @('Alt', 0x12, 0, 0, 1, ''))
   foreach ($where in 'drawing', 'field') {
+    if ($where -eq 'field') { $all = @($all | Where-Object { $_[0] -ne 'F10' }) }          # in a field that one belongs to the field
     if ($where -eq 'field') {
       [void](Invoke-Page ($js + "ok(await cloud(), 'a cloud'); app.select(app.markups.at(-1).id); if (app.ui.panel !== 'props') app.ui.togglePanel('props'); await wait(300); const f = [...document.querySelectorAll('#sheet textarea')].find(x => x.offsetParent); await click(f); await cdp('Input.insertText', { text: 'A comment' }); ok(document.activeElement === f && f.value === 'A comment', 'the cursor is in the comment of a markup');"))
     }
     foreach ($k in $all) {
       [void](Invoke-Page 'came.length = did.length = 0;' -Bare)
       [void][Win]::Key($w, $k[1], [bool]$k[2], [bool]$k[3], [bool]$k[4]); Start-Sleep -Milliseconds 150
+      if (-not $k[5]) { [void](Invoke-Page 'ok(!did.length && document.hasFocus() !== null, "Alt alone changes nothing");' -Bare); [void][Win]::Key($w, 0x72, $false, $false, $false); Start-Sleep -Milliseconds 150; [void](Invoke-Page "ok(did.join() === 'Snaps', 'and the next key still goes to the page, not to a menu of the window (' + did.join() + ')');" -Bare); continue }
       [void](Invoke-Page ("ok(came.includes('{0}'), '{0} reaches the page, cursor in the {2} (' + came.join(' ') + ')'); ok(did.join() === '{1}', '{0}: {1} (' + did.join() + ')');" -f $k[0], $k[5], $where) -Bare)
     }
   }
