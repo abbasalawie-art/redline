@@ -376,7 +376,7 @@ export function initProps(app) {
     });
     if (keys.includes('mode')) all.own.push(app.kit.modeSwitch(app.propValue('mode'), v => app.setProp('mode', v)));
     put(type, keys.filter(k => k !== 'mode'));
-    if (!m && MEASURE_TYPES.has(type)) all.own.push(h('button', { class: 'prop', 'data-key': 'pagescale', title: app.look.pc ? 'Drawing scale, Page Scale in Revu' : null, onclick: () => app.ui.scaleSheet() }, h('span', { class: 'lbl' }, 'Scale'), app.scales.label(app.doc.pageIndex)));
+    if (!m && MEASURE_TYPES.has(type)) all.own.push(h('button', { class: 'prop', 'data-key': 'pagescale', title: app.look.pc ? 'Drawing scale, Page Scale in Revu' : null, onclick: () => app.ui.scaleSheet() }, h('span', { class: 'lbl' }, 'Scale'), app.scales.label(app.doc.pageIndex), caret()));
 
     const actions = [];
     if (m) {
