@@ -5,16 +5,18 @@ import * as store from './store.js';
 import { newId } from './tools.js';
 import { madeNow } from './shapes.js';
 import { TOOL_NAME, COLORS } from './tooldefs.js';
+import { findField, onceAFrame, walk } from './panel-parts.js';
 
 const DEFAULT_STAMPS = ['DEFECT', 'NOT INSTALLED', 'RELOCATE', 'REMOVE', 'AS BUILT', 'CHECKED', 'COMPLETE', 'NOT TO DRAWING'];
 const STAMP_RED = '#e11d2a';
 const ALT_PINK = '#db2777';
 const MY_GROUP = 'My stickers';
+const LAST = 8;                 // how many of the last used stand at the top of the tray
 
 export function initKit(app) {
   const { h } = app.ui, assets = app.assets, $ = id => document.getElementById(id);
   let lib = [];                 // tray entries: { id, name, tag, group, asset, w, h, order, auto }
-  let editing = false, filter = '';
+  let editing = false;
   // The tray's contents, and the drawings behind them, are brought into memory at start-up so a symbol is ready the moment it is chosen.
   const ready = store.listLibrary()
     .then(list => { lib = list.sort((a, b) => (a.order ?? 0) - (b.order ?? 0)); return assets.load(lib.map(e => e.asset)); })
@@ -134,14 +136,31 @@ export function initKit(app) {
       [['markup', 'Markup'], ['design', 'Design']].map(([id, name]) => h('button', { 'aria-pressed': String(id === value), onclick: () => onpick(id) }, name)));
   }
 
+  // ---- in hand, and used last -----------------------------------------------
+  const inHand = e => (e.use ? app.toolsets.holding(e) : app.tool === 'stamp' && stampPrefs().lib === e.id);
+  const favInHand = f => app.tool === f.tool && !app.toolsets.styleFor(f.tool) && Object.entries(f.style).every(([k, v]) => JSON.stringify(app.prefs.tools[f.tool][k]) === JSON.stringify(v));
+  const tapWord = () => (app.look.pc ? 'click' : 'tap');
+  /** Pressing what is in hand puts it down. */
+  function putDown() { app.ui.closeSheet({ soft: true }); app.setTool('select'); }
+  /** What was picked goes to the front of the last used ones: `e:` an entry of the tray, `f:` one of the saved tools. */
+  function remember(key) {
+    const was = app.prefs.kitLast || [];
+    if (was[0] === key) return;
+    app.prefs.kitLast = [key, ...was.filter(k => k !== key)].slice(0, LAST);
+    app.savePrefs();
+    if (body.isConnected && !lastOnes.includes(key)) renewLast();
+  }
+
   function choose(entry) {
+    if (inHand(entry)) return putDown();
+    remember(`e:${entry.id}`);
     if (entry.use) return app.toolsets.pick(entry);        // a tool out of a Revu set: switches to the matching tool with its look
     if (entry.make) assets.put(entry.make);
     stampPrefs().lib = entry.id;
     app.savePrefs();
     app.ui.closeSheet({ soft: true });
     app.setTool('stamp');
-    app.ui.toast(`${entry.name}: tap to place. Keeps placing until you pick another tool.`);
+    app.ui.toast(`${entry.name}: ${tapWord()} to place. Keeps placing until you pick another tool.`);
   }
 
   function currentButton() {
@@ -152,13 +171,159 @@ export function initKit(app) {
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
   // ---- the tray -----------------------------------------------------------
-  function tile(e, onclick, onremove) {
-    const a = assets.get(e.asset) || e.make;
-    const t = h('button', { class: 'sym', title: e.name, 'aria-pressed': String(e.use ? app.toolsets.holding(e) : stampPrefs().lib === e.id && app.tool === 'stamp'), onclick: () => (editing && onremove ? onremove() : onclick()) },
-      h('span', { class: 'sym-pic', html: a ? assets.thumb(a, 54, tintFor(e)) : '' }),
-      h('span', { class: 'sym-name' }, e.tag ? h('b', {}, e.tag) : null, e.tag ? ` ${e.name}` : e.name), app.toolsets.badge(e));
-    if (editing && onremove) t.append(h('span', { class: 'sym-x', html: icon('close', 16) }));
-    return t;
+  // It is made once and stays: a search only hides what does not match, another colour only draws the pictures anew, and it is
+  // built again when something came in or was taken out. So it is there at once with a few hundred symbols in it as well.
+  const body = h('div', { class: 'kit' }), sections = h('div', { class: 'kit-list' });
+  const search = h('input', { type: 'search', class: 'kit-search', placeholder: 'Find a symbol', 'aria-label': 'Find a symbol', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'go' });
+  const nothing = h('p', { class: 'empty', role: 'status', hidden: true }, 'Nothing matches.');
+  let tiles = [];               // [{ el, words, held, pic }]: a tile, what it is found by, whether it is in hand, and what draws its picture
+  let built = null, coloured = null;
+
+  function tile({ entry = null, fav = null, cls = '', name, tag = '', pic, words = '', onclick, onremove = null, held = null, mark = null, keys = null }) {
+    const picture = h('span', { class: `sym-pic ${cls}` }), el = h('button', { class: 'sym', title: name, 'aria-keyshortcuts': keys, onclick: () => (editing && onremove ? onremove() : onclick()) },
+      picture, h('span', { class: 'sym-name' }, tag ? h('b', {}, tag) : null, tag ? ` ${name}` : name), mark);
+    if (editing && onremove) el.append(h('span', { class: 'sym-x', html: icon('close', 16) }));
+    let drawn = null;
+    tiles.push({ el, entry, fav, words: `${name} ${tag} ${words}`.toLowerCase(), held, paint: () => { const now = pic(); if (now !== drawn) { drawn = now; picture.innerHTML = now; } } });
+    return el;
+  }
+  const pictures = new Map();   // asset, colour -> its small picture: the same one stands in its group and among the last used
+  function pictureOf(e) {
+    const a = assets.get(e.asset) || e.make, tint = tintFor(e), key = `${e.asset}|${tint}|${!!a}`;
+    if (!pictures.has(key)) { if (pictures.size > 2000) pictures.clear(); pictures.set(key, a ? assets.thumb(a, 48, tint) : ''); }
+    return pictures.get(key);
+  }
+  const entryTile = (e, onremove = null) => tile({ entry: e, name: e.name, tag: e.tag, words: e.group || MY_GROUP, pic: () => pictureOf(e), onclick: () => choose(e), onremove, held: () => inHand(e), mark: app.toolsets.badge(e) });
+  function favTile(f, i, onremove = null) {
+    return tile({
+      fav: f, cls: 'fav', name: f.name, words: `${TOOL_NAME[f.tool] || ''} my tools`, onremove, onclick: () => useFavourite(f), held: () => favInHand(f), keys: i < 9 ? String(i + 1) : null,
+      pic: () => `<span style="color:${esc(f.style.color || f.style.textColor || '#111').replace(/"/g, '')}">${icon(f.tool, 30)}</span>`, mark: i < 9 ? h('span', { class: 'sym-key', 'aria-hidden': 'true' }, String(i + 1)) : null,
+    });
+  }
+
+  /** What the tray holds, in one word: the same means that nothing has to be built again. */
+  const holds = () => JSON.stringify([editing, app.prefs.stamps, app.prefs.favourites, app.prefs.signature ? app.prefs.signature.aspect : 0, lib.map(e => [e.id, e.name, e.tag, e.group, e.asset])]);
+  const colours = () => `${mode()} ${markColour()} ${altColour()}`;
+
+  function section(title, kids, { extra = null, id = '' } = {}) {
+    const all = kids.filter(Boolean);
+    if (!all.length && !extra) return null;
+    const words = document.createTextNode(title), el = h('section', { class: 'kit-part', 'data-part': id }, h('h3', {}, words, extra), h('div', { class: 'sym-grid' }, all));
+    el.said = n => { const now = id === 'group' ? `${title} · ${n}` : title; if (words.data !== now) words.data = now; };
+    el.said(all.length);
+    return el;
+  }
+  /** The last used ones that are still there. */
+  let lastOnes = [];
+  function lastUsed() {
+    const favs = app.prefs.favourites || [];
+    lastOnes = editing ? [] : app.prefs.kitLast || [];
+    return lastOnes.map(key => {
+      if (key.startsWith('f:')) { const i = favs.findIndex(f => `f:${f.id}` === key); return i < 0 ? null : favTile(favs[i], i); }
+      const e = entryOf(key.slice(2));
+      return e ? entryTile(e) : null;
+    });
+  }
+  function build() {
+    const favs = app.prefs.favourites || [], stamps = app.prefs.stamps.map(t => textEntry(`text:${t}`)).filter(Boolean), groups = new Map();
+    for (const e of lib) { const g = e.group || MY_GROUP; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(e); }
+    tiles = [];
+    sections.replaceChildren(...[
+      section('Last used', lastUsed(), { id: 'last' }),
+      section('My tools', favs.map((f, i) => favTile(f, i, () => removeFavourite(f.id))), { id: 'mine' }),
+      section('Stamps', [...stamps.map(e => entryTile(e, () => { app.prefs.stamps = app.prefs.stamps.filter(t => t !== e.name); app.savePrefs(); redraw(); })),
+        tile({ cls: 'add', name: 'New stamp', pic: () => icon('plus', 22), onclick: addTextStamp })], { id: 'stamps' }),
+      ...[...groups].map(([name, list]) => section(name, list.map(e => entryTile(e, () => removeEntries([e], `"${e.name}"`))), {
+        id: 'group', extra: editing ? h('button', { class: 'link danger', onclick: () => removeEntries(list, `all ${list.length} in "${name}"`) }, 'Remove group') : null })),
+      lib.length ? null : h('div', { class: 'note' }, h('b', {}, 'No symbols yet. '),
+        'Bring in a symbol set (a .redlinekit file) made from your legend or a tool set from Revu (a .btx file), or cut your own sticker from any drawing with New sticker.'),
+    ].filter(Boolean));
+    built = holds();
+    coloured = null;
+  }
+
+  /** Another one was used, and the tray stands beside the drawing: it joins them, and the tile that was just pressed stays where it is. */
+  function renewLast() {
+    const old = sections.querySelector('[data-part="last"]'), scroller = body.closest('.sheet-body'), tall = sections.offsetHeight;
+    if (old) tiles = tiles.filter(t => !old.contains(t.el));
+    const now = section('Last used', lastUsed(), { id: 'last' });
+    if (old && now) old.replaceWith(now); else if (now) sections.prepend(now); else if (old) old.remove();
+    for (const t of tiles) t.paint();
+    sift(); follow();
+    if (scroller) scroller.scrollTop += sections.offsetHeight - tall;
+  }
+
+  function sift() {
+    const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean), on = new Map(tiles.map(t => [t.el, words.every(w => t.words.includes(w))]));
+    let any = false;
+    for (const part of sections.querySelectorAll('.kit-part')) {
+      const last = part.dataset.part === 'last';
+      let n = 0;
+      // Among what a search has found each stands once, in its group.
+      for (const el of part.querySelectorAll('.sym')) { const yes = on.get(el) && !(words.length && (last || el.querySelector('.add'))); el.hidden = !yes; if (yes) n++; }
+      part.hidden = !n;
+      part.said(n);
+      any = any || !!n;
+    }
+    const note = sections.querySelector('.note');
+    if (note) note.hidden = !!words.length;
+    signRow.hidden = words.length > 0 && !words.every(w => 'signature'.includes(w));
+    nothing.hidden = any || !signRow.hidden;
+  }
+
+  /** What is in hand, and the colours: they change while the tray stands beside the drawing. */
+  function follow() {
+    const now = colours();
+    if (now !== coloured) { coloured = now; for (const t of tiles) t.paint(); sayMode(); }
+    for (const t of tiles) if (t.held) { const on = String(!!t.held()); if (t.el.getAttribute('aria-pressed') !== on) t.el.setAttribute('aria-pressed', on); }
+    const sig = signRow.firstElementChild;
+    if (sig) sig.setAttribute('aria-pressed', String(app.tool === 'sig'));
+  }
+
+  const modeRow = h('div', { class: 'kit-mode' });
+  function sayMode() {
+    const sw = c => h('span', { class: 'sw', style: `--c:${c}` }), pick = v => { if (v === mode()) return; setMode(v); app.ui.refresh(); follow(); };
+    app.ui.redraw(modeRow, () => modeRow.replaceChildren(modeSwitch(mode(), pick), h('p', { class: 'muted small kit-mode-note' }, ...(mode() === 'markup'
+      ? [h('span', {}, sw(markColour()), 'Your markup colour'), h('span', {}, sw(altColour()), 'Where the legend has it already')] : ['In the colours of the legend, to match it.']))), [app.doc]);
+  }
+
+  /** The signature, a row of its own: placing it, and signing anew. */
+  const signRow = h('div', { class: 'kit-sign' });
+  function saySign() {
+    const s = app.prefs.signature;
+    const place = () => { if (app.tool === 'sig') return putDown(); app.ui.closeSheet({ soft: true }); app.setTool('sig'); app.ui.toast(`${app.look.pc ? 'Click' : 'Tap'} where your signature goes`); };
+    signRow.replaceChildren(...[
+      h('button', { class: 'kit-signature', 'aria-pressed': 'false', title: s ? 'Place signature   X' : '', onclick: () => (app.prefs.signature ? place() : signaturePad()) },
+        h('span', { class: 'sig-pic', html: s ? sigThumb(s) : icon('sign', 20) }), h('span', {}, s ? 'Place signature' : 'Add your signature')),
+      s ? h('button', { class: 'tb icon', 'aria-label': 'Sign again', title: 'Sign again', html: icon('edit'), onclick: signaturePad }) : null].filter(Boolean));
+  }
+
+  const editBtn = act('pen', 'Edit', () => { editing = !editing; redraw(); });
+  function act(pic, name, onclick) { return h('button', { class: 'btn', html: `${icon(pic, 20)}<span>${name}</span>`, onclick }); }
+  const bar = h('div', { class: 'kit-bar', role: 'group', 'aria-label': 'Add and change' },
+    act('snip', 'New sticker', () => { app.ui.closeSheet({ soft: true }); app.setTool('snip'); app.ui.hint('Drag a box around what you want as a sticker'); }),
+    act('photo', 'Picture', () => $('file-photo').click()),
+    act('download', 'Symbol set', () => $('file-kit').click()),
+    act('legend', 'Add legend', () => app.legend.add()),
+    editBtn);
+  body.append(h('div', { class: 'kit-find' }, findField(h, search)), bar, modeRow, signRow, sections, nothing);
+
+  search.addEventListener('input', sift);
+  search.addEventListener('keydown', e => {
+    const first = [...sections.querySelectorAll('.sym')].find(t => t.getClientRects().length);
+    if (!first || (e.key !== 'Enter' && e.key !== 'ArrowDown')) return;
+    e.preventDefault();
+    if (e.key === 'ArrowDown') first.focus(); else if (search.value.trim()) { search.blur(); first.click(); }
+  });
+  sections.addEventListener('keydown', e => { if (e.target.closest('.sym')) walk(e, [...sections.querySelectorAll('.sym')]); });
+
+  /** Something came in, went out or is being edited: build it again, with the place in the list kept. */
+  function redraw() {
+    editBtn.setAttribute('aria-pressed', String(editing));
+    editBtn.lastElementChild.textContent = editing ? 'Done' : 'Edit';
+    const scroller = body.closest('.sheet-body'), top = scroller ? scroller.scrollTop : 0;
+    app.ui.redraw(sections, () => { build(); saySign(); sift(); follow(); }, [app.doc]);
+    if (scroller) scroller.scrollTop = top;
   }
 
   async function open() {
@@ -166,79 +331,15 @@ export function initKit(app) {
     if (app.editing) app.commitEdit();
     await ready;
     await assets.load(lib.map(e => e.asset));
-    const body = h('div', { class: 'kit' });
-    const draw = () => {
-      body.textContent = '';
-      body.append(h('div', { class: 'kit-mode' },
-        modeSwitch(mode(), v => { setMode(v); draw(); app.ui.refresh(); }),
-        mode() === 'markup'
-          ? h('span', { class: 'muted small kit-mode-note' }, 'Symbols go down in your markup colour', h('span', { class: 'sw', style: `--c:${markColour()}` }),
-            '. Groups the legend already draws in that colour use', h('span', { class: 'sw', style: `--c:${altColour()}` }), '.')
-          : h('span', { class: 'muted small' }, 'Symbols go down as they are on the legend.')));
-      const q = filter.trim().toLowerCase();
-      const match = e => !q || `${e.name} ${e.tag || ''} ${e.group || ''}`.toLowerCase().includes(q);
-      const section = (title, kids, extra) => {
-        if (!kids.length && !extra) return;
-        body.append(h('h3', {}, title, extra || null), h('div', { class: 'sym-grid' }, kids));
-      };
-
-      // saved tools
-      const favs = (app.prefs.favourites || []).filter(f => !q || f.name.toLowerCase().includes(q));
-      section('Saved tools', favs.map(f => {
-        const t = h('button', { class: 'sym', title: f.name, onclick: () => (editing ? removeFavourite(f.id) : useFavourite(f)) },
-          h('span', { class: 'sym-pic fav', style: `color:${f.style.color || f.style.textColor || '#111'}`, html: icon(f.tool === 'ellipse' ? 'ellipse' : f.tool, 34) }),
-          h('span', { class: 'sym-name' }, f.name));
-        if (editing) t.append(h('span', { class: 'sym-x', html: icon('close', 16) }));
-        return t;
-      }));
-
-      // signature
-      if (!q) {
-        section('Signature', [
-          h('button', { class: 'sym', onclick: () => (app.prefs.signature ? (app.ui.closeSheet({ soft: true }), app.setTool('sig'), app.ui.toast('Tap where your signature goes')) : signaturePad()) },
-            h('span', { class: 'sym-pic', html: app.prefs.signature ? sigThumb(app.prefs.signature) : icon('sign', 34) }),
-            h('span', { class: 'sym-name' }, app.prefs.signature ? 'Place signature' : 'Add your signature')),
-          app.prefs.signature ? h('button', { class: 'sym', onclick: signaturePad }, h('span', { class: 'sym-pic', html: icon('edit', 30) }), h('span', { class: 'sym-name' }, 'Sign again')) : null,
-        ]);
-      }
-
-      // text stamps
-      const stamps = app.prefs.stamps.map(t => textEntry(`text:${t}`)).filter(e => e && match(e));
-      section('Stamps', [
-        ...stamps.map(e => tile(e, () => choose(e), () => { app.prefs.stamps = app.prefs.stamps.filter(t => t !== e.name); app.savePrefs(); draw(); })),
-        q ? null : h('button', { class: 'sym add', onclick: addTextStamp }, h('span', { class: 'sym-pic', html: icon('plus', 30) }), h('span', { class: 'sym-name' }, 'New stamp')),
-      ]);
-
-      // symbols, by group
-      const groupsSeen = [];
-      for (const e of lib) if (match(e) && !groupsSeen.includes(e.group || MY_GROUP)) groupsSeen.push(e.group || MY_GROUP);
-      for (const gname of groupsSeen) {
-        const list = lib.filter(e => (e.group || MY_GROUP) === gname && match(e));
-        const all = editing ? h('button', { class: 'link danger', onclick: () => removeEntries(lib.filter(e => (e.group || MY_GROUP) === gname), `all ${list.length} in "${gname}"`) }, 'Remove group') : null;
-        section(`${gname} · ${list.length}`, list.map(e => tile(e, () => choose(e), () => removeEntries([e], `"${e.name}"`))), all);
-      }
-      if (!lib.length && !q) {
-        body.append(h('div', { class: 'note' }, h('b', {}, 'No symbols yet. '),
-          'Bring in a symbol set (a .redlinekit file) made from your legend or a tool set from Revu (a .btx file), or cut your own sticker from any drawing with New sticker.'));
-      }
-      if (q && body.children.length < 2) body.append(h('div', { class: 'empty' }, 'Nothing matches.'));
-    };
-
-    const search = h('input', { type: 'search', class: 'kit-search', placeholder: 'Find a symbol', value: filter, 'aria-label': 'Find a symbol' });
-    search.addEventListener('input', () => { filter = search.value; draw(); });
-    const editBtn = h('button', { class: 'btn slim', 'aria-pressed': String(editing), onclick: () => { editing = !editing; editBtn.setAttribute('aria-pressed', String(editing)); editBtn.textContent = editing ? 'Done' : 'Edit'; draw(); } }, editing ? 'Done' : 'Edit');
-    const bar = h('div', { class: 'kit-bar' },
-      search,
-      h('button', { class: 'btn slim', html: `${icon('snip', 20)}<span>New sticker</span>`, onclick: () => { app.ui.closeSheet({ soft: true }); app.setTool('snip'); app.ui.hint('Drag a box around what you want as a sticker'); } }),
-      h('button', { class: 'btn slim', html: `${icon('photo', 20)}<span>Picture</span>`, onclick: () => $('file-photo').click() }),
-      h('button', { class: 'btn slim', html: `${icon('download', 20)}<span>Symbol set</span>`, onclick: () => $('file-kit').click() }),
-      h('button', { class: 'btn slim', html: `${icon('legend', 20)}<span>Add legend</span>`, onclick: () => app.legend.add() }),
-      editBtn);
-    draw();
-    app.ui.openSheet('Symbols', [bar, body], { wide: true, panel: 'symbols', onClose: () => { editing = false; } });
-    redraw = draw;
+    const up = body.isConnected;
+    if (!up) { search.value = ''; editing = false; }
+    app.ui.openSheet('Symbols', body, { wide: true, panel: 'symbols', onClose: () => { if (editing) { editing = false; redraw(); } } });
+    if (built !== holds()) return redraw();
+    if (!up && lastOnes.join() !== (app.prefs.kitLast || []).join()) renewLast();
+    saySign(); sift(); follow();
   }
-  let redraw = () => {};
+  // Beside the drawing it follows: another tool in hand, another markup colour, the switch in the bar.
+  app.on('state', onceAFrame(() => { if (!body.isConnected || app.ui.panel !== 'symbols') return; if (built !== holds()) redraw(); else follow(); }));
 
   async function removeEntries(list, what) {
     if (!window.confirm(`Remove ${what} from the tray? Symbols already placed on drawings stay where they are.`)) return;
@@ -269,9 +370,12 @@ export function initKit(app) {
     if (!name) return;
     app.prefs.favourites = [...(app.prefs.favourites || []), { id: newId(), tool, name: name.slice(0, 30), style }];
     app.savePrefs();
-    app.ui.toast(`Saved. Find it under Symbols › Saved tools.`);
+    app.ui.refresh();
+    app.ui.toast('Saved. Find it under Symbols, My tools.');
   }
   function useFavourite(f) {
+    if (favInHand(f)) return putDown();
+    remember(`f:${f.id}`);
     app.prefs.tools[f.tool] = { ...app.prefs.tools[f.tool], ...f.style };
     app.savePrefs();
     app.ui.closeSheet({ soft: true });
@@ -305,9 +409,10 @@ export function initKit(app) {
       const name = (window.prompt('Name this sticker:', `Sticker ${n}`) || `Sticker ${n}`).trim().slice(0, 40);
       const e = await addEntry(a, name, rect.w, rect.h);
       Object.assign(stampPrefs(), { lib: e.id, scale: 1, rot: 0 });
+      remember(`e:${e.id}`);
       app.savePrefs();
       app.setTool('stamp');
-      app.ui.toast(`${name} is in your tray. Tap to place it.`);
+      app.ui.toast(`${name} is in your tray. ${app.look.pc ? 'Click' : 'Tap'} to place it.`);
     } catch (err) {
       console.error(err);
       app.ui.busy(null);
@@ -326,10 +431,11 @@ export function initKit(app) {
       // A photo or a logo keeps its own colours whichever way the switch is set.
       const e = await addEntry(a, f.name.replace(/\.[^.]+$/, '').slice(0, 40) || 'Picture', w, (w * a.h) / a.w, MY_GROUP, { asDrawn: true });
       Object.assign(stampPrefs(), { lib: e.id, scale: 1, rot: 0 });
+      remember(`e:${e.id}`);
       app.savePrefs();
       app.ui.closeSheet({ soft: true });
       app.setTool('stamp');
-      app.ui.toast('Tap where the picture goes');
+      app.ui.toast(`${app.look.pc ? 'Click' : 'Tap'} where the picture goes`);
     } catch (err) {
       console.error(err);
       app.ui.alert('That picture would not open', 'Try a JPEG or PNG.');
@@ -453,6 +559,7 @@ export function initKit(app) {
     if (!f) return app.ui.toast(`No saved tool ${i + 1} yet. The star in the options bar saves one.`);
     app.prefs.tools[f.tool] = { ...app.prefs.tools[f.tool], ...f.style };
     app.savePrefs();
+    remember(`f:${f.id}`);
     app.setTool(f.tool);
     app.ui.toast(f.name);
   }
@@ -461,6 +568,7 @@ export function initKit(app) {
   async function reload() {
     lib = (await store.listLibrary()).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
     await assets.load(lib.map(e => e.asset));
+    if (body.isConnected) redraw();
   }
   app.ui.registerPanel('symbols', { title: 'Symbols', icon: 'kit', open });
   app.kit = { reload, favourite, picture, open, newStamp, newSignature, signaturePad, snip, currentButton, canTint, currentCanTint, currentTint, markupTint, rememberColour, modeSwitch, addFavourite, importFile, putSet, entries: () => lib, ready };
