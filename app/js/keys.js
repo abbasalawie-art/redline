@@ -16,6 +16,7 @@ export function comboOf(e) {
       Equal: '=', NumpadAdd: '=', Minus: '-', NumpadSubtract: '-', BracketLeft: '[', BracketRight: ']',
       ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down', Escape: 'Esc', Delete: 'Delete', Backspace: 'Backspace',
       Insert: 'Insert', Tab: 'Tab', Enter: 'Enter', NumpadEnter: 'Enter', PageDown: 'PageDown', PageUp: 'PageUp', Home: 'Home', End: 'End',
+      ContextMenu: 'Menu',
     }[c] || null;
   }
   if (!k && e.key && e.key.length === 1) k = e.key.toUpperCase();
@@ -23,9 +24,12 @@ export function comboOf(e) {
   return `${e.ctrlKey || e.metaKey ? 'Ctrl+' : ''}${e.altKey ? 'Alt+' : ''}${e.shiftKey ? 'Shift+' : ''}${k}`;
 }
 
+/** How a key is written on the screen: the one with = on it is known by its plus. */
+export const sayKey = k => k.replace(/=$/, '+');
+
 export function initKeys(app) {
   const { h } = app.ui;
-  const sheet = document.getElementById('sheet'), home = document.getElementById('home'), pop = document.getElementById('pop');
+  const sheet = document.getElementById('sheet'), home = document.getElementById('home'), pop = document.getElementById('pop'), table = document.getElementById('table');
   const save = () => app.savePrefs();
   /** Pick a tool up, or put it down if it is already in hand. */
   const tool = (t, ready = () => true) => () => app.setTool(app.tool === t && ready() ? 'select' : t);
@@ -33,6 +37,10 @@ export function initKeys(app) {
   const finding = () => app.search.found > 0 && (app.ui.panel === 'find' || !document.getElementById('findbar').hidden);
   const page = i => () => { if (i >= 0 && i < app.doc.pageCount && i !== app.doc.pageIndex) app.goPage(i); };
   const zoom = f => () => { const r = app.el.stage.getBoundingClientRect(); app.viewer.zoomAt(f, r.width / 2, r.height / 2); };
+  /** Open a panel; again closes it. */
+  const panel = name => () => app.ui.togglePanel(name);
+  /** A browser keeps a few keys for itself, but only in a window with tabs: not where Redline is installed, nor in the Windows program. */
+  const tabbed = () => !app.desktop && !['standalone', 'fullscreen', 'minimal-ui', 'window-controls-overlay'].some(m => window.matchMedia(`(display-mode: ${m})`).matches);
 
   function textTool(border) {
     const d = app.prefs.tools.text;
@@ -68,7 +76,9 @@ export function initKeys(app) {
     finally { app.ui.busy(null); }
   }
 
-  // [group, keys, what it does, action]. The list on screen (F1) is made from this same table.
+  // [group, keys, what it does, action, { when, say }]. The list on screen (F1) is made from this same table, and the menus take
+  // from it what their rows do (app.keys.does). No action: something else answers to it, and it stands here to be read. `when`
+  // leaves a row out where the key does nothing, `say` is how its keys are written.
   const DEFS = [
     ['Tools', ['V', 'Shift+V'], 'Select. Drag empty space to move the page', () => app.setTool('select')],
     ['Tools', ['Shift+O'], 'Lasso: draw a loop round markups to pick them', tool('lasso')],
@@ -83,10 +93,10 @@ export function initKeys(app) {
     ['Tools', ['P'], 'Pen', tool('pen')],
     ['Tools', ['Shift+E'], 'Eraser, for pen and highlighter', tool('eraser')],
     ['Tools', ['H'], 'Highlight', tool('hl')],
-    ['Tools', ['R'], 'Rectangle', tool('rect')],
+    ['Tools', ['R'], 'Box: a rectangle', tool('rect')],
     ['Tools', ['E'], 'Ellipse', tool('ellipse')],
     ['Tools', ['Shift+P'], 'Polygon', tool('polygon')],
-    ['Tools', ['S'], 'Stamp: the Symbols tray', () => (app.tool === 'stamp' ? app.setTool('select') : app.kit.open())],
+    ['Tools', ['S'], 'Stamp: the Symbols panel', () => (app.tool === 'stamp' ? app.setTool('select') : app.kit.open())],
     ['Tools', ['I'], 'Image: bring in a picture', () => app.kit.picture()],
     ['Tools', ['N'], 'Note: a pin with a note and photo', tool('pin')],
     ['Tools', ['G'], 'Snapshot: cut a sticker from the page', tool('snip')],
@@ -97,7 +107,9 @@ export function initKeys(app) {
     ['Tools', ['Alt+Shift+Q'], 'Polylength: a cable run', tool('path')],
     ['Tools', ['Alt+Shift+A', 'Alt+Shift+P'], 'Area and perimeter', tool('area')],
     ['Tools', ['Alt+Shift+C'], 'Count', tool('count')],
-    ['Tools', ['1', '2', '3', '4', '5', '6', '7', '8', '9'], 'Saved tool 1 to 9', null],
+    ['Tools', ['1', '2', '3', '4', '5', '6', '7', '8', '9'], 'Saved tool 1 to 9', null, { say: '1 … 9' }],
+    ['Tools', ['Enter'], 'Finish a shape drawn point by point', null],
+    ['Tools', ['Alt'], 'Held down: no snap while drawing', null],
     ['Tools', ['Esc'], 'One step back: a menu or box closed, a half-drawn shape dropped, the tool put down', null],
 
     ['Edit', ['Ctrl+Z'], 'Undo', () => app.undo()],
@@ -107,18 +119,25 @@ export function initKeys(app) {
     ['Edit', ['Ctrl+V', 'Shift+Insert'], 'Paste in the middle of the screen', () => app.paste(false)],
     ['Edit', ['Ctrl+Shift+V'], 'Paste in place', () => app.paste(true)],
     ['Edit', ['Delete', 'Backspace'], 'Delete', () => app.deleteSelected()],
+    ['Edit', ['Ctrl+D'], 'Duplicate: copy and paste in one', () => app.duplicateSelected()],
     ['Edit', ['Ctrl+A'], 'Select everything on the page', () => app.selectAll()],
-    ['Edit', ['Shift+click'], 'Add a markup to what is picked, or take it out', null],
+    ['Edit', ['Shift+click', 'Ctrl+click'], 'Add a markup to what is picked, or take it out', null],
     ['Edit', ['Shift+drag'], 'Pick everything inside a box', null],
     ['Edit', ['Ctrl+G'], 'Group', () => app.group()],
     ['Edit', ['Ctrl+Shift+G'], 'Ungroup', () => app.ungroup()],
-    ['Edit', ['Ctrl+Alt+L', 'Ctrl+Alt+R'], 'Align left, align right', null],
-    ['Edit', ['Ctrl+Alt+T', 'Ctrl+Alt+B'], 'Align top, align bottom', null],
-    ['Edit', ['Ctrl+Alt+E', 'Ctrl+Alt+M'], 'Align centre, align middle', null],
-    ['Edit', ['Left', 'Right', 'Up', 'Down'], 'Nudge the selected markup (with Shift: further)', null],
+    ['Edit', ['Ctrl+Alt+L'], 'Align left', () => app.align('left')],
+    ['Edit', ['Ctrl+Alt+E'], 'Align centre', () => app.align('centre')],
+    ['Edit', ['Ctrl+Alt+R'], 'Align right', () => app.align('right')],
+    ['Edit', ['Ctrl+Alt+T'], 'Align top', () => app.align('top')],
+    ['Edit', ['Ctrl+Alt+M'], 'Align middle', () => app.align('middle')],
+    ['Edit', ['Ctrl+Alt+B'], 'Align bottom', () => app.align('bottom')],
+    ['Edit', ['Left', 'Right', 'Up', 'Down'], 'Nudge what is picked. With nothing picked, move the page', null, { say: 'Arrow keys' }],
+    ['Edit', ['Shift+Left', 'Shift+Right', 'Shift+Up', 'Shift+Down'], 'Nudge ten times as far', null, { say: 'Shift+arrow keys' }],
     ['Edit', ['Tab'], 'Next snap while drawing, otherwise the next markup', () => { if (!app.snap.next()) app.selectNext(1); }],
     ['Edit', ['Shift+Tab'], 'Previous markup', () => app.selectNext(-1)],
+    ['Edit', ['Shift+F10', 'Menu'], 'What a right-click offers, for what is picked', () => app.menu.here()],
     ['Edit', ['F2', 'Enter'], 'Edit the text', editText],
+    ['Edit', ['Ctrl+Enter', 'Esc'], 'Finish typing', null],
     ['Edit', ['Alt+Z'], 'Autosize the text box', autosize],
     ['Edit', ['Ctrl+]'], 'Bring forward', () => app.reorder('up')],
     ['Edit', ['Ctrl+['], 'Send backward', () => app.reorder('down')],
@@ -132,7 +151,7 @@ export function initKeys(app) {
     ['File and pages', ['Ctrl+Shift+M'], 'Flatten into a copy', flatten],
     ['File and pages', ['Ctrl+Shift+R', 'Alt+Shift+='], 'Rotate the page clockwise', () => app.pagesTool.turn(1)],
     ['File and pages', ['Alt+Shift+-'], 'Rotate the page anticlockwise', () => app.pagesTool.turn(3)],
-    ['File and pages', ['Ctrl+Shift+N'], 'Insert a blank page', () => app.pagesTool.blank()],
+    ['File and pages', ['Ctrl+Shift+N'], 'Insert a blank page', () => app.pagesTool.blank(), { when: () => !tabbed() }],
     ['File and pages', ['Ctrl+Shift+I'], 'Insert pages from another PDF', () => app.pagesTool.addPdf()],
     ['File and pages', ['Ctrl+Shift+X'], 'Extract pages', () => app.pagesTool.extract()],
     ['File and pages', ['Ctrl+Shift+D'], 'Delete the page', () => app.pagesTool.remove()],
@@ -142,21 +161,25 @@ export function initKeys(app) {
     ['View', ['Ctrl+9'], 'Fit page', () => app.viewer.fit()],
     ['View', ['Ctrl+0'], 'Fit width', () => app.viewer.fitWidth()],
     ['View', ['Ctrl+8'], 'Actual size', () => app.viewer.actualSize()],
-    ['View', ['=', 'Shift+=', 'Ctrl+='], 'Zoom in', zoom(1.25)],
-    ['View', ['-', 'Shift+-', 'Ctrl+-'], 'Zoom out', zoom(0.8)],
+    ['View', ['=', 'Ctrl+='], 'Zoom in', zoom(1.25)],
+    ['View', ['-', 'Ctrl+-'], 'Zoom out', zoom(0.8)],
+    ['View', ['Wheel'], 'Zoom in and out at the pointer', null],
+    ['View', ['Shift+wheel'], 'Move the page sideways', null],
+    ['View', ['Middle button'], 'Drag to move the page, whatever tool is in hand', null],
     ['View', ['PageDown', 'Ctrl+Right'], 'Next page', () => page(app.doc.pageIndex + 1)()],
     ['View', ['PageUp', 'Ctrl+Left'], 'Previous page', () => page(app.doc.pageIndex - 1)()],
     ['View', ['Home', 'Ctrl+Home'], 'First page', () => page(0)()],
     ['View', ['End', 'Ctrl+End'], 'Last page', () => page(app.doc.pageCount - 1)()],
-    ['View', ['Alt+Left'], 'Back to where a link was tapped', () => app.links.back()],
+    ['View', ['Alt+Left'], 'Back to where a link was followed', () => app.links.back()],
     ['View', ['Alt+Right'], 'Forward again', () => app.links.forward()],
-    ['View', ['Ctrl+F', 'Alt+1'], 'Search', () => app.search.open()],
+    ['View', ['F10'], 'The menus at the top', () => app.menu.bar(), { when: () => app.look.pc }],
+    ['View', ['Ctrl+F', 'Alt+1'], 'Find: search the drawing', panel('find')],
     ['View', ['F3'], 'Snaps on or off; the next match while there are some to go through', () => { if (finding()) app.search.step(1); else app.snap.toggle(); }],
     ['View', ['F8'], 'Level and upright on or off', () => { app.snap.level = !app.snap.level; }],
     ['View', ['Shift+F3'], 'Previous match', () => app.search.step(-1)],
     ['View', ['Alt+L', 'Alt+U'], 'Markups table', () => (app.look.phone ? app.report.open() : app.table.toggle())],
-    ['View', ['Alt+T'], 'Thumbnails: the Pages sheet', () => app.ui.pagesSheet()],
-    ['View', ['Alt+X'], 'Tool Chest: the Symbols tray', () => app.kit.open()],
+    ['View', ['Alt+T'], 'Thumbnails: the Sheets panel', panel('sheets')],
+    ['View', ['Alt+X'], 'Tool Chest: the Symbols panel', panel('symbols')],
   ];
   const actions = new Map();
   for (const [, keys, , fn] of DEFS) if (fn) for (const k of keys) actions.set(k, fn);
@@ -165,17 +188,14 @@ export function initKeys(app) {
     actions.set(k, () => nudge(dx, dy, false));
     actions.set(`Shift+${k}`, () => nudge(dx, dy, true));
   }
-  actions.set('Ctrl+D', () => app.duplicateSelected());        // Redline's own: copy and paste in one
-  for (const [k, how] of [['L', 'left'], ['R', 'right'], ['T', 'top'], ['B', 'bottom'], ['E', 'centre'], ['M', 'middle']]) actions.set(`Ctrl+Alt+${k}`, () => app.align(how));
+  for (const [k, same] of [['Shift+=', '='], ['Shift+-', '-']]) actions.set(k, actions.get(same));       // the plus is typed with Shift
 
   function help() {
     const body = [h('p', { class: 'muted' }, 'The same keys as Bluebeam Revu, for everything Redline also does. Pressing the key of the tool in hand puts it down.')];
-    for (const group of [...new Set(DEFS.map(d => d[0]))]) {
-      const t = h('table', { class: 'counts keys' });
-      for (const [g, keys, what] of DEFS) if (g === group) t.append(h('tr', {}, h('td', {}, what), h('td', {}, keys.length > 4 ? `${keys[0]} … ${keys[keys.length - 1]}` : keys.join('   '))));
-      body.push(h('h3', {}, group), t);
-    }
-    body.push(h('p', { class: 'muted small' }, `${app.desktop ? '' : 'A few of Revu\'s keys belong to the browser and stay with it: Ctrl+W, Ctrl+N, Ctrl+T, and in a browser tab Ctrl+Shift+N. '}Ctrl+D copies the selected markup.`));
+    const shown = DEFS.filter(([, , , , { when } = {}]) => !when || when()), caps = (keys, say) => (say ? [say] : keys.map(sayKey)).flatMap((k, i) => [i ? ' or ' : null, h('kbd', {}, k)]);
+    body.push(h('div', { class: 'key-groups' }, [...new Set(shown.map(d => d[0]))].map(group => h('section', {}, h('h3', {}, group),
+      h('table', { class: 'counts keys' }, shown.filter(d => d[0] === group).map(([, keys, what, , { say } = {}]) => h('tr', {}, h('td', {}, what), h('td', {}, caps(keys, say)))))))));
+    if (tabbed() && app.look.pc) body.push(h('p', { class: 'muted small' }, 'A few of Revu\'s keys belong to the browser and stay with it: Ctrl+W, Ctrl+N, Ctrl+T, and in a browser tab Ctrl+Shift+N.'));
     app.ui.openSheet('Keyboard shortcuts', body, { wide: true });
   }
 
@@ -195,7 +215,7 @@ export function initKeys(app) {
   function stepBack(e, typing) {
     // In a search field with words in it the first Esc empties it, as browsers do.
     if (typing && typing.type === 'search' && typing.value) return;
-    const inPanel = typing && !app.ui.boxOpen() && sheet.contains(typing);
+    const inPanel = typing && !app.ui.boxOpen() && (sheet.contains(typing) || table.contains(typing));
     // What was typed counts from the moment the field is left, so leave it before its box or pop-up goes.
     if (typing && (inPanel || app.ui.boxOpen() || pop.contains(typing))) typing.blur();
     const drawing = !typing && app.doc && home.hidden;
@@ -203,22 +223,34 @@ export function initKeys(app) {
       if (s.order > ON_TOP && !drawing) break;
       if (s.fn()) { e.preventDefault(); return; }
     }
-    if (inPanel && !typing.value) { e.preventDefault(); app.ui.togglePanel(app.ui.panel); }
+    if (inPanel && !typing.value) { e.preventDefault(); if (sheet.contains(typing)) app.ui.togglePanel(app.ui.panel); else if (app.table.open) app.table.toggle(); }
   }
 
-  /** These work with the cursor in a field of a panel beside the drawing too; all others belong to the field. */
+  /** These work with the cursor in a field of a panel beside the drawing, or of the table under it, too; all others belong to the field. */
   const ALWAYS = new Set(['F1', 'F3', 'Shift+F3', 'F8', 'Ctrl+F', 'Alt+T', 'Alt+X']);
 
   /** These belong to a button that has the cursor. On the drawing nothing has it: a press there takes it away (tools.js). */
-  const BUTTONS = new Set(['Tab', 'Shift+Tab', 'Enter']);
+  const BUTTONS = new Set(['Tab', 'Shift+Tab', 'Enter', 'Shift+F10', 'Menu']);
+  /** The panel a key opens and closes. On the phone a panel is a box, and it is the same key that puts it away. */
+  const PANELS = { 'Alt+T': 'sheets', 'Alt+X': 'symbols', 'Ctrl+F': 'find', 'Alt+1': 'find' };
+  /** Held down, a key repeats. That is for going on step by step; anything else would switch on and off as long as it is held. */
+  const REPEATS = new Set(['Left', 'Right', 'Up', 'Down', 'Shift+Left', 'Shift+Right', 'Shift+Up', 'Shift+Down', '=', 'Shift+=', 'Ctrl+=', '-', 'Shift+-', 'Ctrl+-',
+    'PageDown', 'PageUp', 'Ctrl+Left', 'Ctrl+Right', 'Tab', 'Shift+Tab', 'Ctrl+Z', 'Ctrl+Y', 'Ctrl+Shift+Z', 'Ctrl+]', 'Ctrl+[']);
 
   document.addEventListener('keydown', e => {
-    const typing = e.target.closest && e.target.closest('input, textarea, select'), button = e.target.closest && e.target.closest('button, a[href], [role="separator"]');
+    const field = e.target.closest && e.target.closest('input, textarea, select'), tick = field && /^(checkbox|button|submit|file|color)$/.test(field.type);
+    // A tick box is no field: it has the space bar, and the letters go on taking tools.
+    const typing = tick ? null : field, button = tick ? field : e.target.closest && e.target.closest('button, a[href], [role="separator"]');
     const key = comboOf(e);
     if (!key) return;
     if (key === 'Esc') return stepBack(e, typing);
-    if (app.ui.boxOpen()) return;          // everything else is for the box
-    if (typing && !(ALWAYS.has(key) && sheet.contains(typing))) return;
+    if (app.ui.boxOpen()) {                // everything else is for the box
+      const same = PANELS[key] && app.ui.panel === PANELS[key];
+      if (key === 'F1' || same) e.preventDefault();             // the browser's own help would come up instead
+      if (same && !e.repeat) app.ui.togglePanel(PANELS[key]);
+      return;
+    }
+    if (typing && !(ALWAYS.has(key) && (sheet.contains(typing) || table.contains(typing)))) return;
     if (key === 'F1') { e.preventDefault(); return help(); }
     if (key === 'Ctrl+O') { e.preventDefault(); return app.files.openPicker(); }
     if (!app.doc || !home.hidden) return;
@@ -227,8 +259,14 @@ export function initKeys(app) {
     const fn = actions.get(key);
     if (!fn) return;
     e.preventDefault();
+    if (e.repeat && !REPEATS.has(key)) return;
     fn();
   });
 
-  app.keys = { help, list: DEFS, onEsc };
+  /** What a key does, for a row of a menu that does the same; null if it does nothing. */
+  const does = key => actions.get(key) || null;
+  /** How to write a key beside a row; null where it does not get as far as Redline. */
+  const say = key => { const d = DEFS.find(([, keys]) => keys.includes(key)); return d && d[4] && d[4].when && !d[4].when() ? null : sayKey(key); };
+
+  app.keys = { help, list: DEFS, onEsc, does, say };
 }

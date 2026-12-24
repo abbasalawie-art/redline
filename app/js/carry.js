@@ -944,7 +944,7 @@ export function initCarry(app) {
   app.ui.addMore('revisions', {
     order: 5, icon: 'check', get title() { return `Go on checking (${left()} left)`; }, text: 'Markups brought over from the last revision that you have not looked at yet.',
     when: () => !!app.doc && !on && left() > 0, onclick: () => { app.ui.closeSheet({ soft: true }); review(); },
-    menu: 'document', part: 3, menuOrder: 40,
+    menu: 'document', menuTitle: () => (left() ? `Go on checking (${left()} left)` : 'Go on checking'), part: 3, menuOrder: 40,
   });
   app.ui.addMore('revisions', {
     order: 20, icon: 'carry', title: 'Bring markups to a new revision', text: 'Put these markups on a newer PDF of this drawing, then check each one.',
