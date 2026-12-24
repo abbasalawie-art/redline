@@ -156,6 +156,7 @@ export function createViewer(els, onView, hooks = {}) {
   let looks = 0, mixing = false;           // counts the switches; `mixing`: the whole sheet is going dark just now
   let baseRun = Promise.resolve(), sharpening = false;
   const photos = new WeakMap();            // page → where its photos are: settled once, from the picture of the whole sheet
+  let noting = false;                       // the sheet is being drawn with a note of where its pictures are: a third slower where there is much on it, so only for a dark one
   const options = src => (hooks.options ? hooks.options(src) : {});
   const drawn = (what, area) => { if (hooks.drawn) hooks.drawn(what, area); };
   const info = new Map();     // page index → { w, h, k, matrix }
@@ -373,7 +374,8 @@ export function createViewer(els, onView, hooks = {}) {
     const my = gen, p = page;
     if (hooks.prepare) await hooks.prepare(pdf, pageIdx);
     if (my !== gen || p !== page) return;
-    const task = page.render({ canvas, canvasContext: ctx, viewport: page.getViewport(at), annotationMode: FORMS_ON_TOP, recordImages: which === 'base' && !photos.has(p), ...options(pdf) });
+    const task = page.render({ canvas, canvasContext: ctx, viewport: page.getViewport(at), annotationMode: FORMS_ON_TOP, recordImages: which === 'base' && dark && !photos.has(p), ...options(pdf) });
+    if (which === 'base') noting = dark;
     if (which === 'base') baseTask = task; else detailTask = task;
     await task.promise;
     if (my !== gen) return;
@@ -390,7 +392,8 @@ export function createViewer(els, onView, hooks = {}) {
 
   /**
    * The sheet dark, or white again. Settled when it is so on the stage. To dark the table is laid over the pictures that are there: nothing is
-   * drawn or read again. There is no way back from it, so a white sheet is drawn anew, out of the steps that pdf.js still has.
+   * drawn or read again, if it is known where its photos are. The first time it is not, and there is no way back from dark: then the sheet is drawn
+   * anew, out of the steps that pdf.js still has.
    */
   async function setDark(on) {
     if (dark === !!on) return;
@@ -399,8 +402,8 @@ export function createViewer(els, onView, hooks = {}) {
     forgetPictures();
     for (const at of [...left, ...small]) dropLeft(at);
     if (!page) { baseDark = dark; return; }
-    // One that is still being drawn goes on: it is made dark, or not, at the very end. Unless it is at that already.
-    if (!done && mixing) refresh();
+    // One that is still being drawn goes on: it is made dark, or not, at the very end. Unless it is at that already, or does not note where its photos are.
+    if (!done && (mixing || (dark && !noting && !photos.has(page)))) refresh();
     const my = gen;
     if (dark && done && (photos.has(page) || page.imageCoordinates || other)) {
       if (!other) findPhotos(page, base);
