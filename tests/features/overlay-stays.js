@@ -241,5 +241,7 @@ await part('in the exported file, and out of it again', async () => {
   try { await open('Example lighting (with overlay).pdf', file); } finally { IDBObjectStore.prototype.put = put; } ok(app.doc.pageCount === 3 && app.markups.length === 1 && !ov.layers().length && /^There was no room on this device for the overlay in it/.test(toast()), `without room for it: ${toast()}`);
   // And home again, where the PDF is.
   await wipe(); await laid(); await open('Back.pdf', second); await go(1); ok(ov.layers().length === 1 && layer().color === '#ce5400' && !layer().was && (await files()).length === 1, 'back home it is the one it was');
+  // Its pages added to another drawing: the sheets come, the pages with the overlay do not, and it is said.
+  await wipe(); await open(NAME, plain); const n = app.doc.pageCount, dt = new DataTransfer(), input = $('file-merge'); dt.items.add(new File([file], 'With.pdf', { type: 'application/pdf' })); input.files = dt.files; input.dispatchEvent(new Event('change')); await until(() => app.doc.pageCount > n && /added at the end/.test(toast())); ok(app.doc.pageCount === n + 3 && !ov.layers().length && toast() === '3 pages added at the end. The overlay in that file was left out', `added to another drawing: ${app.doc.pageCount - n} sheets. ${toast()}`);
 });
 await wipe();

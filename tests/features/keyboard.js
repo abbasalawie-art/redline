@@ -36,7 +36,7 @@ if (app.look.phone) {
 app.ui.toast('Something was done'); app.ui.settingsSheet(); await until(() => $('set-author')); ok(!$('toast').closest('[inert]'), 'a message is still read out over a box'); clear();
 
 // ---- the start page -------------------------------------------------------------------------------------------
-{ const from = $('btn-list'), home = $('home'); from.focus(); await hand.key('Shift+Tab'); from.focus(); app.ui.showHome(true); await until(() => button('Open a PDF', home));
+{ const from = $('btn-list'), home = $('home'); from.focus(); await hand.key('Shift+Tab'); from.focus(); app.ui.showHome(true); await until(() => button('Back to drawing', home));          // until then the page from before the drawing was opened is still there
   ok(home.contains(at()), `the start page over a drawing has the cursor (${name()})`);
   const behind = new Set(), menus = app.look.pc ? $('menus') : null; await walk(30, e => { if (!home.contains(e) && !(menus && menus.contains(e))) behind.add(name(e)); });
   ok(!behind.size, `and what it covers cannot be reached${behind.size ? `: ${[...behind].slice(0, 5).join(', ')}` : ''}`);
