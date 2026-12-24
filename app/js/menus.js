@@ -90,7 +90,7 @@ export function initMenus(app) {
     ['view', 1, 40, { title: 'Zoom in', icon: 'plus', key: 'Ctrl+=', off: none }],
     ['view', 1, 50, { title: 'Zoom out', icon: 'minus', key: 'Ctrl+-', off: none }],
     ['view', 2, 90, { title: 'Markups table', icon: 'list', key: 'Alt+L', checked: () => app.table.open, off: none }],
-    ['view', 3, 10, { title: 'Overlay', icon: 'overlay', checked: () => app.overlay.on, onclick: () => app.overlay.toggleAll(), off: none }],
+    ...(app.overlay.missing ? [] : [['view', 3, 10, { title: 'Overlay', icon: 'overlay', checked: () => app.overlay.on, onclick: () => app.overlay.toggleAll(), off: none }]]),
     ['view', 3, 30, { title: 'Snaps', icon: 's-end', sub: snapRows, off: none }],
     ['view', 3, 40, { title: 'Level and upright', key: 'F8', checked: () => app.snap.level, off: none }],
 
@@ -163,16 +163,6 @@ export function initMenus(app) {
   // ---- on the drawing ----------------------------------------------------------
   /** Open a panel that may be open already: a row never takes away what it is asked for. */
   const bringUp = name => { if (app.ui.panel !== name) app.ui.togglePanel(name); };
-  /** The colours and sizes of the markup that is picked, as its tool keeps them. */
-  const PLAIN = { fill: null, border: false, opacity: 1, tag: true, dash: 'solid', bold: false, talign: 'left' };
-  function styleOf(m, kind) {
-    const out = {}, keys = new Set([...Object.keys(app.prefs.tools[kind]), ...Object.keys(PLAIN).filter(k => m[k] != null)]);
-    for (const k of keys) {
-      const v = k === 'shape' && kind === 'cloud' ? (m.pts ? 'poly' : 'box') : app.propValue(k) ?? PLAIN[k];
-      if (v !== undefined) out[k] = v;
-    }
-    return out;
-  }
   const edits = m => (TEXT_TYPES.has(m.type) && m.box ? {} : m.type === 'pin' ? { title: 'Edit note' } : m.type === 'legend' ? { title: 'Edit legend', key: undefined, onclick: () => app.legend.open(m) } : { off: true });
   const backRow = ms => (app.revuPanel.canPutBack(ms) ? [{ title: ms.length > 1 ? 'Put them back' : 'Put it back', icon: 'undo', onclick: () => app.revuPanel.putBack(app.picked()) }] : []);
   const DELETE = { title: 'Delete', icon: 'trash', key: 'Delete' }, COPY = { title: 'Copy', icon: 'copy', key: 'Ctrl+C' }, CUT = { title: 'Cut', key: 'Ctrl+X' };
@@ -188,7 +178,7 @@ export function initMenus(app) {
       ...(m.type === 'dim' ? [{ title: 'Calibrate from this', icon: 'scale', onclick: () => app.atMarkup(m, app.scales.calibrate) }, '-'] : []),
       COPY, CUT, { title: 'Duplicate', key: 'Ctrl+D' }, '-',
       ...orderRows().map(r => here(r, ...ORDERS)), '-',
-      { title: 'Save as my own tool', icon: 'star', onclick: () => app.kit.addFavourite(kind, styleOf(m, kind)), off: !kept },
+      { title: 'Save as my own tool', icon: 'star', onclick: () => app.kit.addFavourite(kind, app.kit.styleOf(m)), off: !kept },
       { title: 'Properties', icon: 'props', onclick: () => bringUp('props') }, ...backRow([m]), '-',
       DELETE,
     ];
@@ -278,7 +268,7 @@ export function initMenus(app) {
   };
 
   // Laying another PDF over the drawing is new and has no line yet.
-  if (!app.ui.moreEntries().some(e => e.title === 'Overlay another PDF')) app.ui.addMore('revisions', {
+  if (!app.overlay.missing && !app.ui.moreEntries().some(e => e.title === 'Overlay another PDF')) app.ui.addMore('revisions', {
     order: 30, icon: 'overlay', title: 'Overlay another PDF', text: 'Lay the architect\'s plan, or another trade\'s, over this sheet.', onclick: () => app.overlay.start({ mode: 'overlay' }),
     menu: 'document', part: 3, menuOrder: 10,
   });

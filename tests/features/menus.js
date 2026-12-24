@@ -52,6 +52,8 @@ const edge = id => { const m = M(id); return m.rect ? [m.rect.x + m.rect.w * 0.3
 const FIRSTS = clone(app.markups);
 ok(app.markups.length === 7, `seven markups to work with (${app.markups.map(m => m.type).join()})`);
 
+/** As long as there is only a stand-in for the overlay (overlay.js) nothing offers one. */
+const LAID = row => (app.overlay.missing ? '' : `${row}, `);
 const ALIGNED = 'Left, Centre, Right, Top, Middle, Bottom | Space across, Space down';
 const SNAPS = 'Snaps on | Endpoint, Midpoint, Intersection, Centre, Quadrant, Perpendicular, Nearest';
 
@@ -60,8 +62,8 @@ if (PC) {
   const WANT = {
     File: 'Open, Files on this device | Save, Save as, Export, Flatten into a copy, Text to Word | Back up or restore | Settings',
     Edit: 'Undo, Redo | Cut, Copy, Paste, Paste in place, Duplicate, Delete | Select all | Line up, Group, Ungroup, Order',
-    View: 'Fit page, Fit width, Actual size, Zoom in, Zoom out | Files, Sheets, Layers, Symbols, Properties, Measurements, Find, Markups table | Overlay, Links on this sheet, Snaps, Level and upright | Dark mode',
-    Document: 'Next sheet, Previous sheet, First sheet, Last sheet | Turn clockwise, Turn anticlockwise, Blank page, Add a PDF, Pull out pages, Delete page | Overlay another PDF, What changed, Bring markups to a new revision, Go on checking',
+    View: `Fit page, Fit width, Actual size, Zoom in, Zoom out | Files, Sheets, Layers, Symbols, Properties, Measurements, Find, Markups table | ${LAID('Overlay')}Links on this sheet, Snaps, Level and upright | Dark mode`,
+    Document: `Next sheet, Previous sheet, First sheet, Last sheet | Turn clockwise, Turn anticlockwise, Blank page, Add a PDF, Pull out pages, Delete page | ${LAID('Overlay another PDF')}What changed, Bring markups to a new revision, Go on checking`,
     Markup: 'Select, Lasso | Text, Highlight, Pen, Eraser, Cloud, Cloud+, Callout, Symbols, Image, Snapshot | Line, Arrow, Polyline, Box, Ellipse, Polygon | Signature, Pin | Markups table, Add legend, Excel, Site report',
     Measure: 'Run, Area, Length, Count, To scale | Drawing scale, Measure something known, Check every sheet | Snaps',
     Help: `Keyboard shortcuts | Redline ${app.version}`,
@@ -104,6 +106,12 @@ if (PC) {
   // The cursor stays where it was when the mouse is used.
   await hand.key('Ctrl+F'); await until(() => at().type === 'search'); { const field = at(); await drop('Edit'); await hand.key('Esc'); ok(at() === field, `a menu gives the cursor back to a field (${names()})`); } clear();
 }
+
+// ---- what is not in this version is not offered ---------------------------------------------------------------------------------------
+{ const strip = $$('#side button').filter(seen).map(b => b.getAttribute('aria-label')), more = app.ui.moreEntries().filter(e => !e.when || e.when()).map(e => (typeof e.title === 'function' ? e.title() : e.title)), key = app.keys.list.some(d => /overlay/i.test(d[2]));
+  if (app.overlay.missing) ok(!strip.includes('Overlay') && !$$('#side .sep').some(seen) && !more.some(t => /overlay/i.test(t)) && !key, `no button, row or key for an overlay while there is none (${strip.join(', ')})`);
+  else ok((PHONE || strip.includes('Overlay')) && more.includes('Overlay another PDF'), 'the overlay has its button and its row');
+  ok(more.some(t => /Compare|What changed/.test(t)), 'what changed between two revisions is there'); }
 
 // ---- a key and its row do the same --------------------------------------------------------------------------------------------------
 const calls = [], spied = [];
@@ -237,7 +245,8 @@ const ONSHEET = 'Paste here | Text here, Cloud+ here, Callout here, Pin here | M
   await go(DIM, 'Calibrate from this'); await until(() => app.ui.boxOpen()); ok(!!title(), `Calibrate from this: ${title()}`); clear();
   { const n = app.markups.length, had = M(COUNT).pts.length; await go(COUNT, 'Add more'); T.tap(1020, 560); ok(app.markups.length === n && M(COUNT).pts.length === had + 1, 'Add more: the next press adds to this count'); clear(); app.undo(); answer = 'Downlights'; await go(COUNT, 'Name'); ok(M(COUNT).label === 'Downlights', `Name (${M(COUNT).label})`); answer = null; }
   { M(CLOUD).color = '#1d4ed8'; M(CLOUD).width = 5; app.changed(); answer = 'Blue cloud'; const was = clone(app.prefs.tools.cloud); await go(CLOUD, 'Save as my own tool'); const f = (app.prefs.favourites || []).slice(-1)[0]; answer = null;
-    ok(f && f.name === 'Blue cloud' && f.tool === 'cloud' && f.style.color === '#1d4ed8' && f.style.width === 5 / M(CLOUD).k && f.style.shape === 'box' && JSON.stringify(app.prefs.tools.cloud) === JSON.stringify(was), `Save as my own tool: its colours and sizes, those of the tool in hand stay (${f && JSON.stringify(f.style)})`); app.kit.favourite((app.prefs.favourites || []).length - 1); T.drag(1300, 800, 1500, 950); { const m = app.markups[app.markups.length - 1]; ok(m.type === 'cloud' && m.id !== CLOUD && m.color === '#1d4ed8' && m.width === 5, 'taken, it draws the same again'); app.undo(); } app.prefs.tools.cloud = was; app.prefs.favourites = []; app.savePrefs(); clear(); }
+    ok(f && f.name === 'Blue cloud' && f.tool === 'cloud' && f.style.color === '#1d4ed8' && f.style.width === 5 / M(CLOUD).k && f.style.shape === 'box' && JSON.stringify(app.prefs.tools.cloud) === JSON.stringify(was), `Save as my own tool: its colours and sizes, those of the tool in hand stay (${f && JSON.stringify(f.style)})`);
+    { const like = []; for (const id of [null, RECT, CLOUD]) { app.select(id); like.push(JSON.stringify(app.kit.styleOf(M(CLOUD)))); } ok(f && like.every(s => s === JSON.stringify(f.style)), `app.kit.styleOf gives the same, whatever is picked (${[...new Set(like)].join(' or ')})`); app.select(null); } app.kit.favourite((app.prefs.favourites || []).length - 1); T.drag(1300, 800, 1500, 950); { const m = app.markups[app.markups.length - 1]; ok(m.type === 'cloud' && m.id !== CLOUD && m.color === '#1d4ed8' && m.width === 5, 'taken, it draws the same again'); app.undo(); } app.prefs.tools.cloud = was; app.prefs.favourites = []; app.savePrefs(); clear(); }
   { // Of each kind, whatever its bar offers: saved, taken and drawn again it is the same.
     const { PROPS } = await import('/js/props.js'), was = clone(app.prefs.tools), marks = app.markups, other = { color: '#1d4ed8', textColor: '#0a7d34', width: 5, opacity: 0.6, fill: '#ffe08a', fillOpacity: 0.4, dash: 'dash', fontSize: 22, border: true, bold: true, talign: 'center' }, not = []; answer = 'Mine';
     const draw = async t => { app.setTool(t); if (['polygon', 'path', 'area'].includes(t)) { T.tap(300, 300); T.tap(900, 300); T.tap(900, 900); app.tools.polyDone(); } else if (t === 'text' || t === 'callout') { app.tools.startAt(t, { x: 900, y: 800 }); $('editor').value = 'Words'; $('editor').dispatchEvent(new Event('input')); app.commitEdit(); } else T.drag(300, 300, 900, 700); await T.wait(20); if (app.ui.boxOpen()) app.ui.closeSheet(); return app.markups[app.markups.length - 1]; };
@@ -365,7 +374,7 @@ if (app.ui.docks()) {
     ['Drawing scale', [strip('Measurements'), pcRow('Measure', 'Drawing scale')], [strip('Measurements'), () => more('Drawing scale')], [() => more('Drawing scale')], panel('measure')],
     ['Compare with another revision', [pcRow('Document', 'What changed')], [() => more('Compare with another revision')], [() => more('Compare with another revision')], () => compare.length + over.filter(m => m === 'changes').length > 0],
     ['Bring markups to a new revision', [pcRow('Document', 'Bring markups to a new revision')], [() => more('Bring markups to a new revision')], [() => more('Bring markups to a new revision')], () => back > 0],
-    ['Overlay another PDF', [pcRow('Document', 'Overlay another PDF')], [() => more('Overlay another PDF')], [() => more('Overlay another PDF')], () => over.includes('overlay')],
+    ...(app.overlay.missing ? [] : [['Overlay another PDF', [pcRow('Document', 'Overlay another PDF')], [() => more('Overlay another PDF')], [() => more('Overlay another PDF')], () => over.includes('overlay')]]),
     ['Text to Word', [pcRow('File', 'Text to Word')], [() => more('Text to Word')], [() => more('Text to Word')], () => words > 0],
     ['Back up or restore', [pcRow('File', 'Back up or restore')], [() => more('Back up or restore')], [() => more('Back up or restore')], () => app.ui.boxOpen()],
     ['Keyboard shortcuts', [pcRow('Help', 'Keyboard shortcuts'), byKey('F1')], [() => more('Keyboard shortcuts')], [() => more('Keyboard shortcuts')], box('Keyboard shortcuts')],

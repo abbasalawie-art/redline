@@ -546,17 +546,9 @@ function setShared(ms, key, value) {
   }
   app.changed();
 }
-app.propValue = key => {
-  if (key === 'sketchShape') key = 'shape';
-  if (picks.length > 1) {
-    // Several picked: the value they all share, or null when they differ.
-    const vals = app.picked().map(m => sharedValue(m, key)).filter(v => v !== undefined);
-    return vals.length && vals.every(v => v === vals[0]) ? vals[0] : null;
-  }
-  const m = app.selected();
-  if (key === 'dash') return (m ? m.dash : app.optionsOf(app.tool).dash) || 'solid';
-  if (!m && app.tool === 'stamp' && key === 'markColor') return app.kit.currentTint() || app.prefs.tools.stamp.markColor;
-  if (!m) return app.optionsOf(app.tool)[key] ?? null;
+/** One markup's value for an option, as the option is set: picked or not. */
+app.valueOf = (m, key) => {
+  if (key === 'dash') return m.dash || 'solid';
   if (key === 'width') return Math.round((m.width / m.k) * 100) / 100;
   if (key === 'fillOpacity') return m.fillOpacity ?? (m.type === 'area' ? 0.15 : 1);
   if (key === 'scale') return m.nw ? Math.round((m.rect.w / m.nw) * 100) / 100 : 1;
@@ -567,6 +559,19 @@ app.propValue = key => {
   if (key === 'size') return m.size ?? 1;
   if (key === 'tag') return m.tag !== false;
   return m[key] ?? null;
+};
+app.propValue = key => {
+  if (key === 'sketchShape') key = 'shape';
+  if (picks.length > 1) {
+    // Several picked: the value they all share, or null when they differ.
+    const vals = app.picked().map(m => sharedValue(m, key)).filter(v => v !== undefined);
+    return vals.length && vals.every(v => v === vals[0]) ? vals[0] : null;
+  }
+  const m = app.selected();
+  if (m) return app.valueOf(m, key);
+  if (key === 'dash') return app.optionsOf(app.tool).dash || 'solid';
+  if (app.tool === 'stamp' && key === 'markColor') return app.kit.currentTint() || app.prefs.tools.stamp.markColor;
+  return app.optionsOf(app.tool)[key] ?? null;
 };
 app.setProp = (key, value) => {
   if (key === 'sketchShape') key = 'shape';
