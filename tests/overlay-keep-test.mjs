@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import zlib from 'node:zlib';
 import * as L from '../app/vendor/pdf-lib/pdf-lib.esm.min.js';
-import { loadDoc } from '../app/js/pdf-export.js';
-import { matchSheets, follow, merge, doubt, plain, keysOf } from '../app/js/overlay-keep.js';
+import { loadDoc, importPdf } from '../app/js/pdf-export.js';
+import { matchSheets, follow, merge, doubt, plain, keysOf, forFile } from '../app/js/overlay-keep.js';
 import { matrixOf, apply, times } from '../app/js/overlay-fit.js';
 import { viewOf, addOverlayPages } from '../app/js/overlay-pdf.js';
 import { elec, arch } from './overlay-pair.js';
@@ -85,5 +85,45 @@ await test('in the exported file it lies where it lies on the screen, on any she
   const pdf = await read(await d.save()), m = [1, 0, 0, 1, 30, 20]; addOverlayPages(L, pdf, [{ index: 0, pale: 1, layers: [{ id: 'x', page: pdf.getPage(1), m, colour: null, fade: 1, name: 'x' }] }]);
   const list = pdf.getPage(1).node.lookup(N('Contents')).asArray().map(r => pdf.context.lookup(r)), text = Buffer.from(L.decodePDFRawStream(L.PDFRawStream.of(list.at(-1).dict, list.at(-1).getContents())).decode()).toString('latin1'), cm = /gs ([-\d. ]+) cm \/RedlineOver0/.exec(text)[1].split(' ').map(Number);
   const shown = times(viewOf(pdf.getPage(0)), cm), want = times(m, viewOf(pdf.getPage(2))); shown.forEach((v, i) => near(v, want[i], 0.001)); near(cm[0], 0.5, 1e-6, 'half as large in the points of the page');
+});
+
+// ---- there and back in a file
+const FLOOR = { page: 0, w: 1191, h: 842, W: 2384, H: 1684, turn: 0, s: 2, dx: -150, dy: 10, sure: 2, by: 'both' }, plan = await arch(L), laidOver = (more = {}) => ({ v: 1, at: 77, pale: 0.6, cur: 'a', layers: [{ id: 'a', name: 'Architect.pdf', key: 'over.plan', color: '#db2777', fade: 0.7, on: true, under: true, mpps: [0.07, 0.07], pages: { 1: { ...FLOOR }, 2: { ...FLOOR, page: 1 } }, ...more }] });
+const write = async (bytes, over, pdfs) => { const pdf = await read(bytes), srcs = {}; for (const [k, b] of Object.entries(pdfs)) srcs[k] = (await read(b)).getPages(); const sheets = pdf.getPages().map((_, index) => ({ index, layers: over.layers.filter(l => l.pages[index]).reverse() })).filter(x => x.layers.length); addOverlayPages(L, pdf, forFile(L, pdf, over, sheets, { pagesOf: k => (k === 'self' ? pdf.getPages() : srcs[k]), name: l => `Overlay: ${l.name}` })); return pdf.save(); };
+const count = async b => { const d = await read(b), o = d.catalog.lookup(N('OCProperties')); return { pages: d.getPageCount(), over: d.getPages().filter(p => p.node.get(N('RedlineOver'))).length, layers: o ? o.lookup(N('OCGs')).size() : 0 }; };
+const form = async (b, i, k = 0) => { const d = await read(b), f = d.getPage(i).node.Resources().lookup(N('XObject')).lookup(N(`RedlineOver${k}`)); return Buffer.from(L.decodePDFRawStream(f).decode()).toString('latin1'); };
+await test('in a file and out again it is the overlay it was', async () => {
+  const over = laidOver(), file = await write(base, over, { 'over.plan': plan }); assert.deepEqual(await count(file), { pages: 5, over: 2, layers: 1 });
+  const imp = await importPdf(L, file), got = imp.over; assert.deepEqual(await count(imp.baseBytes), { pages: 3, over: 0, layers: 0 }); assert.deepEqual(got.over, over, 'to the letter'); assert.deepEqual([got.changed, got.gone], [[], 0]);
+  assert.deepEqual(await count(await write(imp.baseBytes, got.over, { 'over.plan': plan })), { pages: 5, over: 2, layers: 1 }, 'saved again: once, not twice');
+  assert.equal((await importPdf(L, base)).over, undefined); assert.equal((await importPdf(L, imp.baseBytes)).over || null, null, 'without the choice the file has nothing of it');
+});
+await test('on a device that has not got its PDF it is made of what is in the file', async () => {
+  const file = await write(base, laidOver(), { 'over.plan': plan }), { over: { over, files }, baseBytes } = await importPdf(L, file), f = files.get('a'), own = await f.bytes(), d = await read(own); assert.deepEqual([f.pages, f.mpps, d.getPageCount()], [[0, 1], [0.07, 0.07], 2]);
+  const was = await read(plan); for (const i of [0, 1]) { assert.deepEqual(viewOf(d.getPage(i)), viewOf(was.getPage(i)), 'shown the same way'); }
+  assert.equal(own.length, (await (await importPdf(L, file)).over.files.get('a').bytes()).length); assert.deepEqual(Buffer.compare(Buffer.from(own), Buffer.from(await (await importPdf(L, file)).over.files.get('a').bytes())), 0, 'the same file each time, so it is stored once');
+  // There it is given on, and again, and comes home: never paler, never twice, and at home it is the one it was.
+  const there = { ...over, layers: over.layers.map(l => ({ ...l, key: 'over.made', was: { key: l.key, color: l.color, pages: f.pages }, color: null })) }, second = await write(baseBytes, there, { 'over.made': own }); assert.deepEqual(await count(second), { pages: 5, over: 2, layers: 1 }); assert.equal((await form(second, 2)).replace(/\s+/g, ' ').trim(), `${(await form(file, 2)).replace(/\s+/g, ' ').trim()}`, 'in the same colours');
+  assert.deepEqual((await importPdf(L, second)).over.over, laidOver(), 'home again');
+});
+await test('what another program does to the file in between', async () => {
+  const file = await write(base, laidOver(), { 'over.plan': plan }), came = async fn => { const d = await read(file); await fn(d); const imp = await importPdf(L, await d.save({ useObjectStreams: false })); return { ...imp.over, count: await count(imp.baseBytes) }; };
+  let g = await came(repack); assert.deepEqual([g.count, g.changed, g.over], [{ pages: 3, over: 0, layers: 0 }, [], laidOver()], 'packed anew');
+  // One that rewrites the numbers as well, in the sheet and in the page behind it alike.
+  const rewriteAll = d => { for (const p of d.getPages()) { const c = p.node.Contents(), list = c instanceof L.PDFArray ? c.asArray().map(r => d.context.lookup(r)) : [c], t = list.map(x => Buffer.from(L.decodePDFRawStream(x).decode()).toString('latin1')).join('\n').replace(/(\d+\.\d+)(?= )/g, v => String(Number(v))); p.node.set(N('Contents'), d.context.register(d.context.flateStream(t.replace(/(\d) (?=re\b|l\b|m\b)/g, '$1.0 ')))); } };
+  g = await came(rewriteAll); assert.deepEqual([g.changed, g.over.layers[0].pages[1].check], [[], undefined], 'rewritten to save space'); g = await came(d => { rewriteAll(d); wall(1)(d); }); assert.deepEqual([g.changed, g.count.pages], [[1], 3], 'and something drawn into it');
+  const less = d => { rewriteAll(d); const p = d.getPage(1), c = p.node.Contents(), t = Buffer.from(L.decodePDFRawStream(L.PDFRawStream.of(c.dict, c.getContents())).decode()).toString('latin1'), i = t.lastIndexOf('BT'); p.node.set(N('Contents'), d.context.register(d.context.flateStream(t.slice(0, i) + t.slice(t.indexOf('ET', i) + 2)))); };
+  g = await came(less); assert.deepEqual([g.changed, g.count.pages], [[1], 3], 'or one word taken out of it');
+  g = await came(wall(1)); assert.deepEqual([g.changed, g.over.layers[0].pages[1].check, g.over.layers[0].pages[2].check, g.count.pages], [[1], 'sheet', undefined, 3], 'something drawn into a sheet');
+  g = await came(d => d.insertPage(1, [300, 300])); assert.deepEqual([g.changed, Object.keys(g.over.layers[0].pages), g.count.pages], [[], ['2', '3'], 4], 'a page put in');
+  g = await came(async d => { const [p] = await d.copyPages(d, [1]); d.addPage(p); d.removePage(1); }); assert.deepEqual([g.changed, Object.keys(g.over.layers[0].pages), g.count], [[], ['1', '2'], { pages: 3, over: 0, layers: 0 }], 'a sheet moved away from its page');
+  g = await came(d => d.getPage(1).setRotation(L.degrees(90))); const p = g.over.layers[0].pages[1], q = apply(matrixOf(p, p.w, p.h), { x: 100, y: 50 }); near(q.x, 1684 - 110, 1e-6); near(q.y, 50, 1e-6); assert.equal(p.check, undefined);
+  g = await came(d => d.removePage(1)); assert.deepEqual([Object.keys(g.over.layers[0].pages), g.count], [['2'], { pages: 3, over: 1, layers: 1 }], 'its sheet taken out: that page is all there is of it, and stays');
+});
+await test('a sheet of the set over another, hidden ones, and two over one', async () => {
+  const over = { v: 1, at: 5, pale: 1, cur: 'b', layers: [{ id: 'b', name: 'Next.pdf', key: 'over.next', color: null, fade: 1, on: false, under: false, mpps: null, pages: { 1: { ...FLOOR, dx: -194, dy: -18 } } }, ...laidOver().layers, { id: 's', name: 'E102', key: 'self', color: '#16a34a', fade: 0.8, on: true, under: true, mpps: null, pages: { 1: { page: 2, w: 2384, h: 1684, W: 2384, H: 1684, turn: 0, s: 1, dx: 0, dy: 0, sure: 2, by: 'both' } } }] };
+  const file = await write(base, over, { 'over.plan': plan, 'over.next': await arch(L, { changed: true, move: [22, -14] }) }), d = await read(file), off = d.catalog.lookup(N('OCProperties')).lookup(N('D')).lookup(N('OFF')); assert.equal(off.size(), 1, 'the hidden one is a layer that is switched off'); assert.equal(d.getPageCount(), 5);
+  const got = (await importPdf(L, file)).over.over, tidy = o => ({ ...o, layers: o.layers.map(l => ({ ...l, mpps: null })) }); assert.deepEqual(tidy(got), tidy(over), 'all three, in their order');
+  const put = await read(file); put.insertPage(0, [300, 300]); assert.equal((await importPdf(L, await put.save())).over.over.layers.find(l => l.id === 's').pages[2].page, 3, 'the other sheet has moved as well');
 });
 console.log(`${n} checks, all good`);

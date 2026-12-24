@@ -111,7 +111,7 @@ export function initFiles(app) {
       if ((!handle || pick === 1) && !(handle = await askWhere(doc))) return;
       if (left(doc)) return;
       app.ui.busy('Saving…');
-      const was = doc.changedAt, bytes = await app.buildPdf({});
+      const was = doc.changedAt, bytes = await app.overlay.toFile();
       if (left(doc)) return;
       // A large drawing takes seconds to build. Revu, or a colleague, may have saved the file in them.
       const then = pick === 0 && now && await handle.getFile().catch(() => null);

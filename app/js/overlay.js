@@ -7,7 +7,9 @@
 // `sure`, `by` and `votes` for the words beside it, and `check` once it has to be lined up again: the sheet has changed since. What was being lined up
 // when another sheet or drawing came into view is in the layer's `next` ({ sheet: page }) and goes on there by itself; `left`: every sheet it lay on has
 // gone. `out` are the layers that were taken off, `at` is when any of it last changed. The PDFs themselves are in the files store under "over.<sum>"; the
-// key 'self' is another sheet of the same set. The pictures are made in overlay-draw.js, the maths is in overlay-fit.js, lining up by hand in
+// key 'self' is another sheet of the same set. A layer that came in with an exported PDF, on a device that has not got the overlay's own PDF, has one made of
+// what was in that file, in the colours it had there; `was` is what it is where it came from. `filed`: the file of this drawing has the overlays in it, and
+// Save puts them in again. The pictures are made in overlay-draw.js, the maths is in overlay-fit.js, lining up by hand in
 // overlay-hand.js, the page in an exported PDF in overlay-pdf.js; what becomes of it all when the drawing gets other pages in overlay-keep.js.
 import { icon } from './icons.js';
 import { COLORS } from './tooldefs.js';
@@ -16,7 +18,7 @@ import { FORMS_ON_TOP } from './viewer.js';
 import { lineUpPages, pictureOf, matrixOf, times, invert, settleIn } from './overlay-fit.js';
 import { createPictures } from './overlay-draw.js';
 import { createHand } from './overlay-hand.js';
-import { follow, doubt, merge, plain, keysOf } from './overlay-keep.js';
+import { follow, doubt, merge, plain, keysOf, forFile } from './overlay-keep.js';
 import { readScales } from './scales.js';
 import { newId } from './tools.js';
 import * as store from './store.js';
@@ -206,7 +208,7 @@ export function initOverlay(app) {
       const src = { name, key, pdf: await pdfs.get(key), mpps: await scalesOf(bytes, locks.get(key)), mode };
       if (!still()) return later();
       if (instead) {
-        Object.assign(instead, { name, key, mpps: src.mpps }); delete instead.lost;
+        Object.assign(instead, { name, key, mpps: src.mpps }); delete instead.lost; delete instead.was;
         app.ui.busy(null); changed(); await pics.draw(instead);
         return;
       }
@@ -545,18 +547,42 @@ export function initOverlay(app) {
   }
 
   // ---- in the PDF --------------------------------------------------------------------------------------
-  /** The sheets that have something laid over them, for the export: { index, layers }, the lowest first. */
-  const laid = () => Array.from({ length: app.doc ? app.doc.pageCount : 0 }, (_, index) => ({ index, layers: layers().filter(l => l.on && !l.lost && placeOf(l, index) && !pending(l, index)).reverse() })).filter(s => s.layers.length);
+  /** The sheets that have something laid over them, for the export: { index, layers }, the lowest first. `every`: what is hidden now as well. */
+  const laid = (every = false) => Array.from({ length: app.doc ? app.doc.pageCount : 0 }, (_, index) => ({ index, layers: layers().filter(l => (l.on || every) && !l.lost && placeOf(l, index) && !pending(l, index)).reverse() })).filter(s => s.layers.length);
   /** The drawing with its markups, and behind each sheet that has overlays the same sheet with them. */
-  async function build() {
-    const { addOverlayPages } = await import('./overlay-pdf.js'), L = app.PDFLib, pdf = await loadDoc(L, await app.buildPdf({ flatten: false })), srcs = new Map(), sheets = laid();
+  async function build(sheets = laid()) {
+    const { addOverlayPages } = await import('./overlay-pdf.js'), L = app.PDFLib, { doc } = app, over = JSON.parse(JSON.stringify(state())), pdf = await loadDoc(L, await app.buildPdf({ flatten: false })), srcs = new Map();
     for (const l of new Set(sheets.flatMap(s => s.layers))) if (!srcs.has(l.key)) {
       const buf = l.key === 'self' ? null : await store.loadFile(l.key);
       srcs.set(l.key, l.key === 'self' ? pdf.getPages() : buf ? (await loadDoc(L, new Uint8Array(buf), locks.get(l.key))).getPages() : []);
     }
-    const { left, to } = addOverlayPages(L, pdf, sheets.map(s => ({ index: s.index, pale: state().pale ?? 1, layers: s.layers.filter(l => srcs.get(l.key)[placeOf(l, s.index).page]).map(l => { const at = placeOf(l, s.index); return { id: l.id, page: srcs.get(l.key)[at.page], m: matrix(at), colour: l.color, fade: l.fade, name: `Overlay: ${short(l.name)}` }; }) })));
-    await app.sheets.carryLabels(pdf, to);          // a sheet keeps its number
+    const { left, to } = addOverlayPages(L, pdf, forFile(L, pdf, over, sheets, { pagesOf: key => srcs.get(key), name: l => `Overlay: ${short(l.name)}` }));
+    if (app.doc === doc) await app.sheets.carryLabels(pdf, to);          // a sheet keeps its number
     return { bytes: await pdf.save(), left };
+  }
+  /** What Save writes. A file that came with the overlays in it keeps them: they would be gone for everybody else who opens it. */
+  async function toFile() {
+    const sheets = state() && state().filed ? laid(true) : [];
+    return sheets.length ? (await build(sheets)).bytes : app.buildPdf({});
+  }
+  /**
+   * The overlays that a file had in it (`over` of importPdf), for the drawing it becomes; `had`: what lies over that already. Where this device has the PDF of
+   * one it is laid on from that; else from what was in the file. Gives { over, changed, gone, done }: done once the drawing is stored.
+   */
+  async function fromFile({ over: came, files, changed, gone }, had = null) {
+    const done = [];
+    for (const l of came.layers) {
+      if (l.key === 'self') continue;
+      done.push(await expect([l.key]));
+      if (await store.hasFile(l.key)) continue;
+      const { pages, mpps, bytes } = files.get(l.id), b = await bytes(), key = `over.${app.sumOf(b)}`, was = { key: l.key, color: l.color, pages };
+      done.push(await expect([key]));
+      if (!(await store.hasFile(key))) await store.saveFile(key, b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
+      for (const at of Object.values(l.pages)) at.page = pages.indexOf(at.page);
+      Object.assign(l, { key, was, color: null, mpps });
+    }
+    const over = merge(had, came), odd = new Set(over.layers.flatMap(l => Object.entries(l.pages).filter(([, at]) => at.check).map(([i]) => Number(i))));
+    return { over: { ...over, filed: true }, changed: changed.filter(i => odd.has(i)), gone, done: () => done.forEach(f => f()) };
   }
   async function exportWith() {
     if (!app.doc.writable) return app.ui.exportSheet();
@@ -608,6 +634,8 @@ export function initOverlay(app) {
       return await follow(L, over, await loadDoc(L, old, passwords[0]), await loadDoc(L, now, passwords[1]), { hints, pause: () => new Promise(r => setTimeout(r)) });
     } catch (e) { console.warn('the sheets could not be compared', e); return { over: doubt(over), changed: [], gone: 0, unsure: true }; }
   }
+  /** Files are on their way in that no stored drawing names yet: they are held. Gives what ends that. */
+  async function expect(keys) { for (const key of keys) coming.add(key); await tend(); return () => { for (const key of keys) coming.delete(key); tend(); }; }
   const listed = names => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
   /** What `along` has found, for the message about the drawing that is in view now: { text, act }, or null if all lies as it did. */
   function tell(got) {
@@ -651,7 +679,7 @@ export function initOverlay(app) {
     step(op) { const [back, text] = act(op); if (text) app.ui.toast(text); return back; },
     along, tell, merge,
     /** These files are on their way into the store with something that names them: nobody clears them up until what this gives is called. */
-    async expect(keys) { for (const key of keys) coming.add(key); await tend(); return () => { for (const key of keys) coming.delete(key); tend(); }; },
+    expect, toFile, fromFile,
     get on() { return !off() && layers().some(l => l.on); },
     // For the tests, and for the backup.
     add, put, fitOn, setMode, remove, build, hand, pics, layers, placeOf, matrixOf: l => matrix(placeOf(l)), pdfOf, state,

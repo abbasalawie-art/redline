@@ -859,7 +859,7 @@ app.openBytes = (name, bytes, { handle = null, modified = 0, behind = false, qui
   app.ui.busy(says);
   const sum = sumOf(bytes);
   const probe = { password: undefined };
-  let pdf = null;
+  let pdf = null, came = null;
   try {
     // What is on screen may have changed a moment ago: put it on record first, so the check below sees it.
     const all = await saveNow(), only = all ? [] : [app, ...aside.values()].filter(r => r.doc && !r.kept).map(metaOf);          // those that are nowhere but in memory
@@ -921,8 +921,11 @@ app.openBytes = (name, bytes, { handle = null, modified = 0, behind = false, qui
       meta.scale = { ...meta.scale, settled: Object.fromEntries(answers.map(([i, a], k) => [moved ? to[k] : i, a])) };
     }
     // What lay over the copy that was here lies over this one: in the same place where the sheet is the same, to be lined up again where it is not.
-    const laid = before && before.over ? await app.overlay.along(before.over, () => pagesOf(before.id), imp.baseBytes, { passwords: [before.password || probe.password, probe.password] }) : null;
-    if (laid) meta.over = laid.over;
+    let laid = before && before.over ? await app.overlay.along(before.over, () => pagesOf(before.id), imp.baseBytes, { passwords: [before.password || probe.password, probe.password] }) : null;
+    // A file with the overlay in it: it is one here too, not a page of the drawing.
+    came = imp.over ? await app.overlay.fromFile(imp.over, laid && laid.over).catch(e => { console.warn('the overlay in the file', e); return null; }) : null;
+    if (laid) { meta.over = laid.over; delete meta.over.filed; }
+    if (came) { meta.over = came.over; laid = { over: came.over, changed: [...new Set([...(laid ? laid.changed : []), ...came.changed])].sort((a, b) => a - b), gone: (laid ? laid.gone : 0) + came.gone, unsure: !!laid && laid.unsure }; }
     meta.vps = imp.vps;
     meta.lost = imp.lost;
     // Markups made in Revu (or anywhere else): editable here, and left exactly as they are in the file until changed.
@@ -938,7 +941,7 @@ app.openBytes = (name, bytes, { handle = null, modified = 0, behind = false, qui
     const word = !imp.writable ? ['View only', 'Redline can show this PDF but cannot write markups into it. Re-save it from Revu, or print it to a new PDF, to mark it up.']
       : imp.secured ? ['This PDF is locked by its author', 'Whoever made it set it to block changes. Redline can still add your markups, but the copy you export will not carry that lock. Only go ahead if you are allowed to mark up this drawing.'] : null;
     if (behind) await putBehind({ ...meta, fileTime: handle ? modified : null }, imp.baseBytes, pdf, { instead, word, laid });
-    else { await showDoc(meta, imp.baseBytes, pdf, { instead }); saveNow(); }
+    else { await showDoc(meta, imp.baseBytes, pdf, { instead }); if (came) await saveNow(); else saveNow(); }
     if (instead && !aside.has(instead)) { await store.removeDoc(instead).catch(() => {}); assets.sweep(); }
     if (behind) return;
     const over = app.overlay.tell(laid);
@@ -952,7 +955,7 @@ app.openBytes = (name, bytes, { handle = null, modified = 0, behind = false, qui
     console.error(e);
     if (!quiet) app.ui.alert('That file would not open', e && e.name === 'PasswordException' ? 'A password is needed to open it.' : 'It may not be a PDF, or it may be damaged.');
     return false;
-  } finally { app.ui.busy(null); }
+  } finally { if (came) came.done(); app.ui.busy(null); }
 });
 
 /** The pages of a drawing that is here, as they are stored, or in memory if there was no room for them. */
@@ -1209,7 +1212,7 @@ app.buildPdf = async ({ flatten = false, photoPages = true, markups = app.markup
   });
 };
 app.exportName = (suffix = 'markup', ext = 'pdf') => {
-  const base = app.doc.name.replace(/\.pdf$/i, '').replace(/ \((markup|flattened|report|text|pages)\)$/i, '');
+  const base = app.doc.name.replace(/\.pdf$/i, '').replace(/ \((markup|flattened|report|text|pages|with overlay)\)$/i, '');
   return `${base} (${suffix}).${ext}`;
 };
 

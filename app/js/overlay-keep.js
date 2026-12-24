@@ -2,9 +2,11 @@
 // backup brings one. A sheet that is the same keeps its overlay where it lay; one that has changed keeps it too, with a note that it has to be lined up
 // again (`check` at its place); of one that has gone the overlay stays in the list. And how two sets of overlays of one drawing become one.
 //
+// And there and back in a file: `forFile` gives what overlay-pdf.js puts into an exported PDF, with a note at each page of how it all lay; `inFile` reads it.
+//
 // "The same" is what a sheet draws, not how its file is written: other programs pack the streams anew, number the objects anew, put q and Q round the whole.
 import { times, invert, matrixOf } from './overlay-fit.js';
-import { rewrite, viewOf, unitOf } from './overlay-pdf.js';
+import { rewrite, viewOf, unitOf, OVER_KEY } from './overlay-pdf.js';
 import { shownBox } from './foreign.js';
 
 const SPACE = new Uint8Array(256);
@@ -44,7 +46,8 @@ function take(s, b) {
 /** What the pages of a PDF draw, each as a short sum. */
 function reader(L, pdf) {
   const N = L.PDFName.of, ctx = pdf.context, pages = pdf.getPages(), had = new Map(), forms = new Map();
-  const drawn = (b, res, deep) => { const s = sum(), list = res && res.lookup(N('XObject')); for (const name of take(s, b)) { const o = list instanceof L.PDFDict ? list.lookup(L.PDFName.of(name.replace(/#([0-9a-f]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))))) : null; s.text(o && o.dict && deep < 12 ? `${name} ${of(o, res, deep)}` : name); } return s.value; };
+  const called = (res, name) => { const list = res && res.lookup(N('XObject')); return list instanceof L.PDFDict ? list.lookup(L.PDFName.of(name.replace(/#([0-9a-f]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))))) : null; };
+  const drawn = (b, res, deep) => { const s = sum(); for (const name of take(s, b)) { const o = called(res, name); s.text(o && o.dict && deep < 12 ? `${name} ${of(o, res, deep)}` : name); } return s.value; };
   function of(o, res, deep) {
     if (forms.has(o)) return forms.get(o);
     forms.set(o, 'itself');
@@ -60,11 +63,16 @@ function reader(L, pdf) {
     return value;
   }
   const content = i => contentOf(L, ctx, pages[i].node.Contents());
+  /** Its strokes and words in their order, each as a number. */
+  const strokes = i => { const all = []; try { const b = content(i); rewrite(b, (op, args, from, to) => { if (op !== 'q' && op !== 'Q') { const s = sum(); s.all(b.subarray(from, to)); all.push(s.number); } return null; }); } catch { /* it cannot be read */ } return all; };
   return {
     n: pages.length,
     sum(i) { if (!had.has(i)) { let v; try { v = drawn(content(i), pages[i].node.Resources(), 0); } catch { v = null; } had.set(i, v); } return had.get(i); },
     /** Its strokes and words, each as a number: those with the smallest numbers, which are the same ones on two sheets that have them. */
-    pieces(i) { const all = new Set(); try { const b = content(i); rewrite(b, (op, args, from, to) => { if (op !== 'q' && op !== 'Q') { const s = sum(); s.all(b.subarray(from, to)); all.add(s.number); } return null; }); } catch { /* it cannot be read */ } return [...all].sort((x, y) => x - y).slice(0, SAMPLE); },
+    pieces(i) { return [...new Set(strokes(i))].sort((x, y) => x - y).slice(0, SAMPLE); },
+    strokes,
+    /** The pictures and forms it draws, by name, each as a sum. */
+    pictures(i) { const res = pages[i].node.Resources(); return new Map([...take(sum(), content(i))].map(name => { const o = called(res, name); return [name, o && o.dict ? of(o, res, 0) : '']; })); },
     /** PDF space → the page as displayed, and its size there. */
     shape(i) { const p = pages[i], box = shownBox(p), k = unitOf(p), on = p.getRotation().angle % 180 !== 0; return { view: viewOf(p), w: (on ? box.height : box.width) * k, h: (on ? box.width : box.height) * k }; },
   };
@@ -120,6 +128,8 @@ export const keysOf = over => ((over && over.layers) || []).map(l => l.key).filt
 /** A layer as it is kept: without what is only so while it is on the screen. */
 export const plain = l => { const { busy, fitting, lost, ...kept } = l; return JSON.parse(JSON.stringify(kept)); };
 const copyOf = over => ({ ...JSON.parse(JSON.stringify({ ...over, layers: undefined })), layers: over.layers.map(plain) });
+/** A place on a sheet that is shown in another way than when it was laid on: turned, cropped. `move`: from how it was shown to how it is. */
+function moved(at, move, w, h) { const put = { ...at, W: w, H: h, m: times(move, matrixOf(at, at.w, at.h)) }; for (const k of ['turn', 's', 'dx', 'dy']) delete put[k]; return put; }
 /** The sheets something lies on, and those of the set that lie over another. */
 const sheetsOf = over => new Set(over.layers.flatMap(l => [...Object.keys(l.pages || {}), ...Object.keys(l.next || {}), ...(l.key === 'self' ? [...Object.values(l.pages || {}).map(at => at.page), ...Object.values(l.next || {})] : [])]).map(Number));
 
@@ -170,4 +180,110 @@ export function merge(a, b) {
   const layers = [...n.layers.map(l => { const x = old.get(l.id); return x && x.key === l.key ? { ...l, pages: { ...x.pages, ...l.pages } } : l; }), ...o.layers.filter(l => !ids.has(l.id) && !off.has(l.id))];
   const all = new Set(layers.map(l => l.id)), out = [...new Set([...(o.out || []), ...(n.out || [])])].filter(id => !all.has(id)).slice(-60);
   return copyOf({ ...n, cur: all.has(n.cur) ? n.cur : layers.length ? layers[0].id : null, layers, ...(out.length ? { out } : {}) });
+}
+
+// ---- in a file ---------------------------------------------------------------------------------------
+/**
+ * What `addOverlayPages` puts into the file. sheets: [{ index, layers }], the lowest layer first; pagesOf(key): the pages of that PDF as pdf-lib has them;
+ * name(layer): what the layer is called in the file. Each page gets a note of what lies how on it, so that the overlay is one again when Redline opens the file.
+ * A layer that came out of a file itself (`was`) goes back as what it was before: its own PDF is on another device.
+ */
+export function forFile(L, pdf, over, sheets, { pagesOf, name = l => l.name }) {
+  const r = reader(L, pdf);
+  return sheets.map(({ index, layers }) => {
+    const list = layers.map(l => ({ l, at: l.pages[index], page: pagesOf(l.key)[l.pages[index].page] })).filter(x => x.page);
+    const told = list.map(({ l, at, page }) => {
+      const w = l.was, box = page.getCropBox();
+      return { id: l.id, n: over.layers.findIndex(x => x.id === l.id), name: l.name, key: w ? w.key : l.key, color: l.color ?? (w ? w.color : null), fade: l.fade, on: l.on, under: l.under, mpp: (l.mpps || [])[at.page] || null,
+        at: { ...at, page: w ? w.pages[at.page] : at.page }, rot: page.getRotation().angle, unit: unitOf(page), box: [box.x, box.y, box.width, box.height], ...(l.key === 'self' ? { sum: r.sum(at.page) } : {}) };
+    });
+    return { index, pale: over.pale ?? 1, layers: list.map(({ l, at, page }) => ({ id: l.id, page, m: matrixOf(at, at.w, at.h), colour: l.color, fade: l.fade, hidden: !l.on || !!over.off, name: name(l) })),
+      note: { v: 1, at: over.at || 0, pale: over.pale ?? 1, off: !!over.off, cur: over.cur, sum: r.sum(index), view: r.shape(index).view, layers: told } };
+  }).filter(s => s.layers.length);
+}
+
+/** A PDF of its own from the pages of one overlay as they are in the file. `parts`: [{ form, box, rot, unit }]. */
+async function rebuilt(L, from, parts) {
+  const N = L.PDFName.of, d = await L.PDFDocument.create({ updateMetadata: false }), ctx = d.context, copier = L.PDFObjectCopier.for(from.context, ctx);
+  for (const { form, rot, unit } of parts) {
+    const box = form.dict.lookup(N('BBox')).asArray().map(v => from.context.lookup(v).asNumber()), page = d.addPage([box[2] - box[0], box[3] - box[1]]), packed = {};
+    for (const k of ['Filter', 'DecodeParms']) { const v = form.dict.get(N(k)); if (v) packed[k] = copier.copy(v); }
+    for (const k of ['MediaBox', 'CropBox']) page.node.set(N(k), ctx.obj(box));
+    page.node.set(N('Contents'), ctx.register(L.PDFRawStream.of(ctx.obj({ ...packed, Length: form.contents.length }), form.contents)));
+    for (const k of ['Resources', 'Group']) { const v = form.dict.get(N(k)); if (v) page.node.set(N(k), copier.copy(v)); }
+    if (rot) page.setRotation(L.degrees(rot));
+    if (unit !== 1) page.node.set(N('UserUnit'), ctx.obj(unit));
+  }
+  return d;
+}
+
+/**
+ * The overlays in a file that Redline wrote, to be called before the pages with them are taken off. Null if there are none, else
+ *   { stay, over(number) }    stay: the pages that have to stay in, because the sheet they belong to is not in this file: they are all there is of it
+ * and over(number), with number(page) = the number of a sheet from now on, gives { over, files, changed, gone }: over as in app.doc.over; files: layer → { pages, mpps,
+ * bytes() }, a PDF made of what is in the file, for a device that has not got the overlay's own; changed: the sheets that have changed since it was laid on.
+ * Markups somebody has put on such a page belong to the sheet: they go there.
+ */
+export async function inFile(L, pdf) {
+  const N = L.PDFName.of, all = pdf.getPages(), mine = new Set(all.filter(p => p.node.get(N(OVER_KEY))));
+  if (!mine.size) return null;
+  const r = reader(L, pdf), stay = new Set(), notes = [], parts = new Map(), sheets = all.map((_, i) => i).filter(i => !mine.has(all[i]));
+  const find = (sum, first) => (sum ? (first >= 0 && r.sum(first) === sum ? first : sheets.find(i => r.sum(i) === sum) ?? -1) : -1);
+  for (const p of mine) {
+    const i = all.indexOf(p); let note = null, before = i;
+    try { const v = p.node.lookup(N(OVER_KEY)); if (v.decodeText) note = JSON.parse(v.decodeText()); if (note && !(note.v === 1 && Array.isArray(note.layers))) note = null; } catch { note = null; }
+    do before--; while (before >= 0 && mine.has(all[before]));
+    const res = p.node.Resources(), forms = res && res.lookup(N('XObject')), names = forms instanceof L.PDFDict ? forms.keys().filter(k => /^\/Redline(Over|M)\d/.test(String(k))).length : 0;
+    let on = find(note && note.sum, before), same = on >= 0;          // its sheet: the one that draws the same
+    if (!same && before >= 0) {
+      // Else the one before it, if a good part of what the two draw is the same. Of this page without what `addOverlayPages` has put at its end.
+      const a = r.strokes(before), all = r.strokes(i), added = note ? note.added || 0 : 5 * names, b = all.slice(0, Math.max(0, all.length - added)), A = new Set(a), B = new Set(b), both = [...A].filter(v => B.has(v)).length;
+      if (both >= (A.size + B.size - both) * 0.4) on = before;
+      // Rewritten by a program that saves space, both in the same way: what is on this page is still what the sheet draws.
+      if (note && on >= 0 && a.length === b.length && a.every((v, k) => v === b[k])) { const p1 = r.pictures(before), p2 = r.pictures(i); same = [...p1].every(([k, v]) => p2.get(k) === v); }
+    }
+    if (on < 0) { stay.add(p); continue; }
+    const sheet = all[on], drawn = p.node.Annots();
+    if (drawn && drawn.size()) {
+      if (!sheet.node.Annots()) sheet.node.set(N('Annots'), pdf.context.obj([]));
+      for (const ref of drawn.asArray()) { sheet.node.Annots().push(ref); const a = pdf.context.lookup(ref); if (a instanceof L.PDFDict) a.set(N('P'), sheet.ref); }
+      p.node.delete(N('Annots'));
+    }
+    if (!note) continue;
+    note.layers.forEach((l, k) => {
+      const form = forms instanceof L.PDFDict ? forms.lookup(N(`${OVER_KEY}${k}`)) : null;
+      if (!l || !l.id || !l.at || !(form instanceof L.PDFRawStream)) return;
+      if (!parts.has(l.id)) parts.set(l.id, new Map());
+      if (l.key !== 'self' && !parts.get(l.id).has(l.at.page)) parts.get(l.id).set(l.at.page, { form, rot: l.rot || 0, unit: l.unit || 1, mpp: l.mpp || null });
+    });
+    notes.push({ note, on, same, layers: note.layers.filter(l => l && parts.has(l.id)) });
+  }
+  if (!notes.length) return { stay, over: () => null };
+  const files = new Map();
+  for (const [id, list] of parts) if (list.size) { const d = await rebuilt(L, pdf, [...list.values()]); files.set(id, { pages: [...list.keys()], mpps: [...list.values()].map(x => x.mpp), bytes: () => d.save() }); }
+  const lone = [...pdf.getPages()], self = new Map();          // what another sheet of the set was called then → the sheet it is now
+  for (const { layers } of notes) for (const l of layers) if (l.key === 'self') { const j = find(l.sum, l.at.page); if (j >= 0) self.set(l.sum, lone[j]); }
+  const shapes = notes.map(({ on }) => ({ page: all[on], ...r.shape(on) }));
+  return {
+    stay,
+    over(number) {
+      const by = new Map(), changed = new Set(), gone = new Set(), { at, pale, off, cur } = notes[0].note;
+      notes.forEach(({ note, same, layers }, k) => {
+        const sheet = shapes[k], index = number(sheet.page);
+        if (index < 0) return;
+        for (const l of layers) {
+          if (!by.has(l.id)) by.set(l.id, { n: l.n, layer: { id: l.id, name: l.name, key: l.key, color: l.color, fade: l.fade ?? 1, on: l.on !== false, under: l.under !== false, mpps: null, pages: {} } });
+          let put = { ...l.at };
+          if (l.key === 'self') { const from = self.get(l.sum), page = from ? number(from) : -1; if (page < 0) { gone.add(l.sum); continue; } put.page = page; } else { const { layer } = by.get(l.id); layer.mpps = layer.mpps || []; layer.mpps[l.at.page] = l.mpp || null; }
+          if (note.view && !equal(note.view, sheet.view)) put = moved(put, times(sheet.view, invert(note.view)), sheet.w, sheet.h);
+          if (!same) { put.check = 'sheet'; changed.add(index); }
+          by.get(l.id).layer.pages[index] = put;
+        }
+      });
+      const layers = [...by.values()].sort((a, b) => a.n - b.n).map(({ layer }) => (Object.keys(layer.pages).length ? layer : { ...layer, left: true }));
+      if (!layers.length) return null;
+      for (const l of layers) if (l.mpps) l.mpps = Array.from(l.mpps, v => v ?? null);
+      return { over: { v: 1, at, pale, ...(off ? { off } : {}), cur: layers.some(l => l.id === cur) ? cur : layers[0].id, layers }, files, changed: [...changed].sort((a, b) => a - b), gone: gone.size };
+    },
+  };
 }

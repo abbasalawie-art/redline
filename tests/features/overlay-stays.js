@@ -39,6 +39,9 @@ T.snaps(false);
 const undo = async () => { if (pc) await hand.key('Ctrl+Z'); else await press($('btn-undo')); await T.wait(80); }, redo = async () => { if (pc) await hand.key('Ctrl+Y'); else if ($('btn-redo').getClientRects().length) await press($('btn-redo')); else app.redo(); await T.wait(80); };
 /** Another window of the browser starts, on the same device: it clears up what no stored drawing uses. */
 const another = async fn => { const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;left:0;top:0;width:700px;height:500px;border:0;z-index:999'; f.src = '/'; document.body.append(f); const A = () => f.contentWindow && f.contentWindow.redline; try { await until(() => A() && A().overlay && A().ui && !A().booting, 15000); await T.wait(500); return fn ? await fn(A(), f) : null; } finally { f.remove(); } };
+/** What a PDF has of an overlay: its pages, those with an overlay, the layers. */
+const inIt = async b => { const d = await loadDoc(L, b), N = L.PDFName.of, o = d.catalog.lookup(N('OCProperties')); return `${d.getPageCount()} ${d.getPages().filter(p => p.node.get(N('RedlineOver'))).length} ${o ? o.lookup(N('OCGs')).size() : 0}`; };
+const send = (name, b) => fetch(`/__save?name=${tag}-${name}.pdf`, { method: 'POST', body: b });
 const box = async () => { app.setTool('rect'); T.drag(...T.c(900, 600), ...T.c(1200, 800)); app.setTool('select'); app.select(null); await T.wait(80); };
 
 await part('a newer copy, the same sheets', async () => {
@@ -207,5 +210,32 @@ await part('brought to a new revision with the markups', async () => {
   await until(() => !$('sheet').hidden && [...$('sheet').querySelectorAll('button')].some(x => /Bring them again/.test(x.textContent))); await press([...$('sheet').querySelectorAll('button')].find(x => /Bring them again/.test(x.textContent))); await until(() => !!$('sheet').querySelector('.carry-rows')); ok(!/goes along too/.test($('sheet').innerText), 'a second time nothing is said of it'); await go_(); ok(app.doc.id === fresh && !ov.layers().length && !/overlay/.test(toast()), `and it stays off (${toast()})`);
   // The new revision was laid over the old one, to see what changed: it does not go over itself.
   await laid(); await box(); const c = await rev(wall(1)); await ov.add('Next revision.pdf', c); await settled(); ok(ov.layers().length === 2, 'the new revision lies over the old one'); await bring(c, 'Next revision.pdf'); await go_(); ok(ov.layers().map(l => l.name).join() === 'Example architect.pdf' && !bar.hidden, `only the other one goes along (${ov.layers().map(l => l.name)})`);
+});
+
+await part('in the exported file, and out of it again', async () => {
+  await laid(); await box(); await app.saveNow(); const id = app.doc.id; let got = null, name = ''; const { deliver } = app.ui, give = async fn => { app.ui.deliver = async (b, n) => { got = b instanceof Uint8Array ? b : new Uint8Array(await new Blob([b]).arrayBuffer()); name = n; }; try { await fn(); } finally { app.ui.deliver = deliver; } };
+  const plain = await app.buildPdf({}); ok(await inIt(plain) === '3 0 0' && !new TextDecoder('latin1').decode(plain).includes('RedlineOver'), 'an ordinary export has nothing of it'); await send('plain', plain);
+  await give(async () => { app.ui.exportSheet(); await T.wait(100); await press([...$('sheet').querySelectorAll('.choice')].find(b => /^With the overlay/.test(b.textContent))); await until(() => got); }); app.ui.closeSheet({ soft: true });
+  const file = got; ok(name === 'Example lighting (with overlay).pdf' && await inIt(file) === '5 2 1', `with it: ${name}, ${await inIt(file)}`); await send('with', file);
+  // Opened again here, as a drawing of its own.
+  await open(name, file); await go(1); ok(app.doc.id !== id && app.doc.pageCount === 3 && ov.layers().length === 1 && app.markups.length === 1, 'opened again: three sheets, the markup, and the overlay is an overlay'); ok(await until(() => ov.pics.ready(layer())) && out(FLOOR) < 1 && words() === 'Lined up by itself' && layer().color === '#ce5400' && !layer().was, `where it lay (${words()})`); ok((await files()).length === 1, 'from the PDF that is here already');
+  await give(() => ov.build().then(r => { got = r.bytes; })); ok(await inIt(got) === '5 2 1', `exported with it again: there once (${await inIt(got)})`); name = ''; await give(async () => { await press(on('Overlay options')); await press(row('Export with the overlay')); await until(() => name); }); ok(name === 'Example lighting (with overlay).pdf', `and its name does not grow: ${name}`); ok(await inIt(await app.buildPdf({})) === '3 0 0', 'exported without it: nothing');
+  // Saved into its file: that keeps what it had.
+  const h = { name: app.doc.name, kind: 'file', data: file, time: 1000, isSameEntry: async o => o === h, queryPermission: async () => 'granted', getFile: async () => new File([h.data], h.name, { lastModified: h.time }), createWritable: async () => ({ write: async b => { h.data = new Uint8Array(await new Blob([b]).arrayBuffer()); }, close: async () => { h.time += 1000; } }) };
+  if (app.files.canPick) { app.doc.handle = h; app.doc.fileTime = 1000; await box(); await app.files.save(); ok(await inIt(h.data) === '5 2 1' && /^Saved to/.test(toast()), `Save: the file still has it once (${await inIt(h.data)}, ${toast()})`); await app.files.save(); ok(await inIt(h.data) === '5 2 1', 'and once more, once'); await send('saved', h.data);
+    layer().on = false; await app.files.save(); const o = (await loadDoc(L, h.data)).catalog.lookup(L.PDFName.of('OCProperties')).lookup(L.PDFName.of('D')).lookup(L.PDFName.of('OFF')); ok(await inIt(h.data) === '5 2 1' && o && o.size() === 1, 'hidden here: in the file it is a layer that is switched off'); layer().on = true;
+    await press(on('Take the overlay off')); await app.files.save(); ok(await inIt(h.data) === '3 0 0', 'taken off here: the file has it no more'); await undo(); }
+  // The file of the drawing itself never had it: Save leaves it out.
+  await show(NAME); if (app.files.canPick) { app.doc.handle = { ...h, name: NAME }; const g = app.doc.handle; g.getFile = async () => new File([g.data], NAME, { lastModified: g.time }); g.createWritable = async () => ({ write: async b => { g.data = new Uint8Array(await new Blob([b]).arrayBuffer()); }, close: async () => { g.time += 1000; } }); g.data = plain; g.time = 1000; app.doc.fileTime = 1000; await app.files.save(); ok(await inIt(g.data) === '3 0 0', 'Save of a drawing whose file never had it leaves it out'); app.doc.handle = null; }
+  // The same name and newer: the drawing that is here gets it, and what lies over it is there once.
+  await app.openBytes(NAME, file, { modified: Date.now() + 60000 }); if (!$('sheet').hidden) await press([...$('sheet').querySelectorAll('button')].find(b => /Open the file/.test(b.textContent))).catch(() => {}); await ready(); await go(1); ok(ov.layers().length === 1 && app.doc.pageCount === 3 && out(FLOOR) < 1, `opened over the drawing itself: once (${ov.layers().length})`);
+
+  // On another device, which has not got the PDF of the overlay.
+  await wipe(); await open('Example lighting (with overlay).pdf', file); await go(1); ok(ov.layers().length === 1 && app.doc.pageCount === 3 && await until(() => ov.pics.ready(layer())) && !layer().lost && out(FLOOR) < 1, 'on a device without its PDF it lies there too'); ok(words() === 'Lined up by itself' && (await files()).length === 1, words()); await shot(`${tag}-from-file`);
+  await go(2); ok(await until(() => ov.pics.ready(layer())) && out(FLOOR) < 1, 'on the other sheet as well'); await go(1);
+  const second = (await ov.build()).bytes; ok(await inIt(second) === '5 2 1', `given on from there: once (${await inIt(second)})`); await send('second', second);
+  await press(on('Line up')); await press(row('Line up by itself again')); await T.wait(100); await settled(); ok(words() === 'Lined up by itself' && out(FLOOR) < 1, `it can be lined up there like any other (${words()}, ${out(FLOOR).toFixed(2)})`);
+  // And home again, where the PDF is.
+  await wipe(); await laid(); await open('Back.pdf', second); await go(1); ok(ov.layers().length === 1 && layer().color === '#ce5400' && !layer().was && (await files()).length === 1, 'back home it is the one it was');
 });
 await wipe();
