@@ -6,6 +6,9 @@ import { LINE_HEIGHT, ASCENT } from './text.js';
 import { clamp } from './geometry.js';
 import { newId } from './tools.js';
 import { docx, DOCX_MIME } from './office.js';
+import { findField, count, walk } from './panel-parts.js';
+
+const MANY = 300;               // matches listed at a time
 
 const r2 = n => Math.round(n * 100) / 100;
 
@@ -35,7 +38,9 @@ export function initSearch(app) {
   const bar = h('div', { id: 'findbar', class: 'stage-ui', hidden: true });
   app.el.stage.append(bar);
 
-  function reset() { cache = new Map(); results = []; at = -1; query = ''; bar.hidden = true; app.el.found.textContent = ''; }
+  // `query` is what the matches are of, `word` what was typed last: that stays in the field when another drawing comes up.
+  let word = '', turn = 0;
+  function reset() { cache = new Map(); results = []; at = -1; query = ''; turn++; bar.hidden = true; app.el.found.textContent = ''; }
 
   async function itemsOf(i) {
     if (cache.has(i)) return cache.get(i);
@@ -61,19 +66,21 @@ export function initSearch(app) {
   }
 
   // ---- find ---------------------------------------------------------------
-  async function find(q, onProgress) {
+  /** Every place the words stand, sheet by sheet, on each from top to bottom. `stale()` is asked after every sheet: then it is no longer wanted. */
+  async function find(q, onProgress, stale = () => false) {
     const doc = app.doc, needle = q.trim().toLowerCase();
     const out = [];
     if (needle) {
       for (let i = 0; i < doc.pageCount; i++) {
-        const items = await itemsOf(i);
-        if (app.doc !== doc) return [];
+        const items = await itemsOf(i), here = [];
+        if (app.doc !== doc || stale()) return null;
         items.forEach((it, k) => {
           const s = it.str.toLowerCase();
           for (let from = 0, idx; (idx = s.indexOf(needle, from)) >= 0; from = idx + needle.length) {
-            out.push({ page: i, item: k, a: idx / s.length, b: (idx + needle.length) / s.length, text: it.str });
+            here.push({ page: i, item: k, a: idx / s.length, b: (idx + needle.length) / s.length, text: it.str, y: Math.round(it.base / 12), x: it.x });
           }
         });
+        out.push(...here.sort((m, n) => m.y - n.y || m.x - n.x || m.a - n.a));
         if (onProgress && i % 4 === 3) onProgress(i + 1, doc.pageCount);
       }
     }
@@ -95,13 +102,12 @@ export function initSearch(app) {
 
   function paintBar() {
     bar.hidden = !results.length;
-    bar.textContent = '';
-    if (!results.length) return;
-    bar.append(
-      h('button', { class: 'tb icon', 'aria-label': 'Previous match', html: icon('prev'), onclick: () => show((at - 1 + results.length) % results.length) }),
-      h('button', { class: 'findbar-label', onclick: open }, `“${query}”  ${at + 1} of ${results.length}`),
-      h('button', { class: 'tb icon', 'aria-label': 'Next match', html: icon('next'), onclick: () => show((at + 1) % results.length) }),
-      h('button', { class: 'tb icon', 'aria-label': 'Stop finding', html: icon('close'), onclick: () => { results = []; at = -1; render(); paintBar(); } }));
+    app.ui.redraw(bar, () => bar.replaceChildren(...(!results.length ? [] : [
+      h('button', { class: 'tb icon', 'aria-label': 'Previous match', title: 'Previous match   Shift+F3', html: icon('prev'), onclick: () => step(-1) }),
+      h('button', { class: 'findbar-label', onclick: () => open() }, `“${query}”  ${at + 1} of ${results.length}`),
+      h('button', { class: 'tb icon', 'aria-label': 'Next match', title: 'Next match   F3', html: icon('next'), onclick: () => step(1) }),
+      h('button', { class: 'tb icon', 'aria-label': 'Stop finding', title: 'Stop finding', html: icon('close'), onclick: () => { results = []; at = -1; query = word = ''; turn++; render(); paintBar(); if (panel) panel.fresh(); } })])), [app.doc]);
+    if (panel) panel.mark();
   }
 
   async function show(i) {
@@ -120,40 +126,100 @@ export function initSearch(app) {
     paintBar();
   }
 
+  // ---- the panel ------------------------------------------------------------
+  let panel = null;             // what is made once: the field, what is said below it, and the matches
+
+  function make() {
+    const input = h('input', { type: 'search', class: 'line-in', placeholder: 'Word, room, circuit', 'aria-label': 'Find text', enterkeyhint: 'search', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
+    const status = h('p', { class: 'muted fi-status', role: 'status' }), list = h('div', { class: 'fi-list' });
+    let rows = [], listed = 0, group = null, entered = '', wait = 0;
+
+    const hint = () => (word && !query ? 'Press Enter to look for it in this drawing.' : 'Finds typed words and CAD lettering on every sheet.');
+    const say = text => { if (status.textContent !== text) status.textContent = text; };
+    const told = () => {
+      if (!query) return hint();
+      if (!results.length) return 'Nothing found. Scanned pages, and lettering the CAD program saved only as lines, cannot be searched.';
+      const sheets = new Set(results.map(r => r.page)).size;
+      return app.doc.pageCount > 1 ? `${count(results.length, 'match', 'matches')} on ${count(sheets, 'sheet')}` : count(results.length, 'match', 'matches');
+    };
+    /** The words round a match, cut between words. */
+    function around(r) {
+      const from = Math.round(r.a * r.text.length), to = Math.round(r.b * r.text.length), pre = r.text.slice(0, from), post = r.text.slice(to);
+      const lead = pre.length > 26 ? `…${pre.slice(-24).replace(/^\S*\s/, '')}` : pre, tail = post.length > 60 ? `${post.slice(0, 58).replace(/\s\S*$/, '')}…` : post;
+      return [lead, h('mark', {}, r.text.slice(from, to)), tail];
+    }
+    /** The next few hundred lines of the list, under the sheet they are on. */
+    function more(upTo = listed + MANY) {
+      const old = list.querySelector('.fi-more');
+      if (old) old.remove();
+      for (; listed < Math.min(results.length, upTo); listed++) {
+        const i = listed, r = results[i];
+        if (!group || group.page !== r.page) {
+          group = { page: r.page, box: h('div', { class: 'rows' }) };
+          const { number, name } = app.sheets.label(r.page);
+          let n = 0;
+          while (results[i + n] && results[i + n].page === r.page) n++;
+          list.append(h('section', { class: 'fi-sheet' }, h('h3', {}, number ? h('span', { class: 'num' }, number) : null, h('span', { class: 'fi-name' }, name), h('span', { class: 'fi-n' }, String(n))), group.box));
+        }
+        const row = h('button', { class: 'rowbtn', onclick: () => { app.ui.closeSheet({ soft: true }); show(i); } }, h('span', { class: 'row-main' }, around(r)));
+        rows.push(row); group.box.append(row);
+      }
+      if (listed < results.length) list.append(h('button', { class: 'btn slim fi-more', onclick: () => { more(); mark(); } }, `Show ${Math.min(MANY, results.length - listed)} more`));
+    }
+    let now = null;
+    /** Which one is up. Gone to with F3, it is brought into view in the list too. */
+    function mark() {
+      if (at >= listed) more(Math.ceil((at + 1) / MANY) * MANY);
+      const row = rows[at] || null;
+      if (row === now) return;
+      if (now) now.removeAttribute('aria-current');
+      now = row;
+      if (row) { row.setAttribute('aria-current', 'true'); if (list.isConnected) row.scrollIntoView({ block: 'nearest' }); }
+    }
+    function fresh() {
+      list.textContent = ''; rows = []; listed = 0; group = null; now = null;
+      if (input.value !== word) input.value = word;
+      more(); mark();
+      say(told());
+    }
+    async function go() {
+      clearTimeout(wait);
+      word = input.value;
+      const q = word.trim(), my = ++turn;
+      if (!q) { results = []; at = -1; query = ''; render(); paintBar(); return fresh(); }
+      if (q === query) return;
+      say('Looking…');
+      const got = await find(q, (done, of) => { if (my === turn) say(`Looking… page ${done} of ${of}`); }, () => my !== turn);
+      if (!got || my !== turn) return;
+      results = got; query = q; at = -1;
+      render(); paintBar(); fresh();
+      list.scrollTop = 0;
+    }
+    // It looks while one types, after a short pause; Enter looks at once, and pressed again goes on to the next match.
+    input.addEventListener('input', () => { clearTimeout(wait); word = input.value; entered = ''; wait = setTimeout(go, word.trim().length === 1 ? 900 : 300); });
+    input.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown' && rows[0]) { e.preventDefault(); rows[Math.max(0, at)].focus(); return; }
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const q = input.value.trim();
+      if (q && q === query && q === entered && results.length) { app.ui.closeSheet({ soft: true }); return step(e.shiftKey ? -1 : 1); }
+      entered = q;
+      if (!app.look.pc) input.blur();                          // the keyboard goes away, and the list can be seen
+      go();
+    });
+    list.addEventListener('keydown', e => { if (e.target.closest('.rowbtn')) walk(e, rows); });
+    const root = h('div', { class: 'find-panel' }, h('div', { class: 'fi-top' }, findField(h, input, h('button', { class: 'btn primary slim', onclick: go }, 'Find')), status), list);
+    return { root, input, fresh, mark };
+  }
+
   /** `again`: only to show the drawing that is open now, nobody asked for the cursor. */
   function open(how) {
     if (!app.doc) return;
     if (app.editing) app.commitEdit();
-    const input = h('input', { type: 'search', class: 'line-in', placeholder: 'Word, room, circuit number…', value: query, 'aria-label': 'Find text', enterkeyhint: 'search' });
-    const status = h('p', { class: 'muted' }, 'Type what you are looking for and press Find.');
-    const list = h('div', { class: 'rows' });
-    const paint = () => {
-      list.textContent = '';
-      results.slice(0, 300).forEach((r, i) => {
-        const from = Math.round(r.a * r.text.length), to = Math.round(r.b * r.text.length);
-        list.append(h('button', { class: 'rowbtn', onclick: () => { app.ui.closeSheet({ soft: true }); show(i); } },
-          h('span', { class: 'row-n' }, app.sheets.short ? app.sheets.short(r.page) : `p ${r.page + 1}`),
-          h('span', { class: 'row-main' }, r.text.slice(Math.max(0, from - 30), from), h('mark', {}, r.text.slice(from, to)), r.text.slice(to, to + 40))));
-      });
-    };
-    const go = async () => {
-      query = input.value.trim();
-      if (!query) return;
-      status.textContent = 'Looking…';
-      results = await find(query, (done, of) => { status.textContent = `Looking… page ${done} of ${of}`; });
-      at = -1;
-      status.textContent = results.length ? `${results.length} ${results.length === 1 ? 'match' : 'matches'}${results.length > 300 ? ', first 300 shown' : ''}.` : 'Nothing found. Scanned pages, and lettering the CAD program saved only as lines, cannot be searched.';
-      paint();
-      render();
-      paintBar();
-    };
-    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); input.blur(); go(); } });
-    app.ui.openSheet('Find text', [
-      h('div', { class: 'row tight' }, input, h('button', { class: 'btn primary slim', onclick: go }, 'Find')),
-      status, list,
-    ], { panel: 'find' });
-    if (results.length) { status.textContent = `${results.length} ${results.length === 1 ? 'match' : 'matches'}.`; paint(); }
-    if (!how || !how.again) setTimeout(() => input.focus(), 60);
+    panel = panel || make();
+    app.ui.openSheet('Find text', panel.root, { panel: 'find' });
+    panel.fresh();
+    if (!how || !how.again) setTimeout(() => { if (panel.root.isConnected) { panel.input.focus(); panel.input.select(); } }, 60);
   }
 
   // ---- cover and retype ---------------------------------------------------
@@ -253,7 +319,13 @@ export function initSearch(app) {
   }
 
   /** Step to the next or previous match, or open Find if nothing has been searched for yet. */
-  const step = dir => (results.length ? show((at + dir + results.length) % results.length) : open());
+  function step(dir) {
+    if (!results.length) return open();
+    if (at >= 0) return show((at + dir + results.length) % results.length);
+    // The first one: on the sheet in view, or after it (before it, going back).
+    const here = app.doc.pageIndex, i = dir > 0 ? results.findIndex(r => r.page >= here) : results.findLastIndex(r => r.page <= here);
+    return show(i >= 0 ? i : dir > 0 ? 0 : results.length - 1);
+  }
   app.ui.registerPanel('find', { title: 'Find', icon: 'search', open });
   app.search = { reset, render, open, step, textToWord, itemsOf, get found() { return results.length; } };
   app.retype = { at: retypeAt, cover };

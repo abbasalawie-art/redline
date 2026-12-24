@@ -113,19 +113,20 @@ export function initRevuPanel(app) {
     app.ui.toast(list.length === 1 ? 'Put back as it was in the file' : `${list.length} markups put back as they were in the file`);
   }
 
+  /** One reply or status: who, when, what. */
+  const noteLine = n => h('div', { class: 'rv-note' },
+    h('div', { class: 'rv-who' }, h('b', {}, words(n.by, 80) || 'No name'), h('span', {}, when(n.at, true))),
+    n.state ? h('div', { class: 'rv-set' }, stateMark(words(n.state, 60))) : null,
+    isReply(n) ? h('div', { class: 'rv-text' }, words(n.text, 4000)) : null);
   /** Replies and statuses, to read. */
   function showReplies(m) {
     const notes = notesOf(m), shown = notes.slice(-MOST), said = words(m.text || m.says, 400);
-    const line = n => h('div', { class: 'rv-note' },
-      h('div', { class: 'rv-who' }, h('b', {}, words(n.by, 80) || 'No name'), h('span', {}, when(n.at, true))),
-      n.state ? h('div', { class: 'rv-set' }, stateMark(words(n.state, 60))) : null,
-      isReply(n) ? h('div', { class: 'rv-text' }, words(n.text, 4000)) : null);
     app.ui.closePop();
     const replies = notes.some(isReply);
     app.ui.openSheet(replies ? 'Replies' : 'History', [
       h('div', { class: 'rv-first' }, about(m), said ? h('div', { class: 'rv-text' }, said) : null),
       notes.length > shown.length ? h('p', { class: 'muted small' }, `The last ${MOST} of ${notes.length}.`) : null,
-      h('div', { class: 'rv-notes' }, shown.map(line)),
+      h('div', { class: 'rv-notes' }, shown.map(noteLine)),
       replies ? h('p', { class: 'muted small rv-foot' }, 'You can read replies here. Write new ones in Revu.') : null,
     ].filter(Boolean));
   }
@@ -191,5 +192,5 @@ export function initRevuPanel(app) {
 
   app.statusFor = statusFor;
   app.setStatus = giveStatus;
-  app.revuPanel = { actions, title, chip, setStatus, putBack, canPutBack: ms => [ms].flat().filter(Boolean).some(canPutBack), showReplies };
+  app.revuPanel = { actions, title, chip, setStatus, putBack, canPutBack: ms => [ms].flat().filter(Boolean).some(canPutBack), showReplies, notes: notesOf, note: noteLine };
 }

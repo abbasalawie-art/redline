@@ -8,8 +8,9 @@
 // xrefs are the background.
 import { icon } from './icons.js';
 import { FullConfig } from './ocg.js';
+import { findField } from './panel-parts.js';
 
-const LINE = 46;              // height of a line in the list; the same number is in layers.css
+const LINE = 46, LINE_PC = 32; // height of a line in the list, which the list tells the CSS as --line-h
 const SPARE = 8;              // lines kept ready above and below the part in view
 const MANY = 60;              // more own layers than this start folded away
 const FROM_XREF = /^(.+?)(?:\$\d+\$|\|)(.+)$/;
@@ -181,6 +182,7 @@ export function initLayers(app) {
       all = collect(oc);
       groups = grouped(all);
       paintChip();
+      if (all.length && app.ui.panel === 'props') app.ui.refresh();        // it says which layer a markup is on
     })();
   }
 
@@ -237,7 +239,7 @@ export function initLayers(app) {
   const scopeBtn = (id, text) => h('button', { onclick: () => { scope = id; body.scrollTop = Math.min(body.scrollTop, rows.offsetTop - finder.offsetHeight); paint(); } }, text);
   const hereBtn = scopeBtn('page', 'On this page'), wholeBtn = scopeBtn('all', 'Whole drawing');
   const seg = h('div', { class: 'seg' }, hereBtn, wholeBtn);
-  const finder = h('div', { class: 'lay-find' }, find, seg);
+  const finder = h('div', { class: 'lay-find' }, findField(h, find), seg);
   const rows = h('div', { class: 'lay-rows' });
   const body = h('div', { class: 'lay-body' },
     h('div', { class: 'lay-top' }, bgBtn, onlyBtn, allBtn, backBtn),
@@ -327,9 +329,10 @@ export function initLayers(app) {
   }
 
   const built = new Map();              // line key → { el, set }
+  const lineOf = () => (app.look.pc ? LINE_PC : LINE);
   function draw() {
     if (panel.hidden) return;
-    const top = body.scrollTop - rows.offsetTop;
+    const top = body.scrollTop - rows.offsetTop, LINE = lineOf();
     const from = Math.max(0, Math.floor(top / LINE) - SPARE), to = Math.min(lines.length, Math.ceil((top + body.clientHeight) / LINE) + SPARE);
     const want = new Set();
     for (let i = from; i < to; i++) want.add(lines[i].key);
@@ -364,7 +367,8 @@ export function initLayers(app) {
     wholeBtn.setAttribute('aria-pressed', String(scope !== 'page'));
     say(status, summary() || (used && scope === 'page' ? `${many(here, 'layer')} on this page` : many(all.length, 'layer')));
     lines = makeLines();
-    rows.style.height = `${lines.length * LINE}px`;
+    rows.style.height = `${lines.length * lineOf()}px`;
+    rows.style.setProperty('--line-h', `${lineOf()}px`);
     draw();
   }
 
@@ -498,7 +502,7 @@ export function initLayers(app) {
   // Docked, it stays when another drawing comes up: ui.js has it opened again, which waits for the layers to be read.
   app.on('doc', () => { room = null; if (docked()) { look++; used = looking = false; built.clear(); rows.textContent = ''; } else close(); opened = null; watchBars(); read(); });
   // Turned round, the panel lies at another edge of the phone: the sheet is laid out beside it anew, once all stands.
-  app.on('look', () => { if (!panel.hidden && !docked() && untouched()) requestAnimationFrame(() => { app.viewer.fit(); makeRoom(); }); });
+  app.on('look', () => { if (!panel.hidden) paint(); if (!panel.hidden && !docked() && untouched()) requestAnimationFrame(() => { app.viewer.fit(); makeRoom(); }); });
   app.on('page', () => { room = null; if (!panel.hidden) { makeRoom(); lookAtPage(); } });
   app.on('close', () => { room = null; all = null; groups = []; close(); paintChip(); });
 
@@ -509,5 +513,8 @@ export function initLayers(app) {
     menu: 'view', onmenu: () => app.ui.togglePanel('layers'), checked: () => app.ui.panel === 'layers', part: 2, menuOrder: 30,
   });
 
-  app.layers = { renderOptions, isOn, open, close, reset, get count() { return hiddenCount(); }, get active() { return changes().size > 0; } };
+  /** What the layer with this id is called (m.oc of a markup), '' where that is not known. */
+  const nameById = id => { const l = id && all && all.find(x => x.ids.has(id)); return l ? l.name : ''; };
+
+  app.layers = { renderOptions, isOn, nameOf: nameById, open, close, reset, get count() { return hiddenCount(); }, get active() { return changes().size > 0; } };
 }

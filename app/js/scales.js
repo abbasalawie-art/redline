@@ -1,7 +1,8 @@
 // The scale of a drawing: read from the PDF's own views where it has them, or set by hand, and checked against the
 // title block, which is wrong often enough to matter (a wrong scale means wrong quantities).
-import { MEASURE_TYPES, fitSketch, scalePoints } from './shapes.js';
+import { MEASURE_TYPES, fitSketch, scalePoints, measureOf, fmtLength, fmtArea } from './shapes.js';
 import { loadDoc } from './pdf-export.js';
+import { onceAFrame } from './panel-parts.js';
 
 const MPP_PER_RATIO = 0.0254 / 72;       // metres per page point at 1:1
 
@@ -653,13 +654,41 @@ export function initScales(app) {
    * easily be missed, and would then stay there.
    */
   let front = null;            // paints the top of the panel anew
+  let allCounts = false;       // every line of the counts, not only the first few
+
+  /** What has been measured and counted on a sheet, added up by kind. Pressing a line picks what is in it. */
+  function totals(i) {
+    const g = app.report.gather(m => m.page === i), of = type => g.measures.filter(m => m.type === type), sum = (list, key) => list.reduce((n, m) => n + (measureOf(m)[key] || 0), 0);
+    const row = (name, n, value, list) => h('button', { class: 'ms-row', title: 'Pick them on the drawing', onclick: () => { app.ui.closeSheet({ soft: true }); app.selectMany(list.map(m => m.id)); } },
+      h('span', { class: 'ms-name' }, name, n ? h('small', {}, `${n}`) : null), h('span', { class: 'num' }, value));
+    const rows = [['path', 'Runs', 'length'], ['dim', 'Lengths', 'length'], ['area', 'Areas', 'area'], ['sketch', 'Drawn to scale', 'area']].flatMap(([type, name, key]) => {
+      const list = of(type);
+      if (!list.length) return [];
+      const known = list.every(m => m.mpp);
+      return [row(name, list.length, known ? (key === 'area' ? fmtArea : fmtLength)(sum(list, key)) : 'no scale', list)];
+    });
+    const counts = g.counts.map(c => row(c.name, 0, String(c.total), c.of)), few = 8, cut = !allCounts && counts.length > few + 1;
+    rows.push(...(cut ? counts.slice(0, few) : counts));
+    return [
+      h('h3', { class: 'sheet-group' }, 'On this sheet'),
+      rows.length ? h('div', { class: 'ms-rows' }, rows) : h('p', { class: 'muted ms-none' }, 'Nothing measured or counted yet.'),
+      cut ? h('button', { class: 'btn slim ms-all', onclick: () => { allCounts = true; if (front) front(true); } }, `Show all ${counts.length} counts`) : null,
+    ].filter(Boolean);
+  }
   function open({ box = false } = {}) {
     if (!app.doc) return;
     if (app.editing) app.commitEdit();
-    const doc = app.doc, i = doc.pageIndex, top = h('div', {});
+    const doc = app.doc, i = doc.pageIndex, top = h('div', {}), sums = h('div', { class: 'ms-sums' });
     let says = '';
     const state = () => `${label(i)} ${JSON.stringify(app.doc.scale || null)}`;
-    const paint = () => { says = state(); top.textContent = ''; top.append(...facts(i, known.get(i))); };
+    const paint = () => { says = state(); app.ui.redraw(top, () => top.replaceChildren(...facts(i, known.get(i))), [doc, i]); };
+    let had = '';                                        // the markups the totals were last worked out from
+    const add = again => {
+      const now = app.markups.filter(m => m.page === i && (MEASURE_TYPES.has(m.type) || m.type === 'count' || m.type === 'stamp' || m.type === 'ext')), key = JSON.stringify(now.map(m => [m.id, m.type, m.name, m.label, m.subj, m.mpp, m.pts, m.p1, m.p2, m.mm]));
+      if (!again && key === had) return;
+      had = key;
+      app.ui.redraw(sums, () => sums.replaceChildren(...totals(i)), [doc, i]);
+    };
     let chosen = byHand(i);
     const custom = h('input', { type: 'text', inputmode: 'decimal', id: 'scale-custom', placeholder: 'e.g. 75', value: '' });
     const chips = h('div', { class: 'pop-row wide' });
@@ -674,7 +703,10 @@ export function initScales(app) {
       setHand(chosen, all);
     };
     paint();
+    if (!box) add(true);
     app.ui.openSheet('Drawing scale', [
+      box ? null : sums,
+      box ? null : h('h3', { class: 'sheet-group' }, 'Drawing scale'),
       top,
       h('h3', { class: 'sheet-group' }, 'Set it by hand'),
       chips,
@@ -686,8 +718,8 @@ export function initScales(app) {
       h('div', { class: 'row' },
         h('button', { class: 'btn slim', html: `${app.ui.icon('dim', 20)}<span>Measure something known</span>`, onclick: measureKnown }),
         doc.pageCount > 1 ? h('button', { class: 'btn slim', html: `${app.ui.icon('pages', 20)}<span>Check every sheet</span>`, onclick: check }) : null),
-    ], box ? {} : { panel: 'measure' });
-    if (!box) front = () => { if (app.doc === doc && doc.pageIndex === i && top.isConnected && state() !== says) paint(); };
+    ].filter(Boolean), box ? {} : { panel: 'measure' });
+    if (!box) front = again => { if (app.doc !== doc || doc.pageIndex !== i || !top.isConnected) return; if (state() !== says) paint(); add(again === true); };
     (async () => {
       const there = () => app.doc === doc && top.isConnected;
       await ensure();
@@ -759,9 +791,10 @@ export function initScales(app) {
   });
   app.on('props', ({ type, actions, act }) => { if (MEASURE_TYPES.has(type) && warn(app.doc.pageIndex)) actions.unshift(act('warn', 'Check scale', () => ask(app.doc.pageIndex), 'danger')); });
   // Set by hand, taken back with Undo, read from the drawing: a panel that is open says so at once.
-  app.on('state', () => { if (front) front(); });
+  const follow = onceAFrame(() => { if (front) front(); });
+  app.on('state', follow);
   app.ui.scaleSheet = () => open();              // the name the tools and the properties bar know it by
   app.ui.registerPanel('measure', { title: 'Measurements', short: 'Measure', icon: 'scale', open: () => open() });
 
-  app.scales = { ofPage, at, remark, label, views, onMeasure: () => onMeasure(), open: how => open(how), ensure, warn, check, calibrate, known: measureKnown, printed: i => printedOf(i).then(p => p.said) };
+  app.scales = { name: scaleLabel, ofPage, at, remark, label, views, onMeasure: () => onMeasure(), open: how => open(how), ensure, warn, check, calibrate, known: measureKnown, printed: i => printedOf(i).then(p => p.said) };
 }
