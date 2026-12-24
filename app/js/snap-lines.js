@@ -398,11 +398,12 @@ export class Lines {
   /**
    * A row that may be dashes is one line if the sheet proves it: lines with the same dash and gap end in the middle of a dash,
    * at three different places or more, or at two if they are long. Things are whole, and what is shorter is so in a plain
-   * proportion (a 600 beside 1200s). A row of whole pieces is one of those lines only if nearly all with its dash and gap are.
+   * proportion (a 600 beside 1200s). A row of whole pieces is one of those lines only if most with its dash and gap
+   * are cut. (A line that begins with a whole dash ends with one as often as it would end in a gap.)
    */
   settle() {
     const { rows, covers } = this;
-    if (!rows.length || this.count >= this.cap) return;
+    if (!rows.length) return;
     this.rows = [];
     const by = new Map(), key = (l, g) => l * 1000 + g, cut = (c, L) => Math.abs(c - 1) > Math.max(0.03, 0.15 / L), plain = (c, L) => PLAIN.some(k => Math.abs(c - k) < Math.max(0.012, 0.1 / L));
     for (const r of rows) {
@@ -417,17 +418,18 @@ export class Lines {
       if (!known.has(k)) {
         const all = []; for (let l = -1; l < 2; l++) for (let g = -1; g < 2; g++) all.push(...(by.get(key(r.l + l, r.g + g)) || []));
         const n = places(all.flatMap(q => q.odd)), whole = all.filter(q => !q.cuts.length).length, short = r.L < 13;
-        known.set(k, n > (short ? 2 : 3) && whole <= (all.length - whole) * (short ? 0.5 : 0.25) ? 2 : n > 2 || places(all.flatMap(q => (q.n >= 8 ? q.odd : []))) > 1 ? 1 : 0);
+        known.set(k, n > (short ? 2 : 3) && whole <= (all.length - whole) * (short ? 0.25 + r.G / r.L : 0.25) ? 2 : n > 2 || places(all.flatMap(q => (q.n >= 8 ? q.odd : []))) > 1 ? 1 : 0);
       }
       return known.get(k);
     };
     const s = this.seg, keep = this.clip;
     let to = -1, from = 0, c = 0;                       // what lies from `from` on has yet to move up to `to`
     const move = end => { if (to < 0) { to = end; return; } s.a.copyWithin(to * 4, from * 4, end * 4); this.flag.a.copyWithin(to, from, end); to += end - from; };
-    const total = this.count;
+    const total = this.count; s.room(4);                 // one more than there are, so that none has to go for it
     for (const r of rows) {
       const short = r.L < 13, even = r.cuts.length > 1 && Math.abs(r.a - r.b) < 0.03;            // CAD lays the same piece of a dash at both ends
-      const alone = short && (r.n > 39 ? r.G < 0.7 * r.L : r.n > 7 && r.odd.length);           // forty short things in one row, and close together: hardly
+      // By itself: forty things in one row and close together, or eight of 600 with one of 437, are hardly seen.
+      const alone = r.n > 39 ? (short || r.odd.length) && r.G < 0.7 * r.L : short && r.n > 7 && r.odd.length;
       if (proof(r) < (alone ? 0 : r.odd.length || even ? 1 : 2)) continue;
       // Put down as one line where the row began, cut to the view it is in.
       while (c < covers.length && covers[c].seg <= r.at) { if (to >= 0) covers[c].seg -= from - to; c++; }
