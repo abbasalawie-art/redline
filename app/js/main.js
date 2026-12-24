@@ -45,7 +45,7 @@ import { initStatus } from './status.js';
 import { initSide } from './side.js';
 import { initDesktop } from './desktop.js';
 
-const VERSION = '0.7.0';
+const VERSION = '0.7.1';
 const asset = p => new URL(p, import.meta.url).href;
 pdfjs.GlobalWorkerOptions.workerSrc = asset('../vendor/pdfjs/pdf.worker.min.mjs');
 
