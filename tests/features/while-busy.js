@@ -41,6 +41,18 @@ if (app.files.canPick) {
   mid = async () => { app.duplicateSelected(); }; app.select(app.markups[0].id); app.touch(); await app.files.save(); await T.wait(60);
   ok(app.markups.length === 2 && await inFile() === 1 && app.doc.dirty, `whatever does change it meanwhile still counts as not saved (${app.markups.length} here, ${await inFile()} in the file, ${app.doc.dirty ? 'changes' : 'no changes'})`);
 }
+// ---- Export ----
+// It counts as saved once it has been handed over: the drawing it was made of, as it was then. The window that asks where it goes can stay up for long.
+{
+  const real = app.desktop, more = () => { app.pushUndo(); app.markups.push({ ...app.markups[0], id: `more${app.markups.length}` }); app.changed(); }; let given = null; app.desktop = { ...(real || {}), save: (f, done) => { given = done; } };
+  const out = async () => { given = null; app.ui.exportSheet(); [...$('sheet').querySelectorAll('.choice')].find(b => /Editable markups/.test(b.textContent)).click(); await until(() => given && $('busy').hidden); };
+  await app.openBytes('E105.pdf', await made('Risers', 2)); await ready(); await box(100, 100); const risers = app.doc.id;
+  await out(); given(); ok(!app.doc.dirty, 'an editable copy handed over: the drawing counts as saved');
+  await box(300, 100); await out(); more(); given(); ok(app.doc.dirty, 'changed since it was made, it does not');
+  await out(); await app.openBytes('E106.pdf', await made('Boards', 1)); await ready(); await box(100, 100); given(); ok(app.doc.name === 'E106.pdf' && app.doc.dirty, `nor does another drawing that has come into view meanwhile (${app.doc.name}, ${app.doc.dirty ? 'changes' : 'no changes'})`);
+  await app.openStored(risers); await ready(); ok(app.doc.dirty, 'and the first is saved when it says so itself'); app.desktop = real; app.ui.closeSheet();
+}
+
 // ---- the page goes ----
 // A reload, or the tab of the browser closed, a moment after a stroke: it is on the device all the same.
 const frame = document.createElement('iframe'); frame.style.cssText = `position:fixed;left:0;top:0;width:${innerWidth}px;height:${innerHeight}px;border:0;z-index:999`; frame.src = '/'; document.body.append(frame);

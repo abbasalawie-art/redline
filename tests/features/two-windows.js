@@ -1,0 +1,44 @@
+// The same drawing in two windows of the browser: it is open in one at a time, and nothing done in either of them is lost. Two real windows, so
+// that each has its own locks and its own drawing in memory.
+//   node tests/drive.mjs tests/features/two-windows.js [--size 1680x950]
+const store = await import('/js/store.js'), L = app.PDFLib, $ = id => document.getElementById(id);
+const until = async (f, ms = 9000) => { for (let t = 0; t < ms; t += 20) { try { if (await f()) return true; } catch { /* not there yet */ } await T.wait(20); } return false; };
+const made = async (word, n = 2) => { const d = await L.PDFDocument.create(), f = await d.embedFont(L.StandardFonts.Helvetica); for (let i = 0; i < n; i++) d.addPage([842, 595]).drawText(`${word} ${i + 1}`, { x: 60, y: 500, size: 40, font: f }); return d.save(); };
+const ready = async a => { await until(() => a.doc && a.doc.pageInfo && a.el.stage.ownerDocument.getElementById('busy').hidden); await T.wait(60); };
+const box = (a, x) => { a.pushUndo(); a.markups.push({ id: `B${x}`, type: 'rect', page: 0, k: 1, color: '#e11d2a', width: 2, opacity: 1, rect: { x, y: 100, w: 60, h: 40 } }); a.changed(); };
+const kept = async name => { const d = (await store.listDocs()).find(x => x.name === name); return d ? d.markups.map(m => m.id).sort().join() : 'gone'; };
+const open = async () => { let w = null; const b = document.createElement('button'); b.style.cssText = 'position:fixed;left:0;top:0;width:90px;height:60px;z-index:9999'; b.onclick = () => { w = window.open('/', '_blank', 'popup,width=1200,height=800'); }; document.body.append(b); await hand.click(b); b.remove(); await until(() => w && w.redline && w.redline.started); await w.redline.started; return w; };
+if (app.look.phone || document.documentElement.dataset.look === 'pad') { ok(true, 'the same code; two windows are opened on the PC'); return; }
+
+await T.fresh('/tests/test-2page.pdf');
+const power = await made('Power'), light = await made('Light');
+await app.openBytes('E101.pdf', power); await ready(app); box(app, 100); const e101 = app.doc.id;
+await app.openBytes('E102.pdf', light); await ready(app); box(app, 100); const e102 = app.doc.id;
+await app.tabs.show(e101); await ready(app); await app.saveNow();
+
+const w = await open(), b = w && w.redline;
+ok(b && !b.doc && app.doc && app.doc.id === e101, `a second window leaves the drawing where it is open, and shows the start page (${b && b.doc ? b.doc.name : 'no drawing'}; here ${app.doc && app.doc.name})`);
+box(app, 200);                                      // a moment before: not stored yet
+await b.tabs.show(e101); await ready(b);
+ok(b.doc && b.doc.id === e101 && b.markups.length === 2, `opened in the second one it has all that was done in the first (${b.markups.length} of 2)`);
+ok(!app.doc && !$('home').hidden && app.tabs.list.some(t => t.id === e101), `the first has put it down, and keeps its tab (${app.doc ? app.doc.name : 'no drawing'}, ${app.tabs.list.map(t => t.name)})`);
+box(b, 300); await app.tabs.show(e101); await ready(app);
+ok(app.doc && app.doc.id === e101 && app.markups.length === 3 && !b.doc, `and back: all three are there (${app.markups.length})`);
+box(app, 400); await app.saveNow(); await b.saveNow(); ok(await kept('E101.pdf') === 'B100,B200,B300,B400', `stored: ${await kept('E101.pdf')}`);
+
+// One that waits behind another drawing, and the same PDF opened from its file.
+await app.tabs.show(e102); await ready(app); box(app, 200);
+await b.openBytes('E101.pdf', power); await ready(b);
+ok(b.doc && b.doc.id === e101 && b.markups.length === 4, `the same file opened in the second window carries on with what is here (${b.doc && b.doc.id === e101}, ${b.markups.length})`);
+ok(app.doc && app.doc.id === e102 && app.markups.length === 2, 'the other drawing stays in view in the first');
+box(b, 500); await b.saveNow(); box(app, 300); await app.saveNow();
+ok(await kept('E101.pdf') === 'B100,B200,B300,B400,B500' && await kept('E102.pdf') === 'B100,B200,B300', `each window stores its own drawing (${await kept('E101.pdf')} | ${await kept('E102.pdf')})`);
+
+// Reloaded, a window has its drawing back.
+const was = b; w.location.reload(); await until(() => w.redline && w.redline !== was && w.redline.started); await w.redline.started; await ready(w.redline);
+ok(w.redline.doc && w.redline.doc.id === e101 && w.redline.markups.length === 5, `reloaded, the second window has its drawing again (${w.redline.doc && w.redline.doc.name}, ${w.redline.markups.length})`);
+// Thrown away here while it is open there.
+await app.removeStored(e101); await T.wait(100); ok(await kept('E101.pdf') === 'gone' && !w.redline.doc, 'removed in the one, it is put down in the other and does not come back');
+await w.redline.saveNow(); ok(await kept('E101.pdf') === 'gone', 'nor later');
+w.close(); await T.wait(200); await app.tabs.show(e102); await ready(app); ok(app.doc && app.doc.id === e102 && app.markups.length === 3, 'with the second window closed all goes on');
+ok(!window.__errs.length, `no error (${window.__errs.slice(0, 3)})`);

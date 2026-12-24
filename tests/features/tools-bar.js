@@ -338,7 +338,15 @@ if (look === 'phone') {
   if (lined) { ok(lined.disabled && /2 sheets/.test(lined.title), `picked on two sheets: Line up is grey, "${lined.title}"`); const g = off('Group'); ok(!g || (g.disabled && /2 sheets/.test(g.title)), `and Group, "${g && g.title}"`); } else ok(false, 'picked on two sheets: no Line up to be seen');
   ok(['Copy', 'Delete'].every(n => off(n) && !off(n).disabled), 'Copy and Delete are for any sheet');
   if (look !== 'phone') { if (app.ui.panel !== 'props') await app.ui.togglePanel('props'); await T.wait(80); ok($('sheet').querySelector('.props-panel h3').textContent === '2 picked on 2 sheets', `Properties says "${$('sheet').querySelector('.props-panel h3').textContent}"`); await app.ui.togglePanel('props'); }
-  app.selectMany(['ns1', 'ellipse']); await T.wait(60); ok(off('Line up') && !off('Line up').disabled, 'on one sheet Line up can be pressed'); clear(); app.markups = app.markups.filter(x => !/^n[wcs]/.test(x.id)); app.changed(); await T.wait(40);
+  app.selectMany(['ns1', 'ellipse']); await T.wait(60); ok(off('Line up') && !off('Line up').disabled, 'on one sheet Line up can be pressed'); clear();
+  // One on a sheet that is not in view, picked in the table: what is done to it is done where one sees it.
+  const act = async name => { let b = off(name); if (!b) { const more = button('More actions', props) || button('More options', props); if (more) more.click(); await T.wait(60); b = [...props.querySelectorAll('button'), ...pop.querySelectorAll('button')].find(x => nameOf(x) === name); } if (b) b.click(); await until(() => app.doc.pageIndex === 1, 1500); await T.wait(80); return !!b; };
+  app.markups.push({ ...base, id: 'nst', page: 1, type: 'text', text: 'Riser', textColor: '#e11d2a', fontSize: 12, border: false, box: { ax: 300, ay: 700, align: 'l', w: 120 } }, { ...base, id: 'nsd', page: 1, type: 'dim', width: 2, fontSize: 12, mpp: 0.03, p1: { x: 200, y: 800 }, p2: { x: 400, y: 800 } }); app.changed();
+  for (const [id, name, done] of [['nst', 'Edit', () => app.editing === 'nst'], ['nsd', 'Calibrate', () => app.ui.boxOpen()]]) {
+    app.selectMany([id]); await T.wait(60); const had = await act(name); ok(had && app.doc.pageIndex === 1 && done(), `${name} of one on sheet 2 while sheet 1 is in view: sheet ${app.doc.pageIndex + 1} comes up first`);
+    if (app.editing) app.commitEdit(); while (app.ui.boxOpen()) app.ui.closeSheet(); await app.goPage(0); await T.wait(60);
+  }
+  app.markups = app.markups.filter(x => x.id !== 'nst' && x.id !== 'nsd'); clear(); app.markups = app.markups.filter(x => !/^n[wcs]/.test(x.id)); app.changed(); await T.wait(40);
 }
 
 // ---- a press counts, whatever is drawn anew under it -------------------------------------------------------------------------------------

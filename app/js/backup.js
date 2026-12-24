@@ -96,6 +96,8 @@ export function initBackup(app) {
         else { const bytes = entries.get(`pictures/${id}`); if (bytes) await store.putAsset({ id, kind: 'img', mime: a.mime, w: a.w, h: a.h, alpha: !!a.alpha, bytes: bytes.slice() }); }
       }
 
+      for (const d of await store.listDocs()) if ((meta.docs || []).some(x => x.id === d.id)) await app.windows.own(d.id);          // open in another window it would be stored over again from there
+      app.ui.busy('Reading the backup…');
       const mine = new Map((await store.listDocs()).map(d => [d.id, d]));
       let added = 0, updated = 0, kept = 0, reopen = null;
       const both = [];

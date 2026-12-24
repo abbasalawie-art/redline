@@ -38,12 +38,13 @@ import { initMenus } from './menus.js';
 import { initSnap } from './snap.js';
 import { initOverlay } from './overlay.js';
 import { initTabs } from './tabs.js';
+import { initWindows } from './windows.js';
 import { initTable } from './table.js';
 import { initStatus } from './status.js';
 import { initSide } from './side.js';
 import { initDesktop } from './desktop.js';
 
-const VERSION = '0.6.1';
+const VERSION = '0.7.0';
 const asset = p => new URL(p, import.meta.url).href;
 pdfjs.GlobalWorkerOptions.workerSrc = asset('../vendor/pdfjs/pdf.worker.min.mjs');
 
@@ -815,7 +816,7 @@ async function samePages(kept, pdf) {
 
 // One drawing opens at a time: a file handed over while another is still loading waits its turn.
 let opening = Promise.resolve(), queued = 0;
-const inTurn = fn => { queued++; const p = opening.then(fn, fn).finally(() => { queued--; }); opening = p.catch(() => {}); return p; };
+const inTurn = fn => { queued++; const p = opening.then(fn, fn).finally(() => { queued--; if (!queued) app.windows.settle([...(app.doc ? [app.doc.id] : []), ...aside.keys()]); }); opening = p.catch(() => {}); return p; };
 /**
  * For a file or a tab that is asked for while long work goes on (an export, pages being moved, a backup coming in): over when that is. Such
  * work opens drawings itself with openStored and openBytes, so those do not wait for it.
@@ -850,7 +851,14 @@ app.openBytes = (name, bytes, { handle = null, modified = 0, behind = false, qui
   try {
     // What is on screen may have changed a moment ago: put it on record first, so the check below sees it.
     const all = await saveNow(), only = all ? [] : [app, ...aside.values()].filter(r => r.doc && !r.kept).map(metaOf);          // those that are nowhere but in memory
-    const named = [...only, ...(await store.listDocs().catch(() => [])).filter(d => !only.some(o => o.id === d.id))].filter(d => d.name === name);
+    let here = await store.listDocs().catch(() => []), moved = false;
+    for (const d of here.filter(x => x.name === name)) {          // open in another window it is put down there first, and stored as it stands
+      const own = await app.windows.own(d.id);
+      if (!own) return null;
+      moved ||= own !== true;
+    }
+    if (moved) { here = await store.listDocs().catch(() => []); app.ui.busy(says); }
+    const named = [...only, ...here.filter(d => !only.some(o => o.id === d.id))].filter(d => d.name === name);
     let replaces = null;
     if (named.length) {
       pdf = await loadPdfjs(bytes, probe);
@@ -995,6 +1003,7 @@ async function openStoredNow(id, handle = null, { replaced = false, pages = null
     if (r) app.viewer.coverWith(r.at);
   }
   try {
+    if (!(await app.windows.own(id))) { if (!app.doc) app.ui.showHome(true); return; }
     if (app.doc && app.doc.id === id && !replaced) await saveNow();        // it is open already: what was done to it a moment ago counts
     if (again && app.doc && app.doc.id === id) {
       if (handle) { app.doc.handle = handle; saveNow(); }
@@ -1057,10 +1066,27 @@ app.leaveDoc = () => inTurn(async () => {
   return true;
 });
 
+/** Another window opens a drawing that is open here (windows.js): it is stored and put down, and only its tab stays. Not if there was no room to store it. */
+app.handOver = id => inTurn(async () => {
+  await workDone();
+  if (app.doc && app.doc.id === id) {
+    const { name } = app.doc;
+    await finish();
+    if (id !== held && !(await write(app))) return warnNotKept();
+    putDown();
+    app.ui.showHome(true);
+    app.ui.toast(`${name} is open in the other window now`);
+  } else {
+    const r = aside.get(id);
+    if (r && ((await r.saved) || r.kept)) forget(id);
+  }
+});
+
 /** For good, with its markups. What is going on with it (a page being added) is done first: it would be stored again. */
 app.removeStored = async id => {
   await app.whenFree();
   await inTurn(async () => {
+    if (!(await app.windows.own(id))) return;
     if (app.doc && app.doc.id === id) clearTimeout(saveTimer);
     forget(id);
     await store.removeDoc(id);
@@ -1197,6 +1223,7 @@ async function start() {
   initMenus(app);
   initDesktop(app);
   initSide(app);           // last: the panels have said by now what they are called
+  initWindows(app);
   app.ui.refresh();
 
   $('file').addEventListener('change', e => {
@@ -1225,7 +1252,7 @@ async function start() {
       const r = await fetch(q);
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       await app.openBytes(decodeURIComponent(q.split('/').pop()), new Uint8Array(await r.arrayBuffer()));
-    } else if (app.prefs.lastDoc && await store.getDoc(app.prefs.lastDoc)) {
+    } else if (app.prefs.lastDoc && await store.getDoc(app.prefs.lastDoc) && await app.windows.own(app.prefs.lastDoc, { ask: false })) {
       await app.openStored(app.prefs.lastDoc);
     } else {
       app.ui.showHome(true);

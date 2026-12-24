@@ -174,6 +174,9 @@ export function initTable(app) {
     paintBar();
   }
 
+  /** The columns and the rows as they are now. */
+  function fresh() { if (stale) { settleCols(); work(); } }
+
   function paintBar() {
     say(amount, list.length < total ? `${list.length} of ${total}` : String(total));
     allSheets.setAttribute('aria-pressed', String(!see.sheet));
@@ -192,7 +195,7 @@ export function initTable(app) {
     const were = place;
     stale = true; grid.scrollTop = 0;
     if (!el.hidden && app.doc) {
-      work();
+      fresh();
       const ms = app.picked(), left = ms.filter(m => place.has(m.id) || !were.has(m.id));
       if (left.length < ms.length) pick(() => app.selectMany(left.map(m => m.id)));
     }
@@ -234,7 +237,7 @@ export function initTable(app) {
   const later = () => { if (!due && !el.hidden) due = requestAnimationFrame(() => { due = 0; draw(); }); };
   function draw() {
     if (el.hidden || !app.doc) return;
-    if (stale) { settleCols(); work(); }
+    fresh();
     follow();
     paint();
     addUp();
@@ -403,7 +406,7 @@ export function initTable(app) {
     const all = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a', name = all ? 'a' : e.key;
     if (!KEYS[name] || (name === 'a' && !all) || (e.altKey && !/^Arrow(Up|Down)$/.test(name)) || (e.shiftKey && name === 'Delete')) return;
     e.preventDefault(); e.stopPropagation();
-    if (stale) work();
+    fresh();
     if (list.length) KEYS[name](e);
   });
   function headKeys(e) {
@@ -426,7 +429,7 @@ export function initTable(app) {
 
   // ---- Excel and the report -----------------------------------------------------------------
   function excel(by) {
-    if (stale) work();
+    fresh();
     if (list.length === total) return app.report.build('xlsx');
     const ids = new Set(list.map(m => m.id));
     app.menu.open([{ title: `The ${ids.size} listed`, off: !ids.size, onclick: () => app.report.build('xlsx', { keep: m => ids.has(m.id) }) }, { title: `All ${total} markups`, onclick: () => app.report.build('xlsx') }], by);
@@ -505,7 +508,7 @@ export function initTable(app) {
   });
   app.on('look', () => { if (app.look.phone) return settle(); build(); stale = true; settle(); });
   new ResizeObserver(() => { if (el.hidden) return; setHeight(); paint(); addUp(); }).observe(document.getElementById('app'));
-  new ResizeObserver(() => { if (el.hidden || stale || !app.doc) return; settleCols(); if (stale) work(); paint(); addUp(); }).observe(grid);
+  new ResizeObserver(() => { if (el.hidden || stale || !app.doc) return; settleCols(); fresh(); paint(); addUp(); }).observe(grid);
 
   if (!app.look.phone) build();
   app.table = { toggle, get open() { return !el.hidden; } };
