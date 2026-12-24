@@ -81,7 +81,7 @@ const ACT_TIP = {
  */
 const LEAVES = [
   'Save', 'opacity', 'fillOpacity', 'border', 'tag', 'talign', 'head', 'dash', 'rot', 'row', 'other', 'read', 'Calibrate', 'Name', 'Add more', 'Ungroup', 'size', 'scale', 'bold', 'fontSize',
-  'seg', 'shape', 'sketchShape', 'textColor', 'fill', 'My settings', 'New count', 'width', 'Counting', 'Scale', 'markColor', 'Line up', 'Group', 'Note', 'Edit', 'status', 'Check scale', 'mm', 'color', 'symbol',
+  'seg', 'shape', 'sketchShape', 'textColor', 'fill', 'Counting', 'width', 'keep', 'New count', 'Scale', 'markColor', 'My settings', 'Line up', 'Group', 'Note', 'Edit', 'status', 'Check scale', 'mm', 'color', 'symbol',
 ];
 const FIXED = 1490, WHOLE = 1360, SHORT = 1280;        // the widths of the window from which the bar of the PC shows more
 
@@ -361,8 +361,8 @@ export function initProps(app) {
     if (!m && type === 'count') {
       // The running total, and what is being counted.
       const c = app.tools.counting, label = c ? c.label : app.optionsOf('count').label;
-      if (c) all.value.push(h('div', { class: 'tip strong' }, h('span', { class: 'words' }, c.label || 'Counted'), h('span', { class: 'n' }, `: ${c.pts.length}`)));
-      all.own.push(h('button', { class: 'prop', 'data-key': 'counting', title: app.look.pc ? 'What is being counted' : null, onclick: () => nameCount(c) }, h('span', { class: 'lbl' }, 'Counting'), label || 'not named'));
+      if (c) all.value.push(h('div', { class: (c.label || '').length > 12 ? 'tip strong long' : 'tip strong' }, h('span', { class: 'words' }, c.label || 'Counted'), h('span', { class: 'n' }, `: ${c.pts.length}`)));
+      all.own.push(h('button', { class: 'prop', 'data-key': 'counting', title: app.look.pc ? 'What is being counted' : null, onclick: () => nameCount(c) }, h('span', { class: 'lbl' }, 'Counting'), h('span', { class: 'named' }, label || 'not named')));
       if (c) all.own.push(h('button', { class: 'prop', 'data-key': 'newcount', onclick: () => { app.tools.resetCount(); refresh(); toast('The next tap starts a new count'); } }, 'New count'));
     }
     const keys = (PROPS[type] || []).filter(key => {
@@ -404,7 +404,7 @@ export function initProps(app) {
   // ---- in the bar -------------------------------------------------------------------------------------------------------------------
   /** What an element of the bar goes by in LEAVES. */
   const idOf = e => e.dataset.act || { counting: 'Counting', newcount: 'New count', pagescale: 'Scale' }[e.dataset.key] || e.dataset.key
-    || (e.matches('.rv-wide') ? 'read' : e.matches('.rv') ? 'status' : e.matches('.seg') ? 'seg' : e.matches('.sym-now') ? 'symbol' : 'other');
+    || (e.matches('.keep') ? 'keep' : e.matches('.rv-wide') ? 'read' : e.matches('.rv') ? 'status' : e.matches('.seg') ? 'seg' : e.matches('.sym-now') ? 'symbol' : 'other');
   const leavingOrder = list => list.map((e, i) => [LEAVES.indexOf(idOf(e)), -i, e]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
   const over = () => props.scrollWidth > props.clientWidth;
   let away = { options: { fields: [], acts: [] }, acts: { fields: [], acts: [] } };           // behind "More options", and on the iPad behind "…"
@@ -436,10 +436,10 @@ export function initProps(app) {
     return out;
   }
 
-  /** The bar of the PC and of the iPad: one line. */
-  function layOut(all) {
+  /** The bar of the PC and of the iPad: one line. `noGrey`: also in a wide window without the places that do not apply. */
+  function layOut(all, noGrey = false) {
     const pad = app.look.pad, wide = app.look.pc ? win.clientWidth : 0;
-    const size = pad ? 'pad' : wide >= FIXED ? 'fixed' : wide >= WHOLE ? 'whole' : wide >= SHORT ? 'short' : 'least', fixed = size === 'fixed';
+    const size = pad ? 'pad' : wide >= FIXED && !noGrey ? 'fixed' : wide >= WHOLE ? 'whole' : wide >= SHORT ? 'short' : 'least', fixed = size === 'fixed';
     props.dataset.room = size;
     const sets = PLACE.map(keys => keys.map(k => all.fields[k] || (fixed ? offField(k) : null)).filter(Boolean));
     if (fixed) for (const [i, keys] of PLACE.entries()) keys.forEach((k, j) => { sets[i][j].dataset.place = k; });
@@ -464,28 +464,35 @@ export function initProps(app) {
       const right = [more && (!pad || all.picked) ? options : null, ...doing, !pad && doing.length && end.length ? rule() : null, ...end, more && pad && !all.picked ? options : null, dots].filter(Boolean);
       props.replaceChildren(all.title, ...lead, ...inBar.flatMap((set, i) => (i || (lead.length && !fixed) ? [rule(), ...set] : set)), h('div', { class: 'spacer' }), ...(right.length ? [h('div', { class: 'actions' }, right)] : []));
       const inOrder = [...sets.flat(), ...acts, ...ends].filter(b => !left(b)), gone = inOrder.filter(isAct);
-      away = { options: { fields: [...also, ...inOrder.filter(b => !isAct(b))], acts: dots ? [] : gone }, acts: { fields: [], acts: dots ? [...gone, ...hidden] : [] } };
+      away = { options: { fields: [...also, ...inOrder.filter(b => !isAct(b)).map(b => (b.matches('.keep') ? lock(true) : b))], acts: dots ? [] : gone }, acts: { fields: [], acts: dots ? [...gone, ...hidden] : [] } };
     };
     props.classList.remove('tight');
     show();
     if (!over()) return;
     // First the words of the buttons go and the second half of a measured value, then buttons, until all that is left has room.
     props.classList.add('tight');
+    // A legend has none of the places, only fields of its own: rather those in view than ten grey ones.
+    if (fixed && over() && (app.selected() || {}).type === 'legend') return layOut(all, true);
     if (over()) { also.push(...roundOf(all.value)); if (also.length) show(); }
-    const order = leavingOrder([...sets.flat(), ...acts, ...(star && (pad || size === 'least') ? [star] : [])].filter(b => !b.classList.contains('tip') && !b.dataset.place));
+    const value = all.value.find(e => !e.matches('.ts-held')) || all.value[0];
+    if (over() && fixed && value) {
+      // Before anything leaves, what it measures or counts takes the place of its name, beside its picture. The lock goes on, and
+      // where a tool of a tool set is counting, its number is enough.
+      for (const e of all.value) if (e !== value) { own.splice(own.indexOf(e), 1); also.push(h('div', { class: 'also' }, e.textContent)); }
+      const keep = all.title.querySelector('.keep'), room = all.title.getBoundingClientRect().width - 36;
+      own.splice(own.indexOf(value), 1, ...(keep ? [keep] : [])); lead = [value];
+      all.title.classList.add('silent'); all.title.style.width = '36px';
+      show();
+      const cut = value.matches('.ts-held') || !!value.querySelector('.words');
+      value.style.flex = `0 0 ${cut ? room : Math.max(room, value.getBoundingClientRect().width)}px`; value.style.maxWidth = 'none';
+    }
+    const order = leavingOrder([...sets.flat(), ...acts, ...(star && (pad || size === 'least') ? [star] : [])].filter(b => !b.matches('.tip') && !b.dataset.place));
     for (let missing = props.scrollWidth - props.clientWidth; missing > 0 && order.length; missing = props.scrollWidth - props.clientWidth) {
       while (missing > 0 && order.length) { const b = order.shift(); missing -= b.offsetWidth; folded.push(b); }
       show();
     }
-    const value = all.value.find(e => !e.classList.contains('ts-held'));
-    if (over() && fixed && value) {
-      // Still too much, on the narrowest window with fixed places: the value takes the place of the name, beside its picture.
-      own.splice(own.indexOf(value), 1); lead = [value];
-      all.title.classList.add('silent');
-      show();
-      all.title.style.width = `${Math.max(34, all.title.getBoundingClientRect().width - value.getBoundingClientRect().width)}px`;
-      while (folded.length) { const b = folded.pop(); show(); if (over()) { folded.push(b); show(); break; } }
-    }
+    // Beside the fixed places the room is small and the fields are wide: where one has gone, a smaller one may stand after all.
+    if (fixed) for (const b of [...folded].reverse()) { const at = folded.indexOf(b); folded.splice(at, 1); show(); if (over()) { folded.splice(at, 0, b); show(); } }
     props.classList.remove('tight');
     if (over()) props.classList.add('tight');
   }

@@ -85,6 +85,7 @@ app.setScale(0.0254 / 72 * 100, true);          // other than the views say, so 
   app.changed();
 }
 const legendId = await (async () => { const was = app.markups.length; await app.legend.add(); await T.wait(100); const m = app.markups.find(x => x.type === 'legend'); while (app.ui.boxOpen()) app.ui.closeSheet(); return app.markups.length > was && m ? m.id : null; })();
+await app.toolsets.importFile(new File([await (await fetch('/tests/sample.btx')).arrayBuffer()], 'sample.btx')); while (app.ui.boxOpen()) app.ui.closeSheet();
 app.select(null); app.setTool('select'); await app.saveNow();
 const PICK = { ...Object.fromEntries(Object.keys(WAS).map(k => [k, [k.replaceAll(' ', '-')]])), legend: legendId ? [legendId] : null, 'six of them': ['cloud', 'arrow', 'dim', 'text', 'g1', 'g2'], 'a group': ['g1', 'g2'] };
 ok(!!legendId, 'there is one of each kind on the sheet, a legend among them');
@@ -151,6 +152,27 @@ for (const [w, h] of WIDTHS) {
   ok(!bad.length, `${w}x${h}: nothing is cut off, sticks out or lies over something else${bad.length ? `: ${bad.slice(0, 8).join('; ')}${bad.length > 8 ? ` and ${bad.length - 8} more` : ''}` : ''}`);
   log(`        behind "More options" at ${w}: cloudplus picked ${behind.cloudplus.join(', ') || 'nothing'}; Cloud+ in hand ${behind['tool cloudplus'].join(', ') || 'nothing'}`);
 
+  // A count that is going on, with a long name, and a tool of a Revu tool set in the hand: both say something first.
+  {
+    const spots = () => [...F('props').querySelectorAll('[data-place]')].filter(seen).map(e => `${e.dataset.place} ${rect(e).l.toFixed(1)}`).join(), said = [], props = F('props');
+    await put('callout'); const still = spots();
+    const look2 = async (name, want) => { said.push(...trouble().map(t => `${name}: ${t}`)); const all = await reach(said); for (const n of want) if (!(n in all)) said.push(`${name}: no ${n}`); if (w >= 1490 && spots() !== still) said.push(`${name}: the places have moved`); };
+    a.select(null); a.setTool('count'); a.tools.continueCount('count'); a.ui.refresh(); await T.wait(0);
+    const n = props.querySelector('.tip.strong .n'), tip = n && n.parentElement;
+    ok(n && n.textContent === ': 3' && rect(n).w > 8 && rect(n).r <= rect(tip).r + 0.5 && rect(tip.querySelector('.words')).w > 40, `${w}: a running count says how many, however long its name (${tip && tip.textContent})`);
+    await look2('counting', ['Keep this tool in the hand', 'New count', 'Counting', 'Size', 'Colour']);
+    a.setTool('select'); a.tools.resetCount();
+    const tool = a.kit.entries().find(e => e.use && e.use.tool === 'callout'); a.toolsets.pick(tool); await T.wait(0);
+    await look2('a tool of a tool set', ['Keep this tool in the hand', 'My settings', 'Colour', 'Fill', 'Size', 'Border']); if (w === WIDTHS[0][0]) await shot(`${tag}-held`);
+    a.toolsets.pick(a.kit.entries().find(e => e.use && e.use.tool === 'count')); a.tools.continueCount('count'); a.ui.refresh(); await T.wait(0);
+    const both = [...props.querySelectorAll('.tip.strong .n')].find(seen);
+    if (!both || both.textContent !== ': 3') said.push('a tool of a tool set that is counting: no number');
+    await look2('a tool of a tool set that is counting', ['Keep this tool in the hand', 'My settings', 'New count', 'Counting', 'Size', 'Colour']);
+    a.tools.resetCount();
+    ok(!said.length, `${w}: with a count going on, or a tool of a tool set in the hand, nothing is lost or moves${said.length ? `: ${said.slice(0, 6).join('; ')}` : ''}`);
+    a.setTool('select');
+  }
+
   // ---- the PC: fixed places in a wide window, fewer in a narrow one
   if (look === 'pc') {
     const places = () => Object.fromEntries([...F('props').querySelectorAll('[data-place]')].filter(seen).map(e => [e.dataset.place, rect(e)])), first = [];
@@ -158,6 +180,7 @@ for (const [w, h] of WIDTHS) {
     for (const [name, what] of cases) {
       await put(what); const now = places(); drawn = Math.max(drawn, [...F('props').querySelectorAll('.prop-off')].filter(seen).length);
       const base = first[0] || (first[0] = now, now);
+      if (name === 'legend') { const own = ['This sheet', 'Whole drawing', 'Title', 'Size'].filter(n => !button(n, F('props'))); if (own.length) wrong.push(`legend: ${own.join(', ')} not in the bar`); continue; }       // it has none of the places: they make room for what it has
       if (w >= 1490) for (const k of new Set([...Object.keys(base), ...Object.keys(now)])) if (!base[k] || !now[k] || !near(base[k].l, now[k].l, 0.1) || !near(base[k].r, now[k].r, 0.1)) moved.push(`${name}: ${k} ${base[k] ? say(base[k]) : 'not there'} to ${now[k] ? say(now[k]) : 'not there'}`);
       for (const e of F('props').querySelectorAll('.prop-off')) if (!e.disabled || e.classList.contains('prop')) wrong.push(`${name}: ${nameOf(e)}`);
     }
