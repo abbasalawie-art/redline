@@ -139,7 +139,8 @@ export function initPropsPanel(app) {
     rest.replaceChildren(...(here.length ? [kinds(here)] : []));
   }
   function several(ms) {
-    top.replaceChildren(h('h3', {}, `${ms.length} picked`), kinds(ms));
+    const sheets = new Set(ms.map(m => m.page)).size;
+    top.replaceChildren(h('h3', {}, `${ms.length} picked${sheets > 1 ? ` on ${sheets} sheets` : ''}`), kinds(ms));
     rest.replaceChildren(...[measured(ms), standing(ms), origin(ms), wayBack(ms), looks('many', ['color', 'width', 'dash', 'opacity'].filter(key => ms.some(x => app.sharedValue(x, key) !== undefined)))].filter(Boolean));
   }
   function single(m) {

@@ -152,12 +152,19 @@ export function initProps(app) {
 
   // ---- a number: turned with the wheel, or typed --------------------------------------------------------------------------
   const isPct = key => NUMBER[key].unit === '%';
-  /** The number a field stands at now. "Auto" is a size as well, and of several markups the first one counts. */
+  /** How much wider a line is drawn than its number says, because the sheet is a big one. */
+  const sheetFactor = () => (app.picked()[0] || app.optionsOf(app.tool)).k || app.doc.pageInfo.k;
+  /** The number a field stands at now. "Auto" is a size as well. */
   function realOf(key, type) {
-    const v = app.propValue(key), many = app.picked();
-    if (v === 'auto') return (MEASURE_TYPES.has(type) ? 10 : 12) * (app.optionsOf(app.tool).k || app.doc.pageInfo.k);
-    if (v == null && many.length > 1) return many.map(m => app.sharedValue(m, key)).find(x => x !== undefined) ?? 1;
-    return v ?? 1;
+    const v = app.propValue(key);
+    return v === 'auto' ? (MEASURE_TYPES.has(type) ? 10 : 12) * (app.optionsOf(app.tool).k || app.doc.pageInfo.k) : v ?? 1;
+  }
+  /** What was typed: "2", "2,75", "40%", "0.35 mm". Null if it is no number, or one of something else. With a unit it is what is on the paper. */
+  function read(key, text) {
+    const [, n = '', unit = ''] = /^(\d*[.,]?\d+|\d+[.,])\s*(%|pt|mm)?$/i.exec(text) || [], v = parseFloat(n.replace(',', '.'));
+    if (!(v > 0) || (unit && (unit === '%') !== isPct(key))) return null;
+    if (!unit || unit === '%') return isPct(key) ? v / 100 : v;
+    return (/mm/i.test(unit) ? (v * 72) / 25.4 : v) / (key === 'width' ? sheetFactor() : 1);
   }
   const inBounds = (key, v) => { const n = NUMBER[key]; return Math.round(Math.max(n.least, Math.min(n.most, v)) * 100) / 100; };
   /** One step up or down, always to a whole step. */
@@ -182,6 +189,7 @@ export function initProps(app) {
     // A notch of a wheel is 100 or more. A touchpad sends many small ones, which add up.
     roll.sum += e.deltaMode ? e.deltaY * 40 : e.deltaY; roll.at = now;
     if (Math.abs(roll.sum) < 60) return;
+    if (app.propValue(key) == null && app.picked().length > 1) return void (roll.sum = 0);          // they differ: a step up would make them all the same
     const dir = roll.sum < 0 ? 1 : -1, to = stepped(key, type, dir);
     roll.sum = 0;
     if (pop.dataset.key === key) closePop();
@@ -191,14 +199,14 @@ export function initProps(app) {
   let typing = null;                // the number being typed: { input, use }
   /** The list of a field, and under it a place to type any other number. `begin`: what has been typed already. */
   function withNumber(list, key, type, pick) {
-    const n = NUMBER[key], val = app.propValue(key), was = typeof val === 'number' ? String(isPct(key) ? Math.round(val * 100) : val) : '';
+    const n = NUMBER[key], unit = key === 'width' ? (sheetFactor() === 1 ? 'pt or mm' : 'or mm') : n.unit, val = app.propValue(key), was = typeof val === 'number' ? String(isPct(key) ? Math.round(val * 100) : val) : '';
     const input = h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', value: was, placeholder: val === 'auto' ? 'Auto' : null, 'aria-label': `${LABEL[key]}, any other number` });
     const use = quiet => {
-      const text = input.value.trim(), v = parseFloat(text.replace(',', '.'));
+      const text = input.value.trim(), v = read(key, text);
       if (text === was) return quiet ? null : closePop();
       typing = null;
       if (key === 'fontSize' && /^auto$/i.test(text)) return pick('auto');
-      if (v > 0) return pick(inBounds(key, isPct(key) ? v / 100 : v));
+      if (v) return pick(inBounds(key, v));
       typing = { input, use };
       if (!quiet) toast('Type a number');
     };
@@ -206,7 +214,7 @@ export function initProps(app) {
     // The keyboard of a tablet is put away with a key of its own: that counts as well.
     input.addEventListener('blur', e => { if (!pop.hidden && document.hasFocus() && !pop.contains(e.relatedTarget)) use(true); });
     typing = { input, use };
-    return h('div', { class: 'size-pick' }, list, h('label', { class: 'row tight any-number' }, h('span', { class: 'muted' }, 'Any other'), input, n.unit ? h('span', { class: 'muted' }, n.unit) : null));
+    return h('div', { class: 'size-pick' }, list, h('label', { class: 'row tight any-number' }, h('span', { class: 'muted' }, 'Any other'), input, h('span', { class: 'muted' }, unit)));
   }
   // A press beside the list puts it away. What has been typed there by then is used, not lost. (Before ui.js closes it.)
   window.addEventListener('pointerdown', e => { if (typing && !pop.hidden && pop.contains(typing.input) && !pop.contains(e.target)) typing.use(true); }, true);
@@ -283,9 +291,11 @@ export function initProps(app) {
     onclick: () => { app.lock = !app.lock; refresh(); toast(app.lock ? 'Tool stays on until you change it' : 'Back to Select after each markup'); },
   });
   /** First of all: what this is about, and the lock. `n`: a number after a name, which is to be read whole however long the name. */
-  function heading(words, picture, { theirs = false, tool = null, n = null } = {}) {
-    const all = n === null ? words : `${words}: ${n}`;
-    const e = h('div', { class: theirs ? 'prop-title theirs' : 'prop-title', title: app.look.pc ? all : null, html: picture ? icon(picture) : '' }, h('span', { class: 'words' }, words));
+  function heading(words, picture, { theirs = false, tool = null, n = null, tip = null } = {}) {
+    const all = n === null ? words : `${words}: ${n}`, dot = theirs ? words.lastIndexOf(' · ') : -1;
+    // Whose it is stands by itself, so that the PC can put it under what it is.
+    const said = dot < 0 ? [words] : [h('span', { class: 'what' }, words.slice(0, dot)), h('span', { class: 'dot' }, ' · '), h('span', { class: 'whose' }, words.slice(dot + 3))];
+    const e = h('div', { class: theirs ? 'prop-title theirs' : 'prop-title', title: app.look.pc ? tip || all : null, html: picture ? icon(picture) : '' }, h('span', { class: 'words' }, said));
     if (n !== null) e.append(h('span', { class: 'n' }, `: ${n}`));
     if (tool && !app.look.phone) e.append(lock());
     return e;
@@ -297,7 +307,7 @@ export function initProps(app) {
   const act = (name, label, onclick, cls = '') => h('button', { class: `prop act ${PLAIN.has(name) ? '' : 'said'} ${cls}`, 'data-act': label, 'aria-label': label, title: app.look.pc ? ACT_TIP[label] || label : null, html: `${icon(name, 22)}<span>${label}</span>`, onclick });
   /** The five at the right-hand end keep their places too. */
   const ENDS = [['Save', 'star'], ['Line up', 'alMiddle'], ['Group', 'group'], ['Copy', 'copy'], ['Delete', 'trash']];
-  const offAct = ([label, name]) => h('button', { class: 'prop-off act', disabled: true, 'aria-label': label, title: app.look.pc ? { Save: 'Save these settings as a tool of your own: first take a tool', 'Line up': 'Line up: first pick two', Group: 'Group: first pick two' }[label] || `${label}: first pick something` : null, html: `${icon(name, 22)}<span>${label}</span>` });
+  const offAct = ([label, name], why) => h('button', { class: 'prop-off act', disabled: true, 'data-act': label, 'aria-label': label, title: why ? `${label}: ${why}` : app.look.pc ? { Save: 'Save these settings as a tool of your own: first take a tool', 'Line up': 'Line up: first pick two', Group: 'Group: first pick two' }[label] || `${label}: first pick something` : null, html: `${icon(name, 22)}<span>${label}</span>` });
   const rule = () => h('i', { class: 'prop-rule' });
 
   const lineUp = () => {
@@ -310,16 +320,6 @@ export function initProps(app) {
     });
     return b;
   };
-  /** The look of a markup, as the settings of a tool: what is saved when the star is pressed with one picked. */
-  function lookOf(m, type) {
-    const none = { fill: null, bold: false, border: false, talign: 'left' }, like = {};
-    for (const key of PROPS[type] || []) {
-      if (key === 'mm') { if (m.mm) like.mm = { ...m.mm }; continue; }
-      const v = key === 'shape' ? null : app.propValue(key) ?? none[key];
-      if (v !== null && v !== undefined || key === 'fill') like[key === 'sketchShape' ? 'shape' : key] = v;
-    }
-    return like;
-  }
 
   // ---- all there is for what is in the hand, or picked --------------------------------------------------------------------------
   /**
@@ -338,13 +338,15 @@ export function initProps(app) {
     }
     if (many.length > 1) {
       // Several at once: what they can share, and what can be done with them together.
-      const oneGroup = many.every(x => x.group && x.group === many[0].group);
-      all.title = heading(oneGroup ? `Group of ${many.length}` : `${many.length} picked`, oneGroup ? 'group' : 'select');
+      const oneGroup = many.every(x => x.group && x.group === many[0].group), sheets = new Set(many.map(x => x.page)).size;
+      // The list of markups picks over several sheets. What has to do with where they lie is for one.
+      const why = app.onOneSheet?.() === false ? `these are on ${sheets} sheets, pick on one` : null;
+      all.title = heading(oneGroup ? `Group of ${many.length}` : `${many.length} picked`, oneGroup ? 'group' : 'select', { tip: sheets > 1 ? `${many.length} picked on ${sheets} sheets` : null });
       put('many', ['color', 'width', 'dash', 'opacity'].filter(key => many.some(x => app.sharedValue(x, key) !== undefined)));
       app.extPics.want(many);
       const ungroup = many.some(x => x.group) ? act('ungroup', 'Ungroup', () => app.ungroup()) : null, [copy, trash] = copyAndDelete();
       all.acts.push(...app.revuPanel.actions(many), ...(ungroup && !oneGroup ? [ungroup] : []));
-      all.ends = { 'Line up': lineUp(), Group: oneGroup ? ungroup : act('group', 'Group', () => app.group()), Copy: copy, Delete: trash };
+      all.ends = { 'Line up': why ? offAct(ENDS[1], why) : lineUp(), Group: oneGroup ? ungroup : why ? offAct(ENDS[2], why) : act('group', 'Group', () => app.group()), Copy: copy, Delete: trash };
       return all;
     }
     const line = m && m.type === 'arrow' && m.head === 'none', theirs = app.revuPanel.title(m);
@@ -400,7 +402,7 @@ export function initProps(app) {
       if (name === 'My settings') all.own.push(b); else if (ENDS.some(e => e[0] === name)) all.ends[name] = b; else all.acts.push(b);
     }
     const like = line ? 'line' : type;
-    if (m && CAN_FAVOURITE.has(like)) all.ends.Save = act('star', 'Save', () => app.kit.addFavourite(like, lookOf(m, like)));
+    if (m && CAN_FAVOURITE.has(like)) all.ends.Save = act('star', 'Save', () => app.kit.addFavourite(like, app.kit.styleOf(m)));
     return all;
   }
 

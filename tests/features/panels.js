@@ -205,6 +205,19 @@ await part('Properties', async () => {
   const it = app.ui.redraw, calls = []; app.ui.redraw = (...a) => { calls.push(a[2]); return it(...a); }; app.ui.refresh(); await T.wait(60); app.ui.redraw = it; ok(calls.some(a => Array.isArray(a) && a[0] === app.doc), 'it is drawn through app.ui.redraw'); await close();
 });
 
+// ---- a press counts, also when the panel is drawn anew under it ----------------------------------------------------------
+if (pc) await part('a press in a panel', async () => {
+  const nameOf = b => b.getAttribute('aria-label') || b.textContent.trim(), when = (type, fn) => window.addEventListener(type, () => setTimeout(fn, 5), { capture: true, once: true }), slow = b => { const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; return hand.drag(x, y, x, y, 30); };
+  app.select('R1'); await open('props'); await T.wait(80); const says = sheet.querySelector('.pp-says'), state = () => app.statusFor(app.getMarkup('R1')).now, was = state();
+  await hand.click(says); await hand.key('b'); await slow(sheet.querySelector('[data-key="review"]')); await T.wait(60); ok(app.menu.isOpen && $$('#menu .menu-row').length === 5, 'a comment typed, then a slow press on Status: its choices are there'); if (app.menu.isOpen) await hand.click(menuRow(/Rejected/)); await T.wait(60); ok(was !== 'Rejected' && state() === 'Rejected' && /Rejected/.test(sheet.querySelector('[data-key="review"]').textContent), 'and one of them is taken');
+  await hand.click(says); await hand.key('c'); await slow(sheet.querySelector('.props-panel [data-key="width"]')); await T.wait(60); ok(!$('#pop').hidden && !!$('#pop .chip'), 'and on Width'); app.ui.closePop();
+  await open('sheets'); await until(() => sheet.querySelector('.page-tile')); await T.wait(100); const turn = () => [...sheet.querySelectorAll('.page-tools button')].find(b => seen(b) && !b.disabled); if (!turn()) await hand.click([...sheet.querySelectorAll('.sheet-head button')].find(b => /^Turn/.test(nameOf(b)))); await T.wait(60);
+  const tool = turn(); let hit = 0; tool.addEventListener('click', e => { hit++; e.stopImmediatePropagation(); }, true); when('pointerdown', () => app.emit('page', app.doc.pageIndex)); await slow(tool); await T.wait(60); ok(hit === 1 && !tool.isConnected, `in Sheets, while the page comes up: ${nameOf(tool)} is pressed, and only then drawn anew`);
+  await hand.click([...sheet.querySelectorAll('.sheet-head button')].find(b => nameOf(b) === 'Add pages')); await T.wait(60); const row = menuRow(/Blank page/), told = row && row.querySelector('.menu-key'); ok(!!row && !told && !app.keys.say('Ctrl+Shift+N'), `Blank page promises no key that belongs to the browser (${told ? told.textContent : 'none'})`);
+  // The rest of the window keeps its buttons.
+  app.menu.close(); const all = () => $$('.menu-words button, #tabs button, #topbar button, #status button, #side button, #rail button').filter(seen); app.select('R1'); await T.wait(60); const before = new Set(all()); app.setProp('width', 3); app.touch(); await T.wait(700); const other = all().filter(b => !before.has(b)); ok(before.size > 40 && !other.length, `a change and what follows it leave the buttons of menus, tabs, tools and bottom line (${before.size}${other.length ? `, but not ${other.map(nameOf)}` : ''})`);
+});
+
 // ---- Properties of markups out of Revu --------------------------------------------------------------------------------
 await part('Properties, from Revu', async () => {
   const back = app.doc.id; await app.saveNow(); const L = app.PDFLib, N = L.PDFName, S = L.PDFString, pdf = await L.PDFDocument.create(), page = pdf.addPage([842, 595]), ctx = pdf.context, reg = o => ctx.register(ctx.obj(o));

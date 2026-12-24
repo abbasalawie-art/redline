@@ -312,6 +312,85 @@ if (look === 'phone') {
   clear(); app.setTool('text'); await T.wait(40); T.tap(600, 1300); await until(() => app.editing); await T.wait(80); if (seen(field('fontSize')) && look === 'pc') { await hand.click(field('fontSize')); await T.wait(80); ok(!pop.hidden && document.activeElement === app.el.editor, 'a list opened over a note being typed leaves the cursor in the note'); } app.ui.closePop(); app.commitEdit(); clear();
 }
 
+// ---- a number with its unit, and the wheel over several that differ ---------------------------------------------------------------------
+{
+  clear(); app.setTool('rect'); await T.wait(60); const pop = $('pop'), info = app.doc.pageInfo, was = info.k, width = () => app.optionsOf('rect').width;
+  const field = key => props.querySelector(`.prop[data-key="${key}"]`), type = async (key, text) => { field(key).click(); await T.wait(40); const i = pop.querySelector('.any-number input'); i.focus(); i.value = text; i.dispatchEvent(new Event('input', { bubbles: true })); await hand.key('Enter'); await T.wait(60); const open = !pop.hidden; app.ui.closePop(); return open; };
+  info.k = 1; app.setProp('width', 2); field('width').click(); await T.wait(40); ok(/pt or mm/.test(pop.querySelector('.any-number').textContent), `beside the field it says what is meant: "${pop.querySelector('.any-number').textContent}"`); app.ui.closePop();
+  await type('width', '0.35 mm'); ok(near(width(), 0.99, 0.005), `0.35 mm typed is ${width()} pt`); await type('width', '0,5mm'); ok(near(width(), 1.42, 0.005), `0,5mm: ${width()}`); await type('width', '3 pt'); ok(width() === 3, `3 pt: ${width()}`);
+  let open = await type('width', '4 metres'); ok(width() === 3 && open, `with any other word nothing is changed, and the field stays open (${width()})`); open = await type('width', '50%'); ok(width() === 3 && open, 'nor with one of another kind'); await type('opacity', '40 mm'); ok(app.optionsOf('rect').opacity === 1, 'an opacity has no millimetres'); await type('opacity', '40'); ok(near(app.optionsOf('rect').opacity, 0.4, 0.001), '40 is 40%'); app.setProp('opacity', 1);
+  // On an A1 sheet every width is drawn twice as wide: what is typed in millimetres is still what is on the paper.
+  info.k = 2; app.ui.refresh(); await type('width', '0.35 mm'); T.drag(700, 700, 760, 740); await T.wait(60); const m = app.markups.at(-1), mm = (m.width * 25.4) / 72; ok(m.type === 'rect' && m.k === 2 && near(mm, 0.35, 0.01), `on an A1 sheet 0.35 mm is ${mm.toFixed(3)} mm on the paper`); info.k = was; app.undo(); app.setProp('width', 2); clear();
+  // Several that differ: a dash, and no notch makes them all the same.
+  const base = { page: 0, k: 1, opacity: 1, color: '#e11d2a', fill: null, type: 'rect' }; app.pushUndo(); app.markups.push(...[1.5, 6, 1].map((w, i) => ({ ...base, id: `nw${i}`, width: w, rect: { x: 100 + 120 * i, y: 900, w: 90, h: 60 } }))); app.changed();
+  const widths = () => [0, 1, 2].map(i => app.getMarkup(`nw${i}`).width).join(), wheel = async by => { const b = field('width'), r = rect(b); b.dispatchEvent(new WheelEvent('wheel', { deltaY: by, bubbles: true, cancelable: true, clientX: r.l + r.w / 2, clientY: r.t + r.h / 2 })); await T.wait(60); };
+  pick(app, ['nw0', 'nw1', 'nw2']); await T.wait(60); const steps = app.undoStack.length; if (field('width')) { await wheel(-100); await wheel(100); ok(widths() === '1.5,6,1' && app.undoStack.length === steps, `the wheel over Width while they differ: ${widths()}`); }
+  app.setProp('width', 3); await T.wait(60); ok(widths() === '3,3,3', 'the list still sets them all'); await wheel(-100); ok(widths() === '3.5,3.5,3.5', 'and then the wheel does'); app.undo(); app.undo(); clear();
+  // The star keeps the way a cloud was drawn, whatever the tool is set to.
+  const star = async id => { app.select(id); await T.wait(60); let b = [...props.querySelectorAll('button')].find(x => /^Save/.test(nameOf(x)) && seen(x)); if (!b) { const more = button('More actions', props) || button('More options', props); more.click(); await T.wait(60); b = [...(look === 'phone' ? props : pop).querySelectorAll('button')].find(x => /^Save/.test(nameOf(x))); } const ask = window.prompt; window.prompt = (q, d) => d; b.click(); window.prompt = ask; await T.wait(40); clear(); return app.prefs.favourites.pop(); };
+  const had = app.prefs.favourites || [], cloud = { ...base, type: 'cloud', color: '#7c3aed', width: 2 }; app.pushUndo(); app.markups.push({ ...cloud, id: 'ncp', pts: [[600, 900], [700, 900], [650, 960]] }, { ...cloud, id: 'ncb', rect: { x: 800, y: 900, w: 90, h: 60 } }); app.changed();
+  app.prefs.tools.cloud.shape = 'box'; const poly = await star('ncp'); app.prefs.tools.cloud.shape = 'poly'; const box = await star('ncb'); app.prefs.tools.cloud.shape = 'box'; app.prefs.favourites = had; app.savePrefs();
+  ok(poly && poly.style.shape === 'poly' && poly.style.color === '#7c3aed', `a cloud drawn by points, saved with the star, is drawn by points (${poly && poly.style.shape})`); ok(box && box.style.shape === 'box', `and a box is a box (${box && box.style.shape})`);
+  // Picked on two sheets.
+  app.onOneSheet ??= () => new Set(app.picked().map(x => x.page)).size < 2;
+  app.markups.push({ ...base, id: 'ns1', width: 2, rect: { x: 100, y: 1000, w: 90, h: 60 } }, { ...base, id: 'ns2', page: 1, width: 2, rect: { x: 300, y: 1000, w: 90, h: 60 } }); app.changed(); app.selectMany(['ns1', 'ns2']); await T.wait(60);
+  const off = name => { const all = [...props.querySelectorAll('button')], b = all.find(x => nameOf(x) === name && seen(x)); return b; }, lined = off('Line up');
+  if (lined) { ok(lined.disabled && /2 sheets/.test(lined.title), `picked on two sheets: Line up is grey, "${lined.title}"`); const g = off('Group'); ok(!g || (g.disabled && /2 sheets/.test(g.title)), `and Group, "${g && g.title}"`); } else ok(false, 'picked on two sheets: no Line up to be seen');
+  ok(['Copy', 'Delete'].every(n => off(n) && !off(n).disabled), 'Copy and Delete are for any sheet');
+  if (look !== 'phone') { if (app.ui.panel !== 'props') await app.ui.togglePanel('props'); await T.wait(80); ok($('sheet').querySelector('.props-panel h3').textContent === '2 picked on 2 sheets', `Properties says "${$('sheet').querySelector('.props-panel h3').textContent}"`); await app.ui.togglePanel('props'); }
+  app.selectMany(['ns1', 'ellipse']); await T.wait(60); ok(off('Line up') && !off('Line up').disabled, 'on one sheet Line up can be pressed'); clear(); app.markups = app.markups.filter(x => !/^n[wcs]/.test(x.id)); app.changed(); await T.wait(40);
+}
+
+// ---- a press counts, whatever is drawn anew under it -------------------------------------------------------------------------------------
+{
+  clear(); const base = { page: 0, k: 1, opacity: 1, width: 2, color: '#e11d2a', fill: null }, marks = app.markups.length, inIt = id => !!app.getMarkup(id), bar = name => button(name, props), press = b => (coarse ? hand.tap(b) : hand.click(b));
+  app.pushUndo(); app.markups.push({ ...base, id: 'pr1', type: 'rect', rect: { x: 420, y: 160, w: 90, h: 60 } }, { ...base, id: 'pr2', type: 'rect', rect: { x: 560, y: 160, w: 90, h: 60 } }); app.changed();
+  /** Meanwhile: between the moment something goes down and the moment it comes up again. */
+  const when = (type, fn) => window.addEventListener(type, () => setTimeout(fn, 5), { capture: true, once: true }), n = 30;
+  /** A slow press with the mouse, as a hand gives one: some thirty messages long. */
+  const slow = (b, x2, y2) => { const r = rect(b), x = r.l + r.w / 2, y = r.t + r.h / 2; return hand.drag(x, y, x2 ?? x, y2 ?? y, n); };
+  // Straight from a comment being typed. (On the phone the panel is a box over the bar.)
+  if (look !== 'phone') {
+    const said = () => $('sheet').querySelector('.pp-says'), words = async id => { clear(); app.select(id); if (app.ui.panel !== 'props') await app.ui.togglePanel('props'); await until(() => seen(said())); await T.wait(60); await press(said()); await hand.key('a'); await T.wait(40); };
+    await words('pr1'); const typed = app.getMarkup('pr1').says; await press(bar('Copy')); await T.wait(80); ok(typed === 'a' && app.markups.length === marks + 3, `a comment typed, then Copy: at the first press (${app.markups.length - marks - 2} copy)`); if (app.markups.length > marks + 2) app.deleteSelected();
+    await words('pr1'); await press(props.querySelector('[data-key="color"]')); await T.wait(80); ok(!$('pop').hidden && $('pop').querySelector('.swatch'), 'then Colour: its choices are there'); const c = $('pop').querySelector('.swatch[aria-label="Blue"]') || $('pop').querySelectorAll('.swatch')[4]; if (c) await press(c); await T.wait(80); ok(app.getMarkup('pr1').color !== '#e11d2a' && $('pop').hidden, `and one of them is taken (${app.getMarkup('pr1').color})`);
+    await words('pr1'); await press(bar('Delete')); await T.wait(80); ok(!inIt('pr1'), 'then Delete: it is gone'); app.undo(); await T.wait(40);
+    if (app.ui.panel) await app.ui.togglePanel(app.ui.panel); clear();
+  }
+  // A number typed beside the list of a field, and straight on.
+  app.select('pr1'); await T.wait(60);
+  if (look === 'pc') { await hand.click(props.querySelector('[data-key="width"]')); await T.wait(60); await hand.key('5'); await hand.click(bar('Copy')); await T.wait(80); ok(app.getMarkup('pr1').width === 5 && app.markups.length === marks + 3, `a width typed, then Copy: both count (${app.getMarkup('pr1').width}, ${app.markups.length - marks - 2} copy)`); if (app.markups.length > marks + 2) app.deleteSelected(); }
+  // Whatever else draws the bar in between: a drawing that has been saved, names that have been read.
+  if (!coarse) {
+    app.select('pr1'); await T.wait(60); when('pointerdown', () => app.ui.refresh()); await slow(bar('Copy')); await T.wait(60); ok(app.markups.length === marks + 3, 'the bar was to be drawn while the mouse was down on Copy: the press counts'); if (app.markups.length > marks + 2) app.deleteSelected();
+    app.select('pr1'); await T.wait(60); const old = bar('Copy'); when('pointerdown', () => app.setProp('width', 7)); const r = rect($('stage')); await slow(old, r.l + r.w / 2, r.t + r.h / 2); await T.wait(60);
+    ok(app.markups.length === marks + 2 && bar('Copy') !== old && /7/.test(props.querySelector('[data-key="width"]').textContent), 'let go beside it nothing is copied, and the bar is drawn then');
+    app.setProp('width', 2); await T.wait(60); ok(/2/.test(props.querySelector('[data-key="width"]').textContent), 'and at once again after that');
+  }
+  { app.select('pr1'); await T.wait(60); const b = bar('Copy'), r = rect(b), at = [r.l + r.w / 2, r.t + r.h / 2]; T.finger('pointerdown', ...at, b); app.setProp('width', 8); const kept = b.isConnected; T.finger('pointercancel', ...at, b); await T.wait(20); ok(kept && !b.isConnected, 'a finger that turns out to be scrolling: the bar is drawn as soon as that is known'); app.setProp('width', 2); }
+  // With the keys: Space acts when it comes up.
+  for (const k of ['Space', 'Enter']) { clear(); app.select('pr1'); await T.wait(60); bar('Copy').focus({ focusVisible: true }); when('keydown', () => app.ui.refresh()); window.addEventListener('keydown', () => queueMicrotask(() => app.ui.refresh()), { capture: true, once: true }); await hand.key(k); await T.wait(80); ok(app.markups.length === marks + 3 && document.activeElement === bar('Copy'), `${k} on Copy, the bar drawn in between: one copy, and the cursor is still on it (${app.markups.length - marks - 2}, ${document.activeElement && nameOf(document.activeElement).slice(0, 20)})`); if (app.markups.length > marks + 2) app.deleteSelected(); }
+  // In the list behind a field, and at the tools at the side.
+  if (!coarse) {
+    app.select('pr1'); await T.wait(60); props.querySelector('[data-key="opacity"]').click(); await T.wait(40); when('pointerdown', () => app.ui.refresh()); await slow($('pop').querySelectorAll('.chip')[2]); await T.wait(60); ok(app.getMarkup('pr1').opacity === 0.5, `in the list of a field as well (${app.getMarkup('pr1').opacity})`); app.setProp('opacity', 1); clear();
+    when('pointerdown', () => app.ui.refresh()); await slow([...$('rail').querySelectorAll('.tool')].find(b => nameOf(b) === 'Box')); await T.wait(60); ok(app.tool === 'rect', 'and at the tools');
+  }
+  clear(); app.markups = app.markups.filter(m => !/^pr/.test(m.id)); app.changed(); await T.wait(40);
+}
+
+// ---- whose it is, and which sheet ---------------------------------------------------------------------------------------------------------
+{
+  const cut = e => e.scrollWidth > e.clientWidth + 1, m = app.getMarkup('ellipse');
+  for (const [name, by] of [['ellipse', 'Daniel Henderson'], ['cloud', innerWidth >= 1490 ? 'Peter Wetherill' : 'R. Vandenberg-Smith']]) {
+    clear(); app.getMarkup(name).by = by; app.select(name); await T.wait(80); const t = props.querySelector('.prop-title'), whose = t.querySelector('.whose'), words = t.querySelector('.words');
+    ok(whose && seen(whose) && whose.textContent === by && !cut(whose) && !cut(t.querySelector('.what')) && (look !== 'phone' || !cut(words)) && rect(whose).b <= rect(props).b && rect(t).w <= 260.5, `${innerWidth}: "${t.textContent}" can be read (${Math.round(rect(t).w)} wide)`); await shot(`${tag}-whose-${name}`); delete app.getMarkup(name).by;
+  }
+  clear(); await T.wait(300);
+  const s = document.querySelector('#page-label .sheet-name'), over = s && s.closest('.sheet');
+  if (s) ok(rect(s).r <= rect(over).r + 0.5 && (!cut(s) || getComputedStyle(s).textOverflow === 'ellipsis'), 'the name of the sheet ends in dots where there is no room for it');
+  await shot(`${tag}-heading`);
+}
+
 // ---- what stands behind "More options", and what stays open ------------------------------------------------------------------------------------
 if (look !== 'phone') {
   const box = $('app'), wide = box.style.width; box.style.width = '760px'; await T.wait(200); app.setTool('callout'); await T.wait(100);
