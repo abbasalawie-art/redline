@@ -203,6 +203,8 @@ export function initMenu(app) {
     if (ask(e, false)) e.preventDefault();
   });
   window.addEventListener('resize', () => close());
+  window.addEventListener('blur', () => close());                                       // another window: it does not wait there half done
+  window.addEventListener('wheel', e => { if (lists.length && !root.contains(e.target)) close(); }, { capture: true, passive: true });    // the sheet would move away under it
   app.on('doc', () => close());
   app.on('close', () => close());
 
