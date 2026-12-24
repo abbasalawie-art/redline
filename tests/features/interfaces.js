@@ -1,6 +1,6 @@
 // The ways the parts of the app talk to each other, each used once through the running app: events, boxes and panels, the
 // entries of the menus, the pop-up menu, Esc, prompts, starting a tool at a point, statuses, the report's functions, saving.
-// What is only a stub yet has to answer without an error. Every drawing, name and picture in here is invented.
+// The overlay is not in this version: what stands in for it has to answer without an error. Every drawing, name and picture in here is invented.
 //   node tests/drive.mjs tests/features/interfaces.js [--phone | --ipad] [--dark]
 const $ = id => document.getElementById(id), $$ = q => [...document.querySelectorAll(q)];
 const until = async (f, ms = 8000) => { for (let t = 0; t < ms; t += 30) { if (await f()) return true; await T.wait(30); } return false; };
@@ -43,15 +43,16 @@ listen(); await app.pagesTool.remove(); await ready();
 ok(last('pages') && [0, 1, 2, 3].map(last('pages')[1].map).join() === '0,-1,1,2', `taken out again: -1 for it (${[0, 1, 2, 3].map(last('pages')[1].map)})`);
 await app.goPage(0); await ready();
 
-// ---- what is not built yet answers --------------------------------------------------------------------
-listen();
-const stubs = throws(() => {
-  app.table.toggle(); app.overlay.toggleAll(); app.overlay.start({ mode: 'lay' }); app.tabs.show('x'); app.tabs.close('x'); app.tabs.closeOthers('x');
-});
-ok(!stubs && app.table.open === false && app.overlay.on === false, `table, overlay and tabs answer and do nothing ${stubs}`);
+// ---- the table, the overlay, the tabs --------------------------------------------------------------------
+listen(); ok(app.table.open === false, 'the table is not open from the start'); app.table.toggle();
+if (phone) { await until(() => app.ui.boxOpen()); ok(!app.table.open && app.ui.boxOpen() && head() === 'Markups' && !names('table').length, `on the phone toggle() opens the list as a sheet (${head()})`); app.ui.closeSheet(); }
+else { ok(app.table.open && $('table').getClientRects().length > 0 && names('table').length === 1, `toggle() opens the table and says "table" (${names('table')})`); app.table.toggle(true); ok(app.table.open && names('table').length === 1, 'asked to be open it stays, and nothing is said'); app.table.toggle(); ok(!app.table.open && !$('table').getClientRects().length && names('table').length === 2, 'once more closes it, and says so'); }
+if (app.overlay.missing) { listen(); const said = throws(() => { app.overlay.toggleAll(); app.overlay.start({ mode: 'lay' }); }); ok(!said && app.overlay.on === false && !app.ui.boxOpen() && !names('overlay').length, `the overlay, not in this version, answers and does nothing ${said}`); }
+{ const was = JSON.stringify(app.tabs.list), id = app.doc.id, said = []; listen(); for (const f of ['show', 'close', 'closeOthers']) await Promise.resolve(app.tabs[f]('x')).catch(e => said.push(`${f}: ${e.message}`));
+  ok(!said.length && JSON.stringify(app.tabs.list) === was && app.doc.id === id && !names('tabs', 'doc', 'close').length, `a tab that is not there cannot be shown or closed: nothing happens ${said.join()}`); }
 ok(app.tabs.list.length === 1 && app.tabs.list[0].id === app.doc.id && app.tabs.list[0].current && app.tabs.list[0].name === app.doc.name && app.tabs.list[0].dirty === true, `the one tab is the open drawing (${JSON.stringify(app.tabs.list)})`);
 
-// ---- object snaps: the choice is kept, nothing snaps yet ------------------------------------------------
+// ---- object snaps: the choice is kept (what they catch is in snap.js) -------------------------------------
 { const { kinds } = app.snap;
   ok(kinds.map(k => k.id).join() === 'end,mid,int,cen,qua,per,near' && kinds.map(k => k.name).join() === 'Endpoint,Midpoint,Intersection,Centre,Quadrant,Perpendicular,Nearest', `the seven kinds, in order (${kinds.map(k => k.name).join()})`);
   ok(kinds.filter(k => k.on).map(k => k.id).join() === 'end,mid,int,cen,per', `five of them are on from the start (${kinds.filter(k => k.on).map(k => k.id).join()})`);
@@ -290,15 +291,15 @@ const middle = m => ({ x: m.rect.x + m.rect.w / 2, y: m.rect.y + m.rect.h / 2 })
   // The list of a field in the bar: it goes with what it is about, not with a drawing that saves itself.
   app.setTool('rect'); await T.wait(50); const colour = () => $('props').querySelector('[data-key="color"]'); pressOn(colour()); app.ui.refresh(); ok(!pop.hidden && app.ui.popIn(colour()), 'nor does the list of a colour'); pressOn(colour()); ok(pop.hidden, 'its field, drawn anew meanwhile, still puts it away'); pressOn(colour()); app.setTool('text'); ok(pop.hidden, 'another tool does'); clear(); }
 
-{ // Keys and buttons of parts that are still to come go through their own functions.
+{ // Keys and buttons go through the functions of the part they belong to.
   clear(); const { on, level } = app.snap; if ($('findbar') && !$('findbar').hidden) [...$('findbar').querySelectorAll('button')].pop().click();
   await key('F3'); ok(app.snap.on === !on && !app.ui.boxOpen() && !app.ui.panel, 'F3 is snaps on and off'); await key('F3');
   if (!phone) { await app.ui.togglePanel('find'); await T.wait(100); document.activeElement.blur(); await key('F3'); ok(app.snap.on === !on, 'beside a Find panel with nothing in it as well'); await key('F3'); await app.ui.togglePanel('find'); } await key('F8'); ok(app.snap.on === on && app.snap.level === !level, 'F8 level and upright'); await key('F8');
   app.keys.help(); ok(/F8/.test($('sheet').textContent) && /[Ss]naps on or off/.test($('sheet').textContent), 'and F1 lists them'); app.ui.closeSheet();
-  const next = app.snap.next; let n = 0; ok(next && next() === false, 'no next snap so far'); T.tap(5, 5); app.snap.next = () => { n++; return true; }; app.select(null); await key('Tab'); ok(n === 1 && !app.picked().length, 'Tab asks for the next snap'); app.snap.next = next; await key('Tab'); ok(app.picked().length === 1, 'and goes to the next markup when there is none'); clear();
+  const next = app.snap.next; let n = 0; ok(next && next() === false, 'with no point being set there is no next snap'); T.tap(5, 5); app.snap.next = () => { n++; return true; }; app.select(null); await key('Tab'); ok(n === 1 && !app.picked().length, 'Tab asks for the next snap'); app.snap.next = next; await key('Tab'); ok(app.picked().length === 1, 'and goes to the next markup when there is none'); clear();
   const { toggle } = app.table, { open } = app.report; let t = 0, r = 0; app.table.toggle = () => { t++; }; app.report.open = () => { r++; }; $('btn-list').click(); await key('l', { altKey: true, code: 'KeyL' }); await key('u', { altKey: true, code: 'KeyU' }); app.table.toggle = toggle; app.report.open = open;
   ok(phone ? r === 3 && !t : t === 3 && !r, `the Markups button, Alt+L and Alt+U open the ${phone ? 'sheet' : 'table'} (${t}, ${r})`);
-  if (phone) app.report.open(); else app.table.toggle(); await until(() => app.ui.boxOpen()); ok(app.ui.boxOpen(), 'until there is a table that is the sheet of 0.6'); app.ui.closeSheet(); }
+  $('btn-list').click(); await until(() => (phone ? app.ui.boxOpen() : app.table.open)); ok(phone ? app.ui.boxOpen() && !app.table.open : app.table.open && !app.ui.boxOpen(), `pressed for real: the ${phone ? 'sheet' : 'table'} is there`); if (phone) app.ui.closeSheet(); else { $('btn-list').click(); ok(!app.table.open, 'and pressed again it goes'); } }
 
 { // The Properties panel and its fields.
   const b = app.ui.propButton('rect', 'opacity'); ok(b.matches('button.prop[data-key="opacity"]') && b.getAttribute('aria-label'), 'a field of the bar, for whoever wants one');
@@ -314,14 +315,15 @@ const middle = m => ({ x: m.rect.x + m.rect.w / 2, y: m.rect.y + m.rect.h / 2 })
 { // The last sheet taken out: whoever hears of it looks up a sheet that is there.
   const at = [], look = () => at.push([app.doc.pageIndex, app.doc.pageCount]); app.on('pages', look); app.on('doc', look); await app.goPage(app.doc.pageCount - 1); await ready(); window.confirm = () => true; at.length = 0; await app.pagesTool.remove(); await ready(); ok(at.length >= 2 && at.every(([i, n]) => i < n), `after a sheet has gone the number of the one in view is one that is there (${at.map(a => a.join(' of ')).join('; ')})`); await app.goPage(0); await ready(); }
 
-{ // The row of tabs, as the one who builds it will leave it: drawn anew, the slot in the tab that is current.
+{ // The row of tabs, whatever is in it: drawn anew, the slot in the tab that is current.
   clear(); const { h } = app.ui, row = $('tablist'), old = [...row.childNodes], slot = document.querySelector('[data-slot="tab"]'), box = $('app'), errors = [], bad = e => { if (!/^ResizeObserver loop/.test(e.message)) errors.push(e.message); };          // (that one is only the browser's note that it goes on in the next picture) addEventListener('error', bad);
   row.replaceChildren(); const lost = throws(() => app.ui.refresh()); const wide = async w => { box.style.width = w ? `${w}px` : ''; await T.wait(150); }; await wide(phone ? 800 : 400); await wide(0);
   ok(!lost && !errors.length && (phone || slot.contains($('doc-name') || slot.firstElementChild)), `the bars go on while the row is empty ${lost} ${errors.join()}`);
   const second = h('div', { class: 'tab', role: 'tab', 'aria-selected': 'true' }, slot); row.replaceChildren(h('div', { class: 'tab', role: 'tab', 'aria-selected': 'false' }, 'Another.pdf'), second);
   await wide(phone ? 800 : 400); const away = second.contains($('doc-name')); await wide(0); ok((phone ? away : !away && second.contains($('doc-name'))) && $('doc-name').textContent === app.doc.name, `the name stands in the tab that is current, after a turn as well (${away}, ${second.contains($('doc-name'))})`); removeEventListener('error', bad);
   row.replaceChildren(...old); const first = row.querySelector('.tab'); if (first && !first.contains(slot)) first.querySelector('.tab-dot') ? first.querySelector('.tab-dot').after(slot) : first.prepend(slot); app.ui.refresh();
-  listen(); await app.openBytes('Other.pdf', new Uint8Array(await (await fetch('/tests/test-features.pdf')).arrayBuffer())); await ready(); ok(names('tabs').length >= 1 && app.tabs.list[0].name === 'Other.pdf', `"tabs" is said when another drawing is up (${names('tabs').length})`); listen(); app.ui.refresh(); ok(!names('tabs').length, 'and not when nothing about them has changed'); app.setTool('rect'); T.drag(300, 300, 500, 420); await T.wait(60); ok(names('tabs').length === 1 && app.tabs.list[0].dirty, 'a drawing with changes that are not in the file: said once'); clear(); }
+  const mine = () => app.tabs.list.filter(t => t.current), had = app.tabs.list.length;
+  listen(); await app.openBytes('Other.pdf', new Uint8Array(await (await fetch('/tests/test-features.pdf')).arrayBuffer())); await ready(); ok(names('tabs').length >= 1 && mine().length === 1 && mine()[0].name === 'Other.pdf' && mine()[0].id === app.doc.id && app.tabs.list.length === had + 1, `"tabs" is said when another drawing is up, and that one is current (${names('tabs').length}; ${app.tabs.list.map(t => t.name)})`); listen(); app.ui.refresh(); ok(!names('tabs').length, 'and not when nothing about them has changed'); app.setTool('rect'); T.drag(300, 300, 500, 420); await T.wait(60); ok(names('tabs').length === 1 && mine()[0].dirty, 'a drawing with changes that are not in the file: said once'); clear(); }
 
 { // What the rows of the menus will call.
   const m = kind('rect')[0]; app.select(m.id); const asked = [], prompt = window.prompt; window.prompt = (q, d) => { asked.push(d); return 'Mine'; }; const had = (app.prefs.favourites || []).length;
@@ -341,5 +343,7 @@ const middle = m => ({ x: m.rect.x + m.rect.w / 2, y: m.rect.y + m.rect.h / 2 })
   app.ui.addMore('files', { order: 1, icon: 'doc', title: 'No words', onclick() {} }); $('btn-more').click(); await T.wait(30); const line = $$('.choice').find(b => /No words/.test(b.textContent)); ok(line && line.textContent.trim() === 'No words', `a line without a second line (${line && line.textContent})`); app.ui.closeSheet(); }
 
 // ---- no drawing at all ---------------------------------------------------------------------------------------------------------------------------------------------------
+for (const t of app.tabs.list.filter(t => !t.current)) await app.tabs.close(t.id);
+ok(app.tabs.list.length === 1 && app.tabs.list[0].current, 'the tabs behind are closed, the one in view stays');
 listen(); await app.removeStored(app.doc.id); await T.wait(100);
 ok(names('close').length === 1 && !app.tabs.list.length && $('hint').hidden && (await app.saveNow()) === true && !throws(() => { app.tools.startAt('text', { x: 1, y: 1 }); app.paste(false, { x: 1, y: 1 }); app.menu.markupRows(); app.ui.refresh(); app.statusFor(null); app.setStatus([], 'None'); }), 'with no drawing open all of it still answers');
