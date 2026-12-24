@@ -156,7 +156,7 @@ namespace Redline
             get
             {
                 CreateParams p = base.CreateParams;
-                if (Test.On) p.ExStyle |= MainWindow.NoActivate | MainWindow.ToolWindow;
+                if (Test.On) p.ExStyle |= MainWindow.NoActivate;
                 return p;
             }
         }

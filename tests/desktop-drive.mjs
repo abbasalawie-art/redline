@@ -14,7 +14,8 @@
 // --bare does not wait for the app and passes no `app`. Exit code 1 if anything failed.
 //
 // The second plays the app's own address on this PC, with a certificate of its own, so that the tests never touch the live site.
-// It serves the folder under /redline/ and, before each answer, reads <say>: "ok", "off" (hang up), "500" or "login" (send on to a sign-in page).
+// It serves the folder under /redline/ and, before each answer, reads <say>: "ok", "off" (hang up), "500", "login" (send on to a sign-in page)
+// or "slow" (no answer for 9 seconds).
 import fs from 'node:fs';
 import https from 'node:https';
 import path from 'node:path';
@@ -27,10 +28,11 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 if (args.includes('--live')) {
   const dir = path.resolve(opt('--live')), say = opt('--say');
   const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.wasm': 'application/wasm', '.png': 'image/png', '.svg': 'image/svg+xml', '.ttf': 'font/ttf' };
-  https.createServer({ pfx: fs.readFileSync(opt('--pfx')), passphrase: 'test' }, (q, r) => {
+  https.createServer({ pfx: fs.readFileSync(opt('--pfx')), passphrase: 'test' }, async (q, r) => {
     const how = say && fs.existsSync(say) ? fs.readFileSync(say, 'utf8').trim() : 'ok';
     fs.appendFileSync(`${say}.log`, `${how} ${q.method} ${q.headers.host}${q.url}\n`);
     if (how === 'off') return q.socket.destroy();
+    if (how === 'slow') await wait(9000);
     if (how === '500') return r.writeHead(500, { 'Content-Type': 'text/html' }).end('<h1>broken</h1>');
     if (how === 'login') return r.writeHead(302, { Location: 'https://login.example/hotel' }).end();
     const p = decodeURIComponent(new URL(q.url, 'https://x').pathname);

@@ -32,7 +32,7 @@ namespace Redline
         const string Kit = "kits/built-in.redlinekit";
         const int KeepTime = 8000;                  // how long the page may take to say that everything is kept
 
-        public const int NoActivate = 0x08000000, ToolWindow = 0x00000080, WmDpiChanged = 0x02E0;
+        public const int NoActivate = 0x08000000, WmDpiChanged = 0x02E0;
 
         /// <summary>What the program exits with.</summary>
         public int Result { get; private set; }
@@ -343,12 +343,34 @@ namespace Redline
 
         static readonly HashSet<string> InFields = new HashSet<string> { "undo", "cut", "copy", "paste", "selectAll" };
 
-        void RightClick(object sender, CoreWebView2ContextMenuRequestedEventArgs e)
+        async void RightClick(object sender, CoreWebView2ContextMenuRequestedEventArgs e)
         {
             if (!e.ContextMenuTarget.IsEditable) { e.Handled = true; return; }
+            using (e.GetDeferral())
+            {
+                bool undo = false;
+                try { undo = await web.ExecuteScriptAsync("document.queryCommandEnabled('undo')") == "true"; } catch (Exception x) { Log.Error("the menu", x); }
+                Offer(e, undo);
+            }
+        }
+
+        void Offer(CoreWebView2ContextMenuRequestedEventArgs e, bool undo)
+        {
             IList<CoreWebView2ContextMenuItem> all = e.MenuItems;
             for (int i = all.Count - 1; i >= 0; i--) if (!InFields.Contains(all[i].Name)) all.RemoveAt(i);
+            if (all.Count > 0 && all[0].Name != "undo")                     // the engine has a name for it, but does not offer it
+            {
+                CoreWebView2ContextMenuItem item = environment.CreateContextMenuItem("Undo", null, CoreWebView2ContextMenuItemKind.Command);
+                item.IsEnabled = undo;
+                item.CustomItemSelected += delegate { web.ExecuteScriptAsync("document.execCommand('undo')"); };
+                all.Insert(0, item);
+            }
             if (all.Count == 0) e.Handled = true;
+            if (!Test.On || e.Handled) return;
+            string names = "";
+            foreach (CoreWebView2ContextMenuItem i in all) names += " " + (i.Name == "other" ? i.Label : i.Name) + (i.IsEnabled ? "" : " (off)");
+            Test.Note("menu:" + names);                        // a menu keeps to the visible screen: in a test it would open in front of the person
+            e.Handled = true;
         }
 
         void Exporting(object sender, CoreWebView2DownloadStartingEventArgs e)
@@ -670,7 +692,7 @@ namespace Redline
             get
             {
                 CreateParams p = base.CreateParams;
-                if (Test.On) p.ExStyle |= NoActivate | ToolWindow;
+                if (Test.On) p.ExStyle |= NoActivate;
                 return p;
             }
         }

@@ -43,6 +43,33 @@ public static class Win {
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr w, int what, out int v, int size);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr w, int what, out R v, int size);
   public static IntPtr[] Of(int process) { List<IntPtr> l = new List<IntPtr>(); EnumWindows(delegate(IntPtr w, IntPtr x) { uint p; GetWindowThreadProcessId(w, out p); if (p == process && IsWindowVisible(w)) l.Add(w); return true; }, IntPtr.Zero); return l.ToArray(); }
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr w, Each f, IntPtr x);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr w, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool on);
+  [DllImport("user32.dll")] static extern bool GetKeyboardState(byte[] s);
+  [DllImport("user32.dll")] static extern bool SetKeyboardState(byte[] s);
+  [DllImport("user32.dll")] static extern IntPtr SetFocus(IntPtr w);
+  [DllImport("user32.dll")] static extern uint MapVirtualKey(uint c, uint how);
+  [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+  /// <summary>A key as Windows would hand it to the web engine's own window, with Ctrl or Shift held for that window only. Nothing reaches any other program.</summary>
+  public static bool Key(IntPtr w, int key, bool ctrl, bool shift) {
+    IntPtr page = IntPtr.Zero; StringBuilder s = new StringBuilder(100); uint p;
+    EnumChildWindows(w, delegate(IntPtr c, IntPtr x) { GetClassName(c, s, 100); if (s.ToString() == "Chrome_WidgetWin_1") page = c; return true; }, IntPtr.Zero);
+    if (page == IntPtr.Zero) return false;
+    uint they = GetWindowThreadProcessId(page, out p), me = GetCurrentThreadId();
+    if (!AttachThreadInput(me, they, true)) return false;
+    try {
+      SetFocus(page);
+      byte[] was = new byte[256], now = new byte[256]; GetKeyboardState(was);
+      if (ctrl) now[0x11] = now[0xA2] = 0x80; if (shift) now[0x10] = now[0xA0] = 0x80;
+      SetKeyboardState(now);
+      IntPtr scan = (IntPtr)(1 | (int)(MapVirtualKey((uint)key, 0) << 16));
+      PostMessage(page, 0x100, (IntPtr)key, scan); System.Threading.Thread.Sleep(60);
+      PostMessage(page, 0x101, (IntPtr)key, (IntPtr)((long)scan | 0xC0000000L)); System.Threading.Thread.Sleep(40);
+      SetKeyboardState(was);
+    } finally { AttachThreadInput(me, they, false); }
+    return true;
+  }
   public static string Text(IntPtr w) { StringBuilder s = new StringBuilder(500); GetWindowText(w, s, 500); return s.ToString(); }
   public static Rectangle At(IntPtr w) { R r; GetWindowRect(w, out r); return Rectangle.FromLTRB(r.L, r.T, r.Ri, r.B); }
   public static bool DarkBar(IntPtr w) { int v; DwmGetWindowAttribute(w, 20, out v, 4); return v != 0; }
@@ -99,8 +126,18 @@ function Quit-Redline { $p = Start-Program @('--quit', '--data', $script:folder)
 function Get-Log { Read-Text (Join-Path $script:folder 'redline.log') }
 function Get-Asked { Read-Text (Join-Path $script:folder 'asked.log') }
 function Set-Answers([string[]]$lines) { [IO.File]::WriteAllLines((Join-Path $script:folder 'answers.txt'), $lines) }
-function Get-Window { Wait-For { $script:main.Refresh(); @([Win]::Of($script:main.Id) | Where-Object { [Win]::At($_).Width -gt 300 })[0] } 8000 }
+function Get-Window { Wait-For { $script:main.Refresh(); @([Win]::Of($script:main.Id) | Sort-Object { -[Win]::At($_).Width } | Where-Object { [Win]::At($_).Width -gt 300 })[0] } 8000 }
 $script:n = 0
+<# Start a script in the page, do something while it waits (it prints NOW), and let it finish. #>
+function Invoke-While([string]$js, [scriptblock]$do) {
+  $script:n++
+  $f = Join-Path $Work "script-$($script:n).js"; [IO.File]::WriteAllText($f, $js)
+  $p = Start-Process node -ArgumentList @("`"$drive`"", '--port', $script:port, '--shots', "`"$Pictures`"", "`"$f`"") -PassThru -WindowStyle Hidden -RedirectStandardOutput "$f.txt"
+  [void]$started.Add($p)
+  if (Wait-For { (Read-Text "$f.txt") -match '(?m)^NOW' } 30000) { & $do } else { Check $false 'the page did not get ready' }
+  [void]$p.WaitForExit(65000)
+  Show-Lines @((Read-Text "$f.txt") -split "`r?`n" | Where-Object { $_ -and $_ -ne 'NOW' })
+}
 <# Run a script in the page. Its ok() lines count here. Gives everything it printed. #>
 function Invoke-Page([string]$js, [switch]$Bare, [int]$Timeout = 60) {
   $script:n++
@@ -109,10 +146,13 @@ function Invoke-Page([string]$js, [switch]$Bare, [int]$Timeout = 60) {
   $a = @($drive, '--port', $script:port, '--shots', $Pictures, '--timeout', $Timeout, $f)
   if ($Bare) { $a += '--bare' }
   $out = @(& node $a 2>&1 | ForEach-Object { "$_" })
-  foreach ($l in $out) {
-    if ($l -like 'ok    *') { $script:good++; Write-Host $l } elseif ($l -like 'FAIL*') { $script:bad++; Write-Host $l -ForegroundColor Red } elseif ($l -notmatch '^(all good|\d+ FAILED)$') { Write-Host "      $l" }
-  }
+  Show-Lines $out
   $out -join "`n"
+}
+function Show-Lines([string[]]$lines) {
+  foreach ($l in $lines) {
+    if ($l -like 'ok    *') { $script:good++; Write-Host $l } elseif ($l -like 'FAIL*') { $script:bad++; Write-Host $l -ForegroundColor Red } elseif ($l -notmatch '^(all good|\d+ FAILED|version \S+)$') { Write-Host "      $l" }
+  }
 }
 
 # Pieces of script that several checks need.
@@ -150,7 +190,7 @@ await shot('start-light');
   $w = Get-Window
   Check ($w -and [Win]::Text($w) -eq 'Redline') 'the window is called Redline'
   $style = [Win]::GetWindowLong($w, -20).ToInt64()
-  Check (($style -band 0x08000000) -and ($style -band 0x80) -and -not ($style -band 0x40000)) 'in a test it takes no focus and has no taskbar button'
+  Check (($style -band 0x08000000) -and -not ($style -band 0x40000)) 'in a test it takes no focus and has no taskbar button'
   Check (-not ([System.Drawing.Rectangle]::Intersect([Win]::At($w), [Windows.Forms.SystemInformation]::VirtualScreen)).Width) 'and is outside the screen'
   Check ([Win]::GetForegroundWindow() -eq $front -or -not ([Win]::Of($script:main.Id) -contains [Win]::GetForegroundWindow())) 'what the person has in front stays there'
   Check ((Quit-Redline) -eq 0 -and $script:main.HasExited) '--quit closes it and gives 0'
@@ -390,6 +430,58 @@ ok(location.href === here && window.redline === keep, 'nor can a script lead the
   [void](Quit-Redline)
 }
 
+$checks['keyboard'] = {
+  New-Data 'keys'
+  $a = New-Pdf 'keys\E601.pdf'
+  [void](Start-Redline @($a))
+  [void](Invoke-Page ($js + @'
+await opened('E601.pdf'); window.mark = 1; window.came = [];
+addEventListener('keydown', e => came.push((e.ctrlKey ? 'Ctrl+' : '') + (e.shiftKey ? 'Shift+' : '') + e.code), true);
+let asked = 0; window.showSaveFilePicker = async () => { asked++; throw new DOMException('no', 'AbortError'); }; window.showOpenFilePicker = async () => { throw new DOMException('no', 'AbortError'); };
+ok(true, 'listening for keys');
+'@))
+  $w = Get-Window; $all = [ordered]@{ 'F5' = @(0x74, $false, $false); 'Ctrl+KeyR' = @(0x52, $true, $false); 'Ctrl+KeyP' = @(0x50, $true, $false); 'Ctrl+KeyF' = @(0x46, $true, $false); 'Ctrl+KeyG' = @(0x47, $true, $false); 'Ctrl+KeyU' = @(0x55, $true, $false)
+    'Ctrl+KeyW' = @(0x57, $true, $false); 'Ctrl+KeyJ' = @(0x4A, $true, $false); 'Ctrl+KeyH' = @(0x48, $true, $false); 'Ctrl+KeyN' = @(0x4E, $true, $false); 'Ctrl+KeyT' = @(0x54, $true, $false); 'F12' = @(0x7B, $false, $false); 'Ctrl+Shift+KeyI' = @(0x49, $true, $true); 'F7' = @(0x76, $false, $false); 'F3' = @(0x72, $false, $false); 'Ctrl+KeyS' = @(0x53, $true, $false) }
+  foreach ($k in $all.Keys) { [void][Win]::Key($w, $all[$k][0], $all[$k][1], $all[$k][2]); Start-Sleep -Milliseconds 120 }
+  Start-Sleep -Milliseconds 600
+  [void](Invoke-Page ($js + @"
+ok(window.mark === 1, 'no key of a browser loads the page again or leaves it');
+const missing = '$($all.Keys -join ' ')'.split(' ').filter(k => !(window.came || []).includes(k)); ok(!missing.length, 'every one of them reaches the app' + (missing.length ? ', but not ' + missing.join(' ') : ''));
+"@))
+  Check (@([Win]::Of($script:main.Id)).Count -eq 1) 'and no window of a browser has come up'
+  [void](Quit-Redline)
+}
+
+$checks['menu'] = {
+  New-Data 'menu'
+  [void](Start-Redline)
+  [void](Invoke-Page ($js + @'
+await until(() => !home.hidden);
+const right = async el => { const r = el.getBoundingClientRect(); for (const type of ['mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, x: r.x + r.width / 2, y: r.y + r.height / 2, button: 'right', clickCount: 1 }); await wait(300); };
+await right(home.querySelector('h2') || home);
+const f = document.createElement('textarea'); f.value = 'some words'; f.style.cssText = 'position:fixed;left:40px;top:40px;width:300px;height:90px;z-index:999'; document.body.append(f); await wait(100);
+await click(f); for (const c of 'ab') await cdp('Input.dispatchKeyEvent', { type: 'keyDown', text: c, key: c, code: 'Key' + c.toUpperCase(), windowsVirtualKeyCode: c.toUpperCase().charCodeAt(0) }); f.select(); await right(f); f.remove(); ok(true, 'the right button on the page and in a field');
+'@))
+  $m = @((Get-Asked) -split "`r`n" | Where-Object { $_ -like 'menu:*' })
+  Check ($m.Count -eq 1) 'a menu comes up in fields only'
+  Check ($m[0] -match '^menu: Undo cut copy paste selectAll$') "with what is needed for typing ($($m[0]))"
+  [void](Quit-Redline)
+}
+
+$checks['drop'] = {
+  New-Data 'drop'
+  $a = New-Pdf 'drop\E602.pdf'
+  [void](Start-Redline)
+  [void](Invoke-Page ($js + "const file = '$($a.Replace('\', '/'))';" + @'
+await until(() => !home.hidden);
+for (const type of ['dragEnter', 'dragOver', 'drop']) await cdp('Input.dispatchDragEvent', { type, x: 600, y: 500, data: { items: [], files: [file], dragOperationsMask: 1 } });
+ok(await opened('E602.pdf'), 'a PDF dropped on the window opens'); ok(app.doc.handle, 'and can be written back to');
+await cloud(); await key('s', 'KeyS', 2); ok(await said('Saved to E602.pdf'), 'which Ctrl+S does, without a question');
+'@))
+  Check ((Get-Asked) -notmatch '(?m)^(ask|save as)') 'no window of the program came up for it'
+  [void](Quit-Redline)
+}
+
 $checks['permissions'] = {
   New-Data 'permissions'
   $was = $script:net; $script:net += ' --use-fake-device-for-media-stream'          # an invented camera: the real one stays off
@@ -465,7 +557,7 @@ $checks['updates'] = {
     Start-Live $newer
     $a = New-Pdf 'updates\E501.pdf'
     [void](Start-Redline)
-    Check ([bool](Wait-For { (Invoke-Page 'log(window.redline ? window.redline.version : "-");' -Bare) -match '9\.9\.9' } 25000)) 'with a connection the newer version arrives by itself, as on the iPad'
+    Check ([bool](Wait-For { (Invoke-Page 'log("version " + (window.redline ? window.redline.version : "-"));' -Bare) -match '9\.9\.9' } 25000)) 'with a connection the newer version arrives by itself, as on the iPad'
     [void](Start-Second @($a))
     [void](Invoke-Page ($js + "ok(await opened('E501.pdf'), 'and opens files as before');"))
     [void](Quit-Redline)
@@ -567,7 +659,7 @@ $checks['missing'] = {
   Rename-Item "$home_\Microsoft.Web.WebView2.WinForms.dll" 'away.dll'
   try {
     $p = Start-Redline
-    Check ($p.WaitForExit(15000) -and $p.ExitCode -eq 2 -and (Get-Asked) -match 'ask: Part of Redline is missing') 'a file of the program gone: said in words'
+    Check ($p.WaitForExit(15000) -and $p.ExitCode -eq 2 -and (Get-Asked) -match 'ask: .* / One of its own files is gone or damaged\. Run the setup of Redline again: your drawings stay\.') 'a file of the program gone: said in words'
   } finally { Rename-Item "$home_\away.dll" 'Microsoft.Web.WebView2.WinForms.dll' }
   # Neither a connection nor files beside it
   New-Data 'nothing'
@@ -576,7 +668,7 @@ $checks['missing'] = {
     $p = Start-Redline
     Check ($p.WaitForExit(20000) -and (Get-Asked) -match 'ask: Redline did not start / .*\[Try again\] \[Close\]') 'nothing to show at all: said in words'
   } finally { Rename-Item "$home_\app-away" 'app' }
-  Check (-not ((Get-Asked) -match '(?m)( at |\.cs|Exception)')) 'never a list of code'
+  Check (-not (((Get-ChildItem $Work -Directory -Filter 'data-*' | ForEach-Object { Read-Text (Join-Path $_.FullName 'asked.log') }) -join "`n") -match '(\.cs\b|Exception|0x8)')) 'never a list of code'
 }
 
 $checks['shutdown'] = {
@@ -632,8 +724,10 @@ $checks['look'] = {
   [void](Start-Redline)
   [void](Invoke-Page ($js + "await until(() => !home.hidden); await wait(200); ok(true, 'Windows is light');"))
   Check (-not [Win]::DarkBar((Get-Window))) 'so is the title bar'
-  [void](Invoke-Page ($js + "await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] }); await wait(400); ok(matchMedia('(prefers-color-scheme: dark)').matches, 'now the page is dark'); await shot('start-dark');"))
-  Check ([Win]::DarkBar((Get-Window))) 'the title bar follows the page'
+  Invoke-While ($js + "await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] }); await wait(400); ok(matchMedia('(prefers-color-scheme: dark)').matches, 'now the page is dark'); await shot('start-dark'); log('NOW'); await wait(1500);") {
+    Check ([Win]::DarkBar((Get-Window))) 'the title bar follows the page'
+  }
+  Check ([bool](Wait-For { -not [Win]::DarkBar((Get-Window)) } 3000)) 'and goes back with it'
   [void](Quit-Redline)
   # What app.theme of version 0.7 will say: the person has chosen dark in the app, though Windows is light.
   [void](Start-Redline)
@@ -647,12 +741,48 @@ $checks['look'] = {
   [void](Quit-Redline)
 }
 
+# Not a check, and only when asked for by name: pictures of the window and of its questions, light and dark, to look at.
+function Save-Picture([IntPtr]$w, [string]$name) { New-Item -ItemType Directory -Force $Pictures | Out-Null; [Win]::Picture($w, (Join-Path $Pictures "$name.png")); Write-Host "      $name.png" }
+function Get-Question { Wait-For { $m = Get-Window; @([Win]::Of($script:main.Id) | Where-Object { $_ -ne $m -and [Win]::At($_).Width -gt 200 })[0] } 12000 }
+function Close-Question([IntPtr]$w) { [void][Win]::PostMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep -Milliseconds 300 }
+$checks['pictures'] = {
+  $a = New-Pdf 'pictures\E101 Level 1.pdf'
+  foreach ($look in 'light', 'dark') {
+    $show = @{ 'REDLINE_TEST' = 'windows'; 'REDLINE_TEST_LOOK' = $look }
+    New-Data "pictures-$look"
+    [void](Start-Redline @() $show)
+    [void](Invoke-Page ($js + "await until(() => !home.hidden); await wait(900); ok(true, 'the start page, $look');"))
+    Save-Picture (Get-Window) "window-start-$look"
+    [void](Start-Second @($a))
+    [void](Invoke-Page ($js + "await opened('E101 Level 1.pdf'); await cloud(); await wait(600); ok(true, 'a drawing');"))
+    Save-Picture (Get-Window) "window-drawing-$look"
+    foreach ($q in @(@('confirm', "confirm('Remove `\`"E101 Level 1.pdf`\`" from this device? Its markups go with it.')"), @('prompt', "prompt('Words on the stamp:', 'AS BUILT')"), @('alert', "alert('Noted.')"))) {
+      Invoke-While "log('NOW'); await wait(400); $($q[1]); ok(true, '$($q[0]) answered');" { $w = Get-Question; if ($w) { Start-Sleep -Milliseconds 400; Save-Picture $w "$($q[0])-$look"; Close-Question $w } else { Check $false "no window for $($q[0])" } }
+    }
+    [void](Invoke-Page ($js + "app.saveNow = async () => false; ok(true, 'cannot save');"))
+    $p = Start-Program @('--quit', '--data', $script:folder)
+    $w = Get-Question; Start-Sleep -Milliseconds 400; Save-Picture $w "not-saved-$look"; Close-Question $w; [void]$p.WaitForExit(20000)
+    [void](Invoke-Page ($js + "app.saveNow = async () => true; ok(true, 'can save again');")); [void](Quit-Redline)
+    $empty = Join-Path $Work 'empty'; New-Item -ItemType Directory -Force $empty | Out-Null
+    [void](Start-Redline @() ($show + @{ 'WEBVIEW2_BROWSER_EXECUTABLE_FOLDER' = $empty }))
+    $w = Get-Question; Start-Sleep -Milliseconds 400; Save-Picture $w "no-webview-$look"; Close-Question $w; [void]$script:main.WaitForExit(8000)
+    # A slow connection at the first start
+    New-Data "pictures-slow-$look"
+    try {
+      Start-Live "$home_\app"; Say-Live 'slow'
+      [void](Start-Redline @() $show); Start-Sleep -Milliseconds 4500
+      Save-Picture (Get-Window) "slow-start-$look"
+      Say-Live 'ok'; [void](Invoke-Page ($js + "ok(await until(() => !home.hidden, 20000), 'and then the app');")); [void](Quit-Redline)
+    } finally { Stop-Live }
+  }
+}
+
 # ---- run ------------------------------------------------------------------------------
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $clock = [Diagnostics.Stopwatch]::StartNew()
 try {
-  foreach ($k in $checks.Keys) {
-    if ($Only.Count -and $Only -notcontains $k) { continue }
+  foreach ($k in @($checks.GetEnumerator() | ForEach-Object { $_.Key })) {
+    if ($(if ($Only.Count) { $Only -notcontains $k } else { $k -eq 'pictures' })) { continue }
     Write-Host "`n== $k"
     try { & $checks[$k] } catch { $script:bad++; Write-Host "FAIL  $k stopped: $_ ($($_.InvocationInfo.ScriptLineNumber))" -ForegroundColor Red }
     if ($script:main -and -not $script:main.HasExited) { Set-Answers @('Close anyway', 'Close anyway'); if ((Quit-Redline) -ne 0) { try { $script:main.Kill() } catch { } } }
