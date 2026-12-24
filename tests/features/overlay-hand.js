@@ -82,6 +82,10 @@ await part('a scan too far out', async () => {
   const scan = await P.scan(L, pdfjs, main), over = await P.scan(L, pdfjs, await OVER('shrunk')); await lay(scan, over, rough('shrunk')); T.snaps(true); ov.hand.start(layer(), 'points'); await until(() => ov.hand.now.guest && app.snap.state !== 'reading');
   for (const [q, d] of [[C0, 90], [C1, -80]]) { const tap = async p => { await poke(...T.c(...p)); await rested(); }; await tap(P.go(M(), ...where('shrunk', q))); await tap([q[0] + d, q[1] - d]); }
   ok(prompt() === 'The lines do not meet yet. Zoom in and match once more.' && P.out(M(), P.back(P.CASES.shrunk.m), P.A1) > 5, `two scans, points metres beside: ${prompt()}`); await ov.hand.done(); ok(kind() === 'warn', words());
+  // Two buildings with the same regular grid: it lies on the other wherever it is put, a bay further on as well.
+  const [a, b] = [1074, 5518].map(i => P.plan(i, { kind: 'grid' })), A = await P.scan(L, pdfjs, await P.sheet(L, a)), B = await P.scan(L, pdfjs, await P.sheet(L, b, { as: 'arch' })); await lay(A, B, [1, 0, 0, 1, 9, -7]); T.snaps(false); ov.hand.start(layer(), 'points'); await until(() => ov.hand.now.guest);
+  for (const n of [0, 1]) { if (ov.hand.now.mode !== 'points') break; const f = P.go(M(), ...P.corners(b)[n]), to = P.corners(a)[n]; await poke(...T.c(...f)); await poke(...T.c(...to)); await rested(); }
+  const say = `${prompt()} | ${more()}`; await ov.hand.done(); ok(a.xs[1] === b.xs[1] && kind() !== 'good' && !/Matched/.test(say), `two scans of regular grids with the same bay: ${say} | ${words()}`);
 });
 
 await part('by itself, and never where it does not belong', async () => {

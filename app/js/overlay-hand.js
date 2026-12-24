@@ -191,7 +191,7 @@ export function createHand(app, pics, { placeOf, placeAt, begin, end, sizes, gue
     if (!dropped && !only && had === 2) {
       hand.pairs = []; hand.miss = '';
       if (met === false) hand.poor = true;
-      else Object.assign(hand, { mode: 'move', matched: !!met, said: met ? '' : 'There are too few lines to tell whether it fits. Look closely before you press Done.' });
+      else Object.assign(hand, { mode: 'move', matched: !!met, said: met ? '' : 'The lines do not say clearly whether it fits. Look closely before you press Done.' });
     }
     paint(); marksNow(); arm();
   }
