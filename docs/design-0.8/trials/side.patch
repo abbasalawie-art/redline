@@ -1,0 +1,1846 @@
+diff --git a/app/css/app.css b/app/css/app.css
+index 1f8092c..212fa80 100644
+--- a/app/css/app.css
++++ b/app/css/app.css
+@@ -136,18 +136,18 @@ b { font-weight: 600; }
+ .sw.mixed { background: conic-gradient(#e11d2a, #facc15, #16a34a, #1d4ed8, #7c3aed, #e11d2a); }
+ 
+ /* ---- the drawing -------------------------------------------------------- */
+-#stage { position: relative; overflow: hidden; background: var(--bench); touch-action: none; cursor: default; }
+-#stage:not([data-tool="select"]) { cursor: crosshair; }
+-#layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: #fff; box-shadow: 0 0 0 1px rgba(20, 32, 28, .35); }
+-body[data-doc="0"] #layer { display: none; }
+-#base { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+-#layer.loading #base { visibility: hidden; }
+-#layer.loading::after {
++:is(#stage, #other) { position: relative; overflow: hidden; background: var(--bench); touch-action: none; cursor: default; }
++:is(#stage, #other):not([data-tool="select"]) { cursor: crosshair; }
++.layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: #fff; box-shadow: 0 0 0 1px rgba(20, 32, 28, .35); }
++body[data-doc="0"] .layer { display: none; }
++.base { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
++.layer.loading .base { visibility: hidden; }
++.layer.loading::after {
+   content: ""; position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px;
+   border: 3px solid #d0d5dd; border-top-color: #465650; border-radius: 50%; animation: spin .8s linear infinite;
+ }
+-#detail { position: absolute; display: none; }
+-#overlay { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
++.detail { position: absolute; display: none; }
++:is(#overlay, .still) { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+ .mk-text { font-family: Helvetica, Arial, "Liberation Sans", sans-serif; font-kerning: none; white-space: pre; text-rendering: geometricPrecision; }
+ g.editing .mk-text { visibility: hidden; }
+ .hit { fill: none; stroke: transparent; stroke-width: var(--hit, 28px); stroke-linecap: round; stroke-linejoin: round; pointer-events: stroke; }
+@@ -341,7 +341,7 @@ table.keys td:last-child { text-align: right; font-weight: 600; white-space: now
+ .page-tools { margin-bottom: 14px; }
+ .page-tools .muted { margin-bottom: 8px; }
+ .pop-row.wide { max-width: none; margin-bottom: 14px; }
+-@media (prefers-reduced-motion: reduce) { .spinner, #layer.loading::after { animation-duration: 2s; } }
++@media (prefers-reduced-motion: reduce) { .spinner, .layer.loading::after { animation-duration: 2s; } }
+ 
+ /* ---- true sizes and the More list ------------------------------------- */
+ .size-pick { max-width: 340px; }
+diff --git a/app/css/frame.css b/app/css/frame.css
+index 9ce3c5d..fe84c3c 100644
+--- a/app/css/frame.css
++++ b/app/css/frame.css
+@@ -12,7 +12,7 @@
+ #bar { grid-area: bar; }
+ #side { grid-area: side; }
+ #tabs { grid-area: tabs; }
+-#stage { grid-area: stage; }
++#sheets { grid-area: stage; }
+ #overbar { grid-area: overbar; }
+ #table { grid-area: table; }
+ #rail { grid-area: rail; }
+diff --git a/app/css/overlay.css b/app/css/overlay.css
+index 236dfd2..cd7653e 100644
+--- a/app/css/overlay.css
++++ b/app/css/overlay.css
+@@ -1,4 +1,4 @@
+ /* A drawing laid over this one (js/overlay.js): its pictures are in #over, between the sheet and the markups; its bar is #overbar. */
+-#over { position: absolute; inset: 0; pointer-events: none; }
+-#over:empty { display: none; }
++.over { position: absolute; inset: 0; pointer-events: none; }
++.over:empty { display: none; }
+ #overbar { background: var(--paper); border-top: 1px solid var(--rule); }
+diff --git a/app/css/split.css b/app/css/split.css
+new file mode 100644
+index 0000000..d84c2fe
+--- /dev/null
++++ b/app/css/split.css
+@@ -0,0 +1,51 @@
++/* One sheet, or two side by side (js/split.js). #stage is the half in hand, #other the one beside; data-act says which stands first. */
++#sheets { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-width: 0; min-height: 0; }
++#sheets > * { min-width: 0; min-height: 0; }
++:root { --h-half: 28px; --w-split: 7px; }
++[data-look="pad"] { --h-half: 44px; --w-split: 11px; }
++#sheets[data-split="across"] {
++  grid-template: "head-0 bar head-1" var(--h-half) "half-0 bar half-1" minmax(0, 1fr) / minmax(0, var(--first)) var(--w-split) minmax(0, var(--second));
++}
++#sheets[data-split="down"] {
++  grid-template: "head-0" var(--h-half) "half-0" minmax(0, var(--first)) "bar" var(--w-split) "head-1" var(--h-half) "half-1" minmax(0, var(--second)) / minmax(0, 1fr);
++}
++#sheets[data-act="0"] #stage, #sheets[data-act="1"] #other { grid-area: half-0; }
++#sheets[data-act="1"] #stage, #sheets[data-act="0"] #other { grid-area: half-1; }
++.glass { position: absolute; inset: 0; touch-action: none; }
++.still { pointer-events: none; }
++
++/* Whose sheet it is. The one in hand is tinted, as anything that is on. */
++.half-head { display: flex; align-items: stretch; background: var(--bar-2); color: var(--ink-2); box-shadow: inset 0 -1px 0 var(--rule); white-space: nowrap; container: half / inline-size; }
++.half-head[data-half="0"] { grid-area: head-0; }
++.half-head[data-half="1"] { grid-area: head-1; }
++.half-head.now { background: var(--lit); color: var(--lit-ink); }
++.half-name { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 0; background: transparent; text-align: left; font-weight: 400; }
++.half-title, .half-file { overflow: hidden; text-overflow: ellipsis; }
++.half-title { flex: 0 1 auto; min-width: 24px; }
++.half-file { flex: 0 1 auto; min-width: 0; }
++.half-head.now .half-title { font-weight: 600; }
++.half-head .q { font-variant-numeric: tabular-nums; }
++.half-head .tb.icon { width: 32px; height: var(--h-half); border-radius: 0; color: inherit; }
++.half-head .tb.icon .ic { width: 16px; height: 16px; }
++.half-head.now .tb[aria-pressed="true"] { background: var(--paper); }          /* the heading has the usual tint already */
++.half-head .num { font-size: 15px; }
++[data-look="pad"] .half-head .tb.icon { width: 44px; }
++[data-look="pad"] .half-head .tb.icon .ic { width: 20px; height: 20px; }
++[data-look="pad"] .half-head .num { font-size: 17px; }
++@container half (max-width: 330px) { .half-file { display: none; } }
++@container half (max-width: 250px) { .half-title { display: none; } }
++
++/* In the list of sheets: the one that stands on the other side. */
++.page-tile[data-beside] canvas { box-shadow: 0 0 0 2px var(--ink-2); }
++.page-tile[data-beside] > span::after { content: " (other side)"; color: var(--ink-2); }
++
++/* The bar between: thin to see, wide enough to take hold of. */
++#split-bar { grid-area: bar; position: relative; z-index: 6; background: var(--bar); touch-action: none; box-shadow: inset 1px 0 0 var(--rule), inset -1px 0 0 var(--rule); cursor: col-resize; }
++[data-split="down"] #split-bar { cursor: row-resize; box-shadow: inset 0 1px 0 var(--rule), inset 0 -1px 0 var(--rule); }
++#split-bar::before { content: ""; position: absolute; left: 50%; top: 50%; width: 3px; height: 32px; margin: -16px 0 0 -1.5px; border-radius: 2px; background: var(--ink-2); opacity: .55; }
++[data-split="down"] #split-bar::before { width: 32px; height: 3px; margin: -1.5px 0 0 -16px; }
++#split-bar::after { content: ""; position: absolute; inset: 0 -9px; }
++[data-split="down"] #split-bar::after { inset: -9px 0; }
++[data-look="pad"] #split-bar::after { inset: 0 -17px; }
++[data-look="pad"] [data-split="down"] #split-bar::after { inset: -17px 0; }
++#split-bar:hover::before, #split-bar.held::before { background: var(--hand); opacity: 1; }
+diff --git a/app/index.html b/app/index.html
+index 1359764..2d8e60b 100644
+--- a/app/index.html
++++ b/app/index.html
+@@ -29,6 +29,7 @@
+ <link rel="stylesheet" href="css/revu-panel.css">
+ <link rel="stylesheet" href="css/toolsets.css">
+ <link rel="stylesheet" href="css/menus.css">
++<link rel="stylesheet" href="css/split.css">
+ </head>
+ <body data-doc="0">
+ 
+@@ -59,11 +60,13 @@
+     <div class="slot" data-slot="tabs-last"></div>
+   </div>
+ 
++  <!-- One sheet, or two side by side (js/split.js). #stage is the half in hand: it changes its place, and the sheets change with it. -->
++  <div id="sheets">
+   <main id="stage" data-tool="select">
+-    <div id="layer" class="loading">
+-      <canvas id="base"></canvas>
+-      <canvas id="detail"></canvas>
+-      <div id="over"></div>
++    <div id="layer" class="layer loading">
++      <canvas id="base" class="base"></canvas>
++      <canvas id="detail" class="detail"></canvas>
++      <div id="over" class="over"></div>
+       <svg id="overlay" xmlns="http://www.w3.org/2000/svg"><defs></defs><g id="fields"></g><g id="found"></g><g id="marks"></g><g id="draft"></g><g id="sel"></g></svg>
+     </div>
+     <textarea id="editor" spellcheck="false" autocomplete="off" autocorrect="off" aria-label="Markup text"></textarea>
+@@ -72,6 +75,7 @@
+     <div class="slot" data-slot="stage-prompt"></div>
+     <div id="toast" role="status" hidden></div>
+   </main>
++  </div>
+ 
+   <section id="overbar" aria-label="Overlay" hidden></section>
+   <section id="table" aria-label="Markups" hidden></section>
+diff --git a/app/js/compare.js b/app/js/compare.js
+index 6b54177..34825f2 100644
+--- a/app/js/compare.js
++++ b/app/js/compare.js
+@@ -3,7 +3,7 @@ import { icon } from './icons.js';
+ 
+ export function initCompare(app) {
+   const { h } = app.ui;
+-  let other = null;       // { pdf, name }
++  let other = null;       // { pdf, name, viewer }: with two sheets side by side it belongs to the one it was laid on
+   const pick = h('input', { type: 'file', accept: 'application/pdf,.pdf', hidden: true });
+   const bar = h('div', { id: 'comparebar', class: 'stage-ui', hidden: true });
+   document.body.append(pick);
+@@ -11,10 +11,11 @@ export function initCompare(app) {
+   new ResizeObserver(() => { if (other) app.el.stage.style.setProperty('--comparebar', `${bar.offsetHeight}px`); }).observe(bar);
+ 
+   function paint() {
+-    bar.hidden = !other;
+-    app.el.stage.classList.toggle('comparing', !!other);
++    const here = !!other && other.viewer === app.viewer;
++    bar.hidden = !here;
++    app.el.stage.classList.toggle('comparing', here);
+     bar.textContent = '';
+-    if (!other) return;
++    if (!here) return;
+     const key = (c, t) => h('span', { class: 'cmp-key' }, h('span', { class: 'sw', style: `--c:${c}` }), t);
+     bar.append(
+       h('span', { class: 'cmp-name' }, `Compared with ${other.name}`),
+@@ -24,9 +25,9 @@ export function initCompare(app) {
+ 
+   function stop() {
+     if (!other) return;
+-    const pdf = other.pdf;
++    const { pdf, viewer } = other;
+     other = null;
+-    app.viewer.setCompare(null);
++    viewer.setCompare(null);
+     app.closePdf(pdf);
+     paint();
+   }
+@@ -35,8 +36,8 @@ export function initCompare(app) {
+     app.ui.busy('Opening the other revision…');
+     try {
+       const pdf = await app.loadPdfjs(new Uint8Array(await file.arrayBuffer()));
+-      if (other) app.closePdf(other.pdf);
+-      other = { pdf, name: file.name };
++      stop();
++      other = { pdf, name: file.name, viewer: app.viewer };
+       app.viewer.setCompare(pdf);
+       paint();
+       const mine = app.doc.pageCount, theirs = pdf.numPages;
+@@ -55,5 +56,7 @@ export function initCompare(app) {
+     pick.click();
+   }
+ 
++  app.on('split', paint);
++
+   app.compare = { start, stop, begin, get on() { return !!other; } };
+ }
+diff --git a/app/js/home.js b/app/js/home.js
+index c3fd850..4c0b421 100644
+--- a/app/js/home.js
++++ b/app/js/home.js
+@@ -20,7 +20,7 @@ export function initHome(app) {
+     const list = h('div', { class: 'doc-list' });
+     for (const d of docs) {
+       const n = (d.markups || []).length;
+-      list.append(h('div', { class: 'doc', 'aria-current': app.doc && app.doc.id === d.id ? 'true' : null },
++      list.append(h('div', { class: 'doc', 'data-id': d.id, 'aria-current': app.doc && app.doc.id === d.id ? 'true' : null },
+         h('button', { class: 'doc-open', title: d.name, onclick: () => (app.doc && app.doc.id === d.id ? here(d.id) : app.openStored(d.id)) },
+           h('span', { class: 'doc-name' }, d.name),
+           h('span', { class: 'doc-meta' }, `${d.pageCount || '?'} ${d.pageCount === 1 ? 'page' : 'pages'} · ${n} ${n === 1 ? 'markup' : 'markups'} · ${ago(d.updated)}`)),
+diff --git a/app/js/icons.js b/app/js/icons.js
+index 19f6188..acaaefd 100644
+--- a/app/js/icons.js
++++ b/app/js/icons.js
+@@ -85,6 +85,7 @@ const P = {
+   props: '<path d="M4 7h9M17 7h3M4 12h2M10 12h10M4 17h8M16 17h4"/><circle cx="15" cy="7" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="14" cy="17" r="2"/>',
+   eyeoff: '<path d="M4 4l16 16M9.500 6A9.500 9.500 0 0 1 12 5.500c6 0 9.500 6.500 9.500 6.500a16 16 0 0 1-3 3.700M6 8A16 16 0 0 0 2.500 12S6 18.500 12 18.500a9.300 9.300 0 0 0 3.500-.7"/>',
+   points: '<circle cx="7" cy="7" r="3"/><circle cx="17" cy="17" r="3"/><path d="M7 1.500v3M7 9.500v3M1.500 7h3M9.500 7h3M17 11.500v3M17 19.500v3M11.500 17h3M19.500 17h3"/>',
++  split: '<rect x="3.500" y="5" width="17" height="14" rx="1.500"/><path d="M12 5v14"/>',
+   swap: '<path d="M4 8.500h14M15 5l3.500 3.500L15 12M20 15.500H6M9 12l-3.500 3.500L9 19"/>',
+   order: '<rect x="9" y="4" width="11" height="11" rx="1"/><path d="M6.500 9H5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-1.500"/>',
+   filter: '<path d="M4 6h16M7 12h10M10 18h4"/>',
+diff --git a/app/js/keys.js b/app/js/keys.js
+index 4e4e15b..2253b64 100644
+--- a/app/js/keys.js
++++ b/app/js/keys.js
+@@ -142,6 +142,9 @@ export function initKeys(app) {
+     ['View', ['Ctrl+8'], 'Actual size', () => app.viewer.actualSize()],
+     ['View', ['=', 'Shift+=', 'Ctrl+='], 'Zoom in', zoom(1.25)],
+     ['View', ['-', 'Shift+-', 'Ctrl+-'], 'Zoom out', zoom(0.8)],
++    ['View', ['Ctrl+2'], 'Two sheets side by side', () => (app.split.on ? app.split.end() : app.split.beside())],
++    ['View', ['Ctrl+Shift+2'], 'One sheet again', () => app.split.end()],
++    ['View', ['Ctrl+1'], 'The other side', () => { if (app.split.on) app.split.take(1 - app.split.act); }],
+     ['View', ['PageDown', 'Ctrl+Right'], 'Next page', () => page(app.doc.pageIndex + 1)()],
+     ['View', ['PageUp', 'Ctrl+Left'], 'Previous page', () => page(app.doc.pageIndex - 1)()],
+     ['View', ['Home', 'Ctrl+Home'], 'First page', () => page(0)()],
+diff --git a/app/js/layers.js b/app/js/layers.js
+index 2196b9a..cd60c0e 100644
+--- a/app/js/layers.js
++++ b/app/js/layers.js
+@@ -123,7 +123,7 @@ export function initLayers(app) {
+   const NONE = {}, made = new WeakMap();           // pdf → { set, settings }
+   /** pdf.js's own settings, with the layers this PDF forgot to list (ocg.js). */
+   async function configOf(pdf) {
+-    const oc = await pdf.getOptionalContentConfig(), lost = app.doc && app.doc.pdf === pdf && app.doc.lost;
++    const oc = await pdf.getOptionalContentConfig(), its = app.docOf(pdf), lost = its && its.lost;
+     return lost ? new FullConfig(oc, lost) : oc;
+   }
+   async function settingsFor(pdf, set) {
+@@ -133,7 +133,7 @@ export function initLayers(app) {
+     return oc;
+   }
+   function renderOptions(pdf) {
+-    const set = (app.doc && app.doc.layers) || NONE, lost = app.doc && app.doc.pdf === pdf && app.doc.lost;
++    const its = pdf && app.docOf(pdf), set = ((its || app.doc) && (its || app.doc).layers) || NONE, lost = its && its.lost;
+     if (!pdf || (!lost && !Object.keys(set).length)) return {};
+     let m = made.get(pdf);
+     if (!m || m.set !== set) {
+@@ -163,7 +163,7 @@ export function initLayers(app) {
+   /** The first change shows at once; more in quick succession wait for a pause, so half-drawn pages do not pile up. */
+   function redraw() {
+     clearTimeout(timer);
+-    const run = () => { last = performance.now(); if (app.doc) { app.viewer.refresh(); learn(); } };
++    const run = () => { last = performance.now(); if (app.doc) { app.viewer.refresh(); app.split.redraw(() => true); learn(); } };
+     const gap = app.compare && app.compare.on ? 500 : 180;      // comparing draws two pages each time
+     if (performance.now() - last > gap) run(); else timer = setTimeout(run, gap);
+   }
+diff --git a/app/js/layout.js b/app/js/layout.js
+index 63c09f1..d871103 100644
+--- a/app/js/layout.js
++++ b/app/js/layout.js
+@@ -83,11 +83,13 @@ export function initLayout(app) {
+   // that leaves the size as it was, too, and no observer tells of that.
+   let spot = null;
+   function stageMoved(always) {
+-    const r = stage.getBoundingClientRect(), was = spot || r;
++    const r = stage.getBoundingClientRect(), was = spot || r, first = !spot;
+     spot = { left: r.left, top: r.top, w: r.width, h: r.height };
+     const dx = r.left - was.left, dy = r.top - was.top;
+-    if (always || dx || dy) app.viewer.resized({ dx, dy });
++    if (dx || dy || first || (always && (r.width !== was.w || r.height !== was.h))) app.viewer.resized({ dx, dy });
+   }
++  /** The stage stands in the other half from now on, over the sheet that was there already (split.js): nothing has moved. */
++  function moved() { const r = stage.getBoundingClientRect(); spot = { left: r.left, top: r.top, w: r.width, h: r.height }; }
+ 
+   function arrange() {
+     const other = decide();
+@@ -119,5 +121,5 @@ export function initLayout(app) {
+   document.addEventListener('focusout', left);
+   app.on('state', left);
+ 
+-  app.layout = { arrange, PANEL_LEAST, PANEL_MOST };
++  app.layout = { arrange, moved, PANEL_LEAST, PANEL_MOST };
+ }
+diff --git a/app/js/main.js b/app/js/main.js
+index 85cc3dc..04d2ce9 100644
+--- a/app/js/main.js
++++ b/app/js/main.js
+@@ -40,6 +40,7 @@ import { initTabs } from './tabs.js';
+ import { initTable } from './table.js';
+ import { initStatus } from './status.js';
+ import { initSide } from './side.js';
++import { initSplit, initSplitMenus } from './split.js';
+ 
+ const VERSION = '0.6.1';
+ const asset = p => new URL(p, import.meta.url).href;
+@@ -94,6 +95,7 @@ setAssets(assets);
+ // 'props' (the options bar is being filled: { m, type, props, actions, act }),
+ // 'tool' (another tool is in hand: its id), 'state' (the tool, what is picked, undo or a name may have changed: whatever shows
+ // one of them redraws itself), 'view' (the drawing was moved or zoomed), 'layers' (a layer was switched), 'panel' (which panel is open),
++// 'split' (one sheet or two, or the other one was taken in hand: with two drawings 'doc' and 'page' come with it, with one only 'page'),
+ // and 'look', 'table', 'tabs', 'overlay', 'snap' from the modules of those names.
+ const heard = new Map();
+ app.on = (name, fn) => { heard.set(name, [...(heard.get(name) || []), fn]); };
+@@ -139,6 +141,14 @@ app.renderOne = (m, { above = null, bare = false } = {}) => {
+   // A markup made in Revu that has not been changed here is already in the picture of the page: only its grab areas are needed.
+   drawMarkup(g, app.shapesOf(m, { bare }), { ghost: app.revu.isGhost(m) && (!app.revu.isLifted(m) || !app.layers.isOn(m.oc)) && app.editing !== m.id });
+ };
++/** The drawn markups of the sheet in view, handed to the half that is put down, or taken from the one that is taken up (split.js). */
++app.handOver = to => { to.replaceChildren(...app.el.marks.childNodes); groups.clear(); };
++app.takeOver = from => { app.el.marks.replaceChildren(...from.childNodes); groups.clear(); for (const g of app.el.marks.children) groups.set(g.dataset.id, g); };
++/** Draw the markups of a sheet of the open drawing somewhere else than on the stage. */
++app.drawStill = (g, page) => {
++  g.textContent = '';
++  for (const m of app.markups) if (m.page === page) { const one = el('g', { 'data-id': m.id }); g.appendChild(one); drawMarkup(one, app.shapesOf(m), { ghost: app.revu.isGhost(m) && (!app.revu.isLifted(m) || !app.layers.isOn(m.oc)) }); }
++};
+ /** Take one markup off the screen: it has been removed or replaced. Gives what lies right above it, for renderOne to put something in its place. */
+ app.dropOne = id => { const g = groups.get(id), above = g ? g.nextSibling : null; if (g) { g.remove(); groups.delete(id); } return above; };
+ app.renderAll = () => {
+@@ -339,7 +349,7 @@ app.duplicateSelected = () => {
+ 
+ // ---- copy and paste, nudging, order -------------------------------------------
+ let clip = [];
+-assets.alsoKeep(() => [...app.markups, ...clip, ...[...app.undoStack, ...app.redoStack].flatMap(app.stepMarkups)]);
++assets.alsoKeep(() => [...app.markups, ...clip, ...app.split.markups(), ...[...app.undoStack, ...app.redoStack].flatMap(app.stepMarkups)]);
+ app.copySelected = () => { const ms = app.picked(); if (ms.length) clip = JSON.parse(JSON.stringify(ms)); return ms.length > 0; };
+ app.cutSelected = () => { if (app.copySelected()) app.deleteSelected(); };
+ /** Paste what was copied onto the page in view: where it was (`inPlace`), with its middle on a point of the page (`at`), or in the middle of the screen. */
+@@ -634,8 +644,8 @@ async function loadPdfjs(bytes, doc) {
+ app.loadPdfjs = bytes => loadPdfjs(bytes, { password: app.doc && app.doc.password });
+ app.closePdf = closePdf;
+ 
+-async function showDoc(meta, bytes, pdf) {
+-  const old = app.doc;
++/** `beside`: on the other side of a split, which is made if there is none. */
++async function showDoc(meta, bytes, pdf, { beside = false } = {}) {
+   const doc = {
+     id: meta.id, name: meta.name, bytes, pdf: null, pageCount: 0, pageIndex: 0, pageInfo: null,
+     writable: meta.writable !== false, password: meta.password, srcSize: meta.srcSize, srcSum: meta.srcSum,
+@@ -658,7 +668,10 @@ async function showDoc(meta, bytes, pdf) {
+   await assets.load(assets.idsOf(meta.markups));
+   if (app.editing) app.commitEdit();
+   app.tools.cancelPending({ discard: true });
++  if (beside) app.split.ready();
++  const old = app.doc;
+   if (old && old.id === doc.id) clearTimeout(saveTimer); else saveNow();
++  app.split.parting();
+   app.doc = doc; held = null;
+   app.markups = meta.markups || [];
+   app.sel = null; app.undoStack = []; app.redoStack = [];
+@@ -674,7 +687,8 @@ async function showDoc(meta, bytes, pdf) {
+   await app.goPage(doc.pageIndex);
+   app.prefs.lastDoc = doc.id;
+   store.savePrefs(app.prefs);
+-  if (old && old.pdf) closePdf(old.pdf);
++  await app.split.renewed(old);
++  if (old && old.pdf && !app.split.docOf(old.pdf)) closePdf(old.pdf);
+ }
+ 
+ /** Are the pages of a drawing kept here still under the same numbers in `pdf`, a newer copy of it, in whatever order? Another program may have numbered them anew. */
+@@ -785,14 +799,15 @@ app.openBytes = (name, bytes, { handle = null, modified = 0 } = {}) => inTurn(as
+   } finally { app.ui.busy(null); }
+ });
+ 
+-async function openStoredNow(id, handle = null, { replaced = false } = {}) {
++async function openStoredNow(id, handle = null, { replaced = false, beside = false } = {}) {
++  if (!replaced && app.split.holds(id)) return app.split.show(id);          // it is on the other side: go there
+   app.ui.busy('Opening…');
+   try {
+     if (app.doc && app.doc.id === id && !replaced) await saveNow();        // it is open already: what was done to it a moment ago counts
+     const [meta, buf] = await Promise.all([store.getDoc(id), store.loadFile(id)]);
+     if (!meta || !buf) throw new Error('missing');
+     if (handle) meta.handle = handle;
+-    await showDoc(meta, new Uint8Array(buf));
++    await showDoc(meta, new Uint8Array(buf), null, { beside });
+     if (handle) saveNow();
+   } catch (e) {
+     console.error(e);
+@@ -804,6 +819,7 @@ async function openStoredNow(id, handle = null, { replaced = false } = {}) {
+ app.openStored = (id, how) => inTurn(() => openStoredNow(id, null, how));
+ 
+ app.removeStored = async id => {
++  app.split.gone(id);
+   await store.removeDoc(id);
+   if (app.doc && app.doc.id === id) {
+     clearTimeout(saveTimer);
+@@ -845,6 +861,7 @@ app.replaceBytes = async (bytes, markups, pageIndex, { vps = null, revu = null,
+   await store.saveBoth(metaOf(), bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)).catch(err => console.warn('could not keep the new pages', err));
+   await app.goPage(clamp(pageIndex, 0, doc.pageCount - 1));
+   saveNow();
++  await app.split.pagesChanged(map);
+   closePdf(old);
+ };
+ 
+@@ -900,13 +917,26 @@ app.exportName = (suffix = 'markup', ext = 'pdf') => {
+ };
+ 
+ // ---- start ------------------------------------------------------------------
+-async function start() {
+-  app.viewer = createViewer(app.el, view => { app.renderSelection(); if (app.editing) app.editorReposition(); app.emit('view', view); }, {
++/** What draws a sheet. There is a second one while two sheets are side by side. */
++app.newViewer = els => {
++  const v = createViewer(els, view => {
++    if (v && v !== app.viewer) return app.split.moved(v);
++    app.renderSelection(); if (app.editing) app.editorReposition(); app.emit('view', view);
++  }, {
+     options: pdf => ({ ...app.layers.renderOptions(pdf), ...app.revu.renderOptions(pdf) }),
+     prepare: (pdf, i) => app.revu.prepare(pdf, i),
+     hasFields: app.hasFields,
+     PATH: pdfjs.OPS.constructPath,
++    shared: p => app.split.shared(v, p), idle: () => v !== app.viewer, wait: () => app.split.wait(v), place: size => app.split.place(v, size), drawn: () => app.split.tidy(), reading: mb => app.split.reading(v, mb),
+   });
++  return v;
++};
++/** The drawing a PDF belongs to, if it is on the screen: the one in hand, or the one on the other side. */
++app.docOf = pdf => (app.doc && app.doc.pdf === pdf ? app.doc : app.split.docOf(pdf));
++
++async function start() {
++  app.viewer = app.newViewer(app.el);
++  initSplit(app);          // before all others: the viewer asks it who is there
+   initLayout(app);         // which look, and which button stands where: the others build on it
+   initUI(app);
+   initKeys(app);           // early: the others say here what Esc does in them
+@@ -934,6 +964,7 @@ async function start() {
+   initSnap(app);
+   initOverlay(app);
+   initTabs(app);
++  initSplitMenus(app);
+   initTable(app);
+   initStatus(app);
+   initMenus(app);
+@@ -951,6 +982,7 @@ async function start() {
+   window.addEventListener('dragover', e => e.preventDefault());
+   window.addEventListener('drop', async e => {
+     e.preventDefault();
++    app.split.at(e.clientX, e.clientY);          // it opens on the side it was dropped on
+     const files = [...(e.dataTransfer?.files || [])];
+     const kit = files.find(x => /\.(redlinekit|json|btx|bpx)$/i.test(x.name));
+     if (kit) return app.kit.importFile(kit);
+@@ -975,6 +1007,7 @@ async function start() {
+       await app.openBytes(decodeURIComponent(q.split('/').pop()), new Uint8Array(await r.arrayBuffer()));
+     } else if (app.prefs.lastDoc && await store.getDoc(app.prefs.lastDoc)) {
+       await app.openStored(app.prefs.lastDoc);
++      await app.split.restore();
+     } else {
+       app.ui.showHome(true);
+     }
+diff --git a/app/js/menu.js b/app/js/menu.js
+index efd0ac6..c219968 100644
+--- a/app/js/menu.js
++++ b/app/js/menu.js
+@@ -161,7 +161,7 @@ export function initMenu(app) {
+     if (lists.length && !root.contains(e.target)) {
+       close();
+       // A press beside the menu only puts it away. On the drawing it would leave a markup, or let go of what is picked.
+-      if (app.el.stage.contains(e.target)) { e.stopPropagation(); e.preventDefault(); }
++      if (app.el.stage.parentNode.contains(e.target)) { e.stopPropagation(); e.preventDefault(); }
+     }
+     if (e.pointerType === 'mouse' || !e.isPrimary || typing(e.target) || !asked(e.target).length) return;
+     hold = { id: e.pointerId, x: e.clientX, y: e.clientY, timer: setTimeout(() => { hold = null; eat = ask(e, true); }, HOLD) };
+diff --git a/app/js/pagessheet.js b/app/js/pagessheet.js
+index b9b659c..4186237 100644
+--- a/app/js/pagessheet.js
++++ b/app/js/pagessheet.js
+@@ -3,6 +3,11 @@ export function initPagesSheet(app) {
+   const { h, openSheet, closeSheet } = app.ui;
+ 
+   let tiles = null;             // those of the list that was made last
++  // The small pictures are kept for as long as the PDF is open: going to the other side of a split and back makes this list
++  // anew each time, and drawing them again is most of a second for each dense sheet.
++  let small = new WeakMap();    // pdf → Map(page → its canvas)
++  const smallOf = pdf => { if (!small.has(pdf)) small.set(pdf, new Map()); return small.get(pdf); };
++  app.on('layers', () => { small = new WeakMap(); });
+   function pagesSheet() {
+     const d = app.doc;
+     if (!d) return;
+@@ -24,9 +29,10 @@ export function initPagesSheet(app) {
+           const vp = page.getViewport({ scale: Math.min(260 / vp1.width, 200 / vp1.height) });
+           canvas.width = Math.round(vp.width); canvas.height = Math.round(vp.height);
+           // The sheet in view has a picture already: asking pdf.js would make it read the whole sheet a second time.
+-          if (!(await app.hasFields(d.pdf, i)) && app.viewer.copySmall(page, canvas)) continue;
++          if (!(await app.hasFields(d.pdf, i)) && app.viewer.copySmall(page, canvas)) { smallOf(d.pdf).set(i, canvas); continue; }
+           await app.revu.prepare(d.pdf, i);
+           await page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport: vp, ...app.viewer.options(d.pdf) }).promise;
++          smallOf(d.pdf).set(i, canvas);
+         } catch { /* skip this thumbnail */ }
+         app.viewer.letGo(page);
+       }
+@@ -41,16 +47,25 @@ export function initPagesSheet(app) {
+       pump();
+     }, { root: null, rootMargin: '200px' });
+     for (let i = 0; i < d.pageCount; i++) {
++      const had = smallOf(d.pdf).get(i);
+       const tile = h('button', { class: 'page-tile', 'data-page': i, 'aria-current': String(i === d.pageIndex), onclick: () => { closeSheet({ soft: true }); app.goPage(i); } },
+-        h('canvas', { width: 4, height: 3 }),
++        had || h('canvas', { width: 4, height: 3 }),
+         h('span', {}, app.sheets.nameOf(i), counts[i] ? h('span', { class: 'badge' }, `  · ${counts[i]}`) : null));
+       grid.append(tile);
+-      io.observe(tile.querySelector('canvas'));        // not shown in the list view, so not drawn either
++      if (!had) io.observe(tile.querySelector('canvas'));        // not shown in the list view, so not drawn either
+     }
+     openSheet('Pages', [app.pagesTool.toolbar(pagesSheet), app.sheets.pagesHeader(grid), grid], { wide: true, panel: 'sheets' });
+     const cur = grid.querySelector('[aria-current="true"]');
+     if (cur) cur.scrollIntoView({ block: 'center' });
++    markBeside();
+   }
++  /** Which one of them stands on the other side of a split. */
++  function markBeside() {
++    if (!tiles || !tiles.isConnected) return;
++    const o = app.split.other, page = o && o.doc === app.doc ? o.page : -1;
++    for (const t of tiles.children) t.toggleAttribute('data-beside', Number(t.dataset.page) === page);
++  }
++  app.on('split', markBeside);
+ 
+   // Beside the drawing the list stays while one goes from sheet to sheet: it marks the one in view.
+   app.on('page', () => {
+diff --git a/app/js/revu.js b/app/js/revu.js
+index 7c92081..c164209 100644
+--- a/app/js/revu.js
++++ b/app/js/revu.js
+@@ -39,6 +39,7 @@ export function initRevu(app) {
+   const pureOf = e => { if (e.pure !== undefined) return e.pure; if (!pures.has(e)) pures.set(e, canon(e.was || {})); return pures.get(e); };
+ 
+   let hidden = new Map();     // annotation ref → page, for the drawing in view
++  const hiddenIn = new WeakMap();       // the same for every PDF that is open: the one on the other side is drawn as well
+   let lifted = new Set();     // unchanged, but drawn here: what lies under them is drawn here, and would cover them
+   const isLifted = m => lifted.has(m.id);
+   const meet = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+@@ -96,12 +97,15 @@ export function initRevu(app) {
+     const inView = page => page === doc.pageIndex || page === app.viewer.shown;
+     for (const [ref, page] of want) if (!hidden.has(ref)) { store.setValue(ref, NO_VIEW); any = true; here = here || inView(page); }
+     for (const [ref, page] of hidden) if (!want.has(ref)) { store.remove(ref); any = true; here = here || inView(page); }
++    const had = hidden;
+     hidden = want;
++    hiddenIn.set(doc.pdf, hidden);
+     if (here && draw) app.viewer.refresh({ anew: true }); else if (any && draw) app.viewer.outdated();      // on other sheets: drawn when they are shown
++    if (any && draw) app.split.redraw(page => [...want].some(([ref, p]) => p === page && !had.has(ref)) || [...had].some(([ref, p]) => p === page && !want.has(ref)));
+     if (draw) app.extPics.want(app.markups.filter(isLifted));        // a stamp that is drawn here from now on needs its picture
+   }
+-  app.on('doc', () => {
+-    hidden = new Map();
++  app.on('doc', doc => {
++    hidden = hiddenIn.get(doc.pdf) || new Map();
+     Object.values(entries() || {}).forEach((e, i) => { if (!e.own) e.at ??= i; });      // kept from before `at` was noted: they were read in this order
+     sync(false);
+   });
+@@ -111,10 +115,10 @@ export function initRevu(app) {
+   app.on('change', () => sync());
+ 
+   /** Extra settings for drawing a page of this PDF. */
+-  const renderOptions = pdf => (hidden.size && app.doc && pdf === app.doc.pdf ? { annotationMode: FROM_STORAGE } : {});
++  const renderOptions = pdf => (hiddenIn.has(pdf) && hiddenIn.get(pdf).size ? { annotationMode: FROM_STORAGE } : {});
+   /** In that mode pdf.js would draw the form fields too: Redline draws those itself, so they are hidden with the rest. */
+   async function prepare(pdf, i) {
+-    if (!hidden.size || !app.doc || pdf !== app.doc.pdf) return;
++    if (!hiddenIn.has(pdf) || !hiddenIn.get(pdf).size) return;
+     for (const a of await app.annotsOf(i, pdf)) if (a.subtype === 'Widget') pdf.annotationStorage.setValue(a.id, NO_VIEW);
+   }
+ 
+diff --git a/app/js/sheets.js b/app/js/sheets.js
+index 0d03491..110fee6 100644
+--- a/app/js/sheets.js
++++ b/app/js/sheets.js
+@@ -210,48 +210,58 @@ export function carryLabels(PDFLib, pdf, labels, map) {
+ export function initSheets(app) {
+   const { h, icon } = app.ui;
+ 
+-  let now = null;                 // what has been read of the open drawing: { names, codes, labels }
+-  let ready = Promise.resolve(), full = Promise.resolve();        // read from bookmarks and labels; from the sheets as well
++  // What has been read of each PDF that is open: { now: { names, codes, labels }, ready, full }. Kept, so that going to the other
++  // side and back does not read them again.
++  const read = new WeakMap();
++  const none = { now: null, ready: Promise.resolve(), full: Promise.resolve() };
++  const of = doc => (doc && read.get(doc.pdf)) || none;
++  const its = doc => (doc && doc.pdf ? doc : app.doc);          // `pages.map(app.sheets.nameOf)` hands over a number there
+ 
+-  app.on('close', () => { now = null; });
+   app.on('doc', doc => {
+-    now = null;
+-    const pdf = doc.pdf, wanted = () => app.doc === doc && doc.pdf === pdf;
+-    ready = readSheets(pdf, wanted).catch(e => { console.warn('sheet names not read', e && e.message); return null; }).then(got => {
+-      if (!got || !wanted()) return;
+-      now = got;
++    const pdf = doc.pdf;
++    if (read.has(pdf)) return;
++    const mine = { ...none }, wanted = () => app.docOf(pdf) === doc;
++    read.set(pdf, mine);
++    mine.ready = readSheets(pdf, wanted).catch(e => { console.warn('sheet names not read', e && e.message); return null; }).then(got => {
++      if (!wanted()) { read.delete(pdf); return; }
++      if (!got) return;
++      mine.now = got;
+       const tell = () => { app.emit('sheets'); app.ui.refresh(); };
+       if (got.names.some(Boolean)) tell();
+       // The rest is on the sheets themselves. That takes reading them, so the page in view is drawn first.
+-      full = (async () => {
++      mine.full = (async () => {
+         if (got.codes.every(Boolean)) return;
+         await new Promise(r => setTimeout(r, 1200));
+         const more = wanted() && await readTitleBlocks(pdf, got, i => app.annotsOf(i, pdf), wanted).catch(e => { console.warn('title blocks not read', e && e.message); return null; });
+-        if (!more || !wanted()) return;
+-        now = more;
++        if (!wanted()) { read.delete(pdf); return; }
++        if (!more) return;
++        mine.now = more;
+         tell();
+       })();
+     });
+   });
+ 
+   const pageNo = i => String(i + 1);
+-  const nameOf = i => (now && now.names[i]) || `Page ${pageNo(i)}`;
++  const nameOf = (i, doc) => { const { now } = of(its(doc)); return (now && now.names[i]) || `Page ${pageNo(i)}`; };
+   function short(i) {
++    const { now } = of(app.doc);
+     if (!now) return pageNo(i);
+     const name = now.names[i] || '';
+     return now.codes[i] ? now.codes[i].slice(0, 12) : name && name.length <= 8 ? name : pageNo(i);
+   }
+   /** What the bar says of a page: its sheet number if it has one, its name without that number, and which it is of how many. */
+-  function label(i) {
+-    const of = `${pageNo(i)} of ${app.doc ? app.doc.pageCount : i + 1}`, number = (now && now.codes[i]) || '', whole = nameOf(i);
++  function label(i, doc) {
++    doc = its(doc);
++    const { now } = of(doc), place = `${pageNo(i)} of ${doc ? doc.pageCount : i + 1}`, number = (now && now.codes[i]) || '', whole = nameOf(i, doc);
+     const name = number && whole.toUpperCase().startsWith(number.toUpperCase()) ? whole.slice(number.length).replace(/^[\s\-–—:_|.,·]+/, '') : whole === number ? '' : whole;
+-    return { number, name, of };
++    return { number, name, of: place };
+   }
+ 
+   /** The page a sheet number, a name or a page number means, or -1. A whole sheet number beats part of a name. */
+-  function find(text) {
+-    const want = key(text ?? '');
+-    if (!want || !app.doc) return -1;
++  function find(text, doc) {
++    doc = its(doc);
++    const want = key(text ?? ''), { now } = of(doc);
++    if (!want || !doc) return -1;
+     if (now) {
+       for (const test of [i => key(now.codes[i]) === want, i => key(now.names[i]) === want, i => key(now.names[i]).startsWith(want)]) {
+         const i = now.names.findIndex((_, k) => now.names[k] && test(k));
+@@ -259,7 +269,7 @@ export function initSheets(app) {
+       }
+     }
+     const n = /^\s*(?:page\s*)?(\d+)\s*$/i.exec(String(text));
+-    if (n) return Number(n[1]) >= 1 && Number(n[1]) <= app.doc.pageCount ? Number(n[1]) - 1 : -1;
++    if (n) return Number(n[1]) >= 1 && Number(n[1]) <= doc.pageCount ? Number(n[1]) - 1 : -1;
+     return now && want.length > 2 ? now.names.findIndex(s => key(s).includes(want)) : -1;
+   }
+ 
+@@ -308,8 +318,9 @@ export function initSheets(app) {
+     paint();
+     // Opened before the names had been read, or straight after the pages were changed: put them in when they come.
+     const again = () => { if (grid.isConnected && app.doc === doc) { relabel(); filter(); } };
+-    if (!now) ready.then(again);
+-    ready.then(() => full).then(again);
++    const its = of(doc);
++    if (!its.now) its.ready.then(again);
++    its.ready.then(() => its.full).then(again);
+     return h('div', { class: 'pages-find' }, h('div', { class: 'row tight' }, input, seg), none);
+   }
+ 
+@@ -320,11 +331,11 @@ export function initSheets(app) {
+     /** The names in another PDF: { names, codes, labels }. */
+     read: pdf => readSheets(pdf),
+     /** For pages.js, before it saves an edited set: keeps each sheet's number on its own page. */
+-    carryLabels: async (pdf, map) => { await ready; carryLabels(app.PDFLib, pdf, now && now.labels, map); },
+-    get ready() { return ready; },
++    carryLabels: async (pdf, map) => { const its = of(app.doc); await its.ready; carryLabels(app.PDFLib, pdf, its.now && its.now.labels, map); },
++    get ready() { return of(app.doc).ready; },
+     /** Also the names read off the title blocks. */
+-    get full() { return ready.then(() => full); },
+-    get named() { return !!now && now.names.some(Boolean); },
++    get full() { const its = of(app.doc); return its.ready.then(() => its.full); },
++    get named() { const { now } = of(app.doc); return !!now && now.names.some(Boolean); },
+   };
+   initLinks(app);
+ }
+diff --git a/app/js/split.js b/app/js/split.js
+new file mode 100644
+index 0000000..cb016db
+--- /dev/null
++++ b/app/js/split.js
+@@ -0,0 +1,520 @@
++// Two sheets side by side (one above the other in a window that is higher than wide): the plan beside its schedule, two levels,
++// two revisions. Of the same drawing or of two.
++//
++// One half is in hand. Everything in the app works on that one: app.doc, app.viewer and #stage are always its own, so no other
++// module knows of the second. What stands in the other half is a sheet with its markups, drawn by a viewer of its own, that
++// can be moved and zoomed. A press in it takes it in hand: #stage, with the note that is typed, the bars and all who listen to
++// it, changes over to that half; the two pictures stay where they are, so nothing is drawn again and nothing flashes. The same
++// press then goes on to #stage, so it draws or picks there at once.
++//
++//   app.split.on    beside({ page | id })    take(i)    swap()    close(i)    end()    together    copyOver()    event 'split'
++import { icon } from './icons.js';
++import { el } from './render-svg.js';
++import { clamp } from './geometry.js';
++import * as store from './store.js';
++
++const LEAST = 0.2;            // of the room, for the smaller half
++const TAP = 8, SHORT = 300;   // a finger that stays within this many pixels and is lifted within this many ms
++const byId = id => document.getElementById(id);
++
++export function initSplit(app) {
++  const sheets = byId('sheets'), { stage, svg } = app.el;
++  const pref = app.prefs.split = { on: false, at: 0.5, act: 1, together: false, halves: [], ...(app.prefs.split || {}) };
++  let first = { layer: app.el.layer, base: app.el.base, detail: app.el.detail, over: byId('over') };        // the one half there is without a split
++  let halves = null;          // [left, right] or [top, bottom]: { layer, base, detail, over, still, marks, viewer, doc, page, info, markups, undo, redo }
++  let act = 0;                // the one in hand
++  let link = null;            // moving together: { a, x, y } from a point of the first sheet to one of the second
++  let other = null, heads = null, bar = null;          // the frame of the half that is not in hand, the two headings, the bar between
++  const idle = () => halves[1 - act];
++  const h = (...x) => app.ui.h(...x);
++
++  // ---- the parts of the page --------------------------------------------------
++  function still() {
++    const g = el('g'), s = el('svg', { class: 'still' });
++    s.append(el('defs'), g);
++    return { still: s, marks: g };
++  }
++  function blankHalf() {
++    const canvas = c => Object.assign(document.createElement('canvas'), { className: c });
++    const half = { layer: h('div', { class: 'layer loading' }), base: canvas('base'), detail: canvas('detail'), over: h('div', { class: 'over' }), ...still() };
++    half.layer.append(half.base, half.detail, half.over, half.still);
++    return half;
++  }
++  const NAMES = () => (sheets.dataset.split === 'down' ? ['Top sheet', 'Bottom sheet'] : ['Left sheet', 'Right sheet']);
++  function build() {
++    // The sheets change frames; what a finger is on must not go away under it, so it is on a pane that stays (`glass`).
++    const glass = h('div', { class: 'glass' });
++    other = h('div', { id: 'other' }, glass);
++    listen(glass);
++    heads = [0, 1].map(i => h('div', { class: 'half-head', 'data-half': i }));
++    bar = h('div', { id: 'split-bar', role: 'separator', tabindex: '0', 'aria-label': 'Divider between the two sheets', 'aria-valuemin': LEAST * 100, 'aria-valuemax': (1 - LEAST) * 100 });
++    dragBar();
++    new ResizeObserver(() => { if (halves) resized(); }).observe(other);
++  }
++  /** Which half stands where. After this the frames are in their places, but the pictures may still be in the wrong ones. */
++  function arrange() {
++    sheets.dataset.split = app.look.tall ? 'down' : 'across';
++    sheets.dataset.act = act;
++    sheets.style.setProperty('--first', `${pref.at}fr`);
++    sheets.style.setProperty('--second', `${1 - pref.at}fr`);
++    bar.setAttribute('aria-orientation', app.look.tall ? 'horizontal' : 'vertical');
++    bar.setAttribute('aria-valuenow', Math.round(pref.at * 100));
++  }
++  // The space of the half that is not in hand has changed: as layout.js does it for the stage.
++  let spot = null;
++  const where = () => { const r = other.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
++  function resized() {
++    const was = spot, r = spot = where();
++    if (was && was.x === r.x && was.y === r.y && was.w === r.w && was.h === r.h) return;
++    idle().viewer.resized(was ? { dx: r.x - was.x, dy: r.y - was.y } : {});
++  }
++  /** The frames have changed places, not the sheets. */
++  function placed() { app.layout.moved(); spot = where(); }
++
++  // ---- making it, and going back to one ------------------------------------------
++  /**
++   * The other half in hand, to show something new there: a sheet, or a drawing that has been read. Makes the split if there is
++   * none (`at`: 0 to put the new half first). False on a phone.
++   */
++  function ready({ at = 1 } = {}) {
++    if (halves) { take(1 - act); return true; }
++    if (!app.doc || app.look.phone) return false;
++    if (!other) build();
++    const one = { ...first, ...(first.still ? {} : still()), viewer: app.viewer }, two = blankHalf();
++    if (!one.still.isConnected) one.layer.append(one.still);
++    halves = at ? [one, two] : [two, one];
++    act = 1 - at;
++    sheets.append(heads[0], bar, heads[1], other);
++    other.prepend(two.layer);
++    two.viewer = app.newViewer({ stage: other, layer: two.layer, base: two.base, detail: two.detail, svg: two.still });
++    arrange();
++    placed();
++    app.viewer.resized();
++    two.viewer.setDocument(app.doc.pdf);
++    take(at, { empty: true });
++    tidy();                   // a heavy sheet is let go of before the next one is read, not after
++    tell();
++    return true;
++  }
++  /** Show a sheet of this drawing, or another drawing kept on this device, on the other side. */
++  async function beside({ page = null, id = null } = {}) {
++    if (id && !(app.doc && app.doc.id === id)) {
++      if (halves && idle().doc.id === id) return take(1 - act);
++      return app.openStored(id, { beside: true });
++    }
++    const doc = app.doc, want = page ?? likely();
++    if (!ready()) return undefined;
++    if (app.doc !== doc) share(doc);
++    await app.goPage(want);
++    return undefined;
++  }
++  /** This half shows the drawing of the other one from now on, not one of its own. */
++  function share(doc) {
++    const from = idle(), was = app.doc;
++    app.saveNow();
++    Object.assign(app, { doc, markups: from.markups, undoStack: from.undo, redoStack: from.redo });
++    app.viewer.setDocument(doc.pdf);
++    changed();
++    if (was.pdf !== doc.pdf) app.closePdf(was.pdf);
++  }
++  /** What to put beside this sheet if nobody says: the one that was looked at before it, or the next. */
++  let seen = { doc: null, now: -1, before: -1 };
++  const likely = () => (seen.doc === app.doc && seen.before >= 0 && seen.before < app.doc.pageCount ? seen.before : Math.min(app.doc.pageIndex + 1, app.doc.pageCount - 1));
++
++  /** One sheet again: the half `keep` stays. */
++  function end(keep = act) {
++    if (!halves) return;
++    if (keep !== act) take(keep);
++    const gone = idle(), kept = halves[act];
++    link = null; halves = null;
++    gone.viewer.setDocument(null);
++    for (const c of [gone.base, gone.detail]) c.width = c.height = 0;
++    gone.layer.remove();
++    kept.marks.textContent = '';
++    if (gone.doc && gone.doc !== app.doc) { app.closePdf(gone.doc.pdf); app.assets.sweep(); }
++    first = kept;
++    Object.assign(app.viewer.room, { pages: 2, mb: room.mb, pictures: 3 });
++    for (const e of [...heads, bar, other]) e.remove();
++    delete sheets.dataset.split; delete sheets.dataset.act;
++    tell();
++  }
++
++  // ---- which half is in hand --------------------------------------------------------
++  /** Take half `i` in hand. All in one go, so that there is never a picture of something in between. `empty`: whoever asks shows something there next. */
++  function take(i, { empty = false } = {}) {
++    if (!halves || i === act) return;
++    if (app.editing) app.commitEdit();
++    app.tools.cancelPending();
++    app.tools.abort();
++    app.tools.resetCount();
++    app.clearDraft();
++    app.sel = null;
++    app.el.sel.textContent = '';
++    const from = halves[act], to = halves[i], two = !empty && to.doc !== app.doc;
++    if (two) app.saveNow();
++    Object.assign(from, { doc: app.doc, page: app.doc.pageIndex, info: app.doc.pageInfo, markups: app.markups, undo: app.undoStack, redo: app.redoStack });
++
++    app.handOver(from.marks);
++    to.layer.append(svg);
++    app.takeOver(to.marks);
++    for (const g of [app.el.fields, app.el.found]) g.textContent = '';
++    for (const k of ['layer', 'base', 'detail', 'over']) { from[k].removeAttribute('id'); to[k].id = k; }
++    stage.prepend(to.layer);
++    other.prepend(from.layer);
++    act = i;
++    sheets.dataset.act = i;
++    app.viewer = to.viewer;
++    Object.assign(app.el, { layer: to.layer, base: to.base, detail: to.detail });
++    from.viewer.standIn(other, from.still);
++    to.viewer.standIn(stage, svg);
++    placed();
++    if (empty) return;
++
++    if (two) Object.assign(app, { doc: to.doc, markups: to.markups, undoStack: to.undo, redoStack: to.redo });
++    Object.assign(app.doc, { pageIndex: to.page, pageInfo: to.info });
++    if (two) changed();
++    app.forms.render();
++    app.search.render();
++    taking = true;
++    try { app.emit('page', to.page); } finally { taking = false; }
++    tell();
++    app.ui.refresh();
++  }
++  /** Another drawing is in hand: what showDoc does for one that has been opened. */
++  function changed() {
++    app.prefs.lastDoc = app.doc.id;
++    app.search.reset();
++    app.forms.reset();
++    app.emit('doc', app.doc);
++  }
++  /** The two change places on the screen. */
++  function swap() {
++    if (!halves) return;
++    if (app.editing) app.commitEdit();
++    halves.reverse();
++    act = 1 - act;
++    if (link) link = back(link);
++    pref.at = 1 - pref.at;
++    arrange();
++    placed();
++    tell();
++  }
++
++  // ---- a press, a wheel or fingers in the half that is not in hand -----------------------
++  const again = e => new PointerEvent('pointerdown', {
++    bubbles: true, cancelable: true, composed: true, clientX: e.clientX, clientY: e.clientY, screenX: e.screenX, screenY: e.screenY, pointerId: e.pointerId, pointerType: e.pointerType,
++    isPrimary: e.isPrimary, button: e.button, buttons: e.buttons, pressure: e.pressure, width: e.width, height: e.height, tiltX: e.tiltX, tiltY: e.tiltY,
++    ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey,
++  });
++  function listen(glass) {
++    const down = new Map();       // fingers that move the sheet without taking it in hand
++    let hold = null;
++    const middle = () => { const p = [...down.values()], r = other.getBoundingClientRect(); return { x: p.reduce((t, q) => t + q.x, 0) / p.length - r.left, y: p.reduce((t, q) => t + q.y, 0) / p.length - r.top, d: p.length > 1 ? Math.max(10, Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y)) : 1 }; };
++    const grip = () => { const v = idle().viewer.view, m = middle(); hold = { px: (m.x - v.tx) / v.scale, py: (m.y - v.ty) / v.scale, d: m.d, scale: v.scale }; };
++
++    glass.addEventListener('pointerdown', e => {
++      if (!halves || e.button > 2 || (app.tools.busy && !down.size)) return;           // a hand is at work on the sheet beside
++      e.preventDefault();
++      // With a Pencil about, fingers move the paper and a palm lies anywhere: only a short tap of a finger changes sides.
++      if (e.pointerType === 'touch' && app.penSeen && !app.prefs.fingerDraws) {
++        down.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, at: performance.now(), far: down.size > 0 });
++        for (const p of down.values()) p.far = p.far || down.size > 1;
++        try { glass.setPointerCapture(e.pointerId); } catch { /* gone */ }
++        return grip();
++      }
++      take(1 - act);
++      if (e.button === 2) return undefined;          // its menu comes by itself
++      const at = document.elementFromPoint(e.clientX, e.clientY);
++      (at && stage.contains(at) ? at : stage).dispatchEvent(again(e));
++      return undefined;
++    });
++    glass.addEventListener('pointermove', e => {
++      const p = down.get(e.pointerId);
++      if (!p || !halves) return;
++      p.x = e.clientX; p.y = e.clientY;
++      if (Math.hypot(p.x - p.sx, p.y - p.sy) > TAP) p.far = true;
++      if (!p.far) return;
++      const m = middle(), scale = hold.scale * (m.d / hold.d);
++      byHand(v => v.setView({ scale, tx: m.x - hold.px * scale, ty: m.y - hold.py * scale }, { settle: true }));
++    });
++    for (const t of ['pointerup', 'pointercancel']) glass.addEventListener(t, e => {
++      const p = down.get(e.pointerId);
++      if (!p) return;
++      down.delete(e.pointerId);
++      if (down.size) return grip();
++      if (halves && t === 'pointerup' && !p.far && performance.now() - p.at < SHORT) take(1 - act);
++      return undefined;
++    });
++    glass.addEventListener('wheel', e => { e.preventDefault(); if (halves) byHand(v => app.tools.wheelOn(v, other, e)); }, { passive: false });
++    glass.addEventListener('contextmenu', e => e.preventDefault());
++    for (const t of ['gesturestart', 'gesturechange', 'gestureend']) glass.addEventListener(t, e => e.preventDefault());
++  }
++
++  // ---- moving together ---------------------------------------------------------------
++  // `link` takes a point of the first sheet to its place on the second: x2 = a * x1 + x. Seen as large, so scale2 = scale1 / a.
++  const back = l => ({ a: 1 / l.a, x: -l.x / l.a, y: -l.y / l.a });
++  const linkFrom = i => (i ? back(link) : link);           // from half i to the other one
++  let following = false, hand = false;
++  function byHand(fn) { hand = true; try { fn(idle().viewer); } finally { hand = false; } }
++  /** Where half `i` has to stand to show the same as the other one does. */
++  function same(i) {
++    const src = halves[1 - i].viewer, dst = halves[i].viewer, l = linkFrom(1 - i), s = src.frame, d = dst.frame, v = src.view;
++    const x = ((s.w / 2 - v.tx) / v.scale) * l.a + l.x, y = ((s.h / 2 - v.ty) / v.scale) * l.a + l.y, scale = v.scale / l.a;
++    return { scale, tx: d.w / 2 - x * scale, ty: d.h / 2 - y * scale };
++  }
++  function follow(i) {
++    if (!link || following || !halves || halves.some(x => !x.viewer.page)) return;
++    following = true;
++    try { halves[i].viewer.setView(same(i), { settle: true }); } finally { following = false; }
++  }
++  let lastMove = 0;
++  const moved = () => { lastMove = performance.now(); if (hand) follow(act); };
++  app.on('view', () => { if (!halves) return; lastMove = performance.now(); follow(1 - act); });
++  /** On: the same place of both sheets, measured from their corners. With `stand`, the way the two stand to each other now. */
++  function keepTogether(on, { stand = false } = {}) {
++    if (!halves) return;
++    const [p, q] = halves.map(x => x.viewer);
++    if (!on) link = null;
++    else if (stand) {
++      const a = p.view.scale / q.view.scale, at = v => ({ x: (v.frame.w / 2 - v.view.tx) / v.view.scale, y: (v.frame.h / 2 - v.view.ty) / v.view.scale }), u = at(p), w = at(q);
++      link = { a, x: w.x - u.x * a, y: w.y - u.y * a, stand: true };
++    } else link = alike();
++    follow(1 - act);
++    tell();
++  }
++  /** Corner on corner; on sheets of another size, as far across as down. */
++  function alike() { const [s, t] = halves.map(x => x.viewer.size), a = Math.min(t.w / s.w, t.h / s.h); return { a: Math.abs(a - 1) < 0.01 ? 1 : a, x: 0, y: 0 }; }
++  /** Where a sheet that has just been turned to is to stand. */
++  function place(v, size) {
++    if (!link || !halves) return null;
++    const i = halves.findIndex(x => x.viewer === v), o = halves[1 - i].viewer;
++    if (i < 0 || !o.page) return null;
++    if (!link.stand) { const [s, t] = i ? [o.size, size] : [size, o.size], a = Math.min(t.w / s.w, t.h / s.h); link = { a: Math.abs(a - 1) < 0.01 ? 1 : a, x: 0, y: 0 }; }
++    return same(i);
++  }
++  /** Two drawings that move together are leafed through together: to the sheet of the same number, or as many pages on. */
++  let step = 0, taking = false;
++  function turnToo(page) {
++    const o = idle();
++    if (taking || !link || !o.doc || o.doc === app.doc) return;
++    const number = app.sheets.label(page).number, found = number ? app.sheets.find(number, o.doc) : -1;
++    const to = found >= 0 && app.sheets.label(found, o.doc).number === number ? found : page + step;
++    if (to !== o.page && to >= 0 && to < o.doc.pageCount) show(o, to);
++  }
++  const apart = () => { const o = idle(); return o.doc && o.doc !== app.doc ? o.page - app.doc.pageIndex : 0; };
++
++  // ---- the sheet that is not in hand ------------------------------------------------------
++  /** Something is worked out for the drawing of the other half: for that long, and for nothing that waits, it is app.doc. */
++  function asOther(o, fn) {
++    if (!o.doc || o.doc === app.doc) return fn();
++    const { doc, markups } = app;
++    Object.assign(app, { doc: o.doc, markups: o.markups });
++    try { return fn(); } finally { Object.assign(app, { doc, markups }); }
++  }
++  async function show(o, page) {
++    o.page = page;
++    o.marks.textContent = '';
++    const info = await o.viewer.showPage(page);
++    if (!info || !halves) return;
++    o.info = info;
++    asOther(o, () => app.drawStill(o.marks, page));
++    tell();
++  }
++  let due = 0;
++  /** The markups of the sheet beside, if it is one of this drawing: what was done here shows there too. */
++  function redrawMarks() {
++    if (!halves || idle().doc !== app.doc || due) return;
++    due = requestAnimationFrame(() => { due = 0; if (halves && idle().doc === app.doc) app.drawStill(idle().marks, idle().page); });
++  }
++  app.on('change', redrawMarks);
++  app.on('tool', t => { if (other) other.dataset.tool = t; });
++
++  // ---- memory -----------------------------------------------------------------------------
++  // As without a split: the steps of one sheet, however heavy, and `room` MB for everything besides it. So of two heavy sheets
++  // only the one that was read last keeps its steps; of the other the picture stays, and it is read again if it is zoomed
++  // further than that goes. Room is made before a sheet is read: it is the peak that makes an iPad close the app.
++  const room = { mb: 250 };
++  function tidy() {
++    if (!halves || !idle().viewer) return;
++    const o = idle().viewer, v = app.viewer, light = Math.min(o.weighs, v.weighs);
++    if (o.weighs === Infinity) return;               // it is being drawn: asked again then
++    o.rest(light <= room.mb);
++    Object.assign(o.room, { pages: 0, pictures: 0 });
++    Object.assign(v.room, { pages: 2, pictures: 3, mb: o.page === v.page ? room.mb : Math.max(0, room.mb - light) });
++  }
++  /** Viewer `v` is about to read its page, which weighed `mb` the last time. */
++  function reading(v, mb = Infinity) {
++    if (!halves || mb <= room.mb) return;
++    const w = v === app.viewer ? idle().viewer : app.viewer;
++    if (w && w !== v && w.page !== v.page && w.weighs > room.mb) w.rest(false);
++  }
++
++  // ---- the headings and the bar between --------------------------------------------------------
++  const button = (pic, name, onclick, more = {}) => h('button', { class: 'tb icon', 'aria-label': name, title: name, html: icon(pic), onclick, ...more });
++  function paint() {
++    if (!halves) return;
++    const names = NAMES(), two = !!idle().doc && idle().doc !== app.doc;
++    halves.forEach((x, i) => {
++      const mine = i === act, doc = mine ? app.doc : x.doc, page = mine ? app.doc.pageIndex : x.page;
++      if (!doc) return;
++      const l = app.sheets.label(page, doc), says = JSON.stringify([l, mine, two && doc.name, i === 0 && !!link, names[i], app.look.name]);
++      if (heads[i].dataset.says === says) return;
++      heads[i].dataset.says = says;
++      heads[i].classList.toggle('now', mine);
++      const file = two ? doc.name.replace(/\.pdf$/i, '') : '';
++      const label = [l.number, l.name || (l.number ? '' : `Page ${page + 1}`)].filter(Boolean).join(' ');
++      const pick = h('button', {
++        class: 'half-name', 'aria-label': `${names[i]}: ${label}, ${l.of}${file ? `, ${file}` : ''}`, 'aria-current': mine ? 'true' : null, title: 'Choose the sheet for this side', onclick: () => choose(i),
++      }, l.number ? h('b', { class: 'num' }, l.number) : null, h('span', { class: 'half-title' }, l.number ? l.name : label), h('span', { class: 'q' }, l.of), file ? h('span', { class: 'q half-file' }, file) : null);
++      const both = i ? [] : [
++        button('link', 'Move together', () => keepTogether(!link), { 'aria-pressed': String(!!link), class: 'tb icon half-link' }),
++        button('swap', 'Swap sides', swap),
++      ];
++      heads[i].replaceChildren(pick, ...both, button('close', 'Close this side', () => end(1 - i)));
++    });
++  }
++  const linkRows = () => [
++    { title: 'Move together, same place on both', checked: () => !!link && !link.stand, onclick: () => keepTogether(!(link && !link.stand)) },
++    { title: 'Move together as they stand now', checked: () => !!link && !!link.stand, onclick: () => keepTogether(!(link && link.stand), { stand: true }) },
++  ];
++  /** The name in a heading: that side in hand, with the list of its sheets. */
++  function choose(i) {
++    const open = app.ui.panel === 'sheets', was = act;
++    take(i);
++    if (!open || was === i) app.ui.togglePanel('sheets');
++  }
++  function dragBar() {
++    let held = false;
++    const set = at => { pref.at = clamp(at, LEAST, 1 - LEAST); arrange(); keep(); };
++    bar.addEventListener('pointerdown', e => { if (e.button) return; e.preventDefault(); held = true; bar.classList.add('held'); try { bar.setPointerCapture(e.pointerId); } catch { /* gone */ } });
++    bar.addEventListener('pointermove', e => { if (!held) return; const r = sheets.getBoundingClientRect(); set(app.look.tall ? (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width); });
++    for (const t of ['pointerup', 'pointercancel']) bar.addEventListener(t, () => { held = false; bar.classList.remove('held'); });
++    bar.addEventListener('dblclick', () => set(0.5));
++    bar.addEventListener('keydown', e => {
++      const by = { ArrowLeft: -0.02, ArrowUp: -0.02, ArrowRight: 0.02, ArrowDown: 0.02 }[e.key];
++      if (!by && e.key !== 'Enter') return;
++      e.preventDefault(); e.stopPropagation();
++      set(by ? pref.at + by : 0.5);
++    });
++  }
++
++  // ---- markups from one to the other ---------------------------------------------------------------
++  /** What is picked, once more on the sheet beside, at the same place; where the two move together, at the place that goes with it. */
++  function copyOver() {
++    const list = app.picked();
++    if (!halves || !list.length) return;
++    const boxes = list.map(m => app.shapesOf(m).bbox), x0 = Math.min(...boxes.map(b => b.x)), y0 = Math.min(...boxes.map(b => b.y)), x1 = Math.max(...boxes.map(b => b.x + b.w)), y1 = Math.max(...boxes.map(b => b.y + b.h));
++    const l = link ? linkFrom(act) : { a: 1, x: 0, y: 0 };
++    app.copySelected();
++    take(1 - act);
++    app.paste(false, { x: ((x0 + x1) / 2) * l.a + l.x, y: ((y0 + y1) / 2) * l.a + l.y });
++  }
++
++  // ---- kept for the next start -----------------------------------------------------------------------
++  let saving = 0;
++  function keep() {
++    clearTimeout(saving);
++    saving = setTimeout(() => {
++      if (halves) Object.assign(pref, { on: true, act, together: link ? (link.stand ? 'stand' : 'same') : false, halves: halves.map((x, i) => (i === act ? { id: app.doc.id, page: app.doc.pageIndex } : { id: x.doc.id, page: x.page })) });
++      app.savePrefs();
++    }, 300);
++  }
++  function tell() { if (halves) { step = apart(); paint(); } else pref.on = false; keep(); app.emit('split'); }
++  /** After the start, or when a window that was as narrow as a phone is wide again: the other half as it was. */
++  async function restore() {
++    const { on, act: mine, together } = pref, was = on && pref.halves[1 - mine];
++    if (!was || halves || !app.doc || app.look.phone) return;
++    if (was.id !== app.doc.id && !(await store.getDoc(was.id).catch(() => null))) { pref.on = false; return; }
++    const at = 1 - mine;
++    if (was.id === app.doc.id) { if (ready({ at })) await app.goPage(was.page); } else {
++      restoring = at;
++      try { await app.openStored(was.id, { beside: true }); } finally { restoring = null; }
++      if (halves && was.page !== app.doc.pageIndex && was.page < app.doc.pageCount) await app.goPage(was.page);
++    }
++    if (halves) { take(mine); if (together === 'same') keepTogether(true); }
++  }
++  let restoring = null;
++
++  // ---- what the rest of the app tells or asks ---------------------------------------------------------
++  app.on('page', page => {
++    if (seen.doc !== app.doc) seen = { doc: app.doc, now: page, before: -1 }; else if (page !== seen.now) seen = { doc: app.doc, now: page, before: seen.now };
++    if (!halves) return;
++    turnToo(page);
++    tidy();
++    paint();
++    keep();
++  });
++  for (const e of ['sheets', 'state']) app.on(e, paint);
++  app.on('look', () => {
++    if (app.look.phone) { if (halves) { const was = JSON.parse(JSON.stringify(pref)); end(); Object.assign(pref, was, { on: true }); } return; }
++    if (halves) { arrange(); paint(); } else if (pref.on) restore();
++  });
++  app.on('close', () => { if (halves) end(); });
++
++  app.split = {
++    room, ready: () => ready(restoring === null ? {} : { at: restoring }), beside, take, swap, copyOver, end, keepTogether, restore, moved, place, tidy, reading, linkRows,
++    close: i => end(1 - i),
++    get on() { return !!halves; }, get act() { return act; }, get together() { return !!link; },
++    /** { doc, page } of the half that is not in hand, or null. */
++    get other() { return halves ? { doc: idle().doc, page: idle().page, viewer: idle().viewer } : null; },
++    docOf: pdf => (halves && idle().doc && idle().doc.pdf === pdf ? idle().doc : null),
++    holds: id => !!halves && !!idle().doc && idle().doc.id === id,
++    show: () => take(1 - act),
++    shared: (v, p) => !!halves && halves.some(x => x.viewer !== v && x.viewer && x.viewer.page === p),
++    /** The half in hand is drawn first. Where both sheets are heavy, reading this one costs the other its steps: not before the hand is still. */
++    wait: v => !!halves && v !== app.viewer && (app.viewer.working || (!v.weighs && app.viewer.weighs > room.mb && performance.now() - lastMove < 1000)),
++    /** Markups that only the other half has, with those its undo would bring back. */
++    markups: () => (halves && idle().doc && idle().doc !== app.doc ? [...idle().markups, ...[...idle().undo, ...idle().redo].flatMap(app.stepMarkups)] : []),
++    /** The half in hand is about to get another drawing: if both had the same one, the other half keeps it for itself. */
++    parting() { if (halves && idle().doc === app.doc) Object.assign(idle(), { markups: app.markups, undo: app.undoStack, redo: app.redoStack }); },
++    /** The picture of the drawing in hand has changed (a layer, a markup of the PDF): so has that of the sheet beside, if `of(page)`. */
++    redraw(of) { if (halves && idle().doc === app.doc && of(idle().page)) idle().viewer.refresh({ anew: true }); },
++    /** Pages were turned, added, moved or taken out: `map(old)` is the new number or -1. */
++    async pagesChanged(map) {
++      if (!halves || idle().doc !== app.doc) return;
++      const o = idle(), to = map ? map(o.page) : o.page;
++      o.viewer.setDocument(app.doc.pdf);
++      await show(o, clamp(to < 0 ? o.page : to, 0, app.doc.pageCount - 1));
++    },
++    /** The drawing in hand has been read anew while the other half had it too: that half goes over to it. */
++    async renewed(old) {
++      const o = halves && idle();
++      if (!old || !o || o.doc !== old || old.id !== app.doc.id) return;
++      o.doc = app.doc;
++      o.viewer.setDocument(app.doc.pdf);
++      await show(o, clamp(o.page, 0, app.doc.pageCount - 1));
++    },
++    /** A file is dropped here: the half under it is taken in hand. */
++    at(x, y) { const t = halves && document.elementFromPoint(x, y); if (t && (other.contains(t) || heads[1 - act].contains(t))) take(1 - act); },
++    /** This drawing is taken off the device. */
++    gone(id) { if (!halves) return; if (idle().doc && idle().doc.id === id) end(act); else if (app.doc.id === id && idle().doc !== app.doc) end(1 - act); },
++  };
++}
++
++/** The rows of menus, the buttons and what a right-click or a held finger offers. After the interface has been built. */
++export function initSplitMenus(app) {
++  const { h } = app.ui, { split } = app, off = () => !split.on, wide = () => !app.look.phone;
++  const toggle = () => (split.on ? split.end() : split.beside());
++  app.ui.addMore('drawing', { order: 25, icon: 'split', title: 'Two sheets side by side', text: 'The plan beside its schedule, two levels, or two drawings.', menu: 'view', part: 3, menuOrder: 10, key: 'Ctrl+2', checked: () => split.on, when: wide, onclick: () => { app.ui.closeSheet({ soft: true }); toggle(); } });
++  const row = (menuOrder, title, onclick, more = {}) => app.ui.addMore('drawing', { only: 'pc', icon: more.icon, title, menu: 'view', part: 3, menuOrder, when: () => split.on, onclick, ...more });
++  row(20, 'Go to the other side', () => split.take(1 - split.act), { key: 'Ctrl+1' });
++  row(30, 'Swap sides', () => split.swap(), { icon: 'swap' });
++  row(40, 'Move together', null, { icon: 'link', checked: () => split.together, sub: () => split.linkRows() });
++  app.ui.addMore('drawing', { only: 'pc', title: 'Copy to the other side', menu: 'edit', part: 2, menuOrder: 25, when: () => split.on && app.picked().length > 0, onclick: () => split.copyOver() });
++  app.on('props', ({ m, actions, act }) => { if (split.on && (m || app.picked().length)) actions.push(act('carry', 'Copy to the other side', () => split.copyOver())); });
++
++  const button = h('button', { class: 'tb icon', id: 'btn-split', 'aria-label': 'Two sheets side by side', title: 'Two sheets side by side   Ctrl+2', html: icon('split'), 'aria-pressed': 'false', onclick: toggle });
++  document.getElementById('btn-open').after(button);
++  app.on('split', () => button.setAttribute('aria-pressed', String(split.on)));
++
++  // On a sheet in the list, and on a drawing in Files.
++  app.menu.attach(document.getElementById('sheet'), e => {
++    const tile = e.target.closest('.page-tile'), file = e.target.closest('.doc');
++    if (!wide() || !app.doc) return null;
++    const title = split.on ? 'Show on the other side' : 'Open beside this sheet';
++    if (tile) return [{ title, icon: 'split', onclick: () => split.beside({ page: Number(tile.dataset.page) }) }];
++    if (file && file.dataset.id) return [{ title: split.on ? title : 'Open beside this drawing', icon: 'split', onclick: () => split.beside({ id: file.dataset.id }) }];
++    return null;
++  });
++  app.menu.attach(document.getElementById('sheets'), e => (off() || !e.target.closest('.half-link') ? null : split.linkRows()));
++}
+diff --git a/app/js/tools.js b/app/js/tools.js
+index a169f8b..e1c0171 100644
+--- a/app/js/tools.js
++++ b/app/js/tools.js
+@@ -691,10 +691,14 @@ export function initTools(app) {
+   function wheel(e) {
+     if (!app.doc || e.target.closest('.stage-ui')) return;
+     e.preventDefault();
+-    const r = stage.getBoundingClientRect();
+-    if (e.shiftKey) { const v = view(); app.viewer.setView({ tx: v.tx - e.deltaY, ty: v.ty }, { settle: true }); return; }
++    wheelOn(app.viewer, stage, e);
++  }
++  /** Zoom at the pointer, or sideways with Shift, in the sheet that stands in this frame: the other half turns its own (split.js). */
++  function wheelOn(viewer, frame, e) {
++    const r = frame.getBoundingClientRect(), v = viewer.view;
++    if (e.shiftKey) { viewer.setView({ tx: v.tx - e.deltaY, ty: v.ty }, { settle: true }); return; }
+     const step = e.ctrlKey ? 0.012 : 0.0022;       // pinch on a trackpad arrives as ctrl + wheel
+-    app.viewer.zoomAt(Math.exp(-e.deltaY * step), e.clientX - r.left, e.clientY - r.top);
++    viewer.zoomAt(Math.exp(-e.deltaY * step), e.clientX - r.left, e.clientY - r.top);
+   }
+ 
+   /**
+@@ -723,7 +727,7 @@ export function initTools(app) {
+   for (const t of ['gesturestart', 'gesturechange', 'gestureend']) stage.addEventListener(t, e => e.preventDefault());
+ 
+   app.tools = {
+-    startAt, cancelPending, abort: abortGesture, polyDone: finishPoly, polyUndo,
++    startAt, wheelOn, get busy() { return pointers.size > 0; }, cancelPending, abort: abortGesture, polyDone: finishPoly, polyUndo,
+     resetCount: () => { counting = null; }, continueCount: id => { counting = id; },
+     get counting() { const m = counting ? app.getMarkup(counting) : null; return m && m.type === 'count' ? m : null; },
+     get pending() { return pendingNote; }, get tapping() { return !!poly; },
+diff --git a/app/js/viewer.js b/app/js/viewer.js
+index 9e77869..b58ac05 100644
+--- a/app/js/viewer.js
++++ b/app/js/viewer.js
+@@ -16,14 +16,21 @@ const invert = ([a, b, c, d, e, f]) => {
+  * `hooks.options(pdf)` gives extra settings for drawing a page of that PDF (layers off, single annotations hidden);
+  * `hooks.prepare(pdf, pageIndex)` is waited for just before a page is drawn; `hooks.hasFields(pdf, pageIndex)` says
+  * whether there are form fields on it.
++ *
++ * With two sheets side by side there are two viewers (split.js), and these say how they get on: `hooks.shared(page)` whether
++ * the other one is showing this very page, `hooks.idle()` whether this one is not in hand, `hooks.wait()` whether it is the other one's turn to draw, `hooks.place(size)`
++ * `hooks.reading(mb)` that a page is about to be read, and what it weighed the last time (undefined: never read),
++ * where a sheet that has just been turned to is to stand (null: all of it in view), `hooks.drawn()` that nothing is being drawn any more.
+  */
+ export function createViewer(els, onView, hooks = {}) {
+-  const { stage, layer, base, detail, svg } = els, PATH = hooks.PATH ?? 91;         // pdf.js's number for "draw this path"
++  const { layer, base, detail } = els, PATH = hooks.PATH ?? 91;         // pdf.js's number for "draw this path"
++  let { stage, svg } = els;               // the frame the sheet stands in, and what is drawn on it: these change when the other half is pressed
+   const view = { scale: 1, tx: 0, ty: 0 };
+   let pdf = null, page = null, W = 1, H = 1, baseScale = 1, fitScale = 1;
+   let gen = 0, turn = 0, done = false;    // `gen` counts what is drawn, `turn` the sheets asked for; `done`: the picture shows the sheet as it is now
+   let baseTask = null, detailTask = null, overTask = null, settleTimer = 0;
+   let sharp = 0;                          // counts the sharp pictures asked for
++  let shows = null;                       // the part of the page the sharp picture shows: { gen, x0, y0, x1, y1, s }
+   let pageIdx = 0, other = null;          // `other`: { pdf, map } a second PDF laid over this one, to show what changed
+   const options = src => (hooks.options ? hooks.options(src) : {});
+   const info = new Map();     // page index → { w, h, k, matrix }
+@@ -34,6 +41,7 @@ export function createViewer(els, onView, hooks = {}) {
+   // last few sheets the finished picture is kept as well (10 to 20 MB each): it shows at once while the sheet is drawn anew.
+   const near = [];            // the pages drawn here, the one in view last
+   const whole = new WeakSet();          // those that have been drawn to the end, so that what they weigh is known
++  const weights = new WeakMap();        // page -> MB, remembered when its steps are let go of
+   let theirs = null;          // the page of the other PDF, when comparing
+   const pictures = [];        // { page, scale, canvas }, the oldest first
+   const room = { pages: 2, mb: 250, pictures: 3, ...(hooks.room || {}) };      // besides the page in view
+@@ -62,7 +70,9 @@ export function createViewer(els, onView, hooks = {}) {
+   function letGo(p) {
+     if (!p || p === theirs) return;
+     if (near.includes(p)) return trim(p);
++    if (whole.has(p)) weights.set(p, weight(p));
+     whole.delete(p);
++    if (hooks.shared && hooks.shared(p)) return;          // the other half has it in view
+     try { p.cleanup(); } catch { /* its PDF is closed */ }          // still being drawn: pdf.js does it when that is over
+   }
+   /**
+@@ -111,6 +121,7 @@ export function createViewer(els, onView, hooks = {}) {
+   function hideDetail() {
+     sharp++;                  // one that is on its way must not come back afterwards
+     try { detailTask && detailTask.cancel(); } catch { /* fine */ }
++    shows = null;
+     detail.style.display = 'none';
+     detail.width = detail.height = 1;
+   }
+@@ -118,12 +129,25 @@ export function createViewer(els, onView, hooks = {}) {
+   const stageSize = () => ({ w: stage.clientWidth, h: stage.clientHeight });
+   // While a note is typed the browser may scroll the stage to keep the caret in sight. Every tap is worked out from the
+   // view alone, so that scroll becomes a move of the view: otherwise all that is drawn next lands beside the pointer.
+-  stage.addEventListener('scroll', () => {
+-    const x = stage.scrollLeft, y = stage.scrollTop;
+-    if (!x && !y) return;
+-    stage.scrollLeft = stage.scrollTop = 0;
+-    setView({ tx: view.tx - x, ty: view.ty - y }, { settle: true });
+-  });
++  const heard = new WeakSet();
++  function hear(frame) {
++    if (heard.has(frame)) return;
++    heard.add(frame);
++    frame.addEventListener('scroll', () => {
++      const x = frame.scrollLeft, y = frame.scrollTop;
++      if (frame !== stage || (!x && !y)) return;
++      frame.scrollLeft = frame.scrollTop = 0;
++      setView({ tx: view.tx - x, ty: view.ty - y }, { settle: true });
++    });
++  }
++  hear(stage);
++  /** The sheet now stands in this frame, with this drawing of the markups on it. The view stays as it is. */
++  function standIn(frame, marks) {
++    stage = frame; svg = marks;
++    hear(frame);
++    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
++    svg.style.setProperty('--hit', `${28 / view.scale}px`);
++  }
+   const dpr = () => Math.min(window.devicePixelRatio || 1, 3);
+ 
+   function apply() {
+@@ -204,17 +228,24 @@ export function createViewer(els, onView, hooks = {}) {
+     clearTimeout(settleTimer);
+   }
+ 
++  let working = 0;            // pictures being drawn just now
+   /** `at` = { scale, offsetX, offsetY } of the picture wanted, the same for both PDFs when comparing. */
+-  async function renderInto(canvas, at, which) {
++  async function renderInto(...how) {
++    working++;
++    try { return await render(...how); } finally { working--; if (!working && hooks.drawn) setTimeout(hooks.drawn); }          // done, or broken off
++  }
++  async function render(canvas, at, which) {
+     const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: !!other });
+     ctx.fillStyle = '#fff';
+     ctx.fillRect(0, 0, canvas.width, canvas.height);
+     const my = gen, p = page;
+     if (hooks.prepare) await hooks.prepare(pdf, pageIdx);
+     if (my !== gen || p !== page) return;
++    if (!whole.has(p) && hooks.reading) hooks.reading(weights.get(p));          // room is made before it is read, not after
+     const task = page.render({ canvas, canvasContext: ctx, viewport: page.getViewport(at), annotationMode: FORMS_ON_TOP, ...options(pdf) });
+     if (which === 'base') baseTask = task; else detailTask = task;
+-    await task.promise;
++    // A finished job still holds every step of its page: kept here it would keep them all, whatever is let go of elsewhere.
++    try { await task.promise; } finally { if (baseTask === task) baseTask = null; if (detailTask === task) detailTask = null; }
+     if (other) await overlay(ctx, canvas, at);
+   }
+ 
+@@ -309,13 +340,17 @@ export function createViewer(els, onView, hooks = {}) {
+   async function renderDetail() {
+     const my = gen;
+     if (!page) return;
+-    const d = dpr(), mine = ++sharp, want = view.scale * d;
++    const d = dpr(), want = view.scale * d;
++    if (want > baseScale * 1.08 && hooks.wait && hooks.wait()) return settle(120);          // the half in hand is drawn first
++    const mine = ++sharp;
+     if (want <= baseScale * 1.08) return hideDetail();
+     const s0 = stageSize();
+     const padX = (s0.w / view.scale) * 0.2, padY = (s0.h / view.scale) * 0.2;
+     const x0 = clamp(-view.tx / view.scale - padX, 0, W), x1 = clamp((s0.w - view.tx) / view.scale + padX, 0, W);
+     const y0 = clamp(-view.ty / view.scale - padY, 0, H), y1 = clamp((s0.h - view.ty) / view.scale + padY, 0, H);
+     if (x1 - x0 < 1 || y1 - y0 < 1) return;
++    // The half that is not in hand may have to read the whole sheet again for a new picture: not if the one it has will do.
++    if (hooks.idle && hooks.idle() && shows && shows.gen === gen && shows.s > want * 0.9 && shows.x0 <= x0 + padX && shows.x1 >= x1 - padX && shows.y0 <= y0 + padY && shows.y1 >= y1 - padY) return;
+     let s = want;
+     const px = (x1 - x0) * s * (y1 - y0) * s;
+     if (px > DETAIL_MAX_PX) s *= Math.sqrt(DETAIL_MAX_PX / px);
+@@ -328,6 +363,8 @@ export function createViewer(els, onView, hooks = {}) {
+       if (my !== gen || mine !== sharp) return;
+       detail.width = off.width; detail.height = off.height;
+       detail.getContext('2d').drawImage(off, 0, 0);
++      whole.add(page);
++      shows = { gen, x0, y0, x1, y1, s };
+     } catch (e) {
+       if (e && e.name === 'RenderingCancelledException') return;
+       throw e;
+@@ -371,7 +408,8 @@ export function createViewer(els, onView, hooks = {}) {
+       base.getContext('2d').drawImage(was.canvas, 0, 0);
+       baseScale = was.scale;
+     } else base.width = base.height = 1;
+-    fit();
++    const at = hooks.place && hooks.place({ w: W, h: H });
++    if (at) { computeFit(); setView(at, { settle: true }); } else fit();
+     renderBase().catch(err => console.warn('page render', err));
+     return rec;
+   }
+@@ -407,6 +445,17 @@ export function createViewer(els, onView, hooks = {}) {
+     if (!pdf) { hideDetail(); drop(base); }
+   }
+ 
++  /**
++   * This is the half that is not in hand: only what is in view is kept of it. The picture stays, sharp as it is; the steps it
++   * was drawn with too, if there is room for them (`steps`), or else they are read again when it is zoomed.
++   */
++  function rest(steps) {
++    forgetPictures();
++    if (!page || working) return;          // asked again when that is drawn
++    for (const old of near.splice(0)) if (old !== page || !steps) letGo(old);
++    near.push(page);
++  }
++
+   /**
+    * The room for the drawing has changed, and its top left corner has moved by dx, dy on the screen. A sheet that was all in
+    * view is fitted into the new room. Zoomed in, the drawing stays where it is on the screen: only what is uncovered changes.
+@@ -424,7 +473,12 @@ export function createViewer(els, onView, hooks = {}) {
+   }
+ 
+   return {
+-    view, setView, fit, fitWidth, actualSize, zoomAt, setCompare, refresh, options, toPage, toStage, settle, showPage, setDocument, pageInfo, resized, renderRegion, letGo, outdated, copySmall, room,
++    view, setView, fit, fitWidth, actualSize, zoomAt, setCompare, refresh, options, toPage, toStage, settle, showPage, setDocument, pageInfo, resized, renderRegion, letGo, outdated, copySmall, room, standIn, rest,
++    /** About how many megabytes pdf.js holds of the page in view. */
++    get weighs() { return page ? (whole.has(page) ? weight(page) : working ? Infinity : 0) : 0; },
++    get working() { return working > 0; },
++    get page() { return page; },
++    get frame() { return { w: stage.clientWidth, h: stage.clientHeight }; },
+     get size() { return { w: W, h: H }; },
+     get shown() { return page ? pageIdx : -1; },          // while a turn is on its way still the sheet before
+     get fitScale() { return fitScale; },
+diff --git a/tests/features/split-again.js b/tests/features/split-again.js
+new file mode 100644
+index 0000000..9ca2a7d
+--- /dev/null
++++ b/tests/features/split-again.js
+@@ -0,0 +1,35 @@
++// Two drawings side by side, and there again after a restart: the app is started a second time in a frame, with the same store.
++const { wait } = T, bytes = async u => new Uint8Array(await (await fetch(u)).arrayBuffer());
++const start = async () => {
++  const f = Object.assign(document.createElement('iframe'), { src: '/', style: 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:99' });
++  document.body.append(f);
++  for (let i = 0; i < 300; i++) { await wait(50); const a = f.contentWindow.redline; if (a && a.doc && a.split) break; }
++  await wait(2500);
++  return { f, a: f.contentWindow.redline };
++};
++await app.openBytes('Example job.pdf', await bytes('/tests/test-split.pdf')); await app.goPage(4); await app.goPage(1);
++const one = app.doc.id;
++await app.openBytes('Example job rev C.pdf', await bytes('/tests/test-split-c.pdf')); await wait(300);
++const two = app.doc.id;
++await app.split.beside({ id: one }); await wait(500);
++await app.goPage(4); app.split.keepTogether(false); app.split.take(1 - app.split.act); await app.goPage(1);
++app.split.swap(); await app.saveNow(); await wait(900);
++const mine = app.split.act;
++{
++  const { f, a } = await start();
++  ok(a && a.split && a.split.on, 'after a restart both sides are there');
++  if (a.split.on) {
++    ok(a.doc.id === two && a.doc.pageIndex === 1 && a.split.act === mine, 'the one that was in hand is in hand, on its side, at its sheet');
++    ok(a.split.other.doc.id === one && a.split.other.page === 4, 'and the other one at its own');
++  }
++  // the drawing of the other side is deleted, then the next start
++  await a.removeStored?.(one); await wait(900);
++  ok(!a.split.on && a.doc.id === two, 'a drawing that is deleted takes its side with it');
++  f.remove();
++}
++{
++  const { f, a } = await start();
++  ok(a.doc && a.doc.id === two && !a.split.on, 'and the next start has one sheet');
++  f.remove();
++}
++return window.__errs;
+diff --git a/tests/features/split-more.js b/tests/features/split-more.js
+new file mode 100644
+index 0000000..8ddf99f
+--- /dev/null
++++ b/tests/features/split-more.js
+@@ -0,0 +1,79 @@
++// Two sheets side by side, and the rest of the app: fingers beside a Pencil, a text being typed, layers, what was found, the overlay, the keys and the phone.
++const { wait } = T, $ = s => document.querySelector(s), bytes = async u => new Uint8Array(await (await fetch(u)).arrayBuffer());
++const settled = async () => { for (let i = 0; i < 600; i++) { if (!$('.layer.loading') && !app.viewer.working && !(app.split.on && app.split.other.viewer.working)) return; await wait(20); } };
++const press = (type, x, y, more = {}, el = document.elementFromPoint(x, y)) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, buttons: type === 'pointerup' ? 0 : 1, ...more }));
++const key = (k, more) => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, ctrlKey: true, bubbles: true, cancelable: true, ...more }));
++
++await app.openBytes('Example job.pdf', await bytes('/tests/test-split.pdf')); await app.goPage(4); await app.goPage(1); await settled();
++if (app.look.phone) {
++  ok(!$('#btn-split') || $('#btn-split').offsetWidth === 0, 'no button for it on the phone');
++  await app.split.beside({ page: 4 }); await wait(200);
++  ok(!app.split.on, 'and it does not split');
++  return window.__errs;
++}
++await app.split.beside(); await settled(); await wait(200);
++
++// ---- fingers beside a Pencil: they move the paper, a short tap changes sides ----------------
++{
++  const was = { pen: app.penSeen, f: app.prefs.fingerDraws }; app.penSeen = true; app.prefs.fingerDraws = false; app.setTool('pen');
++  const r = $('.glass').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, act = app.split.act, v = app.split.other.viewer, tx = v.view.tx, g = $('.glass');
++  press('pointerdown', x, y); for (let i = 1; i < 6; i++) press('pointermove', x + i * 12, y, {}, g); press('pointerup', x + 60, y, {}, g);
++  ok(app.split.act === act && Math.abs(v.view.tx - tx - 60) < 1 && !app.markups.length, 'a finger moves the sheet beside and draws nothing');
++  const s0 = v.view.scale;
++  press('pointerdown', x - 40, y, { pointerId: 8 }, g); press('pointerdown', x + 40, y, { pointerId: 9, isPrimary: false }, g);
++  press('pointermove', x - 80, y, { pointerId: 8 }, g); press('pointermove', x + 80, y, { pointerId: 9 }, g);
++  press('pointerup', x - 80, y, { pointerId: 8 }, g); press('pointerup', x + 80, y, { pointerId: 9 }, g);
++  ok(app.split.act === act && Math.abs(v.view.scale / s0 - 2) < 0.05, 'two fingers zoom it');
++  v.fit();
++  press('pointerdown', x, y); press('pointerup', x, y, {}, g);
++  ok(app.split.act !== act && !app.markups.length, 'a tap takes it in hand, and leaves no dot');
++  Object.assign(app, { penSeen: was.pen }); app.prefs.fingerDraws = was.f; app.setTool('select');
++}
++
++// ---- a text being typed is finished when the other side is pressed ------------------------------
++{
++  app.setTool('text');
++  const [sx, sy] = [app.el.stage.getBoundingClientRect().left + 200, app.el.stage.getBoundingClientRect().top + 220];
++  T.ev('pointerdown', sx, sy, document.elementFromPoint(sx, sy)); T.ev('pointerup', sx, sy); await wait(150);
++  const e = document.activeElement; ok(!!app.editing, 'a text is open');
++  if ('value' in e) e.value = 'CHECK'; else e.textContent = 'CHECK';
++  e.dispatchEvent(new Event('input', { bubbles: true }));
++  const page = app.doc.pageIndex; app.split.take(1 - app.split.act); await wait(80);
++  ok(!app.editing && app.markups.some(m => m.page === page && JSON.stringify(m).includes('CHECK')) && $('#other .still g[data-id]'), 'it is kept, on the sheet it was typed on');
++  app.setTool('select');
++}
++
++// ---- the keys ---------------------------------------------------------------------------------------
++{ const act = app.split.act; key('1'); ok(app.split.act !== act, 'Ctrl+1 goes to the other side'); key('2'); await wait(60); ok(!app.split.on, 'Ctrl+2 puts them away'); key('2'); await settled(); await wait(100); ok(app.split.on, 'and brings them back'); }
++
++// ---- an overlay belongs to the side it was laid on --------------------------------------------------
++{
++  await app.compare.begin?.(new File([await bytes('/tests/test-split-c.pdf')], 'rev C.pdf', { type: 'application/pdf' })); await settled(); await wait(300);
++  if (app.compare.on) {
++    ok(app.el.stage.classList.contains('comparing'), 'an overlay on the side in hand');
++    app.split.take(1 - app.split.act); ok(app.compare.on && !app.el.stage.classList.contains('comparing'), 'its bar is not on the other one');
++    app.split.take(1 - app.split.act); ok(app.el.stage.classList.contains('comparing'), 'and comes back with it'); app.compare.stop();
++  } else log('no overlay in this build');
++}
++
++// ---- a layer goes on both sides ------------------------------------------------------------------------
++{
++  app.split.end(); await wait(60);
++  const red = c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] - d[i + 1] > 60 && Math.abs(d[i + 1] - d[i + 2]) < 40) n++; return n; };
++  await app.openBytes('layers.pdf', await bytes('/tests/test-features.pdf')); await settled(); await wait(500);
++  const reds = []; for (let i = 0; i < app.doc.pageCount; i++) { await app.goPage(i); await settled(); reds.push(red(app.el.base)); }
++  const two = reds.map((n, i) => [n, i]).filter(([n]) => n > 50).map(([, i]) => i);
++  log(`red (power) on the sheets: ${reds.join(', ')}`);
++  if (two.length > 1) {
++    await app.goPage(two[0]); await app.split.beside({ page: two[1] }); await settled(); await wait(200);
++    // what stays red are the coloured fringes of small text
++    const was = [red($('#other .base')), red(app.el.base)];
++    app.layers.open(); await wait(500);
++    const line = [...$('#layerpanel').querySelectorAll('.lay-line')].find(e => (e.querySelector('.lay-name > :first-child, b') || {}).textContent === 'E-POWER');
++    (line.matches('button') ? line : line.querySelector('.lay-flip')).click(); await wait(600); await settled(); await wait(300);
++    const now = [red($('#other .base')), red(app.el.base)];
++    ok(was[0] > 50 && was[1] > 50 && now[0] < was[0] / 2 && now[1] < was[1] / 2, `a layer goes off on both sides: ${was} -> ${now}`);
++    app.layers.close?.();
++  }
++}
++return window.__errs;
+diff --git a/tests/features/split.js b/tests/features/split.js
+new file mode 100644
+index 0000000..3b61b1f
+--- /dev/null
++++ b/tests/features/split.js
+@@ -0,0 +1,182 @@
++// Two sheets side by side: the same PDF at two sheets, two PDFs, moving, drawing in either, copying, together, the bar between,
++// swapped, closed, and there again after a restart (that part is split-again.js).
++const { wait } = T, $ = s => document.querySelector(s), bytes = async u => new Uint8Array(await (await fetch(u)).arrayBuffer());
++const settled = async () => { for (let i = 0; i < 600; i++) { if (!$('.layer.loading') && !app.viewer.working && !(app.split.on && app.split.other.viewer.working)) return true; await wait(20); } return false; };
++const at = (x, y) => document.elementFromPoint(x, y);
++const glass = () => $('.glass').getBoundingClientRect();
++/** With a mouse, in the half that is not in hand: from one point of the window to another. */
++const dragThere = (x0, y0, x1, y1) => { T.ev('pointerdown', x0, y0, at(x0, y0)); for (let i = 1; i <= 6; i++) T.ev('pointermove', x0 + ((x1 - x0) * i) / 6, y0 + ((y1 - y0) * i) / 6); T.ev('pointerup', x1, y1); };
++/** A point of the sheet in the other half, in the window. */
++const there = (px, py) => { const r = $('#other').getBoundingClientRect(), v = app.split.other.viewer.view; return [r.left + px * v.scale + v.tx, r.top + py * v.scale + v.ty]; };
++const ink = c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 16) if (d[i] < 120) n++; return n; };
++const near = (a, b, by = 1) => Math.abs(a - b) <= by;
++
++await app.openBytes('Example job.pdf', await bytes('/tests/test-split.pdf'));
++await settled();
++await app.goPage(4); await app.goPage(1); await settled();
++
++// ---- making it ---------------------------------------------------------------
++const alone = app.el.stage.getBoundingClientRect();
++$('#btn-split').click(); await settled(); await wait(250);
++ok(app.split.on && app.doc.pageIndex === 4 && app.split.other.page === 1, 'the button puts the sheet looked at before beside this one, and it is in hand');
++ok($('#btn-split').getAttribute('aria-pressed') === 'true' && $('.half-head.now').textContent.includes('E501'), 'the button is lit and the heading of the side in hand too');
++const a = glass(), b = app.el.stage.getBoundingClientRect(), tall = app.look.tall;
++ok(tall ? near(a.width, alone.width) && a.bottom <= b.top : near(a.height, b.height) && a.right <= b.left, `one ${tall ? 'above' : 'beside'} the other`);
++ok(ink(app.split.other.viewer.page && $('#other .base')) > 100 && ink(app.el.base) > 100, 'both sheets are drawn');
++
++// ---- the first press draws -----------------------------------------------------
++app.setTool('cloud');
++{
++  const [x, y] = there(300, 300), [x2, y2] = there(900, 700), before = $('#other .base');
++  const t0 = performance.now();
++  dragThere(x, y, x2, y2);
++  log(`press to drawn in the script: ${Math.round(performance.now() - t0)} ms`);
++  const m = app.markups[0];
++  ok(app.doc.pageIndex === 1 && m && m.page === 1 && near(m.rect.x, 300, 3) && near(m.rect.w, 600, 5), 'a drag that starts in the other half draws there, at that place');
++  ok(app.el.base === before && $('#base') === before, 'its picture was not drawn again');
++}
++ok(app.split.other.page === 4 && $('#other .still').getAttribute('viewBox') === '0 0 2384 1684', 'the schedule stays beside it');
++
++// ---- going over with nothing in the way ------------------------------------------
++app.select(null); app.setTool('select');
++await wait(200);
++{
++  const view = { ...app.split.other.viewer.view };
++  app.split.take(1 - app.split.act);
++  ok(app.doc.pageIndex === 4 && near(view.scale, app.viewer.view.scale, 1e-9) && near(view.tx, app.viewer.view.tx, 0.01), 'the view of a side stays as it was');
++  ok($('#other .still g[data-id]') && !$('#marks g[data-id]'), 'the cloud is on the sheet beside, not on this one');
++  const [x, y] = there(300, 500);
++  T.ev('pointerdown', x, y, at(x, y)); T.ev('pointerup', x, y);
++  ok(app.doc.pageIndex === 1 && app.picked().length === 1 && app.picked()[0].type === 'cloud', 'one press on a markup beside picks it');
++}
++
++// ---- undo is one for the drawing ----------------------------------------------------
++app.split.take(1 - app.split.act);
++app.undo(); await wait(60);
++ok(app.markups.length === 0 && !$('#other .still g[data-id]'), 'undo takes the cloud off the sheet beside, and that shows');
++app.redo(); await wait(60);
++ok(app.markups.length === 1 && !!$('#other .still g[data-id]'), 'and redo puts it back');
++
++// ---- wheel: each on its own ---------------------------------------------------------
++{
++  const mine = { ...app.viewer.view }, was = app.split.other.viewer.view.scale, r = glass(), act = app.split.act;
++  $('.glass').dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -300, clientX: r.left + 100, clientY: r.top + 200 }));
++  ok(app.split.other.viewer.view.scale > was * 1.5 && app.viewer.view.scale === mine.scale && app.split.act === act, 'the wheel over the other half zooms that sheet and changes nothing else');
++  await wait(300); await settled();
++  { const v = app.split.other.viewer, b = $('#other .base'); ok($('#other .detail').style.display === 'block' || b.width / v.size.w >= v.view.scale * devicePixelRatio * 0.9, 'and it is drawn sharp there'); }
++  app.split.other.viewer.fit();
++}
++
++// ---- together ------------------------------------------------------------------------
++{
++  await app.split.beside({ page: 2 }); await settled();          // now E202 where E201 was, E501 beside
++  app.split.take(1 - app.split.act); await app.goPage(1); await settled();
++  const o = app.split.other;
++  app.viewer.setView({ scale: 0.9, tx: -400, ty: -300 });
++  $('.half-link').click();
++  const mid = (v, el) => ({ x: (el.clientWidth / 2 - v.view.tx) / v.view.scale, y: (el.clientHeight / 2 - v.view.ty) / v.view.scale, s: v.view.scale });
++  const same = () => { const p = mid(app.viewer, app.el.stage), q = mid(app.split.other.viewer, $('#other')); return near(p.x, q.x, 0.5) && near(p.y, q.y, 0.5) && near(p.s, q.s, 0.001); };
++  ok(app.split.together && same(), 'Move together: the same place of both sheets');
++  app.viewer.zoomAt(1.6, 200, 200); ok(same(), 'zoomed here, it follows');
++  const r = glass();
++  $('.glass').dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 200, clientX: r.left + 60, clientY: r.top + 60 }));
++  ok(same(), 'zoomed there, this one follows');
++  const place = mid(app.viewer, app.el.stage);
++  await app.goPage(3); await settled();
++  ok(same() && near(mid(app.viewer, app.el.stage).x, place.x, 1), 'another sheet comes up at the same place');
++  await app.goPage(5); await settled();
++  { const p = mid(app.viewer, app.el.stage), q = mid(app.split.other.viewer, $('#other')); ok(near(p.x * 2, q.x, 3) && near(p.s / 2, q.s, 0.01), 'an A3 beside an A1: as far across it, twice as large'); }
++  await app.goPage(1); await settled();
++  app.split.keepTogether(false);
++  app.viewer.setView({ tx: app.viewer.view.tx + 200 });
++  app.split.keepTogether(true, { stand: true });
++  const d0 = mid(app.viewer, app.el.stage).x - mid(app.split.other.viewer, $('#other')).x;
++  app.viewer.setView({ tx: app.viewer.view.tx - 150 });
++  ok(Math.abs(d0) > 10 && near(d0, mid(app.viewer, app.el.stage).x - mid(app.split.other.viewer, $('#other')).x, 0.5), 'or as they stand now: the distance is kept');
++  app.split.keepTogether(false);
++  void o;
++}
++
++// ---- copying ---------------------------------------------------------------------------
++{
++  app.viewer.fit(); app.split.other.viewer.fit();
++  app.setTool('select'); app.select(app.markups[0].id);
++  const m = app.markups[0], n = app.markups.length;
++  app.split.copyOver(); await wait(60);
++  const c = app.markups[app.markups.length - 1];
++  ok(app.markups.length === n + 1 && c.page === app.doc.pageIndex && c.page === 2 && near(c.rect.x, m.rect.x, 0.1) && near(c.rect.y, m.rect.y, 0.1), 'Copy to the other side: the same place, and that side is in hand');
++  ok(app.picked().length === 1 && app.picked()[0] === c, 'the copy is picked');
++  app.copySelected(); app.split.take(1 - app.split.act); app.paste(true);
++  ok(app.markups[app.markups.length - 1].page === 1, 'copy here and paste there as ever');
++  app.undo(); app.undo();
++}
++
++// ---- two drawings ------------------------------------------------------------------------
++const one = app.doc.id;
++{
++  app.split.end();
++  ok(!app.split.on && !$('#other') && near(app.el.stage.getBoundingClientRect().width, alone.width) && !$('.half-head'), 'one sheet again');
++  await app.goPage(1); await settled();
++  await app.openBytes('Example job rev C.pdf', await bytes('/tests/test-split-c.pdf')); await settled();
++  const two = app.doc.id;
++  await app.split.beside({ id: one }); await settled(); await wait(200);
++  ok(app.split.on && app.doc.id === one && app.split.other.doc.id === two, 'another drawing on this device beside this one');
++  ok([...document.querySelectorAll('.half-file')].map(x => x.textContent).join() === (app.split.act ? 'Example job rev C,Example job' : 'Example job,Example job rev C'), 'the headings say which file');
++  ok(app.markups.length === 1 && app.undoStack.length === 0, 'with the markups of its own');
++  app.setTool('rect');
++  const [x, y] = there(400, 400), [x2, y2] = there(800, 700);
++  dragThere(x, y, x2, y2);
++  ok(app.doc.id === two && app.markups.length === 1 && app.markups[0].type === 'rect' && app.undoStack.length === 1, 'drawn in the other drawing, with an undo of its own');
++  app.split.take(1 - app.split.act);
++  ok(app.doc.id === one && app.markups.length === 1 && app.markups[0].type === 'cloud' && app.undoStack.length === 0, 'and this one has not changed');
++  app.copySelected(); app.select(app.markups[0].id); app.split.copyOver();
++  ok(app.doc.id === two && app.markups.length === 2, 'a markup copied from one drawing to the other');
++  app.split.take(1 - app.split.act);
++  app.split.keepTogether(true);
++  app.viewer.setView({ scale: 0.8, tx: -300, ty: -200 });
++  await app.goPage(2); await settled(); await wait(100);
++  ok(app.split.other.page === 1 && app.sheets.label(1, app.split.other.doc).number === 'E202', 'two revisions together: the sheet with the same number comes up beside it');
++  await app.goPage(4); await settled();
++  ok(app.split.other.page === 1, 'a sheet the other one does not have leaves it as it is');
++  await app.goPage(1); await settled(); await wait(100);
++  ok(app.split.other.page === 0, 'and back');
++  app.split.keepTogether(false);
++  await app.saveNow(); await wait(500);
++  await app.openStored(two);
++  ok(app.doc.id === two && app.split.on && app.split.other.doc.id === one, 'opening a drawing that is on the other side goes there: never the same one twice');
++}
++
++// ---- the pages of a drawing on both sides are changed --------------------------------------
++{
++  await app.split.beside({ page: 1 }); await settled();
++  ok(app.split.other.doc === app.doc && app.doc.name === 'Example job rev C.pdf' && app.doc.pageIndex === 1 && app.split.other.page === 0, 'a sheet of this drawing on the other side, in place of the drawing that was there');
++  await app.goPage(0); app.split.take(1 - app.split.act); await app.goPage(1); await settled();
++  await app.pagesTool.turn(1); await settled(); await wait(200);
++  ok(app.viewer.size.w === 1684 && app.split.other.viewer.size.w === 2384 && ink($('#other .base')) > 100, 'a sheet is turned: the one beside is still there');
++  await app.pagesTool.turn(-1); await settled();
++}
++
++// ---- the bar between, and swapped --------------------------------------------------------------
++{
++  const bar = $('#split-bar'), r = bar.getBoundingClientRect(), all = $('#sheets').getBoundingClientRect();
++  const to = tall ? all.top + all.height * 0.3 : all.left + all.width * 0.3;
++  T.ev('pointerdown', r.left + 3, r.top + 3, bar); T.ev('pointermove', tall ? r.left + 3 : to, tall ? to : r.top + 3, bar); T.ev('pointerup', to, to, bar);
++  await wait(60);
++  const f = $('.half-head[data-half="0"]').getBoundingClientRect(), g = tall ? $(app.split.act ? '#other' : '#stage').getBoundingClientRect().height / all.height : f.width / all.width;
++  ok(Math.abs(g - 0.3) < 0.07, `the bar is dragged: the first side has ${Math.round(g * 100)} %`);
++  const page = app.doc.pageIndex, left = app.el.stage.getBoundingClientRect().left + app.el.stage.getBoundingClientRect().top;
++  app.split.swap(); await wait(60);
++  ok(app.doc.pageIndex === page && app.el.stage.getBoundingClientRect().left + app.el.stage.getBoundingClientRect().top !== left, 'Swap sides: the sheet in hand stays in hand, on the other side');
++  bar.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); await wait(60);
++  ok(near(Number(bar.getAttribute('aria-valuenow')), 50), 'a double click makes them alike');
++}
++
++// ---- closing one side ------------------------------------------------------------------------------
++{
++  const other = app.split.other.page, i = app.split.act;
++  $(`.half-head[data-half="${i}"] [aria-label="Close this side"]`).click(); await wait(100); await settled();
++  ok(!app.split.on && app.doc.pageIndex === other, 'the cross of the side in hand closes it, and the other sheet has the whole room');
++  await wait(300); await settled();
++  ok(ink(app.el.base) > 100, 'and is drawn');
++}
++return window.__errs;
+diff --git a/tests/make-split.mjs b/tests/make-split.mjs
+new file mode 100644
+index 0000000..0e0006f
+--- /dev/null
++++ b/tests/make-split.mjs
+@@ -0,0 +1,78 @@
++// Made-up sheets for two side by side: node tests/make-split.mjs → tests/test-split.pdf, tests/test-split-c.pdf
++//   test-split.pdf     E001 Legend, E201 Lighting ground floor, E202 Lighting level 1, E301 Power ground floor, E501 Lighting schedule, E601 Details (A3)
++//   test-split-c.pdf   the same job a revision later: E201 and E202 only, with a room divided and three lights moved
++import fs from 'node:fs';
++import path from 'node:path';
++import { fileURLToPath } from 'node:url';
++import * as P from '../app/vendor/pdf-lib/pdf-lib.esm.min.js';
++
++const here = path.dirname(fileURLToPath(import.meta.url));
++const A1 = [2384, 1684], A3 = [1191, 842];
++const grey = P.rgb(0.45, 0.47, 0.5), black = P.rgb(0.08, 0.09, 0.1), blue = P.rgb(0.1, 0.25, 0.6);
++
++async function make(file, sheets, rev) {
++  const pdf = await P.PDFDocument.create(), f = await pdf.embedFont(P.StandardFonts.Helvetica), b = await pdf.embedFont(P.StandardFonts.HelveticaBold);
++  for (const s of sheets) {
++    const [W, H] = s.size || A1, p = pdf.addPage([W, H]), k = W / 2384;
++    const line = (x1, y1, x2, y2, t = 1, c = black) => p.drawLine({ start: { x: x1 * k, y: H - y1 * k }, end: { x: x2 * k, y: H - y2 * k }, thickness: t * k, color: c });
++    const rect = (x, y, w, h, t = 1, c = black, fill) => p.drawRectangle({ x: x * k, y: H - (y + h) * k, width: w * k, height: h * k, borderWidth: t * k, borderColor: c, color: fill });
++    const text = (str, x, y, size = 16, font = f, c = black) => p.drawText(str, { x: x * k, y: H - y * k, size: size * k, font, color: c });
++    const ring = (x, y, r, t = 1, c = blue) => p.drawCircle({ x: x * k, y: H - y * k, size: r * k, borderWidth: t * k, borderColor: c });
++    rect(40, 40, 2304, 1604, 3);
++    rect(2010, 40, 334, 1604, 2);
++    text('EXAMPLE JOB', 2030, 1300, 24, b); text('12 Sample Street', 2030, 1335, 18); text(s.title, 2030, 1430, 22, b);
++    text(`DRAWING ${s.no}`, 2030, 1560, 34, b); text(`REV ${rev}`, 2030, 1610, 24, b);
++    s.draw({ line, rect, text, ring, b, rev });
++  }
++  // The numbers are page labels, as AutoCAD writes them.
++  const nums = sheets.flatMap((s, i) => [i, pdf.context.obj({ P: P.PDFHexString.fromText(`${s.no} - ${s.title}`) })]);
++  pdf.catalog.set(P.PDFName.of('PageLabels'), pdf.context.obj({ Nums: nums }));
++  pdf.setTitle('Example job'); pdf.setCreationDate(new Date(0)); pdf.setModificationDate(new Date(0));
++  fs.writeFileSync(path.join(here, file), await pdf.save());
++  console.log(file, sheets.length, 'sheets');
++}
++
++/** A floor of a made-up building: grid, walls, rooms, and what is in them. */
++const floor = (rooms, what) => ({ line, rect, text, ring, b, rev }) => {
++  for (let i = 0; i < 7; i++) { const x = 220 + i * 260; line(x, 110, x, 1560, 0.6, grey); ring(x, 95, 18, 1, grey); text(String(i + 1), x - 5, 101, 18, b, grey); }
++  for (let i = 0; i < 5; i++) { const y = 220 + i * 300; line(110, y, 1900, y, 0.6, grey); ring(95, y, 18, 1, grey); text('ABCDE'[i], 89, y + 6, 18, b, grey); }
++  rect(220, 220, 1560, 1200, 9);
++  for (const [x, y, w, h, name] of rooms) { rect(x, y, w, h, 5); text(name, x + 16, y + 34, 20, b); line(x + 30, y + h, x + 90, y + h, 7, P.rgb(1, 1, 1)); line(x + 30, y + h, x + 76, y + h - 46, 1.4); }
++  let n = 0;
++  for (const [x, y, w, h] of rooms) for (let cx = x + 110; cx < x + w - 50; cx += 150) for (let cy = y + 100; cy < y + h - 40; cy += 130) {
++    n++;
++    const dx = rev === 'C' && n % 7 === 0 ? 34 : 0;
++    if (what === 'light') { rect(cx - 36 + dx, cy - 13, 72, 26, 1.4, blue); line(cx - 36 + dx, cy - 13, cx + 36 + dx, cy + 13, 0.8, blue); text(`A${(n % 3) + 1}`, cx - 8 + dx, cy + 32, 13, undefined, blue); }
++    else { ring(cx, cy, 11); line(cx - 11, cy - 16, cx + 11, cy - 16, 1.4, blue); text('GPO', cx + 16, cy + 5, 12, undefined, blue); }
++  }
++};
++const GROUND = [[220, 220, 520, 600, 'OFFICE 1'], [740, 220, 520, 400, 'MEETING'], [1260, 220, 520, 600, 'OFFICE 2'], [220, 820, 780, 600, 'WAREHOUSE'], [1000, 820, 260, 600, 'STAIR'], [1260, 820, 520, 600, 'PLANT']];
++const LEVEL1 = [[220, 220, 780, 600, 'OPEN OFFICE'], [1000, 220, 260, 400, 'KITCHEN'], [1260, 220, 520, 600, 'BOARD ROOM'], [220, 820, 520, 600, 'STORE'], [740, 820, 260, 600, 'WC'], [1000, 820, 260, 600, 'STAIR'], [1260, 820, 520, 600, 'OPEN OFFICE 2']];
++const LATER = GROUND.flatMap(r => (r[4] === 'WAREHOUSE' ? [[220, 820, 390, 600, 'WAREHOUSE'], [610, 820, 390, 600, 'DISPATCH']] : [r]));
++const legend = ({ rect, text, line, b }) => { text('LEGEND', 140, 160, 40, b); ['Recessed panel', 'Batten', 'Downlight', 'Exit sign', 'Socket outlet', 'Switch'].forEach((t, i) => { rect(140, 220 + i * 90, 72, 26, 1.4, blue); line(140, 220 + i * 90, 212, 246 + i * 90, 0.8, blue); text(t, 250, 242 + i * 90, 24); }); };
++const schedule = ({ line, rect, text, b }) => {
++  text('LIGHTING SCHEDULE', 120, 140, 40, b);
++  const cols = [120, 260, 900, 1180, 1420, 1660, 1950], head = ['TYPE', 'DESCRIPTION', 'LAMP', 'WATTS', 'LUMENS', 'MOUNTING'];
++  const rows = [['A1', '1200 x 300 recessed panel', 'LED 4000K', '32', '3800', 'Recessed'], ['A2', '1200 x 300 panel with emergency pack', 'LED 4000K', '34', '3800', 'Recessed'], ['A3', '600 x 600 recessed panel', 'LED 4000K', '36', '4200', 'Recessed'],
++    ['B1', '1500 weatherproof batten', 'LED 4000K', '48', '6200', 'Surface'], ['B2', '1500 batten with sensor', 'LED 4000K', '50', '6200', 'Suspended'], ['D1', '90 mm downlight', 'LED 3000K', '9', '900', 'Recessed'], ['D2', '90 mm downlight, IP65', 'LED 3000K', '9', '880', 'Recessed'],
++    ['E1', 'Exit sign, wall', 'LED', '3', '-', 'Wall'], ['E2', 'Emergency spitfire', 'LED', '3', '260', 'Recessed'], ['H1', 'High bay 200 W', 'LED 5000K', '200', '26000', 'Suspended']];
++  rect(120, 180, 1830, 70, 2.4, black, P.rgb(0.88, 0.9, 0.92));
++  rows.forEach((_, i) => rect(120, 250 + i * 88, 1830, 88, 1.2));
++  for (const x of cols) line(x, 180, x, 250 + rows.length * 88, 1.2);
++  head.forEach((t, i) => text(t, cols[i] + 14, 226, 26, b));
++  rows.forEach((r, j) => r.forEach((t, i) => text(t, cols[i] + 14, 304 + j * 88, 28, i ? undefined : b)));
++};
++const details = ({ rect, text, line, b }) => { text('DETAILS', 140, 160, 40, b); for (let i = 0; i < 6; i++) { const x = 140 + (i % 3) * 600, y = 240 + Math.floor(i / 3) * 640; rect(x, y, 520, 480, 3); text(`Detail ${i + 1}`, x + 14, y + 520, 24, b); line(x + 60, y + 420, x + 460, y + 60, 3); line(x + 60, y + 60, x + 460, y + 60, 3); } };
++
++await make('test-split.pdf', [
++  { no: 'E001', title: 'Legend and notes', draw: legend },
++  { no: 'E201', title: 'Lighting plan ground floor', draw: floor(GROUND, 'light') },
++  { no: 'E202', title: 'Lighting plan level 1', draw: floor(LEVEL1, 'light') },
++  { no: 'E301', title: 'Power plan ground floor', draw: floor(GROUND, 'power') },
++  { no: 'E501', title: 'Lighting schedule', draw: schedule },
++  { no: 'E601', title: 'Details', draw: details, size: A3 },
++], 'B');
++await make('test-split-c.pdf', [
++  { no: 'E201', title: 'Lighting plan ground floor', draw: floor(LATER, 'light') },
++  { no: 'E202', title: 'Lighting plan level 1', draw: floor(LEVEL1, 'light') },
++], 'C');

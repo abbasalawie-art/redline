@@ -1,0 +1,2228 @@
+diff --git a/app/css/defects.css b/app/css/defects.css
+new file mode 100644
+index 0000000..10a8de0
+--- /dev/null
++++ b/app/css/defects.css
+@@ -0,0 +1,113 @@
++/* Defects by trade (defects.js, send-lists.js). */
++
++/* ---- the chips of a trade and of a date ------------------------------------- */
++.chips, .pop-chips .chips { display: flex; flex-wrap: wrap; gap: 6px; }
++.pop-chips { width: min(380px, calc(100vw - 34px)); }
++.chips .chip { height: var(--least); min-width: var(--least); }
++[data-look="pc"] .chips .chip { padding: 0 9px; }
++.chip-form { display: inline-flex; gap: 6px; flex: 1 1 220px; }
++.chip-in { flex: 1; min-width: 0; height: var(--least); padding: 0 10px; border: 1px solid var(--rule); border-radius: var(--r2); background: var(--paper); color: var(--ink); font: inherit; font-size: var(--field); }
++.chip-date { position: relative; display: inline-flex; }
++/* The field takes the tap, the chip under it is what one sees. */
++.chip-date input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; border: 0; cursor: pointer; font-size: 16px; }
++.chip-date input:focus-visible + .chip { outline: 2px solid var(--hand); outline-offset: 2px; }
++.pin-field { display: flex; gap: 10px; align-items: baseline; margin: 0 0 6px !important; }
++.pin-field b { font-weight: 600; }
++.pin-fields .chips { margin-bottom: 14px; }
++.late { color: var(--danger); font-weight: 600; }
++.today { color: var(--ink); font-weight: 600; }
++#pop { z-index: 45; }                 /* also over a box: on the phone the panel is one */
++
++/* ---- on the drawing ------------------------------------------------------------ */
++#marks g.away { opacity: .16; pointer-events: none; }
++#marks g.away * { pointer-events: none; }
++#defectchip {
++  position: absolute; left: 12px; bottom: 12px; z-index: 5; height: var(--press); display: flex; align-items: center; max-width: calc(100% - 24px);
++  border: 1px solid var(--rule); border-radius: var(--r2); background: var(--paper); overflow: hidden; font-variant-numeric: tabular-nums;
++}
++#defectchip[hidden] { display: none; }
++#defectchip .dc-text { display: flex; gap: 8px; align-items: center; min-width: 0; height: 100%; padding: 0 4px 0 12px; border: 0; background: transparent; }
++#defectchip .dc-text b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
++#defectchip .dc-text span { white-space: nowrap; color: var(--ink-2); }
++#defectchip .tb { height: 100%; }
++[data-look="phone"] #defectchip { left: 10px; bottom: 64px; max-width: calc(100% - 20px); }          /* over the buttons for the sheets */
++
++/* ---- the panel -------------------------------------------------------------------- */
++.defects { display: flex; flex-direction: column; min-height: 100%; }
++.df-top { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
++.df-top .spacer { flex: 1; }
++.btn.drop { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
++.btn.drop span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++/* Four to a row, the number over what it counts: that fits the narrowest panel, and reads as the state of the job. */
++.picks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; margin-inline: -4px; }
++.picks.since { grid-template-columns: 1.15fr .75fr .75fr 1.35fr; white-space: nowrap; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--rule-2); }
++.pick, .df-since { min-width: 0; min-height: calc(var(--least) + 6px); padding: 3px 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; border: 0; border-radius: var(--r2); background: transparent; font-size: var(--small); font-weight: 400; line-height: 1.25; }
++.pick b { font-size: var(--title); font-weight: 600; font-variant-numeric: tabular-nums; }
++.pick[aria-pressed="true"] { background: var(--lit); color: var(--lit-ink); }
++.pick[aria-pressed="true"] b.late { color: inherit; }
++@media (hover: hover) { .pick:hover:not([aria-pressed="true"]), .df-since:hover { background: var(--rule-2); } }
++.df-since { position: relative; margin: 0; color: var(--ink-2); }
++.df-since span { color: var(--ink); font-size: var(--text); white-space: nowrap; }
++.df-since .ic { position: absolute; right: 1px; bottom: 6px; width: 11px; height: 11px; }
++.picks.one { display: flex; }
++.picks.one .pick { flex: 1; flex-direction: row; gap: 6px; min-height: var(--least); font-size: var(--text); }
++.df-rows { margin: 4px -12px 0; border-top: 1px solid var(--rule-2); }
++[data-look="pc"] .df-rows { margin-inline: -8px; }
++.df-line { display: flex; align-items: stretch; border-bottom: 1px solid var(--rule-2); }
++.df-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 7px 0 7px 12px; min-height: var(--least); border: 0; background: transparent; text-align: left; }
++[data-look="pc"] .df-row { padding: 5px 0 5px 9px; gap: 9px; }
++.df-row:active, .df-row[aria-pressed="true"] { background: var(--lit); }
++@media (hover: hover) { .df-row:hover { background: var(--rule-2); } }
++.df-n { flex: none; min-width: 26px; height: 26px; padding: 0 5px; display: grid; place-items: center; border-radius: 13px; background: var(--c); color: #fff; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
++[data-look="pc"] .df-n { min-width: 22px; height: 22px; font-size: 11.5px; }
++.df-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
++.df-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++.df-note i { color: var(--ink-2); }
++.df-sub { display: flex; gap: 0; overflow: hidden; white-space: nowrap; color: var(--ink-2); font-size: var(--small); }
++.df-sub > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
++.df-sub > :is(.late, .today, :first-child) { flex: none; }
++.df-sub > span:not(:first-child)::before { content: "\00b7"; margin: 0 5px; color: var(--ink-2); font-weight: 400; }
++.df-line.done .df-note { color: var(--ink-2); }
++.df-fix { flex: none; width: 48px; display: grid; place-items: center; border: 0; background: transparent; color: var(--off); }
++[data-look="pc"] .df-fix { width: 34px; }
++.df-fix[aria-pressed="true"] { color: #16a34a; }
++@media (hover: hover) { .df-fix:hover { background: var(--rule-2); color: var(--ink); } }
++.tick { flex: none; width: 20px; height: 20px; display: grid; place-items: center; border: 1.5px solid var(--ink-2); border-radius: 4px; }
++.tick.on { border-color: transparent; background: var(--hand); color: var(--hand-ink); }
++.df-foot { position: sticky; bottom: -14px; margin: auto -12px -14px; padding: 10px 12px; background: var(--paper); border-top: 1px solid var(--rule); }
++[data-look="pc"] .df-foot { bottom: -12px; margin: auto -8px -12px; padding: 8px; }
++[data-dock="box"] .df-foot { bottom: -18px; margin: auto -16px -18px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); }
++[data-look="phone"] [data-dock="box"] .df-foot { margin-inline: -12px; padding-inline: 12px; }
++.df-foot .btn.primary { width: 100%; }
++.df-foot .row.tight { margin: 0; }
++.df-foot .row.tight .btn { flex: 1 1 0; }
++.df-say { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
++
++/* The buttons a box ends with stay in sight however long it is. */
++.box-foot { position: sticky; bottom: -18px; z-index: 2; margin: 0 -16px -18px; padding: 10px 16px 16px; background: var(--paper); border-top: 1px solid var(--rule-2); }
++[data-look="phone"] .box-foot { margin-inline: -12px; padding: 10px 12px calc(12px + env(safe-area-inset-bottom)); }
++
++/* ---- lists for the trades ------------------------------------------------------------ */
++.send-rows { margin: 0 0 14px; border: 1px solid var(--rule); border-radius: var(--r2); overflow: hidden; }
++.send-rows > * + * { border-top: 1px solid var(--rule-2); }
++.send-row { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 12px; }
++.send-tick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: calc(var(--least) + 6px); }
++.send-tick input { width: 22px; height: 22px; flex: none; accent-color: var(--hand); }
++[data-look="pc"] .send-tick input { width: 16px; height: 16px; }
++.send-what { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
++.send-what b { font-weight: 600; display: flex; align-items: center; gap: 6px; }
++.send-what .muted { font-size: var(--small); }
++.send-firm { flex: 0 1 auto; max-width: 44%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
++.send-open { background: var(--bar); }
++.send-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; padding: 6px 12px 0; }
++.send-fields .field { margin-bottom: 12px; }
++.send-fields input { width: 100%; height: var(--least); padding: 0 10px; border: 1px solid var(--rule); border-radius: var(--r2); background: var(--paper); color: var(--ink); font: inherit; font-size: var(--field); }
++[data-look="phone"] .send-fields { grid-template-columns: 1fr; }
++.send-none { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; margin: 0 0 12px !important; padding: 8px 12px; border-radius: var(--r2); background: var(--bar-2); }
++.send-none .link, .send-job .link { min-height: var(--least); margin-left: 0; padding: 0; }
++.send-job { gap: 14px; }
++.send-job { display: flex; align-items: center; margin: 2px 0 12px !important; }
++.send-file { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; }
++.send-file .send-what { flex: 1 1 190px; }
++.send-file .row.tight { margin: 0; flex-wrap: nowrap; }
++.send-done { display: inline-flex; color: #16a34a; }
+diff --git a/app/index.html b/app/index.html
+index 1359764..e823134 100644
+--- a/app/index.html
++++ b/app/index.html
+@@ -29,6 +29,7 @@
+ <link rel="stylesheet" href="css/revu-panel.css">
+ <link rel="stylesheet" href="css/toolsets.css">
+ <link rel="stylesheet" href="css/menus.css">
++<link rel="stylesheet" href="css/defects.css">
+ </head>
+ <body data-doc="0">
+ 
+diff --git a/app/js/backup.js b/app/js/backup.js
+index 31d6eb5..56f52b4 100644
+--- a/app/js/backup.js
++++ b/app/js/backup.js
+@@ -123,10 +123,11 @@ export function initBackup(app) {
+         if (have && app.doc && app.doc.id === d.id) app.holdSave(d.id);          // from here on what is stored is newer than what is on screen
+         // A job number or address typed here stays if the backup has none: they are not a change to the drawing, so nothing else tells of them.
+         const job = { ...(have && have.job), ...Object.fromEntries(Object.entries(d.job || {}).filter(([, v]) => v)) };
++        const trades = { ...(have && have.trades), ...d.trades };
+         // What the one that comes in does not hold is noted: what was only a second copy here, and all from here if it came in as such over there.
+         const states = have ? withState(d, ...(have.synced || []), stateOf(d)) : synced, other = have && (d.apart || []).includes(stateOf(have));
+         const apart = have ? states.filter(s => !holds(d, s) && (other || !holds(have, s))) : d.apart;
+-        await store.saveBoth({ ...d, job, synced: states, apart, ...(have && have.handle ? { handle: have.handle, fileTime: have.fileTime, srcSize: have.srcSize, srcSum: have.srcSum, dirty: true } : {}) }, pdf.slice().buffer);
++        await store.saveBoth({ ...d, job, trades, synced: states, apart, ...(have && have.handle ? { handle: have.handle, fileTime: have.fileTime, srcSize: have.srcSize, srcSum: have.srcSum, dirty: true } : {}) }, pdf.slice().buffer);
+         if (have) updated++; else added++;
+         if (have && app.doc && app.doc.id === d.id) reopen = d.id;
+       }
+diff --git a/app/js/carry.js b/app/js/carry.js
+index 9e05696..2c19619 100644
+--- a/app/js/carry.js
++++ b/app/js/carry.js
+@@ -611,7 +611,7 @@ export function initCarry(app) {
+ 
+   /** Open the new revision as a drawing of its own and add the copies, as one step that undo takes back. */
+   async function putOn(old, name, bytes, modified, twin, plan, skipped) {
+-    const was = { id: old.id, name: old.name, scale: JSON.parse(JSON.stringify(old.scale)), job: { ...old.job } };
++    const was = { id: old.id, name: old.name, scale: JSON.parse(JSON.stringify(old.scale)), job: { ...old.job }, trades: JSON.parse(JSON.stringify(old.trades || {})) };
+     app.ui.busy('Opening the new revision…');
+     if (twin) {
+       await app.openStored(twin.id);
+@@ -653,6 +653,7 @@ export function initCarry(app) {
+       if (mpp && !doc.scale.def && !doc.scale.pages[s.to]) doc.scale.pages[s.to] = mpp / s.fit.s;
+     }
+     if (!doc.job.number && !doc.job.address) doc.job = was.job;
++    doc.trades = { ...was.trades, ...doc.trades };
+     await assets.load(assets.idsOf(added));
+     if (app.doc !== doc) return;
+ 
+diff --git a/app/js/defects.js b/app/js/defects.js
+new file mode 100644
+index 0000000..23d8270
+--- /dev/null
++++ b/app/js/defects.js
+@@ -0,0 +1,252 @@
++// Pins as defects on the screen: the trade and the date of a pin, the panel with all of them, and which of them the drawing shows.
++//   app.defects.forNew()          what the next pin gets
++//   app.defects.change(ms, { trade, due, status })     one step to undo, however many pins
++//   app.defects.fields(m, before) the two rows in the box of a pin
++//   app.defects.choices(key, value, pick)              the chips of a trade or a date, for a list that drops down
++//   app.defects.show({ trade, show, since })           which pins to see: null for all
++//   app.defects.away(m)           a pin that is not asked for: faint on the drawing, and nothing gets hold of it
++import { icon } from './icons.js';
++import { PIN_STATUS, statusOf, pinColour } from './shapes.js';
++import { TRADES, DUE_DAYS, SHOW, cleanTrade, tradeOf, dueOf, dueFrom, dueRule, isDay, dayOf, dayText, addDays, daysLate, setPinStatus, visitDays, lastVisit, passes, tally, tradesFor, walkOrder } from './trades.js';
++import { initSendLists } from './send-lists.js';
++
++const MANY = 200;                       // rows shown at first
++const firstLine = s => String(s || '').split('\n')[0];
++
++export function initDefects(app) {
++  const { h } = app.ui;
++  const kept = () => app.prefs.tools.pin;                 // { trade, due: { days } | { on } | null }: what the next pin gets
++  const pins = () => app.markups.filter(m => m.type === 'pin').sort(walkOrder);
++  const own = () => app.prefs.trades || TRADES;
++  const trades = () => tradesFor(own(), app.markups);
++  const says = (key, value, o) => (key === 'trade' ? value || 'No trade' : value ? dayText(value, o) : 'No date');
++
++  // ---- what the next pin gets -----------------------------------------------------------------
++  const nextDue = () => dueFrom(kept().due);
++  function forNew() { const due = nextDue(), t = cleanTrade(kept().trade); return { ...(t ? { trade: t } : {}), ...(due ? { due } : {}) }; }
++  /** Set by hand with no pin picked, or on a pin that was just put down: the next ones are the same. */
++  function remember(key, value, days = 0) {
++    if (key === 'trade') kept().trade = value; else kept().due = dueRule(value, days);
++    app.savePrefs();
++  }
++  /** A trade that was typed: it stays in the list for the next time, spelled as it is there already if it is. */
++  function addTrade(text) {
++    const t = cleanTrade(app.font.clean(text)), known = trades().find(x => x.toLowerCase() === t.toLowerCase());
++    if (!t || known) return known || '';
++    app.prefs.trades = [...own(), t];
++    app.savePrefs();
++    return t;
++  }
++
++  function change(ms, { trade, due, status }) {
++    const now = ms.map(m => app.getMarkup(m.id)).filter(m => m && m.type === 'pin');
++    if (!now.length) return;
++    app.pushUndo();
++    for (const m of now) {
++      if (trade !== undefined) { if (trade) m.trade = trade; else delete m.trade; }
++      if (due !== undefined) { if (isDay(due)) m.due = due; else delete m.due; }
++      if (status) setPinStatus(m, status);
++    }
++    app.changed();
++  }
++
++  // ---- the chips --------------------------------------------------------------------------------
++  const chip = (on, name, onclick, attrs = {}) => h('button', { class: 'chip', type: 'button', 'aria-pressed': String(on), onclick, ...attrs }, name);
++  /** `pick(value, days)`: days is how many ahead, where a chip said so. `value` null: several pins that differ. `live(value)`: see the calendar. */
++  function choices(key, value, pick, live = null) {
++    const row = h('div', { class: 'chips', role: 'group', 'aria-label': key === 'trade' ? 'Trade' : 'Due' });
++    if (key === 'trade') {
++      for (const t of trades()) row.append(chip(value === t, t, () => pick(value === t ? '' : t)));
++      const other = chip(false, 'Other', () => {
++        const box = h('input', { type: 'text', class: 'chip-in', maxlength: 40, placeholder: 'Name of the trade', 'aria-label': 'Name of the trade' });
++        const use = () => { const t = addTrade(box.value); if (t) pick(t); };
++        box.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); use(); } });
++        other.replaceWith(h('span', { class: 'chip-form' }, box, h('button', { class: 'btn slim primary', type: 'button', onclick: use }, 'Add')));
++        box.focus();
++      });
++      row.append(other);
++      return row;
++    }
++    const today = dayOf(), near = DUE_DAYS.find(n => addDays(today, n) === value);
++    row.append(chip(value === '', 'No date', () => pick('')), ...DUE_DAYS.map(n => chip(n === near, `${n} days`, () => pick(addDays(today, n), n))));
++    // The calendar of the device itself: it knows how one picks a date there. The field lies over the chip and cannot be seen, so
++    // that a finger lands on the field: that opens the calendar on every iPad. A mouse needs to be told.
++    const cal = h('input', { type: 'date', min: today, value: value || '', 'aria-label': 'Pick a date' }), said = h('span', { class: 'chip', 'aria-hidden': 'true', 'aria-pressed': String(!!value && !near) }, value && !near ? dayText(value, { week: true, year: false }) : 'Pick a date');
++    cal.addEventListener('click', () => { if (app.look.pc) try { cal.showPicker(); } catch { /* it opens by itself, or the date is typed */ } });
++    // On the iPad the calendar stays open while one looks for the day, and may say "changed" more than once: only when it is put
++    // away is the date chosen. `live` keeps each one meanwhile, for a box that is closed with the calendar still open.
++    cal.addEventListener('change', () => { if (!isDay(cal.value)) return; if (app.look.pc) return pick(cal.value); said.textContent = dayText(cal.value, { week: true, year: false }); if (live) live(cal.value); });
++    cal.addEventListener('blur', () => { if (!app.look.pc && isDay(cal.value) && cal.value !== value) pick(cal.value); });
++    row.append(h('span', { class: 'chip-date' }, cal, said));
++    return row;
++  }
++
++  /** The rows of a pin's box. `before` keeps what has been typed so far; a new pin's choice is also for the ones after it. */
++  function fields(m, { before = () => {}, isNew = false } = {}) {
++    const box = h('div', { class: 'pin-fields' });
++    const paint = () => {
++      const late = daysLate(m);
++      const keep = (key, value, days) => { before(); if (app.getMarkup(m.id) && app.getMarkup(m.id)[key] !== value) change([m], { [key]: value }); if (isNew) remember(key, value, days); };
++      const set = key => (value, days) => { keep(key, value, days); paint(); };
++      box.replaceChildren(
++        choices('trade', tradeOf(m), set('trade')),
++        h('p', { class: 'pin-field' }, h('b', {}, 'Due'), h('span', { class: late ? 'late' : 'muted' }, dueOf(m) ? `${dayText(dueOf(m), { week: true })}${late ? `, ${late} ${late === 1 ? 'day' : 'days'} late` : ''}` : 'No date')), choices('due', dueOf(m), set('due'), v => keep('due', v)));
++    };
++    paint();
++    return box;
++  }
++
++  // ---- which pins to see ---------------------------------------------------------------------------
++  // What is asked for: { trade: null (all) | name | '' (those without), show: a key of SHOW }. Not kept: a drawing opens with all its pins.
++  let want = { trade: null, show: 'all' }, since = '', sinceSet = false, left = new Set();
++  const filtered = () => want.trade !== null || want.show !== 'all';
++  const asked = m => passes(m, { ...want, since });
++  /** Which are left out is settled when one asks. A pin that is fixed while "To do" is on stays where it is, or it would slip away under the finger. */
++  function settle() { left = new Set(filtered() ? pins().filter(m => !asked(m)).map(m => m.id) : []); }
++  const away = m => left.has(m.id) && m.type === 'pin' && !asked(m);
++  function show(what) {
++    want = what ? { trade: null, show: 'all', ...what } : { trade: null, show: 'all' };
++    if (want.since) { since = want.since; sinceSet = true; }
++    settle();
++    const sel = app.selected();
++    if (sel && away(sel)) app.sel = null;
++    app.renderAll(); app.ui.refresh();
++  }
++  const askedFor = () => [want.trade === '' ? 'No trade' : want.trade, want.show !== 'all' ? SHOW[want.show].name : null].filter(Boolean).map((t, i) => (i ? t.toLowerCase() : t)).join(', ') + (SHOW[want.show].since ? ` ${dayText(since, { year: false })}` : '');
++
++  const chipText = h('button', { class: 'dc-text', onclick: () => open() });
++  const stageChip = h('div', { id: 'defectchip', class: 'stage-ui', hidden: true }, chipText,
++    h('button', { class: 'tb icon', 'aria-label': 'Show all pins', title: 'Show all pins', html: icon('close', 18), onclick: () => show(null) }));
++  app.el.stage.append(stageChip);
++  function paintChip() {
++    stageChip.hidden = !app.doc || !filtered();
++    if (stageChip.hidden) return;
++    const all = pins(), n = all.filter(asked).length;
++    chipText.replaceChildren(h('b', {}, askedFor()), h('span', {}, `${n} of ${all.length}`));
++  }
++
++  // ---- the panel --------------------------------------------------------------------------------------
++  const body = h('div', { class: 'defects' });
++  let ticking = null, limit = MANY;                       // the ids ticked, or null when not ticking
++  const shownPins = () => pins().filter(m => !away(m));
++
++  function open() {
++    if (!app.doc) return;
++    app.ui.openSheet('Defects', body, { panel: 'defects' });
++    paint();
++  }
++  const isOpen = () => app.ui.panel === 'defects';
++
++  /** The trades to choose from, with how many of each. */
++  function tradeMenu(at) {
++    const all = pins(), count = t => all.filter(m => tradeOf(m) === t && passes(m, { trade: null, show: want.show, since })).length;
++    const row = (t, name) => ({ title: `${name}  (${count(t)})`, checked: () => want.trade === t, onclick: () => show({ ...want, trade: t }) });
++    const used = trades().filter(t => all.some(m => tradeOf(m) === t));
++    app.menu.open([{ title: 'All trades', checked: () => want.trade === null, onclick: () => show({ ...want, trade: null }) }, '-', ...used.map(t => row(t, t)), all.some(m => !tradeOf(m)) ? row('', 'No trade') : null], at);
++  }
++  const visitMenu = at => app.menu.open(visitDays(pins()).filter(d => d < dayOf()).slice(0, 12).map(d => ({ title: dayText(d, { week: true }), checked: () => d === since, onclick: () => { since = d; sinceSet = true; settle(); app.renderAll(); app.ui.refresh(); } })), at);
++
++  function paint() {
++    if (!isOpen() || !app.doc) return;
++    const all = pins(), pc = app.look.pc;
++    if (!all.length) return body.replaceChildren(h('p', { class: 'muted' }, `No pins on this drawing yet. Take the Pin tool and ${pc ? 'click' : 'tap'} where the defect is.`));
++    const ofTrade = all.filter(m => want.trade === null || tradeOf(m) === want.trade), n = tally(ofTrade, { since });
++    const list = shownPins();
++    const filter = (key, num = n[key]) => (key !== 'rejected' || num || want.show === key ? h('button', { class: 'pick', 'aria-pressed': String(want.show === key), 'data-show': key, onclick: () => show({ ...want, show: want.show === key && key !== 'all' ? 'all' : key }) }, h('b', { class: key === 'late' && num ? 'late' : '' }, String(num)), h('span', {}, { closed: 'Fixed', fresh: 'New', all: 'All', was: 'To do then' }[key] || SHOW[key].name)) : null);
++    const tradeBtn = h('button', { class: 'btn slim drop', 'aria-haspopup': 'menu', 'aria-label': 'Trade', onclick: e => tradeMenu(e.currentTarget), html: `<span></span>${icon('caret', 14)}` });
++    tradeBtn.firstChild.textContent = want.trade === null ? 'All trades' : want.trade || 'No trade';
++    const at = document.activeElement && body.contains(document.activeElement) ? document.activeElement.dataset.show : null;
++
++    const rows = list.slice(0, limit).map(row);
++    body.replaceChildren(
++      h('div', { class: 'df-top' }, tradeBtn, h('span', { class: 'spacer' }),
++        h('button', { class: 'btn slim', 'aria-pressed': String(!!ticking), onclick: () => { ticking = ticking ? null : new Set(); paint(); } }, ticking ? 'Done' : 'Tick several')),
++      h('div', { class: 'picks', role: 'group', 'aria-label': 'Which pins' }, ['all', 'todo', 'late', 'fixed'].map(k => filter(k))),
++      since ? h('div', { class: 'picks since', role: 'group', 'aria-label': 'Since the last visit' },
++        h('button', { class: 'link df-since', 'aria-haspopup': 'menu', onclick: e => visitMenu(e.currentTarget), html: `Since<span></span>${icon('caret', 14)}`, 'aria-label': `Since ${dayText(since)}` }), ['closed', 'fresh', 'was'].map(k => filter(k))) : '',
++      n.rejected || want.show === 'rejected' ? h('div', { class: 'picks one' }, filter('rejected')) : '',
++      rows.length ? h('div', { class: 'df-rows' }, rows) : h('p', { class: 'muted' }, 'No pin is like that.'),
++      list.length > limit ? h('button', { class: 'btn', onclick: () => { limit = Infinity; paint(); } }, `Show all ${list.length}`) : '',
++      ticking ? tickBar(list) : h('div', { class: 'df-foot' }, h('button', { class: 'btn primary', html: `${icon('share', 20)}<span>Lists for the trades</span>`, onclick: () => send.open(want.trade ? [want.trade] : null) })));
++    const s = body.querySelector('.df-since span');
++    if (s) s.textContent = dayText(since, { year: false });
++    if (at) { const b = body.querySelector(`[data-show="${at}"]`); if (b) b.focus({ preventScroll: true }); }
++  }
++
++  function dueWords(m) {
++    const late = daysLate(m), d = dueOf(m);
++    if (!d || statusOf(m) === 'fixed') return null;
++    return late ? h('span', { class: 'late' }, `${late} ${late === 1 ? 'day' : 'days'} late`) : h('span', { class: d === dayOf() ? 'today' : '' }, d === dayOf() ? 'due today' : `due ${dayText(d, { year: d.slice(0, 4) !== dayOf().slice(0, 4) })}`);
++  }
++  function row(m) {
++    const st = statusOf(m), on = ticking && ticking.has(m.id), c = pinColour(m);
++    const words = [h('span', {}, app.sheets.named ? app.sheets.short(m.page) : `p ${m.page + 1}`), want.trade === null ? h('span', {}, tradeOf(m) || 'No trade') : null, dueWords(m), st === 'open' ? null : h('span', {}, PIN_STATUS[st].label)].filter(Boolean);
++    const go = () => {
++      if (ticking) { if (ticking.has(m.id)) ticking.delete(m.id); else ticking.add(m.id); return paint(); }
++      app.ui.closeSheet({ soft: true });
++      app.reveal(m);
++    };
++    const main = h('button', { class: 'df-row', 'data-pin': m.id, 'aria-pressed': ticking ? String(on) : null, onclick: go },
++      ticking ? h('span', { class: `tick${on ? ' on' : ''}`, html: on ? icon('check', 16) : '' }) : null,
++      h('span', { class: 'df-n', style: `--c:${c}` }, String(m.n)),
++      h('span', { class: 'df-words' }, h('span', { class: 'df-note' }, firstLine(m.note) || h('i', {}, 'No note')), h('span', { class: 'df-sub' }, words)));
++    const fix = ticking ? null : h('button', { class: 'df-fix', 'aria-pressed': String(st === 'fixed'), 'aria-label': st === 'fixed' ? `Pin ${m.n} is fixed. Open it again` : `Pin ${m.n} is fixed`, title: st === 'fixed' ? 'Open again' : 'Fixed', html: icon('check', 20), onclick: () => change([m], { status: st === 'fixed' ? 'open' : 'fixed' }) });
++    return h('div', { class: `df-line${st === 'fixed' ? ' done' : ''}` }, main, fix);
++  }
++
++  /** The bar for what was ticked: one change for all of them. */
++  function tickBar(list) {
++    for (const id of ticking) if (!app.getMarkup(id)) ticking.delete(id);
++    const all = list.length > 0 && list.every(m => ticking.has(m.id)), ms = () => [...ticking].map(id => app.getMarkup(id));
++    const said = what => app.ui.toast(`${ticking.size} ${ticking.size === 1 ? 'pin' : 'pins'}: ${what}`);
++    const drop = (name, key) => {
++      const b = h('button', { class: 'btn slim prop-like', disabled: !ticking.size, onclick: () => {
++        const vals = new Set(ms().map(key === 'trade' ? tradeOf : dueOf));
++        app.ui.openPop(b, h('div', { class: 'pop-chips' }, choices(key, vals.size === 1 ? [...vals][0] : null, v => { app.ui.closePop(); change(ms(), { [key]: v }); said(says(key, v)); })));
++      } }, name);
++      return b;
++    };
++    const status = h('button', { class: 'btn slim', disabled: !ticking.size, onclick: () => app.menu.open(Object.entries(PIN_STATUS).map(([id, s]) => ({ title: s.label, onclick: () => { change(ms(), { status: id }); said(s.label.toLowerCase()); } })), status) }, 'Status');
++    return h('div', { class: 'df-foot ticks' },
++      h('div', { class: 'df-say' }, h('b', {}, `${ticking.size} ticked`), h('button', { class: 'link', onclick: () => { ticking = new Set(all ? [] : list.map(m => m.id)); paint(); } }, all ? 'None' : `All ${list.length}`)),
++      h('div', { class: 'row tight' }, drop('Trade', 'trade'), drop('Due', 'due'), status));
++  }
++
++  // ---- the list of trades, in the settings --------------------------------------------------------------
++  app.ui.addSetting({ order: 34, build() {
++    const box = h('textarea', { id: 'set-trades', class: 'note-in', rows: 6 });
++    box.value = own().join('\n');
++    box.addEventListener('change', () => {
++      const list = [...new Set(box.value.split('\n').map(t => cleanTrade(app.font.clean(t))).filter(Boolean))];
++      app.prefs.trades = list.length ? list : null;          // an empty list is the usual one again
++      box.value = own().join('\n');
++      app.savePrefs(); app.ui.refresh();
++    });
++    return h('div', { class: 'field' }, h('label', { for: 'set-trades' }, 'Trades'), box, h('small', {}, 'One on each line, in the order you want to see them.'));
++  } });
++
++  // ---- wiring ----------------------------------------------------------------------------------------------
++  const send = initSendLists(app, { trades, pins });
++  app.ui.registerPanel('defects', { title: 'Defects', icon: 'defects', open });
++  app.ui.addMore('drawing', {
++    order: 15, icon: 'defects', title: 'Defects by trade', onclick: open, when: () => pins().length > 0,
++    text: () => { const n = tally(pins()); return `${n.todo} to do${n.late ? `, ${n.late} overdue` : ''}. Send each trade its own list.`; },
++    menu: 'markup', onmenu: () => app.ui.togglePanel('defects'), checked: () => app.ui.panel === 'defects', part: 3, menuOrder: 40,
++  });
++  app.ui.addExport({ order: 25, when: () => pins().length > 0, build: () => h('button', { class: 'choice', onclick: () => send.open() }, h('b', {}, 'Lists for the trades'), h('span', {}, 'Each trade gets only its own defects, with pictures, dates and the drawing. PDF, Word or Excel.')) });
++
++  function visit() { if (!sinceSet || !visitDays(pins()).includes(since)) { since = lastVisit(pins()); sinceSet = false; } }
++  app.on('doc', () => { want = { trade: null, show: 'all' }; left = new Set(); ticking = null; limit = MANY; sinceSet = false; visit(); paintChip(); });
++  app.on('close', () => { want = { trade: null, show: 'all' }; left = new Set(); ticking = null; paintChip(); });
++  app.on('state', () => { if (!app.doc) return; visit(); paintChip(); paint(); });
++
++  /** What is kept in the drawing for the other devices of the same person; null if there is nothing. */
++  function info(job, firms) {
++    const some = o => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v && (typeof v !== 'object' || Object.keys(v).length)));
++    const out = some({ job: some(job), trades: some(Object.fromEntries(Object.entries(firms || {}).map(([t, f]) => [t, some(f)]))) });
++    // Only for a drawing with trades in it: any other is written byte for byte as before.
++    return out.trades || app.markups.some(m => tradeOf(m)) ? out : null;
++  }
++
++  app.defects = { forNew, remember, nextDue, change, choices, fields, show, away, says, open, trades, info, send: names => send.open(names), get want() { return { ...want, since }; } };
++}
+diff --git a/app/js/dialogs.js b/app/js/dialogs.js
+index 34fd11c..fd1367b 100644
+--- a/app/js/dialogs.js
++++ b/app/js/dialogs.js
+@@ -10,6 +10,12 @@ export function initDialogs(app) {
+   const { h, toast, busy, alert, openSheet, closeSheet, moreEntries } = app.ui;
+ 
+   /** Hand a finished file to the user: the iOS share sheet where there is one, a download otherwise. */
++  /** Straight into the downloads, with nothing asked. */
++  function saveFile({ bytes, name, mime }) {
++    const url = URL.createObjectURL(new File([bytes], name, { type: mime })), a = h('a', { href: url, download: name });
++    document.body.append(a); a.click(); a.remove();
++    setTimeout(() => URL.revokeObjectURL(url), 60000);
++  }
+   function deliver(bytes, name, mime, note, onDone = null) {
+     const file = new File([bytes], name, { type: mime });
+     const size = file.size;
+@@ -18,13 +24,7 @@ export function initDialogs(app) {
+       try { await navigator.share({ files: [file], title: name }); if (onDone) onDone(); closeSheet(); }
+       catch (e) { if (e && e.name !== 'AbortError') toast('Sharing did not work. Try Download.'); }
+     };
+-    const download = () => {
+-      const url = URL.createObjectURL(file);
+-      const a = h('a', { href: url, download: name });
+-      document.body.append(a); a.click(); a.remove();
+-      if (onDone) onDone();
+-      setTimeout(() => URL.revokeObjectURL(url), 60000);
+-    };
++    const download = () => { app.ui.saveFile({ bytes: file, name, mime }); if (onDone) onDone(); };
+     openSheet('Ready', [
+       h('div', { class: 'file-out' }, `${name} · ${size > 1048576 ? `${(size / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(size / 1024))} KB`}`),
+       note ? h('p', { class: 'muted' }, note) : null,
+@@ -125,5 +125,5 @@ export function initDialogs(app) {
+     ]);
+   }
+ 
+-  Object.assign(app.ui, { deliver, exportSheet, settingsSheet, moreSheet, addSetting, addExport });
++  Object.assign(app.ui, { deliver, saveFile, exportSheet, settingsSheet, moreSheet, addSetting, addExport });
+ }
+diff --git a/app/js/icons.js b/app/js/icons.js
+index 19f6188..51f11a6 100644
+--- a/app/js/icons.js
++++ b/app/js/icons.js
+@@ -101,6 +101,9 @@ const P = {
+   's-per': '<path d="M5 4.500V19.500H20M5 12.500h7v7"/>',
+   's-near': '<path d="M5 5h14L5 19h14z"/>',
+   open: '<circle cx="12" cy="12" r="7.500"/>',
++  defects: '<path d="M9 5H6.500A1.500 1.500 0 0 0 5 6.500v13A1.500 1.500 0 0 0 6.500 21h11a1.500 1.500 0 0 0 1.500-1.500v-13A1.500 1.500 0 0 0 17.500 5H15"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M8.500 14l2.500 2.500 4.500-5"/>',
++  mail: '<rect x="3.500" y="5.500" width="17" height="13" rx="1.500"/><path d="M4 7l8 6 8-6"/>',
++  folder: '<path d="M3.500 18V6.500A1.500 1.500 0 0 1 5 5h4.500l2 2.500H19A1.500 1.500 0 0 1 20.500 9v9a1.500 1.500 0 0 1-1.500 1.500H5A1.500 1.500 0 0 1 3.500 18z"/>',
+ };
+ 
+ export function icon(name, size = 24) {
+diff --git a/app/js/main.js b/app/js/main.js
+index 85cc3dc..b7d6ad6 100644
+--- a/app/js/main.js
++++ b/app/js/main.js
+@@ -40,6 +40,8 @@ import { initTabs } from './tabs.js';
+ import { initTable } from './table.js';
+ import { initStatus } from './status.js';
+ import { initSide } from './side.js';
++import { initDefects } from './defects.js';
++import { cleanTrade, isDay, tradeOf, dueOf, setPinStatus } from './trades.js';
+ 
+ const VERSION = '0.6.1';
+ const asset = p => new URL(p, import.meta.url).href;
+@@ -62,7 +64,7 @@ const TOOL_DEFAULTS = {
+   ellipse: { color: RED, fill: null, fillOpacity: 0.25, width: 2, opacity: 1 },
+   stamp: { lib: null, scale: 1, rot: 0, mode: 'markup', markColor: RED, altColor: '#db2777', opacity: 1, row: 1 },
+   count: { color: '#16a34a', size: 1, label: '' },
+-  pin: { color: RED, size: 1, opacity: 1 },
++  pin: { color: RED, size: 1, opacity: 1, trade: '', due: null },
+   dim: { color: BLUE, width: 1.5, fontSize: 'auto', opacity: 1 },
+   path: { color: BLUE, width: 1.5, fontSize: 'auto', opacity: 1 },
+   area: { color: BLUE, fill: null, fillOpacity: 0.15, width: 1.5, fontSize: 'auto', opacity: 1 },
+@@ -136,6 +138,7 @@ app.renderOne = (m, { above = null, bare = false } = {}) => {
+   let g = groups.get(m.id);
+   if (!g) { g = el('g', { 'data-id': m.id }); groups.set(m.id, g); app.el.marks.insertBefore(g, above); }
+   g.classList.toggle('editing', app.editing === m.id);
++  g.classList.toggle('away', app.defects.away(m));
+   // A markup made in Revu that has not been changed here is already in the picture of the page: only its grab areas are needed.
+   drawMarkup(g, app.shapesOf(m, { bare }), { ghost: app.revu.isGhost(m) && (!app.revu.isLifted(m) || !app.layers.isOn(m.oc)) && app.editing !== m.id });
+ };
+@@ -169,7 +172,7 @@ let saveTimer = 0;
+ function sumOf(b) { let x = 0x811c9dc5, y = b.length | 0; for (let i = 0; i < b.length; i++) { x = Math.imul(x ^ b[i], 16777619); y = (Math.imul(y, 31) + b[i]) | 0; } return `${b.length}.${x >>> 0}.${y >>> 0}`; }
+ const metaOf = () => ({
+   id: app.doc.id, name: app.doc.name, updated: Date.now(), pageCount: app.doc.pageCount, pageIndex: app.doc.pageIndex,
+-  markups: app.markups, writable: app.doc.writable, srcSize: app.doc.srcSize, srcSum: app.doc.srcSum, form: app.doc.form, scale: app.doc.scale, job: app.doc.job,
++  markups: app.markups, writable: app.doc.writable, srcSize: app.doc.srcSize, srcSum: app.doc.srcSum, form: app.doc.form, scale: app.doc.scale, job: app.doc.job, trades: app.doc.trades,
+   dirty: !!app.doc.dirty, handle: app.doc.handle || undefined, fileTime: app.doc.fileTime || undefined,
+   fp: app.doc.fp || undefined, changedAt: app.doc.changedAt || undefined,
+   vps: app.doc.vps || undefined, layers: app.doc.layers || undefined, lost: app.doc.lost || undefined, revu: app.doc.revu || undefined, carried: app.doc.carried || undefined,
+@@ -266,7 +269,7 @@ app.selectAll = () => {
+   if (!app.doc) return;
+   if (app.editing) app.commitEdit();
+   if (app.tool !== 'select' && app.tool !== 'lasso') app.setTool('select');
+-  app.selectMany(app.markups.filter(m => m.page === app.doc.pageIndex).map(m => m.id));
++  app.selectMany(app.markups.filter(m => m.page === app.doc.pageIndex && !app.defects.away(m)).map(m => m.id));
+ };
+ app.setTool = t => {
+   app.toolsets.release();                 // a tool out of a Revu tool set goes back in the box
+@@ -483,11 +486,15 @@ const sharedValue = (m, key) => {
+   if (key === 'width') return m.width != null && m.type !== 'hl' && m.type !== 'sig' ? Math.round((m.width / m.k) * 100) / 100 : undefined;
+   if (key === 'dash') return DASH_TYPES.has(m.type) ? m.dash || 'solid' : undefined;
+   if (key === 'opacity') return m.type === 'ext' ? undefined : m.opacity ?? 1;
++  if (key === 'trade') return m.type === 'pin' ? tradeOf(m) : undefined;
++  if (key === 'due') return m.type === 'pin' ? dueOf(m) : undefined;
+   return undefined;
+ };
+ app.sharedValue = sharedValue;
+ /** The note of a Cloud+ out of Revu may have a line of its own. A colour or width chosen here is for the whole of it. */
+ function oneLine(m, key) { if (key === 'color') delete m.boxColor; if (key === 'width' && m.boxWidth) delete m.boxWidth; }
++/** A pin's trade or date: one that has none has no such key, as all pins did before there were any. */
++function setDefect(m, key, value) { const v = key === 'trade' ? cleanTrade(value) : isDay(value) ? value : ''; if (v) m[key] = v; else delete m[key]; }
+ function setShared(ms, key, value) {
+   app.pushUndo();
+   for (const m of ms) {
+@@ -499,6 +506,7 @@ function setShared(ms, key, value) {
+     } else if (key === 'width') m.width = value * m.k;
+     else if (key === 'dash') { if (value === 'solid') delete m.dash; else m.dash = value; }
+     else if (key === 'opacity') m.opacity = value;
++    else if (key === 'trade' || key === 'due') setDefect(m, key, value);
+     oneLine(m, key);
+   }
+   app.changed();
+@@ -513,23 +521,28 @@ app.propValue = key => {
+   const m = app.selected();
+   if (key === 'dash') return (m ? m.dash : app.optionsOf(app.tool).dash) || 'solid';
+   if (!m && app.tool === 'stamp' && key === 'markColor') return app.kit.currentTint() || app.prefs.tools.stamp.markColor;
++  if (!m && key === 'due') return app.defects.nextDue();
+   if (!m) return app.optionsOf(app.tool)[key] ?? null;
+   if (key === 'width') return Math.round((m.width / m.k) * 100) / 100;
+   if (key === 'fillOpacity') return m.fillOpacity ?? (m.type === 'area' ? 0.15 : 1);
+   if (key === 'scale') return m.nw ? Math.round((m.rect.w / m.nw) * 100) / 100 : 1;
+   if (key === 'rot') return m.rot || 0;
+   if (key === 'status') return m.status || 'open';
++  if (key === 'trade') return tradeOf(m);
++  if (key === 'due') return dueOf(m);
+   if (key === 'mode' && m.type === 'stamp') return m.tint ? 'markup' : 'design';
+   if (key === 'markColor' && m.type === 'stamp') return m.tint || app.prefs.tools.stamp.markColor;
+   if (key === 'size') return m.size ?? 1;
+   if (key === 'tag') return m.tag !== false;
+   return m[key] ?? null;
+ };
+-app.setProp = (key, value) => {
++app.setProp = (key, value, days) => {
+   if (key === 'sketchShape') key = 'shape';
+   if (picks.length > 1) return setShared(app.picked(), key, value);
+   const m = app.selected();
+   if (!m && app.toolsets.change(key, value)) return app.ui.refresh();       // a Revu tool in hand: not remembered as the user's own
++  // Set in the bar with the Pin tool in hand it is for the pins to come; on a pin that is picked, for that one alone.
++  if (key === 'trade' || key === 'due') return m ? app.defects.change([m], { [key]: value }) : (app.defects.remember(key, value, days), app.ui.refresh());
+   // A line is an arrow with no head: its options are remembered for the Line tool, not the Arrow tool.
+   const type = m ? (m.type === 'arrow' && m.head === 'none' && key !== 'head' ? 'line' : m.type) : app.tool;
+   if (!app.prefs.tools[type]) return;
+@@ -559,7 +572,7 @@ app.setProp = (key, value) => {
+   if (app.editing !== m.id || m.text) app.pushUndo(); else app.keepStart();          // a note with nothing typed in it is not a step to go back to
+   const oneColour = !m.border || m.color === m.textColor;
+   if (key === 'width') m.width = value * m.k;
+-  else if (key === 'status') { m.status = value; m.statusAt = Date.now(); }
++  else if (key === 'status') setPinStatus(m, value);
+   else if (key === 'dash') { if (value === 'solid') delete m.dash; else m.dash = value; }
+   else if (key === 'bold') { if (value) m.bold = true; else delete m.bold; }
+   else if (key === 'talign') { if (value === 'left') delete m.talign; else m.talign = value; }
+@@ -640,6 +653,7 @@ async function showDoc(meta, bytes, pdf) {
+     id: meta.id, name: meta.name, bytes, pdf: null, pageCount: 0, pageIndex: 0, pageInfo: null,
+     writable: meta.writable !== false, password: meta.password, srcSize: meta.srcSize, srcSum: meta.srcSum,
+     form: meta.form || {}, scale: { def: null, pages: {}, ...(meta.scale || {}) }, job: { number: '', address: '', ...(meta.job || {}) },
++    trades: meta.trades || {},      // who does what on this job: { trade: { firm, contact, email, phone, last } } (defects.js)
+     // dirty = it has changes that are not in any file yet. Drawings from before this was tracked count as changed if marked up.
+     dirty: meta.dirty ?? (meta.markups || []).length > 0, handle: meta.handle || null, fileTime: meta.fileTime || null,
+     fp: meta.fp || null, changedAt: meta.changedAt || meta.updated || null,
+@@ -760,6 +774,10 @@ app.openBytes = (name, bytes, { handle = null, modified = 0 } = {}) => inTurn(as
+     }
+     meta.vps = imp.vps;
+     meta.lost = imp.lost;
++    // The job, and who does what on it: what the file says, and what was typed here where it says nothing.
++    const said = imp.info || {}, before = replaces || {}, filled = o => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v));
++    meta.job = { ...before.job, ...filled(said.job) };
++    meta.trades = Object.fromEntries([...new Set([...Object.keys(before.trades || {}), ...Object.keys(said.trades || {})])].map(t => [t, { ...(before.trades || {})[t], ...filled((said.trades || {})[t]) }]));
+     // Markups made in Revu (or anywhere else): editable here, and left exactly as they are in the file until changed.
+     const theirs = imp.foreign ? imp.foreign.markups : [];
+     if (imp.foreign) {
+@@ -884,14 +902,16 @@ app.reveal = async m => {
+ };
+ 
+ app.buildPdf = async ({ flatten = false, photoPages = true, markups = app.markups, bytes = app.doc.bytes } = {}) => {
+-  const { password, form, fp, name, revu, scale } = app.doc;       // all of it as it is now: the list and the registry must be of the same moment
++  const { password, form, fp, name, revu, scale, job, trades } = app.doc;       // all of it as it is now: the list and the registry must be of the same moment
+   const matrices = {};
+   for (const p of new Set(markups.map(m => m.page))) matrices[p] = (await app.viewer.pageInfo(p)).matrix;
+   await assets.load(assets.idsOf(markups));
+   return exportPdf(PDFLib, bytes, markups, {
+     font: app.font, author: app.prefs.author || 'Redline', flatten, matrices, password,
+     assets, form, photoPages, title: name.replace(/\.pdf$/i, ''), docId: fp,
+-    registry: revu, scale: { def: scale.def, pages: { ...scale.pages } },
++    registry: revu, scale: { def: scale.def, pages: { ...scale.pages } }, trades: app.defects.trades(),
++    // Firms and phone numbers go along in the drawing itself, not in a part of it that is pulled out for somebody.
++    info: markups === app.markups ? app.defects.info(job, trades) : null,
+   });
+ };
+ app.exportName = (suffix = 'markup', ext = 'pdf') => {
+@@ -920,6 +940,7 @@ async function start() {
+   initTools(app);
+   initEditor(app);
+   initKit(app);
++  initDefects(app);
+   initPins(app);
+   initForms(app);
+   initPages(app);
+diff --git a/app/js/office.js b/app/js/office.js
+index a602d1a..bb60de0 100644
+--- a/app/js/office.js
++++ b/app/js/office.js
+@@ -81,13 +81,14 @@ const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  *   { h: 'Title', level: 0 | 1 | 2 }          heading (0 = document title)
+  *   { p: 'text', bold, muted, size }          paragraph ('\n' makes line breaks)
+  *   { img: { bytes, mime, w, h }, width }     picture; width in centimetres (height follows)
+- *   { table: [[cell, …], …], header: true, widths: [cm, …] }
++ *   { table: [[cell, …], …], header: true, widths: [cm, …], whole }     whole: no row goes over the end of a page, and its head is on each
++ *       cell: a text, { p, bold, muted, red, size }, { img, width }, { imgs, width } side by side, or a list of these, one under the other
+  *   { pageBreak: true }
+  */
+ export function docx(blocks, { title = 'Document', author = 'Redline' } = {}) {
+   const media = [];
+-  const run = (text, { bold, muted, size } = {}) => {
+-    const pr = `${bold ? '<w:b/>' : ''}${muted ? '<w:color w:val="667085"/>' : ''}${size ? `<w:sz w:val="${size * 2}"/>` : ''}`;
++  const run = (text, { bold, muted, red, size } = {}) => {
++    const pr = `${bold ? '<w:b/>' : ''}${muted || red ? `<w:color w:val="${red ? 'B3261E' : '667085'}"/>` : ''}${size ? `<w:sz w:val="${size * 2}"/>` : ''}`;
+     return String(text ?? '').split('\n').map((t, i) => `<w:r>${pr ? `<w:rPr>${pr}</w:rPr>` : ''}${i ? '<w:br/>' : ''}<w:t xml:space="preserve">${x(t)}</w:t></w:r>`).join('');
+   };
+   const para = (inner, style, extra = '') => `<w:p>${style || extra ? `<w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ''}${extra}</w:pPr>` : ''}${inner}</w:p>`;
+@@ -103,6 +104,8 @@ export function docx(blocks, { title = 'Document', author = 'Redline' } = {}) {
+       + `</a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+   };
+   const cellBody = c => {
++    if (Array.isArray(c)) return c.map(cellBody).join('') || para('');
++    if (c && typeof c === 'object' && c.imgs) return para(c.imgs.map(im => picture(im, c.width || 3) + run(' ')).join(''));
+     if (c && typeof c === 'object' && c.img) return para(picture(c.img, c.width || 6));
+     if (c && typeof c === 'object') return para(run(c.p, c));
+     return para(run(c));
+@@ -112,7 +115,7 @@ export function docx(blocks, { title = 'Document', author = 'Redline' } = {}) {
+     const widths = b.widths || Array(cols).fill(16.5 / cols);
+     const grid = widths.map(w => `<w:gridCol w:w="${Math.round(w * 567)}"/>`).join('');
+     const border = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(s => `<w:${s} w:val="single" w:sz="4" w:space="0" w:color="C8CDD5"/>`).join('');
+-    const rows = b.table.map((r, ri) => `<w:tr>${r.map((c, ci) => {
++    const rows = b.table.map((r, ri) => `<w:tr>${b.whole ? `<w:trPr><w:cantSplit/>${b.header && ri === 0 ? '<w:tblHeader/>' : ''}</w:trPr>` : ''}${r.map((c, ci) => {
+       const head = b.header && ri === 0;
+       return `<w:tc><w:tcPr><w:tcW w:w="${Math.round((widths[ci] || widths[0]) * 567)}" w:type="dxa"/>${head ? '<w:shd w:val="clear" w:color="auto" w:fill="EEF1F5"/>' : ''}</w:tcPr>${head ? para(run(c, { bold: true })) : cellBody(c)}</w:tc>`;
+     }).join('')}</w:tr>`).join('');
+@@ -146,23 +149,29 @@ export function docx(blocks, { title = 'Document', author = 'Redline' } = {}) {
+ export const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+ 
+ // ---- Excel ------------------------------------------------------------------
+-/** sheets: [{ name, rows: [[cell, …], …], widths: [chars, …] }]; the first row of each sheet is its header. Numbers stay numbers. */
++/** The number Excel has for a day, "2026-12-31". */
++const serial = day => Math.round(Date.parse(`${day}T00:00:00Z`) / 864e5) + 25569;
++/**
++ * sheets: [{ name, rows: [[cell, …], …], widths: [chars, …], filter }]; the first row of each sheet is its header. Numbers stay numbers,
++ * { day: '2026-12-31' } is a date that sorts as one. `filter`: arrows on the header to filter by, and long texts in lines.
++ */
+ export function xlsx(sheets) {
+   const col = i => { let s = ''; for (i += 1; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + ((i - 1) % 26)) + s; return s; };
+   const sheetXml = sh => {
+     const cols = sh.widths ? `<cols>${sh.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>` : '';
+     const rows = sh.rows.map((r, ri) => `<row r="${ri + 1}">${r.map((c, ci) => {
+-      const ref = `${col(ci)}${ri + 1}`, s = ri === 0 ? ' s="1"' : '';
++      const ref = `${col(ci)}${ri + 1}`, s = ri === 0 ? ' s="1"' : sh.filter ? ' s="3"' : '';
+       if (c == null || c === '') return '';
++      if (c.day) return `<c r="${ref}" s="2"><v>${serial(c.day)}</v></c>`;
+       if (typeof c === 'number' && Number.isFinite(c)) return `<c r="${ref}"${s}><v>${c}</v></c>`;
+       return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${x(c)}</t></is></c>`;
+     }).join('')}</row>`).join('');
+-    return `${XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>${cols}<sheetData>${rows}</sheetData></worksheet>`;
++    return `${XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${sh.filter ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' : ''}<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>${cols}<sheetData>${rows}</sheetData>${sh.filter && sh.rows.length > 1 ? `<autoFilter ref="A1:${col(sh.rows[0].length - 1)}${sh.rows.length}"/>` : ''}${sh.filter ? '<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>' : ''}</worksheet>`;
+   };
+   const safe = n => String(n).replace(/[\\/?*[\]:]/g, ' ').slice(0, 31) || 'Sheet';
+   const workbook = `${XML}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s, i) => `<sheet name="${x(safe(s.name))}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`;
+   const wbRels = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((s, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
+-  const styles = `${XML}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEEF1F5"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs></styleSheet>`;
++  const styles = `${XML}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEEF1F5"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment vertical="top" horizontal="left"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf></cellXfs></styleSheet>`;
+   const types = `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((s, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`;
+   const root = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
+   return zip([
+diff --git a/app/js/pages.js b/app/js/pages.js
+index f12697c..001ab7f 100644
+--- a/app/js/pages.js
++++ b/app/js/pages.js
+@@ -60,8 +60,10 @@ export function liftLinks(PDFLib, src) {
+       if (to) found.push({ i, k, ...to });
+     }
+   });
+-  return pages => {
++  // With `keep` (page numbers) the others are on their way out: a link to one of them is left dead rather than leading to nothing.
++  return (pages, keep = null) => {
+     for (const { i, k, page, how } of found) {
++      if (keep && !(keep.includes(i) && keep.includes(page))) continue;
+       const list = pages[i].node.Annots(), a = list && list.lookup(k);
+       if (a instanceof PDFDict) a.set(N('Dest'), pages[i].doc.context.obj([pages[page].ref, ...how]));
+     }
+@@ -82,7 +84,7 @@ function joinForm(PDFLib, pdf, src, pages, used) {
+ }
+ 
+ /** Take pages out for good. Form fields that were only on them go too: the PDF's list of its fields would keep them, with what was answered. */
+-function dropPages(PDFLib, pdf, drop) {
++export function dropPages(PDFLib, pdf, drop) {
+   const { PDFName, PDFDict, PDFArray, PDFNumber } = PDFLib, N = PDFName.of, ctx = pdf.context, gone = new Set(), left = new Set();
+   pdf.getPages().forEach((p, i) => { const annots = p.node.Annots(); for (const r of annots ? annots.asArray() : []) (drop.includes(i) ? gone : left).add(r); });
+   for (const r of left) gone.delete(r);                   // some programs copy a sheet and let both have the same fields
+@@ -102,7 +104,7 @@ function dropPages(PDFLib, pdf, drop) {
+ }
+ 
+ /** Take out what nothing in the file leads to any more: a sheet that was removed leaves its drawing and its pictures behind. */
+-function tidy(PDFLib, pdf) {
++export function tidy(PDFLib, pdf) {
+   const { PDFRef, PDFDict, PDFArray } = PDFLib, ctx = pdf.context, seen = new Set(), todo = Object.values(ctx.trailerInfo);
+   while (todo.length) {
+     let v = todo.pop();
+diff --git a/app/js/pdf-export.js b/app/js/pdf-export.js
+index b250f4b..905ed98 100644
+--- a/app/js/pdf-export.js
++++ b/app/js/pdf-export.js
+@@ -8,11 +8,14 @@ import { nativeParts } from './native-measure.js';
+ import { readForeign, reader, refOf, refId, geoOf, shownBox } from './foreign.js';
+ import { keepOriginals, pdfDateOf } from './foreign-write.js';
+ import { readScales } from './scales.js';
++import { anyTrades, tradeLine, tradesFor } from './trades.js';
++import { addColumns, columnsIn, columnData, pinWords, pinFrom } from './pin-columns.js';
+ 
+ const DATA_KEY = 'RedlineData';     // on the main markup: the full Redline record (JSON)
+ const PART_KEY = 'RedlinePart';     // on a companion markup (the cloud of a cloud + text)
+ const ASSETS_KEY = 'RedlineAssets'; // in the catalog: the pictures and symbols the markups use
+ const PAGE_KEY = 'RedlinePage';     // on a page Redline added (photo pages): the pin it belongs to
++const INFO_KEY = 'RedlineInfo';     // in the catalog: what is known about the job beside the drawing, { job, trades } (JSON)
+ const SCALE_KEY = 'RedlineScale';   // the scale set by hand, in metres to a point: on a page its own, in the catalog the one for every page (0: none)
+ 
+ const LE_NAME = { none: 'None', closed: 'ClosedArrow', open: 'OpenArrow', dot: 'Circle' };
+@@ -178,7 +181,7 @@ const roundJson = rounder(100), roundFine = rounder(1e5);
+ const utf8 = s => new TextEncoder().encode(s);
+ 
+ /** The words that go with a symbol or a pin in the file. */
+-const wordsOf = m => (m.type === 'pin' ? `${m.n}${statusOf(m) !== 'open' ? ` (${PIN_STATUS[statusOf(m)].label})` : ''}${m.note ? `: ${m.note}` : ''}` : m.name || m.says || '');
++const wordsOf = m => (m.type === 'pin' ? pinWords(m) : m.name || m.says || '');
+ 
+ /**
+  * Form fields can be on a page without being on the PDF's list of its fields: copying a page from another PDF does not put them there. An
+@@ -270,11 +273,13 @@ function fillForm(PDFLib, doc, values, font, flatten) {
+  *   form        { fieldName: value } answers typed into the PDF's form fields
+  *   photoPages  add a page at the back for each pin's photo (default true)
+  *   registry    the markups the PDF came with (app.doc.revu, see foreign.js): what is in it but not in `markups` was deleted
++ *   trades      the person's list of trades, for Revu to choose from in the column
++ *   info        { job, trades } to keep in the file, for the other devices of the same person; left out of what goes to others
+  *   docId       the drawing's identity (hex); written as the PDF's ID if the file has none, so later saves stay recognisable
+  */
+ export async function exportPdf(PDFLib, baseBytes, markups, opts = {}) {
+   const { PDFString, PDFHexString, PDFName } = PDFLib;
+-  const { font, author = 'Redline', flatten = false, matrices = null, password, assets = null, form = null, photoPages = true, title = '', docId = null, registry = null } = opts;
++  const { font, author = 'Redline', flatten = false, matrices = null, password, assets = null, form = null, photoPages = true, title = '', docId = null, registry = null, info = null } = opts;
+   const doc = await loadDoc(PDFLib, baseBytes, password);
+   const ctx = doc.context;
+   if (docId && /^[0-9a-f]{8,}$/i.test(docId) && !ctx.trailerInfo.ID) ctx.trailerInfo.ID = ctx.obj([PDFHexString.of(docId), PDFHexString.of(docId)]);
+@@ -338,6 +343,8 @@ export async function exportPdf(PDFLib, baseBytes, markups, opts = {}) {
+   }
+   const rank = new Map(), heads = new Set();       // annotation → its place in the list; the main one of each markup
+   const place = (main, all) => { const n = heads.size; heads.add(main); for (const r of all) rank.set(r, n); };
++  // Trade, date and status in columns of their own: only in a drawing that has any, so that others are written as they always were.
++  const columns = !flatten && anyTrades(markups) ? addColumns(PDFLib, doc, tradesFor(opts.trades || [], markups)) : null;
+   const shared = new Map(), share = (key, make) => { if (!shared.has(key)) shared.set(key, ctx.register(make())); return shared.get(key); };
+ 
+   for (const m of todo) {
+@@ -530,7 +537,8 @@ export async function exportPdf(PDFLib, baseBytes, markups, opts = {}) {
+       if (m.subj && isMain) subject = m.subj;
+       if (subject) d.Subj = PDFHexString.fromText(subject);
+       if (isMain && lead) { d.IRT = lead; d.RT = 'Group'; }
+-      if (isMain && m.cols) d.BSIColumnData = m.cols.map(t => PDFHexString.fromText(String(t || '')));
++      const cols = columns && m.type === 'pin' ? columnData(m, columns) : m.cols;
++      if (isMain && cols) d.BSIColumnData = cols.map(t => PDFHexString.fromText(String(t || '')));
+       const oc = m.oc ? refOf(PDFLib, m.oc) : null, layer = oc && ctx.lookup(oc);
+       if (layer instanceof PDFLib.PDFDict && /^\/OC(G|MD)$/.test(String(layer.get(PDFName.of('Type'))))) d.OC = oc;
+       if (isMain) {
+@@ -577,9 +585,10 @@ export async function exportPdf(PDFLib, baseBytes, markups, opts = {}) {
+       const a = used.get(id), wide = a.w >= a.h;
+       const [W, H] = wide ? [841.89, 595.28] : [595.28, 841.89], mg = 36;
+       const pg = doc.addPage([W, H]);
++      if (pg.getRotation().angle) pg.setRotation(PDFLib.degrees(0));        // some drawings turn every page that does not say otherwise
+       if (!flatten) pg.node.set(PDFName.of(PAGE_KEY), PDFHexString.fromText(m.id));
+       let y = H - mg - 16;
+-      const head = `Photo ${m.n}${part}`, state = statusOf(m) !== 'open' ? `  ·  ${PIN_STATUS[statusOf(m)].label}` : '';
++      const head = `Photo ${m.n}${part}`, state = `${statusOf(m) !== 'open' ? `  ·  ${PIN_STATUS[statusOf(m)].label}` : ''}${tradeLine(m) ? `  ·  ${tradeLine(m)}` : ''}`;
+       pg.drawText(font.clean(head), { x: mg, y, size: 18, font: cap, color: ink });
+       pg.drawText(font.clean(`${title ? `${title}  ·  ` : ''}page ${m.page + 1}${state}`), { x: mg + cap.widthOfTextAtSize(head, 18) + 14, y, size: 11, font: cap, color: grey });
+       y -= 8;
+@@ -600,6 +609,8 @@ export async function exportPdf(PDFLib, baseBytes, markups, opts = {}) {
+     }
+     doc.catalog.set(PDFName.of(ASSETS_KEY), ctx.obj(dict));
+   }
++  if (info && !flatten && Object.keys(info).length) doc.catalog.set(PDFName.of(INFO_KEY), PDFHexString.fromText(JSON.stringify(info)));
++  else if (doc.catalog.has(PDFName.of(INFO_KEY))) doc.catalog.delete(PDFName.of(INFO_KEY));
+   if (opts.scale) {
+     const set = (d, v) => { if (v == null) d.delete(PDFName.of(SCALE_KEY)); else d.set(PDFName.of(SCALE_KEY), PDFLib.PDFNumber.of(v)); };
+     pages.forEach((p, i) => set(p.node, opts.scale.pages[i]));
+@@ -618,6 +629,11 @@ function scaleIn(PDFLib, doc, pages) {
+   } catch { return null; }
+ }
+ 
++/** The job, and the firms and contacts of its trades, as Redline wrote them; null if the file does not say. */
++function infoIn(PDFLib, doc) {
++  try { const v = doc.catalog.lookup(PDFLib.PDFName.of(INFO_KEY)), o = v ? JSON.parse(v.decodeText()) : null; return o && typeof o === 'object' ? o : null; } catch { return null; }
++}
++
+ const textOfObj = v => { try { return v.decodeText(); } catch { return ''; } };
+ 
+ /**
+@@ -630,6 +646,7 @@ const textOfObj = v => { try { return v.decodeText(); } catch { return ''; } };
+  *   foreign    { markups, registry } made elsewhere: read, but left in the file (see foreign.js)
+  *   vps        the scales written into the drawing, page by page (see scales.js)
+  *   scale      the scales set by hand in Redline, { def, pages }, or null if the file does not say
++ *   info       { job, trades } if Redline put them there, else null
+  *   lost       layers in the file that its list of layers leaves out (see ocg.js)
+  *   writable   false if the file cannot be written to (viewing still works)
+  *   secured    true if the author locked the PDF against changes (the export will be an unlocked copy)
+@@ -667,12 +684,12 @@ export async function importPdf(PDFLib, bytes, password, have = null) {
+     }
+   }
+   // Did Revu leave everything about a symbol but its place as Redline wrote it? If not (a comment, a column, a layer, a lock, a turn), it stays the way it is in the file.
+-  const plain = t => t.replace(/\r\n?/g, '\n').trim();
++  const plain = t => t.replace(/\r\n?/g, '\n').trim(), columns = columnsIn(PDFLib, doc), ownColumns = columns.trade !== undefined && columns.due !== undefined;
+   const asWritten = (d, m) => {
+-    const a = reader(PDFLib, ctx, d), cols = a.texts('BSIColumnData'), oc = a.ref('OC');
++    const a = reader(PDFLib, ctx, d), cols = a.texts('BSIColumnData'), oc = a.ref('OC'), pin = m.type === 'pin' && ownColumns;
+     return Math.abs(a.num('CA', 1) - (m.opacity ?? 1)) < 0.01 && !(a.num('Rotation', 0) % 360) && !(a.num('F', 0) & 162) && !a.bool('Locked')
+-      && plain(a.text('Contents')) === plain(wordsOf(m)) && plain(a.text('Subj')) === plain(m.subj || (m.type === 'stamp' && m.name) || SUBJECT[m.type])
+-      && (oc ? refId(oc) : '') === (m.oc || '') && String(cols && cols.some(Boolean) ? cols : '') === String(m.cols || '');
++      && (pin || plain(a.text('Contents')) === plain(wordsOf(m))) && plain(a.text('Subj')) === plain(m.subj || (m.type === 'stamp' && m.name) || SUBJECT[m.type])
++      && (oc ? refId(oc) : '') === (m.oc || '') && (pin || String(cols && cols.some(Boolean) ? cols : '') === String(m.cols || ''));
+   };
+   const partsOf = (page, id) => written.get(on(page, id)) || [];
+   const whole = (page, id, fp, ref) => { const list = partsOf(page, id).filter(p => !p.status); return list.every(p => p.at === fp.d) && (!fp.n || list.length === fp.n - 1) && !added.has(String(ref)); };
+@@ -707,9 +724,12 @@ export async function importPdf(PDFLib, bytes, password, have = null) {
+         const pageIdx = pages.indexOf(page), R0 = rec.fp.r, pin = rec.m && rec.m.type === 'pin';
+         if (pin && photosOf(rec.m).length) pins++;
+         // A symbol or a pin somebody only moved in Revu is still what it was: it goes on being counted, and has its photos.
++        // So is a pin with other words, or another trade, date or status, in a file that has our columns: that is what they are there for.
+         const slid = !same && !hung && rec.m && (rec.m.type === 'stamp' || pin) && rec.fp.n === 1 && Math.abs(rect[2] - rect[0] - R0[2] + R0[0]) < 0.05 && Math.abs(rect[3] - rect[1] - R0[3] + R0[1]) < 0.05 && asWritten(d, rec.m);
++        const seen = slid && pin && ownColumns ? reader(PDFLib, ctx, d) : null, edited = seen ? pinFrom(rec.m, { cols: seen.texts('BSIColumnData'), words: seen.text('Contents'), at: columns, when: seen.text('M') }) : null;
++        if (seen && !edited) continue;
+         if (!(same || slid) || !rec.m || !rec.m.id || (have && !pin && !known(rec.m)) || !whole(page, rec.m.id, rec.fp, annots.get(i))) continue;
+-        const m = { ...rec.m, page: pageIdx };
++        const m = { ...(edited || rec.m), page: pageIdx };
+         if (rec.fp.v) follow(m, page, rec.fp.v, d);
+         if (slid) { const { V } = geoOf(page.getRotation().angle, { x: 0, y: 0, width: 0, height: 0 }), p = V([0, 0]), q = V([rect[0] - R0[0], rect[1] - R0[1]]); translate(m, q[0] - p[0], q[1] - p[1]); }
+         if (ids.has(m.id)) {                          // the sheet was copied in another program: the copy's markups are markups of their own
+@@ -773,10 +793,10 @@ export async function importPdf(PDFLib, bytes, password, have = null) {
+   for (const [id, e] of Object.entries(foreign.registry)) if (!e.own) order.set(id, place.get(e.ref));
+   foreign.order = order;
+   const scales = () => { try { return readScales(PDFLib, doc); } catch (e) { console.warn('scales not read', e && e.message); return null; } };
+-  const scale = scaleIn(PDFLib, doc, kept);
++  const scale = scaleIn(PDFLib, doc, kept), info = infoIn(PDFLib, doc);
+   let lost = null;
+   try { lost = lostLayers(PDFLib, doc); } catch (e) { console.warn('layers not looked for', e && e.message); }
+-  if (!found.length && !store && !extra) return { baseBytes: bytes, markups: [], assets: [], foreign, vps: scales(), scale, lost, writable: true, secured };
++  if (!found.length && !store && !extra) return { baseBytes: bytes, markups: [], assets: [], foreign, vps: scales(), scale, info, lost, writable: true, secured };
+ 
+   const doomed = new Set();         // objects only Redline's markups used
+   const doom = ref => { if (ref instanceof PDFRef) doomed.add(ref); };
+@@ -887,7 +907,8 @@ export async function importPdf(PDFLib, bytes, password, have = null) {
+     for (let i = 0; annots && i < annots.size(); i++) { const d = annots.lookupMaybe(i, PDFDict); if (d) spare(d.get(PDFName.of('AP'))); }
+   }
+   for (const ref of doomed) ctx.delete(ref);
++  doc.catalog.delete(PDFName.of(INFO_KEY));
+ 
+   const vps = scales();
+-  return { baseBytes: await saveDoc(doc), markups: found, assets, foreign, vps, scale, lost, writable: true, secured };
++  return { baseBytes: await saveDoc(doc), markups: found, assets, foreign, vps, scale, info, lost, writable: true, secured };
+ }
+diff --git a/app/js/pin-columns.js b/app/js/pin-columns.js
+new file mode 100644
+index 0000000..df3dd7b
+--- /dev/null
++++ b/app/js/pin-columns.js
+@@ -0,0 +1,91 @@
++// The trade, the date and the status of pins in columns of their own in Revu's markups list, and back again.
++// No DOM in here: it runs the same in the browser and in Node tests.
++//
++// Revu keeps custom columns in the file: the catalog says which there are (/BSIAnnotColumns, a list of dictionaries), and each
++// markup has its values in the same order (/BSIColumnData, a list of texts). Whoever opens the file sees them, with nothing to
++// set up. The keys below are those of files that Revu wrote itself. A file may already have columns of somebody else's: ours go
++// after them, and are found again by their names.
++import { PIN_STATUS, statusOf, photosOf } from './shapes.js';
++import { tradeOf, dueOf, readDay, cleanTrade, setPinStatus, tradeLine } from './trades.js';
++import { isoOf } from './foreign.js';
++
++const KEY = 'BSIAnnotColumns';
++const NAMES = { trade: 'Trade', due: 'Due', status: 'Pin status' };
++const LABEL = Object.fromEntries(Object.entries(PIN_STATUS).map(([id, s]) => [id, s.label]));
++const textOf = v => { try { return v.decodeText(); } catch { return ''; } };
++const trimmed = list => { const out = (list || []).map(t => String(t || '')); while (out.length && !out[out.length - 1]) out.pop(); return out; };
++
++/** The words that go with a pin in the file: what Revu shows under Comments. Its second line says whose it is and by when. */
++export const pinWords = m => `${m.n}${statusOf(m) !== 'open' ? ` (${LABEL[statusOf(m)]})` : ''}${m.note ? `: ${m.note}` : ''}${tradeLine(m) ? `\n${tradeLine(m)}` : ''}`;
++
++/** Where our columns stand in this file: { trade: 0, due: 1, status: 2 }, those that are there. */
++export function columnsIn(PDFLib, doc) {
++  const { PDFArray, PDFDict, PDFName } = PDFLib, out = {};
++  try {
++    const defs = doc.catalog.lookup(PDFName.of(KEY));
++    if (defs instanceof PDFArray) for (let i = 0; i < defs.size(); i++) {
++      const d = defs.lookup(i), name = d instanceof PDFDict ? textOf(d.lookup(PDFName.of('Name'))) : '';
++      for (const k in NAMES) if (name === NAMES[k] && out[k] === undefined) out[k] = i;
++    }
++  } catch (e) { console.warn('columns not read', e && e.message); }
++  return out;
++}
++
++/** Put our columns into the file, after those it has. Gives where each stands. */
++export function addColumns(PDFLib, doc, trades) {
++  const { PDFArray, PDFDict, PDFName, PDFString, PDFHexString, PDFNumber } = PDFLib, N = PDFName.of, ctx = doc.context, at = columnsIn(PDFLib, doc);
++  let defs = doc.catalog.lookup(N(KEY));
++  if (!(defs instanceof PDFArray)) { defs = ctx.obj([]); doc.catalog.set(N(KEY), ctx.register(defs)); }
++  const orders = defs.asArray().map(r => ctx.lookup(r)).map(d => { const v = d instanceof PDFDict ? d.lookup(N('DisplayOrder')) : null; return v instanceof PDFNumber ? v.asNumber() : -1; });
++  let order = Math.max(-1, ...orders) + 1;
++  const items = list => ctx.obj(list.map(t => (/^[\x20-\x7e]*$/.test(t) ? PDFString.of(t.replace(/([\\()])/g, '\\$1')) : PDFHexString.fromText(t))));
++  const add = (k, keys) => { if (at[k] === undefined) { at[k] = defs.size(); defs.push(ctx.obj({ Name: PDFString.of(NAMES[k]), DisplayOrder: order++, ...keys })); } };
++  const choice = list => ({ Subtype: 'Choice', Format: 'Normal', Precision: 2, Items: items(list), DefaultValues: [], AllowCustom: true });
++  add('trade', choice(trades));
++  add('due', { Subtype: 'Text', Multiline: false });
++  add('status', choice(Object.values(LABEL)));
++  // Our column of trades from an earlier save: with the trades that have come since.
++  const d = defs.lookup(at.trade), had = d instanceof PDFDict ? d.lookup(N('Items')) : null;
++  if (had instanceof PDFArray) { const has = new Set(had.asArray().map(r => textOf(ctx.lookup(r)))), more = trades.filter(t => !has.has(t)); if (more.length) d.set(N('Items'), items([...has, ...more])); }
++  return at;
++}
++
++/** The values of one pin, for /BSIColumnData. What the pin had in columns of somebody else's stays in its place. The date sorts as it is written. */
++export function columnData(m, at) {
++  const out = (m.cols || []).map(t => String(t || ''));
++  while (out.length <= Math.max(at.trade, at.due, at.status)) out.push('');
++  out[at.trade] = tradeOf(m); out[at.due] = dueOf(m); out[at.status] = LABEL[statusOf(m)];
++  return out;
++}
++
++/**
++ * A pin that somebody changed in Revu: moved, a word in its comment, another trade, date or status in our columns. `cols` are the
++ * values in the file, `words` its comment, `at` where our columns stand, `when` its date of change. Gives the pin as it is now, or
++ * null if something was done to columns that are not ours: then it stays the markup it is in the file.
++ */
++export function pinFrom(m, { cols, words, at, when }) {
++  const mine = Object.values(at), had = trimmed(m.cols), now = [...(cols || [])], out = { ...m };
++  const col = k => (at[k] !== undefined && cols && cols.length > at[k] ? cleanTrade(now[at[k]]) : null);
++  const got = { trade: col('trade'), due: col('due'), status: col('status') };
++  for (const i of mine) if (i < now.length) now[i] = had[i] || '';
++  if (String(trimmed(now)) !== String(had)) return null;
++
++  // The comment: our number in front and our line at the end come off, what is left is the note. Somebody who wrote all of it anew has made a new note.
++  const text = String(words || '').replace(/\r\n?/g, '\n').trim(), was = pinWords(m).trim();
++  if (text !== was) {
++    let rest = text;
++    const line = tradeLine(m), head = new RegExp(`^${m.n}(?: \\((?:${Object.values(LABEL).join('|')})\\))?(?::\\s*|\\s*(?=\\n)|$)`);
++    if (line && rest.endsWith(line)) rest = rest.slice(0, -line.length).trimEnd();
++    out.note = rest.replace(head, '').trim();
++  }
++  if (got.trade !== null && got.trade !== tradeOf(m)) { if (got.trade) out.trade = got.trade; else delete out.trade; }
++  if (got.due !== null && got.due !== dueOf(m)) {
++    const day = readDay(got.due);
++    if (day) out.due = day; else if (!got.due) delete out.due; else out.note = [out.note, `Due: ${got.due}`].filter(Boolean).join('\n');         // "after handover" is no date, but it was said
++  }
++  if (got.status !== null && got.status !== LABEL[statusOf(m)]) {
++    const id = Object.keys(LABEL).find(k => LABEL[k].toLowerCase() === got.status.toLowerCase());
++    if (id) setPinStatus(out, id, Date.parse(isoOf(when)) || Date.now());
++  }
++  return out;
++}
+diff --git a/app/js/pins.js b/app/js/pins.js
+index 87eb76d..f3dd26e 100644
+--- a/app/js/pins.js
++++ b/app/js/pins.js
+@@ -2,6 +2,7 @@
+ import { icon } from './icons.js';
+ import { PIN_STATUS, statusOf, photosOf } from './shapes.js';
+ import { canvasBytes, newAssetId } from './assets.js';
++import { setPinStatus } from './trades.js';
+ 
+ const INKS = ['#e11d2a', '#facc15', '#ffffff', '#111111'];
+ const day = ts => new Date(ts).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+@@ -138,9 +139,10 @@ export function initPins(app) {
+       box.textContent = '';
+       box.append(
+         h('div', { class: 'seg wide', role: 'group', 'aria-label': 'Status' }, Object.entries(PIN_STATUS).map(([id, st]) =>
+-          h('button', { 'aria-pressed': String(id === status), onclick: () => { keepNote(); edit(m, x => { x.status = id; x.statusAt = Date.now(); }); main(); } }, st.label))),
++          h('button', { 'aria-pressed': String(id === status), onclick: () => { keepNote(); edit(m, x => setPinStatus(x, id)); main(); } }, st.label))),
+         h('p', { class: 'muted small' }, status === 'open' ? 'Open: still to be dealt with.' : `${PIN_STATUS[status].label}${m.statusAt ? ` on ${day(m.statusAt)}` : ''}.`),
+         ta,
++        app.defects.fields(m, { before: keepNote, isNew }),
+         photos.length ? h('div', { class: 'photo-grid' }, photos.map(a => h('div', { class: 'photo-cell' },
+           h('img', { src: a.url, alt: 'Photo for this pin' }),
+           h('div', { class: 'row tight' },
+@@ -149,10 +151,10 @@ export function initPins(app) {
+         h('div', { class: 'row' },
+           h('button', { class: 'btn', html: `${icon('camera', 22)}<span>${photos.length ? 'Another photo' : 'Take photo'}</span>`, onclick: () => { keepNote(); $('file-camera').click(); } }),
+           h('button', { class: 'btn', html: `${icon('photo', 22)}<span>Choose photo</span>`, onclick: () => { keepNote(); library.click(); } })),
+-        h('div', { class: 'row' },
++        h('p', { class: 'muted small' }, 'Notes, status and photos go into the site report. Photos are added as pages at the back of the exported PDF.'),
++        h('div', { class: 'row box-foot' },
+           isNew ? null : h('button', { class: 'btn danger', onclick: () => { app.ui.closeSheet(); app.select(m.id); app.deleteSelected(); } }, 'Delete pin'),
+-          h('button', { class: 'btn primary', onclick: () => app.ui.closeSheet() }, 'Done')),
+-        h('p', { class: 'muted small' }, 'Notes, status and photos go into the site report. Photos are added as pages at the back of the exported PDF.'));
++          h('button', { class: 'btn primary', onclick: () => app.ui.closeSheet() }, 'Done')));
+     }
+ 
+     main();
+diff --git a/app/js/props.js b/app/js/props.js
+index f058d6b..e0361cb 100644
+--- a/app/js/props.js
++++ b/app/js/props.js
+@@ -42,7 +42,7 @@ const PROPS = {
+   polygon: ['color', 'fill', 'fillOpacity', 'width', 'dash', 'opacity'],
+   eraser: ['size'], lasso: [],
+   stamp: ['mode', 'markColor', 'row', 'scale', 'rot', 'opacity'],
+-  pin: ['status', 'color', 'size'],
++  pin: ['status', 'trade', 'due', 'color', 'size'],
+   count: ['color', 'size'],
+   dim: ['color', 'width', 'fontSize'],
+   path: ['color', 'width', 'dash', 'fontSize'],
+@@ -55,7 +55,7 @@ const PROPS = {
+ const PLACE = [['color', 'width', 'dash', 'head'], ['fill', 'opacity'], ['textColor', 'fontSize', 'bold', 'talign']];
+ const LABEL = {
+   color: 'Line', fill: 'Fill', fillOpacity: 'Fill opacity', textColor: 'Text', width: 'Width', fontSize: 'Size', head: 'Arrow', border: 'Border', bold: 'Bold', talign: 'Align',
+-  opacity: 'Opacity', markColor: 'Colour', scale: 'Size', rot: 'Turn', size: 'Size', shape: 'Shape', status: 'Status', row: 'Row', dash: 'Style', sketchShape: 'Shape', mm: 'True size', tag: 'Show size',
++  opacity: 'Opacity', markColor: 'Colour', scale: 'Size', rot: 'Turn', size: 'Size', shape: 'Shape', status: 'Status', row: 'Row', dash: 'Style', sketchShape: 'Shape', mm: 'True size', tag: 'Show size', trade: 'Trade', due: 'Due',
+ };
+ 
+ const headIcon = style => {
+@@ -78,7 +78,8 @@ export function initProps(app) {
+   const pct = v => `${Math.round(v * 100)}%`;
+ 
+   function choices(key, type, val) {
+-    const pick = v => { closePop(); app.setProp(key, v); };
++    const pick = (v, days) => { closePop(); app.setProp(key, v, days); };
++    if (key === 'trade' || key === 'due') return h('div', { class: 'pop-chips' }, app.defects.choices(key, val, pick));
+     if (key === 'color' || key === 'textColor' || key === 'fill' || key === 'markColor') {
+       const grid = h('div', { class: 'pop-grid' });
+       if (key === 'fill') grid.append(h('button', { class: 'chip swatch', 'aria-label': 'No fill', 'aria-pressed': String(val == null), onclick: () => pick(null) }, swatch(null)));
+@@ -144,6 +145,7 @@ export function initProps(app) {
+     else if (key === 'row') b.append((val || 1) > 1 ? String(val) : 'Off');
+     else if (key === 'sketchShape') b.append((SKETCH_SHAPES.find(x => x[0] === val) || SKETCH_SHAPES[0])[1]);
+     else if (key === 'mm') b.append(val ? fmtSize(val) : '');
++    else if (key === 'trade' || key === 'due') b.append(h('span', { class: 'word' }, val == null ? 'Mixed' : app.defects.says(key, val, { year: false })));
+     if (!flips) b.append(pic(icon('caret', 14).replace('class="ic"', 'class="ic car"')));
+     b.addEventListener('click', () => {
+       if (flips) return app.setProp(key, !val);
+@@ -187,7 +189,7 @@ export function initProps(app) {
+   function renderMany(ms) {
+     const oneGroup = ms.every(m => m.group && m.group === ms[0].group);
+     heading(oneGroup ? `Group of ${ms.length}` : `${ms.length} picked`, oneGroup ? 'group' : 'select');
+-    lay('many', ['color', 'width', 'dash', 'opacity'].filter(key => ms.some(m => app.sharedValue(m, key) !== undefined)));
++    lay('many', ['color', 'width', 'dash', 'opacity', 'trade', 'due'].filter(key => ms.some(m => app.sharedValue(m, key) !== undefined)));
+     const lineUp = act('alLeft', 'Line up', () => {
+       if (!pop.hidden && pop.dataset.key === 'align') return closePop();
+       pop.dataset.key = 'align';
+@@ -288,7 +290,7 @@ export function initProps(app) {
+       const n = app.markups.filter(x => x.page === app.doc.pageIndex && x.type !== 'legend').length;
+       list.append(h('h3', {}, ms.length > 1 ? `${ms.length} picked` : 'Nothing picked'));
+       if (ms.length < 2) say(n ? `${n} ${n === 1 ? 'markup' : 'markups'} on this sheet. ${app.look.pc ? 'Click' : 'Tap'} one to see what it is.` : 'No markups on this sheet yet.');
+-      else list.append(...['color', 'width', 'dash', 'opacity'].filter(key => ms.some(x => app.sharedValue(x, key) !== undefined)).map(key => propButton('many', key)));
++      else list.append(...['color', 'width', 'dash', 'opacity', 'trade', 'due'].filter(key => ms.some(x => app.sharedValue(x, key) !== undefined)).map(key => propButton('many', key)));
+     } else {
+       list.append(h('h3', {}, app.report.kindOf(m)));
+       say(app.report.wordsOf(m), 'said-here');
+diff --git a/app/js/report.js b/app/js/report.js
+index 1a94f1a..44cdca6 100644
+--- a/app/js/report.js
++++ b/app/js/report.js
+@@ -4,6 +4,7 @@ import { measureOf, MEASURE_TYPES, TEXT_TYPES, PIN_STATUS, statusOf, photosOf, p
+ import { docx, xlsx, DOCX_MIME, XLSX_MIME } from './office.js';
+ import { TOOL_NAME } from './tooldefs.js';
+ import { canvasBytes } from './assets.js';
++import { anyTrades, tradeOf, dueOf, dayText, daysLate, tally } from './trades.js';
+ 
+ const firstLine = s => String(s || '').split('\n')[0];
+ const oneLine = s => String(s || '').slice(0, 600).replace(/\s+/g, ' ').trim();
+@@ -66,7 +67,11 @@ export function initReport(app) {
+   }
+   const pagesText = c => [...c.pages].sort((a, b) => a[0] - b[0]).map(([p, n]) => `p${p + 1}: ${n}`).join(', ');
+   const measureRow = m => { const q = measureOf(m); return m.type === 'sketch' ? ['To scale', q.label, `${(Math.round(q.area * 100) / 100)} m²`] : m.type === 'area' ? [TOOL_NAME.area, q.label, `${q.length.toFixed(2)} m round`] : [m.type === 'path' ? 'Run' : 'Length', q.label, '']; };
+-  const statusLine = m => (statusOf(m) === 'open' ? 'Open' : `${PIN_STATUS[statusOf(m)].label}${m.statusAt ? ` ${day(m.statusAt)}` : ''}`);
++  const statusLine = m => [statusOf(m) === 'open' ? 'Open' : `${PIN_STATUS[statusOf(m)].label}${m.statusAt ? ` ${day(m.statusAt)}` : ''}`,
++    m.type === 'pin' && tradeOf(m), m.type === 'pin' && dueOf(m) && `due ${dayText(dueOf(m))}`, m.type === 'pin' && daysLate(m) && `${daysLate(m)} ${daysLate(m) === 1 ? 'day' : 'days'} late`].filter(Boolean).join(' · ');
++  /** How many each trade has; empty while no pin has a trade, so that a report without them is as it always was. */
++  const TRADE_HEAD = ['Trade', 'To do', 'Overdue', 'Fixed'];
++  const tradeRows = g => (anyTrades(g.pins) ? [...app.defects.trades(), ''].map(t => [t || 'No trade', tally(g.pins.filter(m => tradeOf(m) === t))]).filter(([, n]) => n.all).map(([t, n]) => [t, n.todo, n.late, n.fixed]) : []);
+ 
+   // ---- the list -----------------------------------------------------------
+   function open() {
+@@ -130,7 +135,7 @@ export function initReport(app) {
+   }
+ 
+   // ---- what goes at the top of a report -------------------------------------
+-  function details() {
++  function details(back) {
+     const r = app.prefs.report, job = app.doc.job;
+     const field = (id, label, value, placeholder) => {
+       const input = h('input', { type: 'text', id, value: value || '', placeholder: placeholder || '' });
+@@ -175,7 +180,7 @@ export function initReport(app) {
+     app.ui.openSheet('Report details', [
+       h('p', { class: 'muted' }, 'These go at the top of the site report. Job number and address are kept with this drawing; the rest is the same for every report.'),
+       fTitle, fJob, fAddr, fBy, fCo, h('div', { class: 'field' }, h('label', {}, 'Logo'), logoBox),
+-      h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => { save(); open(); } }, 'Done')),
++      h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => { save(); if (typeof back === 'function') back(); else open(); } }, 'Done')),
+     ], { onClose: save });
+   }
+ 
+@@ -251,6 +256,7 @@ export function initReport(app) {
+     const b = [];
+     if (logo) b.push({ img: logo, width: Math.min(5, (2.2 * logo.w) / logo.h) });
+     b.push({ h: title, level: 0 }, { table: head.map(([k, v]) => [{ p: k, muted: true }, v]), widths: [3.5, 13] }, { p: summary });
++    if (tradeRows(g).length) b.push({ h: 'By trade', level: 1 }, { table: [TRADE_HEAD, ...tradeRows(g)], header: true, widths: [8.5, 2.6, 2.6, 2.8] });
+     for (const s of STATUS_ORDER) {
+       const list = g.byStatus[s];
+       if (!list.length) continue;
+@@ -276,7 +282,7 @@ export function initReport(app) {
+   function excel({ g, head }) {
+     const pages = [...new Set([...g.stamps, ...g.tallies].map(m => m.page))].sort((a, b) => a - b);
+     return xlsx([
+-      { name: 'Pins', widths: [6, 14, 14, 6, 60, 8], rows: [['No', 'Status', 'Status date', 'Page', 'Note', 'Photos'], ...g.pins.map(m => [m.n, PIN_STATUS[statusOf(m)].label, m.statusAt && statusOf(m) !== 'open' ? day(m.statusAt) : '', pageCell(m.page), m.note || '', photosOf(m).length])] },
++      { name: 'Pins', widths: [6, 14, 14, 6, 60, 8], rows: [['No', 'Status', 'Status date', 'Page', 'Note', 'Photos', ...(anyTrades(g.pins) ? ['Trade', 'Due', 'Days late'] : [])], ...g.pins.map(m => [m.n, PIN_STATUS[statusOf(m)].label, m.statusAt && statusOf(m) !== 'open' ? day(m.statusAt) : '', pageCell(m.page), m.note || '', photosOf(m).length, ...(anyTrades(g.pins) ? [tradeOf(m), dueOf(m) ? { day: dueOf(m) } : '', daysLate(m) || ''] : [])])] },
+       { name: 'Counts', widths: [36, 22, 8, ...pages.map(() => 9)], rows: [['Item', 'How', 'Total', ...pages.map(p => app.sheets.nameOf(p))], ...g.counts.map(c => [c.name, c.kind === 'Counted' ? 'Counted on the drawing' : 'Symbol placed', c.total, ...pages.map(p => c.pages.get(p) || 0)])] },
+       { name: 'Measurements', widths: [12, 12, 8, 14, 18, 12], rows: [['Type', 'Value', 'Unit', 'Perimeter (m)', 'Size', 'Page'], ...g.measures.map(m => {
+         const q = measureOf(m), r3 = v => Math.round(v * 1000) / 1000, p = pageCell(m.page);
+@@ -343,6 +349,7 @@ export function initReport(app) {
+     y = Math.min(y, under);
+     table(head, [3, 13], false);
+     text(summary, { gap: 8 });
++    if (tradeRows(g).length) { heading('By trade', 15); table([TRADE_HEAD, ...tradeRows(g)], [8, 2, 2, 2]); }
+ 
+     const colW = (W - 2 * M - 12) / 2;
+     const hOf = p => Math.min((colW * p.h) / p.w, 260);
+diff --git a/app/js/revu-panel.js b/app/js/revu-panel.js
+index 702cf5b..432cfb3 100644
+--- a/app/js/revu-panel.js
++++ b/app/js/revu-panel.js
+@@ -6,6 +6,7 @@
+ import { icon } from './icons.js';
+ import { TOOL_NAME } from './tooldefs.js';
+ import { PIN_STATUS, statusOf as pinStatus } from './shapes.js';
++import { setPinStatus } from './trades.js';
+ import { isoOf } from './foreign.js';
+ 
+ const STATES = ['None', 'Accepted', 'Rejected', 'Cancelled', 'Completed'];
+@@ -92,7 +93,7 @@ export function initRevuPanel(app) {
+     if (!list.length) return;
+     if (app.editing) app.commitEdit();
+     app.pushUndo();
+-    for (const m of list) { m.status = id; m.statusAt = Date.now(); }
++    for (const m of list) setPinStatus(m, id);
+     app.changed();
+   }
+ 
+diff --git a/app/js/send-lists.js b/app/js/send-lists.js
+new file mode 100644
+index 0000000..eaaed50
+--- /dev/null
++++ b/app/js/send-lists.js
+@@ -0,0 +1,156 @@
++// Handing the lists over: which trades, as what, who they go to; then a button for each file that was made.
++// Everything is made before anything is shared: a browser lets a page open the share sheet only straight after a tap.
++import { icon } from './icons.js';
++import { tradeOf, dayOf, dayText, isTodo } from './trades.js';
++import { buildLists, contentOf } from './trade-lists.js';
++
++const KINDS = [['pdf', 'PDF'], ['docx', 'Word'], ['xlsx', 'Excel']];
++const BIG = 20 * 1048576;                // more than this, most mail systems turn away
++const sizeOf = n => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
++const plural = (n, one) => `${n} ${n === 1 ? one : `${one}s`}`;
++
++/** The words of a mail with a list in it. */
++export function mailText(list, { firm = {}, job = {}, author = '', company = '' }) {
++  const site = job.address || job.number || '';
++  return {
++    to: firm.email || '',
++    subject: [list.title, site, dayText(dayOf())].filter(Boolean).join(', '),
++    body: `${firm.contact ? `Hi ${firm.contact.split(' ')[0]},` : 'Hello,'}\n\nAttached is the list of ${list.title.toLowerCase()}${site ? ` at ${site}` : ''}: ${plural(list.n, 'item')} to fix.\n\n${[author, company].filter(Boolean).join('\n')}\n`,
++  };
++}
++/** A mail that is not sent yet, as a file: classic Outlook opens it as a draft with the list attached. */
++export function draftMail({ to, subject, body }, file) {
++  const b64 = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s).replace(/(.{76})/g, '$1\r\n'); };
++  const enc = new TextEncoder(), word = s => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${b64(enc.encode(s)).replace(/\r\n/g, '')}?=`), edge = `=_redline_${Date.now().toString(36)}`;
++  const plain = file.name.replace(/[^\x20-\x7e]/g, '_').replace(/"/g, "'"), full = encodeURIComponent(file.name).replace(/['()]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
++  return enc.encode([
++    `To: ${to.replace(/[\r\n]/g, ' ')}`, `Subject: ${word(subject.replace(/[\r\n]/g, ' '))}`, 'X-Unsent: 1', 'MIME-Version: 1.0', `Content-Type: multipart/mixed; boundary="${edge}"`, '',
++    `--${edge}`, 'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64', '', b64(enc.encode(body.replace(/\n/g, '\r\n'))), '',
++    `--${edge}`, `Content-Type: ${file.mime}; name="${plain}"`, 'Content-Transfer-Encoding: base64', `Content-Disposition: attachment; filename="${plain}"; filename*=UTF-8''${full}`, '', b64(file.bytes), '',
++    `--${edge}--`, '',
++  ].join('\r\n'));
++}
++
++export function initSendLists(app, { trades, pins }) {
++  const { h, toast } = app.ui;
++  const opts = () => (app.prefs.lists = { kind: 'pdf', sheets: true, others: false, ...app.prefs.lists });
++  const firmOf = t => (app.doc.trades || {})[t] || {};
++  let chosen = null, editing = null;                  // the trades ticked; the one whose firm is being typed
++
++  function open(names = null) {
++    if (!app.doc) return;
++    if (app.editing) app.commitEdit();
++    if (!app.doc.writable) return app.ui.alert('This PDF cannot be written', 'Redline can show this file but cannot make a list from it. Save it again from Revu, or print it to a new PDF first.');
++    const have = trades().map(t => ({ t, c: contentOf(app.markups, t, firmOf(t).last) })).filter(x => x.c.todo.length || x.c.fixed.length);
++    chosen = new Set(names || have.filter(x => x.c.todo.length).map(x => x.t));
++    editing = null;
++    const box = h('div', { class: 'send' });
++    const paint = () => { box.replaceChildren(...content(have, paint)); };
++    paint();
++    app.ui.openSheet('Lists for the trades', box);
++  }
++
++  function content(have, paint) {
++    const o = opts(), none = pins().filter(m => !tradeOf(m) && isTodo(m)).length, job = app.doc.job;
++    const set = (k, v) => { o[k] = v; app.savePrefs(); paint(); };
++    const tick = (id, on, text, fn) => { const i = h('input', { type: 'checkbox', id, checked: on }); i.addEventListener('change', () => fn(i.checked)); return h('label', { class: 'switch', for: id }, i, h('span', {}, text)); };
++    const go = h('button', { class: 'btn primary', disabled: !chosen.size, onclick: () => make([...have.map(x => x.t).filter(t => chosen.has(t))]) }, chosen.size === 1 ? 'Make the list' : `Make ${chosen.size} lists`);
++    return [
++      h('p', { class: 'muted' }, 'A file for each trade, with its own defects and nothing of the others.'),
++      none ? h('p', { class: 'send-none' }, h('span', {}, none === 1 ? '1 pin has no trade and goes to nobody.' : `${none} pins have no trade and go to nobody.`), h('button', { class: 'link', onclick: () => { app.ui.closeSheet(); app.defects.show({ trade: '', show: 'todo' }); app.defects.open(); } }, none === 1 ? 'Show it' : 'Show them')) : null,
++      have.length ? h('div', { class: 'send-rows' }, have.map(x => tradeRow(x, paint))) : h('p', {}, 'No pin with a trade is waiting. Give pins a trade in their box, or tick several in Defects.'),
++      h('div', { class: 'seg wide', role: 'group', 'aria-label': 'Kind of file' }, KINDS.map(([id, name]) => h('button', { 'aria-pressed': String(o.kind === id), onclick: () => set('kind', id) }, name))),
++      o.kind === 'pdf' ? tick('send-sheets', o.sheets, 'Add the drawing, with the pins of that trade only', v => set('sheets', v)) : null,
++      o.kind !== 'xlsx' && app.markups.some(m => m.type !== 'pin' && !app.revu.isGhost(m)) ? tick('send-others', o.others, 'Show my other markups in the pictures', v => set('others', v)) : null,
++      o.kind === 'xlsx' ? h('p', { class: 'muted' }, 'Excel has no pictures in it.') : null,
++      h('p', { class: 'send-job' }, h('span', { class: job.address || job.number ? '' : 'muted' }, [job.address, job.number].filter(Boolean).join(', ') || 'No site or job number yet.'), h('button', { class: 'link', onclick: () => app.report.details(() => open([...chosen])) }, job.address || job.number ? 'Change' : 'Add')),
++      h('div', { class: 'row box-foot' }, go),
++    ].filter(Boolean);
++  }
++
++  function tradeRow({ t, c }, paint) {
++    const f = firmOf(t), id = `send-${t.replace(/\W+/g, '-')}`, box = h('input', { type: 'checkbox', id, checked: chosen.has(t), disabled: !c.todo.length && !c.fixed.length });
++    box.addEventListener('change', () => { if (box.checked) chosen.add(t); else chosen.delete(t); paint(); });
++    const say = [`${c.todo.length} to do`, c.late.length && `${c.late.length} overdue`, f.last && `last list ${dayText(dayOf(f.last.at), { year: false })}`, f.last && c.fresh.length && `${c.fresh.length} new since`].filter(Boolean).join(', ');
++    const who = [f.firm, f.contact].filter(Boolean).join(', ') || f.email || '';
++    const row = h('div', { class: 'send-row' },
++      h('label', { class: 'send-tick', for: id }, box, h('span', { class: 'send-what' }, h('b', {}, t), h('span', { class: 'muted' }, say))),
++      h('button', { class: 'btn slim send-firm', 'aria-label': `Who does ${t} here`, 'aria-expanded': String(editing === t), onclick: () => { editing = editing === t ? null : t; paint(); if (editing) { const i = document.getElementById('firm-firm'); if (i) i.focus(); } } }, who || 'Add firm'));
++    if (editing !== t) return row;
++    const fields = [['firm', 'Firm', 'organization', 'text'], ['contact', 'Contact', 'name', 'text'], ['email', 'Email', 'email', 'email'], ['phone', 'Phone', 'tel', 'tel']].map(([k, name, auto, type]) => {
++      const i = h('input', { type, id: `firm-${k}`, value: f[k] || '', autocomplete: auto });
++      i.addEventListener('change', () => { app.doc.trades = { ...app.doc.trades, [t]: { ...firmOf(t), [k]: i.value.trim() } }; app.saveSoon(); });
++      return h('div', { class: 'field' }, h('label', { for: `firm-${k}` }, name), i);
++    });
++    return h('div', { class: 'send-open' }, row, h('div', { class: 'send-fields' }, fields));
++  }
++
++  async function make(names) {
++    const doc = app.doc;
++    let lists = [], failed = [];
++    try {
++      // The words are to be on the screen before the work begins.
++      ({ lists, failed } = await buildLists(app, names, opts(), async words => { if (app.doc !== doc) return false; app.ui.busy(words); await new Promise(r => setTimeout(r)); return app.doc === doc; }));
++    } catch (e) { console.error(e); } finally { app.ui.busy(null); }
++    if (app.doc !== doc) return;
++    if (!lists.length) return app.ui.alert('No list was made', 'Something in this drawing got in the way. Try it without the drawing, or as Excel.');
++    ready(lists, failed);
++  }
++
++  const fileOf = l => new File([l.bytes], l.name, { type: l.mime });
++  const canShare = files => { try { return !!(navigator.canShare && navigator.canShare({ files })); } catch { return false; } };
++  /** Remembered with the drawing: what this trade has on its list now. Next time, what is new and what was fixed is measured from here. */
++  function handedOver(l) {
++    const f = firmOf(l.trade);
++    app.doc.trades = { ...app.doc.trades, [l.trade]: { ...f, last: { at: Date.now(), ids: l.ids } } };
++    app.saveSoon();
++  }
++
++  function ready(lists, failed) {
++    const box = h('div', { class: 'send' }), done = new Set(), pc = app.look.pc, all = lists.map(fileOf), many = lists.length > 1;
++    const share = async (files, which) => {
++      try { await navigator.share({ files }); which.forEach(l => { handedOver(l); done.add(l); }); paint(); }
++      catch (e) { if (e && e.name !== 'AbortError') toast('Sharing did not work. Save the file instead.'); }
++    };
++    const save = l => { app.ui.saveFile(l); handedOver(l); done.add(l); };
++    const folder = async () => {
++      let dir;
++      try { dir = await window.showDirectoryPicker({ id: 'lists', mode: 'readwrite', startIn: 'documents' }); } catch { return; }
++      try {
++        for (const l of lists) { const w = await (await dir.getFileHandle(l.name, { create: true })).createWritable(); await w.write(l.bytes); await w.close(); handedOver(l); done.add(l); }
++        toast(`${lists.length} files are in ${dir.name}`);
++      } catch (e) { console.error(e); toast('Not all could be saved there'); }
++      paint();
++    };
++    const saveAll = () => { lists.forEach((l, i) => setTimeout(() => save(l), i * 350)); setTimeout(paint, lists.length * 350); };
++    const mail = l => {
++      const m = mailText(l, { firm: firmOf(l.trade), job: app.doc.job, author: app.prefs.author, company: app.prefs.report.company });
++      const eml = { name: l.name.replace(/\.\w+$/, '.eml'), mime: 'message/rfc822', bytes: draftMail(m, l) };
++      app.ui.saveFile(eml);
++      handedOver(l); done.add(l); paint();
++      toast('Open the file that was saved: it is a mail with the list in it');
++    };
++    const act = (name, label, fn, first = false) => h('button', { class: `btn slim${first ? ' primary' : ''}`, html: `${icon(name, 18)}<span>${label}</span>`, onclick: fn });
++    function paint() {
++      box.replaceChildren(...[
++        failed.length ? h('p', { class: 'send-none' }, `No list was made for ${failed.join(', ')}.`) : null,
++        h('div', { class: 'send-rows' }, lists.map((l, i) => {
++          const f = firmOf(l.trade), can = canShare([all[i]]), big = l.bytes.length > BIG;
++          return h('div', { class: 'send-file' },
++            h('div', { class: 'send-what' }, h('b', {}, l.trade, done.has(l) ? h('span', { class: 'send-done', role: 'img', 'aria-label': 'Handed over', html: icon('check', 16) }) : null),
++              h('span', { class: 'muted' }, [`${l.n} to do`, sizeOf(l.bytes.length), [f.contact, f.email].filter(Boolean).join(', ')].filter(Boolean).join('  ·  ')),
++              big ? h('span', { class: 'late' }, 'Too large for most mail. Send a link, or make it without the drawing.') : null),
++            h('div', { class: 'row tight' }, can ? act('share', 'Share', () => share([all[i]], [l]), !pc) : null, act('download', 'Save', () => { save(l); paint(); }, !can && !pc),
++              pc ? act('mail', 'Mail', () => mail(l)) : f.email ? act('copy', 'Copy address', async () => { try { await navigator.clipboard.writeText(f.email); toast(`${f.email} copied`); } catch { toast(f.email); } }) : null));
++        })),
++        many ? h('div', { class: 'row' }, canShare(all) && !pc ? act('share', `Share all ${all.length} together`, () => share(all, lists)) : null,
++          window.showDirectoryPicker ? act('folder', 'Save all in a folder', folder, pc) : pc || !canShare(all) ? act('download', 'Save all', saveAll) : null) : null,
++        many && !pc ? h('p', { class: 'muted small' }, 'Shared together, all of them go to the same person.') : null,
++      ].filter(Boolean));
++    }
++    paint();
++    app.ui.openSheet(many ? `${lists.length} lists are ready` : 'The list is ready', box);
++  }
++
++  return { open, make, ready };
++}
+diff --git a/app/js/tools.js b/app/js/tools.js
+index a169f8b..0e62181 100644
+--- a/app/js/tools.js
++++ b/app/js/tools.js
+@@ -215,7 +215,7 @@ export function initTools(app) {
+       if (done.hit) app.toggleSelect(done.hit); else app.select(null);
+       return;
+     }
+-    const found = hereMarkups().filter(m => mostlyIn(app.shapesOf(m).bbox, (x, y) => inLoop(x, y, done.pts)));
++    const found = hereMarkups().filter(m => !app.defects.away(m) && mostlyIn(app.shapesOf(m).bbox, (x, y) => inLoop(x, y, done.pts)));
+     if (!found.length) return app.ui.toast('Nothing inside that loop');
+     app.selectMany([...app.picked(), ...found].map(m => m.id));
+   }
+@@ -269,7 +269,7 @@ export function initTools(app) {
+       if (!m) { g = { kind: 'none' }; app.kit.signaturePad(); return; }
+     } else if (tool === 'pin') {
+       const d = app.prefs.tools.pin;
+-      m = { id: newId(), made: madeNow(), page, type: 'pin', k, n: app.nextPin(), p, color: d.color, size: d.size ?? 1, opacity: d.opacity ?? 1, note: '', photo: null };
++      m = { id: newId(), made: madeNow(), page, type: 'pin', k, n: app.nextPin(), p, color: d.color, size: d.size ?? 1, opacity: d.opacity ?? 1, note: '', photo: null, ...app.defects.forNew() };
+     } else if (MARQUEE.has(tool)) {
+       m = { id: 'marquee', page, type: 'rect', k, color: '#2563eb', width: 1.5 / view().scale, opacity: 1, fill: '#2563eb', fillOpacity: 0.12, rect: { x: p.x, y: p.y, w: 0, h: 0 } };
+     } else {
+@@ -666,7 +666,7 @@ export function initTools(app) {
+         app.clearDraft();
+         const r = done.rect;
+         if (!r || Math.max(r.w, r.h) * view().scale < 8) break;
+-        const found = hereMarkups().filter(m => mostlyIn(app.shapesOf(m).bbox, (x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h));
++        const found = hereMarkups().filter(m => !app.defects.away(m) && mostlyIn(app.shapesOf(m).bbox, (x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h));
+         app.selectMany([...app.picked(), ...found].map(m => m.id));
+         break;
+       }
+diff --git a/app/js/trade-lists.js b/app/js/trade-lists.js
+new file mode 100644
+index 0000000..41830ae
+--- /dev/null
++++ b/app/js/trade-lists.js
+@@ -0,0 +1,294 @@
++// The list of one trade, as a PDF, a Word document or an Excel sheet: only its own defects, only its own pins on the drawing.
++//   buildLists(app, trades, { kind, sheets, others }, step) -> { lists: [{ trade, name, title, mime, bytes, ids, n }], failed: [trade] }
++//   buildList(app, trade, { kind, sheets, others }) -> the one list
++import { docx, xlsx, DOCX_MIME, XLSX_MIME } from './office.js';
++import { exportPdf, loadDoc, saveDoc } from './pdf-export.js';
++import { dropPages, liftLinks, tidy } from './pages.js';
++import { canvasBytes } from './assets.js';
++import { PIN_STATUS, statusOf, photosOf, pinColour } from './shapes.js';
++import { tradeOf, dueOf, dayOf, dayText, daysLate, isTodo, madeAt, walkOrder } from './trades.js';
++
++const firstLine = s => String(s || '').split('\n')[0];
++const restOf = s => String(s || '').split('\n').slice(1).join('\n').trim();
++const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
++const CROP = 320, PX = 820;                               // points of paper across in a picture of the place, and how many dots it gets
++const MOST = 15e6;                                        // dots in one canvas: an iPad draws nothing at all above 16.7 million
++
++/** What goes to a trade: what is still to do, and what of its last list has been fixed. `last` is { at, ids } of that list. */
++export function contentOf(markups, trade, last = null) {
++  const mine = markups.filter(m => m.type === 'pin' && tradeOf(m) === trade).sort(walkOrder), had = new Set((last && last.ids) || []);
++  const todo = mine.filter(isTodo);
++  return { mine, todo, fixed: mine.filter(m => !isTodo(m) && had.has(m.id)), late: todo.filter(m => daysLate(m)), rejected: todo.filter(m => statusOf(m) === 'rejected'), fresh: last ? todo.filter(m => !had.has(m.id)) : [] };
++}
++
++/** "7 to do: 2 overdue, 1 not accepted, 4 new since the list of 12 Dec 2026." */
++export function summaryOf(c, last) {
++  const more = [c.late.length && `${c.late.length} overdue`, c.rejected.length && `${c.rejected.length} not accepted`, c.fresh.length && `${c.fresh.length} new since the list of ${dayText(dayOf(last.at))}`].filter(Boolean);
++  return `${count(c.todo.length, 'defect')} to fix${more.length ? `: ${more.join(', ')}` : ''}.`;
++}
++
++const dueLine = m => { const n = daysLate(m), d = dueOf(m); return d ? `Due ${dayText(d, { week: true })}${n ? `, ${count(n, 'day')} overdue` : d === dayOf() ? ', today' : ''}` : ''; };
++const sheetWords = (app, m) => { const n = app.sheets.nameOf(m.page); return /^(page|sheet)\b/i.test(n) ? n : `Sheet ${n}`; };
++const statusWords = m => (statusOf(m) === 'rejected' ? `Looked at again${m.statusAt ? ` on ${dayText(dayOf(m.statusAt))}` : ''}: not accepted` : '');
++
++/**
++ * A list for each of these trades: `{ lists, failed }`. `step(words)` before each part of the work; it gives false when the drawing
++ * has been put away. The slow part of a dense drawing is drawing a sheet at all, not how much of it: so each sheet is drawn once
++ * for all the trades, and the pictures are cut out of it.
++ */
++export async function buildLists(app, trades, { kind = 'pdf', sheets = true, others = false } = {}, step = async () => true) {
++  const jobs = trades.map(trade => { const firm = (app.doc.trades || {})[trade] || {}, last = firm.last || null; return { trade, firm, last, c: contentOf(app.markups, trade, last) }; });
++  const lists = [], failed = [];
++  if (kind !== 'xlsx') {
++    if (!await step(trades.length > 1 ? 'Drawing the sheets' : `Making the list for ${trades[0]}`)) return { lists, failed };
++    await pictures(app, jobs, { others, whole: kind === 'docx' }, step);
++  }
++  for (const [i, j] of jobs.entries()) {
++    if (trades.length > 1 && !await step(`${j.trade}: list ${i + 1} of ${trades.length}`)) break;
++    try { lists.push(await oneList(app, j, { kind, sheets, others })); } catch (e) { console.error(e); failed.push(j.trade); }
++  }
++  return { lists, failed };
++}
++export const buildList = async (app, trade, opts) => (await buildLists(app, [trade], opts)).lists[0];
++
++async function oneList(app, { trade, firm, last, c, pics, whole, own }, { kind, sheets }) {
++  const today = dayOf(), r = app.prefs.report, job = app.doc.job, drawing = app.doc.name.replace(/\.pdf$/i, '');
++  const title = `${trade} defects`;
++  const head = [['Site', job.address], ['Job', job.number], ['Drawing', drawing], ['For', [firm.firm, firm.contact].filter(Boolean).join(', ')], ['From', [app.prefs.author, r.company].filter(Boolean).join(', ')], ['Date', dayText(today)]].filter(([, v]) => v);
++  const name = fileName([job.number, title, dayText(today)].filter(Boolean).join(' '), drawing, kind);
++  const base = { trade, name, title, ids: c.todo.map(m => m.id), n: c.todo.length };
++  if (kind === 'xlsx') return { ...base, mime: XLSX_MIME, bytes: excel(app, c, { title, trade, today }) };
++  const used = [...new Set(c.todo.map(m => m.page))].sort((a, b) => a - b);
++  await app.assets.load(c.todo.flatMap(photosOf));
++  for (const m of c.todo) for (const id of photosOf(m)) { const a = app.assets.get(id); if (a) pics.get(m.id).push(await smaller(a)); }
++  const logo = r.logo ? { bytes: dataUrlBytes(r.logo), mime: 'image/png', w: r.logoW, h: r.logoH } : null;
++  const o = { app, c, last, title, head, pics, whole, logo, used, today };
++  if (kind === 'docx') return { ...base, mime: DOCX_MIME, bytes: word(o) };
++  o.flat = sheets && used.length ? await app.buildPdf({ flatten: true, photoPages: false, markups: own }) : null;
++  return { ...base, mime: 'application/pdf', bytes: await pdfList(o) };
++}
++
++/** Trade and date first, so that files of several drawings stand in order; the drawing after them. Without what a file name cannot have. */
++function fileName(first, drawing, ext) {
++  const clean = s => s.replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim();
++  return `${clean(first)} - ${clean(drawing).slice(0, 70).trim()}.${ext}`;
++}
++function dataUrlBytes(url) { return Uint8Array.from(atob(url.split(',')[1]), ch => ch.charCodeAt(0)); }
++
++// ---- pictures --------------------------------------------------------------------------------------
++async function jpegOf(canvas, q) {
++  const { width: w, height } = canvas;
++  try { return { bytes: await canvasBytes(canvas, 'image/jpeg', q), mime: 'image/jpeg', w, h: height }; } finally { canvas.width = canvas.height = 0; }
++}
++/**
++ * The picture of each place, and with `whole` of each sheet: into `pics` (pin -> [picture]) and `whole` of each job. The drawing lies
++ * under it, drawn once for everybody; the pins of a trade are on clear pages of the same size, so that nobody sees the pins of others.
++ * What came with the file is part of the drawing; the other markups only go along when asked for, or in one group with a pin.
++ */
++async function pictures(app, jobs, { others, whole }, step) {
++  const { PDFLib } = app, isGhost = m => app.revu.isGhost(m), under = app.markups.filter(m => m.type !== 'pin' && (others || isGhost(m))), below = new Set(under), open = [];
++  const pages = [...new Set(jobs.flatMap(j => j.c.todo.map(m => m.page)))].sort((a, b) => a - b), info = new Map();
++  for (const p of pages) info.set(p, await app.viewer.pageInfo(p));
++  for (const j of jobs) {
++    const ids = new Set(j.c.todo.map(m => m.id)), groups = new Set(j.c.todo.map(m => m.group).filter(Boolean));
++    j.pics = new Map(); j.whole = [];
++    j.over = app.markups.filter(m => ids.has(m.id) || (m.type !== 'pin' && groups.has(m.group) && !below.has(m)));
++    const over = new Set(j.over);
++    j.own = app.markups.filter(m => over.has(m) || below.has(m));
++  }
++  if (!pages.length) return;
++  const load = async bytes => { const pdf = await app.loadPdfjs(bytes); open.push(pdf); return pdf; };
++  try {
++    const drawing = await load(await app.buildPdf({ flatten: true, photoPages: false, markups: under }));
++    for (const j of jobs) if (j.c.todo.length) {
++      const doc = await PDFLib.PDFDocument.create(), at = j.at = new Map();
++      for (const p of new Set(j.c.todo.map(m => m.page))) { at.set(p, at.size); doc.addPage([info.get(p).w, info.get(p).h]); }
++      await app.assets.load(app.assets.idsOf(j.over));
++      const marks = j.over.filter(m => at.has(m.page)).map(({ oc, ...m }) => ({ ...m, page: at.get(m.page) }));
++      j.clear = await load(await exportPdf(PDFLib, await doc.save(), marks, { font: app.font, author: '', assets: app.assets, flatten: true, photoPages: false }));
++    }
++    for (const [i, p] of pages.entries()) {
++      if (pages.length > 1 && !await step(`Drawing the sheets: ${i + 1} of ${pages.length}`)) return;
++      const { w, h, k } = info.get(p), s = Math.min(PX / Math.min(w, CROP * k), Math.sqrt(MOST / (w * h)));
++      const sheet = await app.viewer.renderRegion(p, { x: 0, y: 0, w, h }, s, { background: '#ffffff', source: drawing, keep: false });
++      /** A part of the sheet with the pins of one trade over it. */
++      const cut = async (j, r, px, q) => {
++        const canvas = document.createElement('canvas'), g = canvas.getContext('2d');
++        canvas.width = Math.round(r.w * px); canvas.height = Math.round(r.h * px);
++        g.fillStyle = '#ffffff'; g.fillRect(0, 0, canvas.width, canvas.height); g.imageSmoothingQuality = 'high';
++        g.drawImage(sheet, r.x * s, r.y * s, r.w * s, r.h * s, 0, 0, canvas.width, canvas.height);
++        const pins = await app.viewer.renderRegion(j.at.get(p), r, px, { source: j.clear, keep: true });
++        g.drawImage(pins, 0, 0); pins.width = pins.height = 0;
++        return jpegOf(canvas, q);
++      };
++      const cw = Math.min(w, CROP * k), ch = Math.min(h, cw * 0.62), into = (v, most) => Math.max(0, Math.min(most, v));
++      for (const j of jobs) {
++        for (const m of j.c.todo) if (m.page === p) j.pics.set(m.id, [await cut(j, { x: into(m.p.x - cw / 2, w - cw), y: into(m.p.y - ch / 2, h - ch), w: cw, h: ch }, s, 0.82)]);
++        if (whole && j.at && j.at.has(p)) j.whole.push({ page: p, img: await cut(j, { x: 0, y: 0, w, h }, Math.min(s, 2200 / Math.max(w, h)), 0.85) });
++      }
++      sheet.width = sheet.height = 0;
++    }
++  } finally { for (const pdf of open) app.closePdf(pdf); }
++}
++/** A photo as large as it is ever looked at in a list: a phone's own size makes a mail too large to send. */
++async function smaller(a, most = 1280) {
++  const s = most / Math.max(a.w, a.h);
++  if (s >= 1) return a;
++  const bmp = await createImageBitmap(new Blob([a.bytes], { type: a.mime })), canvas = document.createElement('canvas');
++  canvas.width = Math.round(a.w * s); canvas.height = Math.round(a.h * s);
++  const g = canvas.getContext('2d');
++  g.fillStyle = '#ffffff'; g.fillRect(0, 0, canvas.width, canvas.height);
++  g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, canvas.width, canvas.height);
++  bmp.close();
++  return jpegOf(canvas, 0.8);
++}
++
++// ---- Excel --------------------------------------------------------------------------------------------
++function excel(app, c, { title, today }) {
++  const row = m => [m.n, app.sheets.nameOf(m.page), m.note || '', PIN_STATUS[statusOf(m)].label, dueOf(m) ? { day: dueOf(m) } : '', daysLate(m, today) || '', madeAt(m) ? { day: dayOf(madeAt(m)) } : '', photosOf(m).length || '', !isTodo(m) && m.statusAt ? { day: dayOf(m.statusAt) } : '', ''];
++  return xlsx([{ name: title, filter: true, widths: [6, 30, 60, 14, 13, 13, 13, 8, 13, 22], rows: [['No.', 'Sheet', 'Defect', 'Status', 'Due', 'Days overdue', 'Found', 'Photos', 'Fixed on', 'By'], ...[...c.todo, ...c.fixed].map(row)] }]);
++}
++
++// ---- Word -----------------------------------------------------------------------------------------------
++function word({ app, c, last, title, head, pics, whole, logo }) {
++  const wide = 17, photos = m => { const list = pics.get(m.id).slice(1); return list.length ? { imgs: list, width: list.length > 1 ? 3.3 : 5.2 } : null; }, cell = m => [
++    { p: firstLine(m.note) || 'No note', bold: true }, restOf(m.note) ? { p: restOf(m.note) } : null,
++    { p: sheetWords(app, m), muted: true }, c.fresh.includes(m) ? { p: 'New on this list' } : null, dueLine(m) ? { p: dueLine(m), bold: daysLate(m) > 0, red: daysLate(m) > 0 } : null, statusWords(m) ? { p: statusWords(m), red: true } : null,
++    photos(m),
++  ].filter(Boolean);
++  const blocks = [
++    ...(logo ? [{ img: logo, width: Math.min(5, (1.8 * logo.w) / logo.h) }] : []),
++    { h: title, level: 0 }, { table: head.map(([k, v]) => [{ p: k, muted: true }, v]), widths: [3, wide - 3] }, { p: summaryOf(c, last), bold: true },
++    { table: [['No.', 'Where', 'What'], ...c.todo.map(m => [{ p: String(m.n), bold: true, size: 13 }, { img: pics.get(m.id)[0], width: 7.6 }, cell(m)])], header: true, whole: true, widths: [1.4, 8.1, wide - 9.5] },
++    ...(c.fixed.length ? [{ h: 'Fixed since the last list', level: 1 }, { table: [['No.', 'What', 'Sheet', 'Fixed'], ...c.fixed.map(m => [String(m.n), firstLine(m.note) || 'No note', app.sheets.nameOf(m.page), m.statusAt ? dayText(dayOf(m.statusAt)) : ''])], header: true, widths: [1.4, 9, 4, 3] }] : []),
++    { table: [[{ p: 'All fixed. Name', muted: true }, '', { p: 'Signed', muted: true }, '', { p: 'Date', muted: true }, '']], widths: [3.2, 4.6, 1.7, 3.6, 1.4, 2.5] },
++    ...whole.flatMap(w => [{ pageBreak: true }, { h: app.sheets.nameOf(w.page), level: 1 }, { img: w.img, width: w.img.w >= w.img.h ? wide : Math.min(wide, (22 * w.img.w) / w.img.h) }]),
++  ];
++  return docx(blocks, { title, author: app.prefs.author || 'Redline' });
++}
++
++// ---- PDF ---------------------------------------------------------------------------------------------------
++async function pdfList({ app, c, last, title, head, pics, logo, used, flat, today }) {
++  const { PDFLib, font } = app, { PDFName: { of: N } } = PDFLib;
++  // The sheets as they are, layers and all, with everything taken out that nobody asked for; the list goes in front of them.
++  const pdf = flat ? await loadDoc(PDFLib, flat) : await PDFLib.PDFDocument.create();
++  const sheetOf = new Map();
++  if (flat) {
++    const all = pdf.getPages();
++    used.forEach(p => sheetOf.set(p, all[p]));
++    liftLinks(PDFLib, pdf)(all, used);
++    dropPages(PDFLib, pdf, all.map((_, i) => i).filter(i => !used.includes(i)));
++    for (const k of ['Names', 'Dests', 'Outlines', 'PageLabels', 'OpenAction', 'AA', 'PageMode', 'Collection', 'BSIAnnotColumns', 'RedlineScale']) pdf.catalog.delete(N(k));
++  }
++  const reg = await pdf.embedFont(PDFLib.StandardFonts.Helvetica), bold = await pdf.embedFont(PDFLib.StandardFonts.HelveticaBold);
++  const W = 595.28, H = 841.89, M = 42, FOOT = 46, rgb = PDFLib.rgb, ink = rgb(0.08, 0.09, 0.11), grey = rgb(0.36, 0.4, 0.45), line = rgb(0.8, 0.82, 0.85), red = rgb(0.7, 0.12, 0.09);
++  const pages = [];
++  let page = null, y = 0;
++  // Upright, whatever the drawing hands down to every page in it: 7 of 330 real ones turn them.
++  const turn = () => { page = pdf.insertPage(pages.length, [W, H]); page.setRotation(PDFLib.degrees(0)); page.setCropBox(0, 0, W, H); pages.push(page); y = H - M; };
++  const room = need => { if (y - need < FOOT) turn(); };
++  const wrap = (f, text, size, width) => {
++    const out = [];
++    for (const para of font.clean(String(text ?? '')).split('\n')) {
++      let cur = '';
++      for (let wd of para.split(' ')) {
++        // One word wider than the column (a web address, a part number): cut where it has to be.
++        while (f.widthOfTextAtSize(wd, size) > width) { if (cur) { out.push(cur); cur = ''; } let n = wd.length - 1; while (n > 1 && f.widthOfTextAtSize(wd.slice(0, n), size) > width) n--; out.push(wd.slice(0, n)); wd = wd.slice(n); }
++        const cand = cur ? `${cur} ${wd}` : wd;
++        if (f.widthOfTextAtSize(cand, size) <= width || !cur) cur = cand; else { out.push(cur); cur = wd; }
++      }
++      out.push(cur);
++    }
++    return out;
++  };
++  /** Lines of text from `top` down; gives where they end. */
++  const write = (lines, x, top, size, f, color) => { for (const ln of lines) { top -= size * 1.28; if (ln) page.drawText(ln, { x, y: top + size * 0.25, size, font: f, color }); } return top; };
++  const cache = new Map();
++  const embed = async im => { if (!cache.has(im)) cache.set(im, await (im.mime === 'image/png' ? pdf.embedPng(im.bytes) : pdf.embedJpg(im.bytes))); return cache.get(im); };
++  const link = (from, rect, dest) => {
++    const ref = pdf.context.register(pdf.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: rect, Border: [0, 0, 0], F: 4, Dest: dest }));
++    from.node.addAnnot(ref);
++  };
++
++  // The top of the first page.
++  turn();
++  let right = W - M;
++  if (logo) { const s = Math.min(46 / logo.h, 150 / logo.w); right -= logo.w * s + 14; page.drawImage(await embed(logo), { x: W - M - logo.w * s, y: H - M - logo.h * s, width: logo.w * s, height: logo.h * s }); }
++  y = write(wrap(bold, title, 22, right - M), M, y + 4, 22, bold, ink) - 6;
++  if (logo) y = Math.min(y, H - M - 52);
++  for (const [k, v] of head) { const lines = wrap(reg, v, 10.5, W - 2 * M - 60); write([k], M, y, 10.5, reg, grey); y = write(lines, M + 60, y, 10.5, reg, ink); }
++  y -= 8;
++  y = write(wrap(bold, summaryOf(c, last), 11.5, W - 2 * M), M, y, 11.5, bold, ink) - 4;
++  if (flat) y = write(wrap(reg, `The ${used.length === 1 ? 'sheet is' : `${used.length} sheets are`} behind this list, with these pins only. Each picture is a link to its place on the sheet.`, 9.5, W - 2 * M), M, y, 9.5, reg, grey) - 4;
++  y -= 4;
++
++  const LW = 232, GAP = 14, RX = M + LW + GAP, RW = W - M - RX, half = (RW - 8) / 2;
++  const shown = (im, w, most) => { const s = Math.min(w / im.w, most / im.h); return { w: im.w * s, h: im.h * s }; };
++  for (const m of c.todo) {
++    const [crop, ...photos] = pics.get(m.id), cs = shown(crop, LW, 180), late = daysLate(m, today);
++    const noteLines = wrap(bold, firstLine(m.note) || 'No note', 11.5, RW - 24), rest = restOf(m.note) ? wrap(reg, restOf(m.note), 10, RW) : [];
++    const facts = [[sheetWords(app, m), grey, reg], [c.fresh.includes(m) ? 'New on this list' : '', ink, reg], [dueLine(m), late ? red : ink, late ? bold : reg], [statusWords(m), red, reg]].filter(f => f[0]).map(([t, col, f]) => [wrap(f, t, 9.5, RW), col, f]);
++    const rows = [];
++    for (let i = 0; i < photos.length; i += 2) rows.push(photos.slice(i, i + 2).map(p => [p, shown(p, half, 108)]));
++    const textH = Math.max(20, noteLines.length * 11.5 * 1.28) + rest.length * 12.8 + facts.reduce((t, f) => t + f[0].length * 9.5 * 1.28, 0) + 8;
++    const first = rows[0] ? Math.max(...rows[0].map(p => p[1].h)) : 0, need = Math.min(340, Math.max(cs.h, textH + first) + 9);        // one with a very long note begins where there is room and goes on over the page
++    room(need);
++    page.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 0.6, color: line });
++    y -= 9;
++    const top = y, on = page, col = rgbOf(PDFLib, pinColour(m));
++    page.drawImage(await embed(crop), { x: M, y: top - cs.h, width: cs.w, height: cs.h });
++    page.drawRectangle({ x: M, y: top - cs.h, width: cs.w, height: cs.h, borderColor: line, borderWidth: 0.6 });
++    const no = String(m.n), ns = no.length > 2 ? 8 : 10;
++    page.drawCircle({ x: RX + 9, y: top - 8.5, size: 9, color: col });
++    page.drawText(no, { x: RX + 9 - bold.widthOfTextAtSize(no, ns) / 2, y: top - 8.5 - ns * 0.35, size: ns, font: bold, color: rgb(1, 1, 1) });
++    let low = top - cs.h;
++    const over = () => { turn(); low = y; return write([`${no}, continued`], RX, y, 9.5, bold, grey) - 4; };
++    let ry = Math.min(write(noteLines, RX + 24, top, 11.5, bold, ink), top - 20);
++    for (const [t, size, f, cl] of [[rest, 10, reg, ink], ...facts.map(([t, cl, f]) => [t, 9.5, f, cl])]) for (const ln of t) { if (ry - size * 1.28 < FOOT) ry = over(); ry = write([ln], RX, ry, size, f, cl); }
++    ry -= 6;
++    for (const row of rows) {
++      const rh = Math.max(...row.map(p => p[1].h));
++      if (ry - rh < FOOT) ry = over();
++      let px = RX;
++      for (const [im, s] of row) { page.drawImage(await embed(im), { x: px, y: ry - s.h, width: s.w, height: s.h }); px += s.w + 8; }
++      ry -= rh + 8;
++    }
++    if (sheetOf.has(m.page)) {
++      const info = await app.viewer.pageInfo(m.page), sheet = sheetOf.get(m.page), at = toPdf(info.matrix, m.p.x, m.p.y), z = 260 * info.k, rr = 10 * info.k * (m.size || 1);
++      link(on, [M, top - cs.h, M + cs.w, top], [sheet.ref, N('FitR'), at.x - z, at.y - z * 0.7, at.x + z, at.y + z * 0.7]);
++      link(sheet, [at.x - rr, at.y - rr, at.x + rr, at.y + rr], [on.ref, N('XYZ'), 0, Math.min(H, top + 20), 0]);
++    }
++    y = Math.min(low, ry) - 11;
++  }
++
++  if (c.fixed.length) {
++    room(60);
++    page.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 0.6, color: line });
++    y = write([`Fixed since the list of ${dayText(dayOf(last.at))}`], M, y - 10, 12, bold, ink) - 4;
++    for (const m of c.fixed) {
++      const lines = wrap(reg, firstLine(m.note) || 'No note', 10, 300);
++      room(lines.length * 13 + 4);
++      write([String(m.n)], M, y, 10, bold, ink); write(wrap(reg, app.sheets.nameOf(m.page), 10, 95).slice(0, 1), W - M - 170, y, 10, reg, grey);
++      write([m.statusAt ? dayText(dayOf(m.statusAt)) : ''], W - M - 66, y, 10, reg, grey);
++      y = write(lines, M + 28, y, 10, reg, ink) - 3;
++    }
++  }
++  // At the foot: signed off as a whole. One line for each defect only filled the page with lines.
++  room(46);
++  y -= 26;
++  let sx = M;
++  for (const [t, w] of [['All fixed. Name', 170], ['Signed', 130], ['Date', 90]]) { page.drawText(t, { x: sx, y, size: 9.5, font: reg, color: grey }); const tw = reg.widthOfTextAtSize(t, 9.5) + 6; page.drawLine({ start: { x: sx + tw, y: y - 2 }, end: { x: sx + w - 10, y: y - 2 }, thickness: 0.6, color: grey }); sx += w; }
++
++  const foot = [title, app.doc.job.address || app.doc.job.number, dayText(today)].filter(Boolean).join('  ·  ');
++  pages.forEach((p, i) => {
++    const n = `${i + 1} of ${pages.length}`;
++    p.drawText(wrap(reg, foot, 8.5, W - 2 * M - 60)[0], { x: M, y: 26, size: 8.5, font: reg, color: grey });
++    p.drawText(n, { x: W - M - reg.widthOfTextAtSize(n, 8.5), y: 26, size: 8.5, font: reg, color: grey });
++  });
++  pdf.setTitle(title); pdf.setCreationDate(new Date()); pdf.setModificationDate(new Date()); pdf.setSubject(''); pdf.setKeywords([]);
++  pdf.setAuthor(app.prefs.author || app.prefs.report.company || 'Redline');
++  if (flat) tidy(PDFLib, pdf);
++  return saveDoc(pdf);
++}
++const toPdf = ([a, b, c, d, e, f], x, y) => ({ x: a * x + c * y + e, y: b * x + d * y + f });
++function rgbOf(PDFLib, hex) { const n = parseInt(hex.slice(1), 16); return PDFLib.rgb((n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); }
+diff --git a/app/js/trades.js b/app/js/trades.js
+new file mode 100644
+index 0000000..366ef4b
+--- /dev/null
++++ b/app/js/trades.js
+@@ -0,0 +1,139 @@
++// Pins as defects: whose they are (trade), when they are due, and what has become of them since the last visit.
++// No DOM in here: the screen, the lists that go out and the saved PDF all ask the same functions.
++//
++// A trade is kept by its name, and a date as "2026-12-31": that is what goes into the file, so a list made on another device,
++// or Revu, says the same thing without knowing this one's settings.
++import { PIN_STATUS, statusOf } from './shapes.js';
++
++/** What the list of trades starts with. The person's own list is prefs.trades. */
++export const TRADES = ['Electrical', 'Communications', 'Security', 'Fire', 'Mechanical', 'Hydraulic', 'Lift', 'Builder', 'Ceilings', 'Painter'];
++export const NO_TRADE = '';
++/** Chips for "due in ... days". Anything else is picked from the calendar. */
++export const DUE_DAYS = [3, 7, 14];
++
++const DAY = /^(\d{4})-(\d\d)-(\d\d)$/;
++const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
++const WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
++const two = n => String(n).padStart(2, '0');
++
++export const cleanTrade = s => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
++
++// ---- dates: days on the calendar, never moments, so no time zone can move them ----------------
++/** The calendar day of a moment, here. */
++export const dayOf = (at = Date.now()) => { const d = new Date(at); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
++const partsOf = key => { const t = DAY.exec(key || ''); return t ? [Number(t[1]), Number(t[2]), Number(t[3])] : null; };
++const utc = key => { const p = partsOf(key); return p ? Date.UTC(p[0], p[1] - 1, p[2]) : NaN; };
++const keyOf = ms => new Date(ms).toISOString().slice(0, 10);
++export const isDay = key => { const t = utc(key); return Number.isFinite(t) && keyOf(t) === key; };
++export const addDays = (key, n) => keyOf(utc(key) + n * 864e5);
++export const daysBetween = (from, to) => Math.round((utc(to) - utc(from)) / 864e5);
++/** "31 Dec 2026", the same on every device: Redline compares these words when a file comes back from Revu. */
++export const dayText = (key, { week = false, year = true } = {}) => {
++  const p = partsOf(key);
++  return p ? `${week ? `${WEEK[new Date(utc(key)).getUTCDay()]} ` : ''}${p[2]} ${MONTHS[p[1] - 1]}${year ? ` ${p[0]}` : ''}` : '';
++};
++/** A date somebody typed in Revu: 2026-12-31, 31/12/2026 (day first, as here) or 31 Dec 2026. '' if it is none. */
++export function readDay(s) {
++  const text = String(s || '').trim();
++  let t = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(text), key = '';
++  if (t) key = `${t[1]}-${two(t[2])}-${two(t[3])}`;
++  else if ((t = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d\d)$/.exec(text))) key = `${t[3].length === 2 ? `20${t[3]}` : t[3]}-${two(t[2])}-${two(t[1])}`;
++  else if ((t = /^(\d{1,2})\s+([a-z]{3})[a-z]*\.?,?\s+(\d{4})$/i.exec(text))) key = `${t[3]}-${two(MONTHS.findIndex(m => m.toLowerCase() === t[2].toLowerCase()) + 1)}-${two(t[1])}`;
++  return isDay(key) ? key : '';
++}
++
++// ---- one pin ---------------------------------------------------------------------------------
++const isPin = m => m.type === 'pin';
++export const tradeOf = m => (isPin(m) && typeof m.trade === 'string' ? cleanTrade(m.trade) : NO_TRADE);
++export const dueOf = m => (isPin(m) && isDay(m.due) ? m.due : '');
++/** Still to be done: open, or done and not accepted. */
++export const isTodo = m => isPin(m) && statusOf(m) !== 'fixed';
++/** How many days it is late; 0 on the day itself, before it, and once it is fixed. */
++export const daysLate = (m, today = dayOf()) => (isTodo(m) && dueOf(m) ? Math.max(0, daysBetween(dueOf(m), today)) : 0);
++/** Does anything on this drawing have a trade or a date? If not, everything looks and is written as before there were any. */
++export const anyTrades = list => list.some(m => tradeOf(m) || dueOf(m));
++
++/** The line under a pin's note in the file and in lists: "Electrical, due 31 Dec 2026". '' for a pin with neither. */
++export function tradeLine(m) {
++  const t = tradeOf(m), d = dueOf(m) && `due ${dayText(dueOf(m))}`;
++  return t ? [t, d].filter(Boolean).join(', ') : d ? d.replace('d', 'D') : '';
++}
++
++/** The date a new pin gets: `due` is what the Pin tool remembers, { days } or { on }. A day that has gone by is none. */
++export function dueFrom(due, today = dayOf()) {
++  if (!due) return '';
++  if (due.days > 0) return addDays(today, due.days);
++  return isDay(due.on) && due.on >= today ? due.on : '';
++}
++/** What the Pin tool remembers of a date that was chosen: so many days ahead if it was one of the chips, else the date itself. */
++export const dueRule = (key, days = 0) => (days ? { days } : key ? { on: key } : null);
++
++// ---- what became of it --------------------------------------------------------------------------
++/** Every change of status with when it was, oldest first: [[ms, status], ...]. Pins from before this was kept have only the last one. */
++function changesOf(m) {
++  const list = (Array.isArray(m.hist) ? m.hist : []).filter(x => Array.isArray(x) && x[0] > 0 && PIN_STATUS[x[1]]);
++  const last = list[list.length - 1], at = Number(m.statusAt) || 0;
++  // Changed on a device with an older Redline, which only keeps the last one.
++  return at && (!last || at > last[0]) ? [...list, [at, statusOf(m)]] : list;
++}
++/** Give a pin another status. The one way to do it: the date goes with it, and what it was before stays known. */
++export function setPinStatus(m, status, at = Date.now()) {
++  if (!PIN_STATUS[status]) return;
++  const list = changesOf(m);
++  list.push([at, status]);
++  m.status = status; m.statusAt = at;
++  if (list.length > 1) m.hist = list.slice(-20);          // one alone is what statusAt says
++}
++/** When it was put on the drawing, in ms; 0 where that was not kept. */
++export function madeAt(m) {
++  const t = /^D:(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)(?:([+-])(\d\d)'(\d\d))?/.exec(m.made || '');
++  if (!t) return 0;
++  const off = t[7] ? (t[7] === '-' ? -1 : 1) * (Number(t[8]) * 60 + Number(t[9])) : 0;
++  return Date.UTC(t[1], t[2] - 1, t[3], t[4], t[5], t[6]) - off * 6e4;
++}
++/** Its status at the end of a day, or null if it was not there yet. */
++export function statusOn(m, day) {
++  if (madeAt(m) && dayOf(madeAt(m)) > day) return null;
++  let now = 'open';
++  for (const [at, s] of changesOf(m)) if (dayOf(at) <= day) now = s;
++  return now;
++}
++/** The days on which somebody was on site: pins were made or given a status. Newest first. */
++export function visitDays(pins) {
++  const days = new Set();
++  for (const m of pins) { if (madeAt(m)) days.add(dayOf(madeAt(m))); for (const [at] of changesOf(m)) days.add(dayOf(at)); }
++  return [...days].sort().reverse();
++}
++/** The last visit before today, as a day; '' on a first visit. */
++export const lastVisit = (pins, today = dayOf()) => visitDays(pins).find(d => d < today) || '';
++
++// ---- picking out -----------------------------------------------------------------------------------
++/** What can be asked for, in the order of the menu. `since` is the day of the last visit; without one the last three mean nothing. */
++export const SHOW = {
++  all: { name: 'All pins', is: () => true },
++  todo: { name: 'To do', is: isTodo },
++  open: { name: 'Open', is: m => statusOf(m) === 'open' },
++  rejected: { name: 'Not accepted', is: m => statusOf(m) === 'rejected' },
++  late: { name: 'Overdue', is: (m, o) => daysLate(m, o.today) > 0 },
++  fixed: { name: 'Fixed', is: m => statusOf(m) === 'fixed' },
++  was: { name: 'To do last time', since: true, is: (m, o) => { const s = statusOn(m, o.since); return s !== null && s !== 'fixed'; } },
++  closed: { name: 'Fixed since', since: true, is: (m, o) => statusOf(m) === 'fixed' && !['fixed', null].includes(statusOn(m, o.since)) },
++  fresh: { name: 'New since', since: true, is: (m, o) => statusOn(m, o.since) === null },
++};
++/** The pins that `want` lets through: { trade: null for all | name | '' for those without, show: a key of SHOW, since }. */
++export const passes = (m, want, today = dayOf()) => isPin(m) && (want.trade == null || tradeOf(m) === want.trade)
++  && (SHOW[want.show] || SHOW.all).is(m, { today, since: want.since });
++
++/** How things stand for these pins. */
++export function tally(pins, { today = dayOf(), since = '' } = {}) {
++  const n = k => pins.filter(m => SHOW[k].is(m, { today, since })).length;
++  return { all: pins.length, todo: n('todo'), open: n('open'), rejected: n('rejected'), late: n('late'), fixed: n('fixed'), ...(since ? { was: n('was'), closed: n('closed'), fresh: n('fresh') } : { was: 0, closed: 0, fresh: 0 }) };
++}
++/** The trades to offer: the person's list, then those on the drawing that are not in it. */
++export function tradesFor(own, pins = []) {
++  const out = [...new Set((Array.isArray(own) ? own : TRADES).map(cleanTrade).filter(Boolean))], has = new Set(out.map(t => t.toLowerCase()));
++  for (const t of [...new Set(pins.map(tradeOf).filter(Boolean))].sort()) if (!has.has(t.toLowerCase())) { out.push(t); has.add(t.toLowerCase()); }
++  return out;
++}
++/** Sheet by sheet, then by number: the order one walks them in. */
++export const walkOrder = (a, b) => a.page - b.page || a.n - b.n;
+diff --git a/app/js/ui.js b/app/js/ui.js
+index 41965ee..5d0cb8f 100644
+--- a/app/js/ui.js
++++ b/app/js/ui.js
+@@ -85,7 +85,7 @@ export function initUI(app) {
+   // #sheet shows one of two things. A box stands in the middle over a veil and waits for an answer. A panel (Sheets, Layers,
+   // Symbols ...) stands beside the drawing where there is room and stays there while one works; where there is none, it is a
+   // box like any other. A box that opens while a panel is docked makes the panel wait in #waiting, and gives it back.
+-  const PANELS = ['files', 'sheets', 'layers', 'symbols', 'props', 'measure', 'find'];
++  const PANELS = ['files', 'sheets', 'layers', 'symbols', 'props', 'defects', 'measure', 'find'];
+   const panels = new Map();
+   let shown = null;           // what is in #sheet: { card, panel, docked, onClose }
+   let waiting = null;         // the docked panel under an open box, with where it was scrolled to
+diff --git a/tests/defects-set.js b/tests/defects-set.js
+new file mode 100644
+index 0000000..78f6919
+--- /dev/null
++++ b/tests/defects-set.js
+@@ -0,0 +1,82 @@
++// Thirty made-up defects of six trades for tests/defects.pdf, as two visits left them. Runs in the page:
++//   const { put } = await import('/tests/defects-set.js'); await put(app);
++const M = 72 / 25.4 * 10, X0 = 170, Y0 = 520, H = 1684;                // see make-defects.mjs
++// trade, sheet, metres from the corner of the building, what is wrong, due in days, found days ago, photos, [[days ago, status]]
++const SET = [
++  ['Electrical', 0, 3, 31, 'Downlight not working\nChecked at the switch, there is power. Probably the driver.', 7, 13, 1],
++  ['Electrical', 0, 18.5, 24, 'Power outlet behind the desk is loose', -3, 13, 2],
++  ['Electrical', 0, 31, 9.5, 'Distribution board has no circuit schedule\nThe door is to have a typed schedule, not a hand-written one.', -3, 13, 1, [[6, 'fixed'], [6.0, 'rejected']]],
++  ['Electrical', 0, 34, 5, 'Cable tray earth bond missing at the joint', 0, 13, 1],
++  ['Electrical', 0, 46, 27, 'Kitchen isolator is not labelled', 7, 13, 0, [[6, 'fixed']]],
++  ['Electrical', 1, 8, 29, 'Two light fittings are out of line with the ceiling grid', 7, 6, 1],
++  ['Electrical', 1, 25, 23, 'Floor box lid does not close', 14, 6, 0],
++  ['Electrical', 1, 56, 6, 'Isolator for the exhaust fan is out of reach', 7, 0, 3],
++  ['Fire', 0, 21, 17.5, 'Exit sign missing above the stair door', -3, 13, 1],
++  ['Fire', 0, 45, 17, 'Smoke detector still has its dust cap on', 0, 13, 1, [[0, 'fixed']]],
++  ['Fire', 0, 24, 12, 'Penetration in the comms room wall is not sealed\nThree cables, about 60 mm, on the corridor side.', -3, 13, 2, [[6, 'fixed'], [6.0, 'rejected']]],
++  ['Fire', 1, 18, 6, 'Emergency light in the stair fails the discharge test', 7, 6, 0],
++  ['Fire', 1, 40, 17.5, 'Speaker is louder than the others in the corridor', 14, 0, 0],
++  ['Mechanical', 0, 55, 9, 'Condensate drain drips on the cable tray', -10, 13, 1],
++  ['Mechanical', 0, 13, 27, 'Diffuser rattles at high speed', 7, 13, 0, [[6, 'fixed']]],
++  ['Mechanical', 0, 40, 6, 'No exhaust in the female WC', 0, 13, 0],
++  ['Mechanical', 1, 27, 28, 'Thermostat is on the wrong wall', 7, 6, 1],
++  ['Hydraulic', 0, 47, 10.5, 'Basin tap leaks at the base', -3, 13, 1],
++  ['Hydraulic', 0, 41.5, 23, 'Hot and cold are crossed at the kitchen sink', 7, 13, 0, [[0, 'fixed']]],
++  ['Hydraulic', 1, 39, 4, 'Floor waste grate missing', 7, 6, 0],
++  ['Builder', 0, 1.5, 21.5, 'Door scrapes the floor', 7, 13, 0, [[6, 'fixed']]],
++  ['Builder', 0, 30, 32, 'Ceiling tile broken beside the diffuser', 7, 13, 1],
++  ['Builder', 0, 10, 7, 'Scratches on the lobby wall lining, about 2 m long', 14, 13, 2],
++  ['Builder', 1, 12, 19, 'Skirting not finished behind the door', 14, 6, 0],
++  ['Builder', 1, 50, 30, 'Paint marks on the window frame', 14, 0, 1],
++  ['Communications', 0, 25, 6, 'Rack is not earthed', -3, 13, 1],
++  ['Communications', 0, 6, 26, 'Data outlets 1.04 and 1.05 are swapped at the patch panel', 7, 13, 0],
++  ['Communications', 1, 23, 9, 'Patch leads not tied back, the door hits them', 14, 6, 1],
++  ['', 0, 36, 18, 'Who opens this riser? No key on site.', null, 6, 0],
++  ['', 1, 5, 5, '', null, 0, 1],
++];
++export const FIRMS = {
++  Electrical: { firm: 'Brightline Electrical', contact: 'Sam Porter', email: 'sam@brightline.example', phone: '02 5550 1234' },
++  Fire: { firm: 'Harbour Fire Services', contact: 'Lee Tran', email: 'jobs@harbourfire.example' },
++  Mechanical: { firm: 'Coolstream Air', contact: 'Priya Nair', email: 'priya@coolstream.example' },
++};
++const ago = d => Date.now() - d * 864e5;
++
++/** Something like a photo off a phone: a wall, a floor, a thing on the wall, and grain, so that it weighs what a photo weighs. */
++export async function photo(seed, words) {
++  const c = document.createElement('canvas'), W = 2016, HH = 1512; c.width = W; c.height = HH;
++  const g = c.getContext('2d'); let s = seed * 7919 + 13;
++  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647), hue = [38, 205, 90, 25, 210, 160][seed % 6];
++  const wall = g.createLinearGradient(0, 0, W, HH); wall.addColorStop(0, `hsl(${hue} 14% 82%)`); wall.addColorStop(1, `hsl(${hue} 12% 58%)`);
++  g.fillStyle = wall; g.fillRect(0, 0, W, HH);
++  g.fillStyle = `hsl(${hue} 9% 36%)`; g.fillRect(0, HH * 0.8, W, HH * 0.2); g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(0, HH * 0.785, W, HH * 0.02);
++  g.filter = 'blur(22px)'; g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(W * 0.35, HH * 0.3, W * 0.34, HH * 0.38); g.filter = 'none';
++  g.fillStyle = '#e9ecef'; g.fillRect(W * 0.33, HH * 0.26, W * 0.34, HH * 0.38); g.strokeStyle = '#8b9299'; g.lineWidth = 8; g.strokeRect(W * 0.33, HH * 0.26, W * 0.34, HH * 0.38);
++  if (seed % 3 === 0) { for (let i = 0; i < 12; i++) { g.fillStyle = i % 5 === 2 ? '#c2410c' : '#1f2937'; g.fillRect(W * (0.36 + (i % 6) * 0.047), HH * (0.31 + Math.floor(i / 6) * 0.15), 62, 130); } }
++  else if (seed % 3 === 1) { g.fillStyle = '#334155'; for (const x of [0.42, 0.55]) { g.beginPath(); g.arc(W * x, HH * 0.45, 92, 0, 7); g.fill(); } g.strokeStyle = '#111827'; g.lineWidth = 26; g.beginPath(); g.moveTo(W * 0.55, HH * 0.45); g.bezierCurveTo(W * 0.6, HH * 0.9, W * 0.8, HH * 0.6, W, HH * 0.95); g.stroke(); }
++  else { g.strokeStyle = '#111827'; g.lineWidth = 14; g.beginPath(); g.moveTo(W * 0.38, HH * 0.33); for (let i = 0; i < 14; i++) g.lineTo(W * (0.38 + rnd() * 0.25), HH * (0.3 + rnd() * 0.3)); g.stroke(); }
++  const px = g.getImageData(0, 0, W, HH), d = px.data;
++  for (let i = 0; i < d.length; i += 4) { const n = (rnd() - 0.5) * 22; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
++  g.putImageData(px, 0, 0);
++  g.strokeStyle = '#e11d2a'; g.lineWidth = 16; g.beginPath(); g.ellipse(W * 0.52, HH * 0.46, 300, 230, 0, 0, 7); g.stroke();
++  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
++  return new File([blob], `${words}.jpg`, { type: 'image/jpeg' });
++}
++
++export async function put(app, { photos = true, trades = true } = {}) {
++  const { setPinStatus } = await import('/js/trades.js'), { madeNow } = await import('/js/shapes.js'), { newId } = await import('/js/tools.js'), { k } = await app.viewer.pageInfo(0);
++  const stock = photos ? await Promise.all([0, 1, 2, 3, 4, 5].map(async i => (await app.assets.fromFile(await photo(i, `site ${i}`), { max: 2000 })).id)) : [];
++  const day = n => { const d = new Date(ago(0)); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
++  let shot = 0;
++  SET.forEach(([trade, page, x, y, note, due, found, pics, hist], i) => {
++    const m = { id: newId(), made: madeNow(new Date(ago(found) + i * 1000 - 36e5)), page, type: 'pin', k, n: i + 1, p: { x: X0 + x * M, y: H - (Y0 + y * M) }, color: '#e11d2a', size: 1, opacity: 1, note, photo: null };
++    if (photos && pics) m.photos = Array.from({ length: pics }, () => stock[shot++ % stock.length]);
++    if (trades && trade) m.trade = trade;
++    if (trades && due !== null) m.due = day(due);
++    for (const [k, [d, st]] of (hist || []).entries()) setPinStatus(m, st, ago(d) + k * 36e5 - (d ? 0 : 6e4));
++    app.markups.push(m);
++  });
++  if (trades) app.doc.trades = JSON.parse(JSON.stringify(FIRMS));
++  app.doc.job = { number: 'NH-104', address: 'Northshore House, 45 Example Street, Sydney' };
++  app.prefs.author = 'A. Smith'; app.prefs.report.company = 'Smith Consulting';
++  app.changed();
++}
+diff --git a/tests/features/trades.js b/tests/features/trades.js
+new file mode 100644
+index 0000000..3d999f4
+--- /dev/null
++++ b/tests/features/trades.js
+@@ -0,0 +1,126 @@
++// Defects by trade: what a tap costs on site, the panel, the filter on the drawing, many pins at once, the lists and the way back.
++//   node tests/make-defects.mjs                               once, for the drawing
++//   node tests/drive.mjs tests/features/trades.js [--phone | --ipad] [--dark]
++// The building, the firms and the defects are invented (tests/defects-set.js).
++const { put } = await import('/tests/defects-set.js'), { dayOf, addDays, dayText } = await import('/js/trades.js'), { unzip } = await import('/js/office.js'), store = await import('/js/store.js');
++const $ = id => document.getElementById(id), phone = innerWidth < 720, touch = matchMedia('(pointer: coarse)').matches, tag = `trades${phone ? '-phone' : touch ? '-ipad' : ''}${matchMedia('(prefers-color-scheme: dark)').matches ? '-dark' : ''}`;
++const until = async (f, ms = 20000) => { for (let t = 0; t < ms; t += 50) { if (await f()) return true; await T.wait(50); } return false; };
++const btn = (label, root = document) => [...root.querySelectorAll('button')].find(b => b.getClientRects().length && [b.textContent.trim(), b.getAttribute('aria-label')].includes(label));
++const press = async (label, root = $('sheet')) => { const b = btn(label, root); if (!b) return ok(false, `there is a button "${label}": ${root.innerText.slice(0, 160).replace(/\n/g, ' | ')}`); b.click(); await T.wait(120); };
++const pick = async (show, root = $('sheet')) => { root.querySelector(`[data-show="${show}"]`).click(); await T.wait(150); };
++const pins = () => app.markups.filter(m => m.type === 'pin'), no = n => pins().find(m => m.n === n), rows = () => [...$('sheet').querySelectorAll('.df-row')], same = (a, b, what) => ok(JSON.stringify(a) === JSON.stringify(b), `${what}${JSON.stringify(a) === JSON.stringify(b) ? '' : `: ${JSON.stringify(a)}, not ${JSON.stringify(b)}`}`);
++const tap = (x, y) => (touch ? T.touch(x, y) : T.tap(x, y)), place = async (x, y) => { app.setTool('pin'); await T.wait(60); tap(x, y); await until(() => !$('sheet').hidden && btn('Done', $('sheet'))); await T.wait(150); return pins().at(-1); };
++const files = []; app.ui.saveFile = f => { files.push(f); fetch(`/__save?name=${encodeURIComponent(f.name)}`, { method: 'POST', body: f.bytes }); };
++const today = dayOf();
++app.prefs.tools.pin.trade = ''; app.prefs.tools.pin.due = null; app.prefs.trades = null; app.prefs.lists = null;
++const fresh = async () => { app.ui.closeSheet(); await T.fresh('/tests/defects.pdf', 'Northshore House lighting E101-E102.pdf'); await until(() => app.doc && app.doc.pageCount === 3 && !app.el.layer.classList.contains('loading')); await T.wait(300); };
++
++// ---- on site ----
++await fresh();
++let m = await place(420, 420);
++ok(!('trade' in m) && !('due' in m), 'the first pin ever has no trade and no date, as before');
++await press('Electrical'); await press('7 days');
++same([no(1).trade, no(1).due], ['Electrical', addDays(today, 7)], 'two taps in its box: a trade and a date');
++await shot(`${tag}-1-new-pin`);
++app.ui.closeSheet();
++m = await place(700, 420); app.ui.closeSheet();
++same([m.trade, m.due], ['Electrical', addDays(today, 7)], 'the next pin has both without a tap');
++m = await place(980, 420); await press('Fire'); app.ui.closeSheet();
++m = await place(1240, 420); app.ui.closeSheet();
++same([m.trade, m.due], ['Fire', addDays(today, 7)], 'another trade is one tap, and stays');
++app.pins.open(no(1)); await T.wait(150); await press('Mechanical'); app.ui.closeSheet();
++m = await place(420, 700);
++same([no(1).trade, m.trade], ['Mechanical', 'Fire'], 'putting an older pin right does not change what the next one gets');
++await press('Other'); const box = $('sheet').querySelector('.chip-in'); box.value = '  Glazier '; await press('Add');
++same([pins().at(-1).trade, app.prefs.trades.at(-1)], ['Glazier', 'Glazier'], 'a trade that is not in the list: typed once, then it is');
++app.ui.closeSheet(); app.undo(); await T.wait(100);
++same(pins().at(-1).trade, 'Fire', 'undo takes the trade back');
++
++// ---- thirty pins: the panel ----
++await fresh(); await put(app); await T.wait(300);
++app.defects.open(); await T.wait(250);
++same(rows().length, 30, 'all thirty are in the list');
++const n = key => Number($('sheet').querySelector(`[data-show="${key}"] b`).textContent);
++same([n('todo'), n('late'), n('fixed'), n('closed'), n('fresh'), n('was')], [25, 7, 5, 2, 4, 23], 'to do, overdue, fixed; since the last visit: fixed, new, to do then');
++await pick('late');
++same(rows().length, 7, 'overdue: seven rows');
++same([...document.querySelectorAll('#marks g.away')].length, app.markups.filter(x => x.page === 0 && app.defects.away(x)).length, 'on the drawing the others are faint');
++ok(!$('defectchip').hidden && /Overdue\s*7 of 30/.test($('defectchip').innerText.replace(/\n/g, ' ')), `the drawing says what it shows (${$('defectchip').innerText.replace(/\n/g, ' ')})`);
++await shot(`${tag}-2-late`);
++const first = rows()[0].closest('.df-line'); first.querySelector('.df-fix').click(); await T.wait(150);
++same([rows().length, n('late')], [7, 6], 'one tap says it is fixed; the row stays where it is until one asks again');
++app.undo(); await T.wait(100);
++if (phone) { app.ui.closeSheet(); await T.wait(100); }
++app.defects.show({ trade: 'Fire', show: 'todo' }); await T.wait(150);
++const el = no(1); app.sel = null; tap(el.p.x, el.p.y); await T.wait(150);
++ok(!app.selected(), 'a faint pin cannot be picked by accident');
++tap(no(9).p.x, no(9).p.y); await T.wait(150);
++same(app.selected() && app.selected().n, 9, 'one that is asked for can');
++app.setTool('select'); app.selectAll && app.selectAll(); app.defects.show(null); app.defects.open(); await T.wait(200);
++
++// ---- many at once ----
++await press('Tick several');
++for (const r of rows().slice(0, 4)) { [...$('sheet').querySelectorAll('.df-row')].find(x => x.dataset.pin === r.dataset.pin).click(); await T.wait(40); }
++await shot(`${tag}-3-tick`);
++await press('Due'); await T.wait(80); await shot(`${tag}-4-tick-due`); await press('14 days', $('pop'));
++same([1, 2, 3, 4].map(i => no(i).due), Array(4).fill(addDays(today, 14)), 'four ticked, one date for all of them');
++app.undo(); await T.wait(80);
++same([no(1).due, no(2).due], [addDays(today, 7), addDays(today, -3)], 'and one undo');
++await press('Done');
++app.ui.closeSheet(); app.setTool('select'); app.selectMany([no(1).id, no(9).id]); await T.wait(150);
++ok(/Trade\s*Mixed/.test($('props').innerText.replace(/\n/g, ' ')) && /Due/.test($('props').innerText), `picked with the lasso: the bar has trade and date for both (${$('props').innerText.replace(/\n/g, ' ').slice(0, 90)})`);
++app.sel = null; app.ui.refresh();
++
++// ---- the lists ----
++app.defects.send(); await T.wait(200);
++ok(/2 pins have no trade and go to nobody/.test($('sheet').innerText), 'pins without a trade are not passed over in silence');
++await shot(`${tag}-5-send`);
++const row = [...$('sheet').querySelectorAll('.send-row')].find(r => r.innerText.includes('Hydraulic')); row.querySelector('.send-firm').click(); await T.wait(100);
++const set = (id, v) => { $(id).value = v; $(id).dispatchEvent(new Event('change', { bubbles: true })); };
++set('firm-firm', 'Clearwater Plumbing'); set('firm-contact', 'Jo Marsh'); set('firm-email', 'jo@clearwater.example'); await shot(`${tag}-6-firm`);
++same(app.doc.trades.Hydraulic, { firm: 'Clearwater Plumbing', contact: 'Jo Marsh', email: 'jo@clearwater.example' }, 'a firm and its contact are kept with the drawing');
++const t0 = performance.now(); await press('Make 6 lists'); await until(() => /6 lists are ready/.test($('sheet').innerText), 60000);
++log(`six PDF lists in ${Math.round(performance.now() - t0)} ms`);
++await shot(`${tag}-7-ready`);
++same($('sheet').querySelectorAll('.send-file').length, 6, 'a row for each file');
++await press('Save', $('sheet').querySelectorAll('.send-file')[2]); await T.wait(300);
++ok(files.length === 1 && /^NH-104 Fire defects/.test(files[0].name), `saved: ${files[0] && files[0].name}`);
++const pdf = await app.loadPdfjs(files[0].bytes.slice()); let words = '';
++for (let i = 1; i <= pdf.numPages; i++) words += ` ${(await (await pdf.getPage(i)).getTextContent()).items.map(x => x.str).join(' ')}`;
++ok(words.includes('Exit sign missing') && words.includes('Harbour Fire Services') && !words.includes('Downlight not working') && !words.includes('Basin') && !words.includes('Brightline'), 'the Fire list has the defects of Fire and nothing of the others');
++same(pdf.numPages, 4, 'two pages of list and the two sheets it has pins on, not the third'); app.closePdf(pdf);
++ok(app.doc.trades.Fire.last && app.doc.trades.Fire.last.ids.length === 4 && !app.doc.trades.Builder, 'what was handed over is remembered, what was only made is not');
++const can = (name, type) => { try { return !!(navigator.canShare && navigator.canShare({ files: [new File(['x'], name, { type })] })); } catch { return false; } };
++log(`this browser can share: PDF ${can('a.pdf', 'application/pdf')}, Word ${can('a.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')}, Excel ${can('a.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')}`);
++if (!touch) {
++  await press('Mail', $('sheet').querySelectorAll('.send-file')[4]); await T.wait(200);
++  const mail = new TextDecoder().decode(files.at(-1).bytes);
++  ok(/\.eml$/.test(files.at(-1).name) && mail.includes('To: jo@clearwater.example') && mail.includes('X-Unsent: 1') && mail.includes('attachment; filename="NH-104 Hydraulic'), 'on the PC: a mail with the list in it, addressed');
++}
++app.ui.closeSheet();
++
++// ---- the next visit ----
++app.defects.change([no(9)], { status: 'fixed' });
++app.defects.send(['Fire']); await T.wait(150);
++ok(/3 to do, 1 overdue, last list/.test($('sheet').innerText), `the box says when the last list was (${($('sheet').innerText.match(/Fire\n(.*)/) || [])[1]})`);
++await press('Word'); await press('Make the list'); await until(() => /The list is ready/.test($('sheet').innerText)); await press('Save', $('sheet').querySelector('.send-file')); await T.wait(200);
++const doc = new TextDecoder().decode(unzip(files.at(-1).bytes).get('word/document.xml')).replace(/<[^>]+>/g, ' ');
++ok(/Fixed since the last list/.test(doc) && /Exit sign missing/.test(doc), 'the next Word list says what was fixed since the last one');
++app.ui.closeSheet();
++
++// ---- away and back ----
++await T.wait(900); await app.saveNow();
++const bytes = await app.buildPdf({}), was = JSON.parse(JSON.stringify(pins())), id = app.doc.id;
++await app.removeStored(id); await app.openBytes('Northshore House lighting E101-E102.pdf', bytes); await until(() => app.markups.length === 30); await T.wait(300);
++same(pins().sort((a, b) => a.n - b.n).map(x => [x.n, x.trade, x.due, x.status, x.hist]), was.sort((a, b) => a.n - b.n).map(x => [x.n, x.trade, x.due, x.status, x.hist]), 'on another device: every trade, date, status and what it was before');
++same([app.doc.job.number, app.doc.trades.Hydraulic.contact, app.doc.trades.Fire.last.ids.length], ['NH-104', 'Jo Marsh', 3], 'and the job, the firms and what was on the last list');
++const flat = await app.buildPdf({ flatten: true });
++ok(!new TextDecoder('latin1').decode(flat).includes('RedlineInfo'), 'a flattened copy says nothing of the firms');
++const list = (await store.listDocs())[0]; ok(list && list.trades && list.trades.Fire, 'and it is stored with the drawing');
++
++// ---- the site report ----
++app.report.open(); await T.wait(200); const got = []; app.ui.deliver = async (b, name) => { got.push([name, new Uint8Array(b instanceof Blob ? await b.arrayBuffer() : b)]); };
++await press('Word report'); await until(() => got.length);
++const rep = new TextDecoder().decode(unzip(got[0][1]).get('word/document.xml')).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
++ok(/By trade Trade To do Overdue Fixed Electrical 7 2 1/.test(rep) && rep.includes('Electrical · due'), `the site report has the trades (${rep.slice(rep.indexOf('By trade'), rep.indexOf('By trade') + 60)})`);
++app.ui.closeSheet(); app.defects.show(null); app.prefs.trades = null; app.prefs.tools.pin.trade = ''; app.prefs.tools.pin.due = null; app.savePrefs();
+diff --git a/tests/make-defects.mjs b/tests/make-defects.mjs
+new file mode 100644
+index 0000000..8919450
+--- /dev/null
++++ b/tests/make-defects.mjs
+@@ -0,0 +1,47 @@
++// Makes the made-up drawing the checks on defects by trade run on:  node tests/make-defects.mjs
++//   tests/defects.pdf     three A1 sheets at 1:100: two floors with rooms, and a notes sheet nobody puts a pin on
++// The building, the firm and every name in it are invented. The pins that go on it are in tests/defects-set.js.
++import fs from 'node:fs';
++import path from 'node:path';
++import { fileURLToPath } from 'node:url';
++import * as L from '../app/vendor/pdf-lib/pdf-lib.esm.min.js';
++
++const here = path.dirname(fileURLToPath(import.meta.url)), { PDFDocument, StandardFonts, PDFName, PDFHexString, rgb } = L;
++const W = 2384, H = 1684, M = 72 / 25.4 * 10;                    // one metre at 1:100, in points
++const X0 = 170, Y0 = 520;                                           // the corner of the building
++const grey = rgb(0.55, 0.58, 0.6), ink = rgb(0.1, 0.1, 0.12), wall = rgb(0.2, 0.22, 0.25);
++
++/** Rooms in metres from the bottom left of the building: [name, x, y, w, h]. */
++const ROOMS = [
++  ['OFFICE 01', 0, 20, 11, 13], ['OFFICE 02', 11, 20, 11, 13], ['MEETING 01', 22, 20, 9, 13], ['MEETING 02', 31, 20, 9, 13], ['KITCHEN', 40, 20, 12, 13], ['STORE', 52, 20, 10, 13],
++  ['CORRIDOR', 0, 15, 62, 5],
++  ['LOBBY', 0, 0, 16, 15], ['LIFT', 16, 8, 5, 7], ['STAIR 1', 16, 0, 5, 8], ['COMMS', 21, 0, 7, 15], ['MAIN SWITCH ROOM', 28, 0, 9, 15], ['FEMALE WC', 37, 0, 7, 15], ['MALE WC', 44, 0, 7, 15], ['PLANT', 51, 0, 11, 15],
++];
++
++const pdf = await PDFDocument.create(), font = await pdf.embedFont(StandardFonts.Helvetica), bold = await pdf.embedFont(StandardFonts.HelveticaBold);
++const names = [['E101', 'GROUND FLOOR', 'POWER AND LIGHTING PLAN'], ['E102', 'LEVEL 1', 'POWER AND LIGHTING PLAN'], ['E900', 'NOTES', 'GENERAL NOTES AND LEGEND']];
++names.forEach(([no, a, b], n) => {
++  const p = pdf.addPage([W, H]), text = (s, x, y, size, f = font, color = ink) => p.drawText(s, { x, y, size, font: f, color }), rect = (x, y, w, h, o = {}) => p.drawRectangle({ x, y, width: w, height: h, borderColor: ink, borderWidth: 1, ...o });
++  const line = (x1, y1, x2, y2, thickness = 0.7, color = ink, dash) => p.drawLine({ start: { x: x1, y: y1 }, end: { x: x2, y: y2 }, thickness, color, dashArray: dash });
++  rect(28, 28, W - 56, H - 56, { borderWidth: 2.5 });
++  rect(W - 420, 28, 392, H - 56, { borderWidth: 1.5 });
++  text('NORTHSHORE HOUSE', W - 400, H - 90, 26, bold); text('45 EXAMPLE STREET, SYDNEY', W - 400, H - 116, 15);
++  text(`${a}`, W - 400, 190, 22, bold); text(b, W - 400, 166, 14); text('SCALE 1:100 AT A1', W - 400, 130, 13); text(no, W - 400, 62, 44, bold); text('REV C', W - 130, 62, 22, bold);
++  if (n === 2) { ['1. ALL WORK TO AS/NZS 3000.', '2. THIS SHEET IS MADE UP FOR TESTS.', '3. DO NOT SCALE FROM THE DRAWING.'].forEach((s, i) => text(s, 120, H - 160 - i * 34, 20)); return; }
++  // Grid lines, walls, doors, names, and what an electrical plan has in its rooms.
++  for (let i = 0; i <= 7; i++) { const x = X0 + i * (62 / 7) * M; line(x, Y0 - 60, x, Y0 + 33 * M + 60, 0.4, grey, [14, 5, 3, 5]); p.drawCircle({ x, y: Y0 + 33 * M + 76, size: 16, borderColor: ink, borderWidth: 1 }); text(String(i + 1), x - 5, Y0 + 33 * M + 70, 16); }
++  ['A', 'B', 'C'].forEach((s, i) => { const y = Y0 + [0, 15, 33][i] * M; line(X0 - 60, y, X0 + 62 * M + 60, y, 0.4, grey, [14, 5, 3, 5]); p.drawCircle({ x: X0 - 76, y, size: 16, borderColor: ink, borderWidth: 1 }); text(s, X0 - 81, y - 6, 16); });
++  for (const [name, x, y, w, h] of ROOMS) {
++    const rx = X0 + x * M, ry = Y0 + y * M, rw = w * M, rh = h * M, label = n && name === 'LOBBY' ? 'OPEN OFFICE' : name;
++    rect(rx, ry, rw, rh, { borderColor: wall, borderWidth: 3.2 });
++    text(label, rx + rw / 2 - bold.widthOfTextAtSize(label, 9) / 2, ry + rh / 2 + 4, 9, bold);
++    const no2 = `${n}.${String(ROOMS.findIndex(r => r[0] === name) + 1).padStart(2, '0')}`; text(no2, rx + rw / 2 - font.widthOfTextAtSize(no2, 7) / 2, ry + rh / 2 - 6, 7);
++    for (let lx = 1.8; lx < w - 0.8; lx += 3) for (let ly = 1.6; ly < h - 0.8; ly += 3.4) { const cx = rx + lx * M, cy = ry + ly * M; if (Math.abs(cx - rx - rw / 2) < 34 && Math.abs(cy - ry - rh / 2) < 18) continue; rect(cx - 17, cy - 4.2, 34, 8.4, { borderWidth: 0.7 }); line(cx - 17, cy, cx + 17, cy, 0.4); }
++    if (name !== 'CORRIDOR') { const up = y < 15, dy = up ? ry + rh : ry, dx = rx + 16; p.drawRectangle({ x: dx, y: dy - 2.4, width: 26, height: 4.8, color: rgb(1, 1, 1) }); line(dx, dy, dx, dy + (up ? -26 : 26), 1); p.drawSvgPath(`M 0 ${up ? 26 : -26} A 26 26 0 0 ${up ? 0 : 1} 26 0`, { x: dx, y: dy, borderColor: ink, borderWidth: 0.5 }); }
++    for (let k = 0; k < 3; k++) { const cx = rx + (k + 1) * rw / 4, cy = ry + (y < 15 ? 6 : rh - 6); p.drawCircle({ x: cx, y: cy, size: 4, borderColor: ink, borderWidth: 0.8 }); line(cx - 4, cy, cx + 4, cy, 0.8); }
++  }
++});
++pdf.catalog.set(PDFName.of('PageLabels'), pdf.context.obj({ Nums: names.flatMap(([no], i) => [i, pdf.context.obj({ P: PDFHexString.fromText(no) })]) }));
++pdf.setTitle('Northshore House'); pdf.setCreationDate(new Date(0)); pdf.setModificationDate(new Date(0));
++fs.writeFileSync(path.join(here, 'defects.pdf'), await pdf.save());
++console.log('made tests/defects.pdf');
+diff --git a/tests/trades-test.mjs b/tests/trades-test.mjs
+new file mode 100644
+index 0000000..dda8986
+--- /dev/null
++++ b/tests/trades-test.mjs
+@@ -0,0 +1,114 @@
++// Pins with a trade and a date through the PDF and back, and what Revu makes of them:  node tests/trades-test.mjs
++// Revu itself is not used here: what somebody does there is done to the file with pdf-lib, in the form files from Revu have.
++import fs from 'node:fs';
++import path from 'node:path';
++import { fileURLToPath } from 'node:url';
++import * as L from '../app/vendor/pdf-lib/pdf-lib.esm.min.js';
++import { makeFont } from '../app/js/text.js';
++import { exportPdf, importPdf } from '../app/js/pdf-export.js';
++import * as T from '../app/js/trades.js';
++import { sampleAssets } from './sample-assets.mjs';
++
++const here = path.dirname(fileURLToPath(import.meta.url)), src = new Uint8Array(fs.readFileSync(path.join(here, 'defects.pdf'))), font = makeFont(L), N = L.PDFName.of;
++let bad = 0;
++const ok = (c, what) => { console.log(c ? '  ok  ' : 'FAIL  ', what); if (!c) bad++; }, eq = (a, b, what) => ok(JSON.stringify(a) === JSON.stringify(b), `${what}${JSON.stringify(a) === JSON.stringify(b) ? '' : `\n        got  ${JSON.stringify(a)}\n        want ${JSON.stringify(b)}`}`);
++const pin = (n, more = {}) => ({ id: `PIN${String(n).padStart(13, 'A')}`, made: "D:20261211090000+11'00'", page: 0, type: 'pin', k: 1, n, p: { x: 300 + n * 40, y: 400 }, color: '#e11d2a', size: 1, opacity: 1, note: `Defect ${n}`, photo: null, ...more });
++const save = (markups, bytes = src, more = {}) => exportPdf(L, bytes, markups, { font, author: 'A. Smith', assets: sampleAssets(), title: 'Defects', ...more });
++const load = b => L.PDFDocument.load(b, { updateMetadata: false });
++const annots = doc => doc.getPages().flatMap(p => (p.node.Annots() ? p.node.Annots().asArray() : []).map(r => doc.context.lookup(r)));
++const text = v => (v && v.decodeText ? v.decodeText() : v === undefined ? undefined : String(v));
++const mains = doc => annots(doc).filter(d => d.has(N('RedlineData')));
++const cols = d => { const a = d.lookup(N('BSIColumnData')); return a ? a.asArray().map(text) : null; };
++const defs = doc => { const a = doc.catalog.lookup(N('BSIAnnotColumns')); return a ? a.asArray().map(r => doc.context.lookup(r)) : []; };
++const byN = (list, n) => list.find(m => m.n === n);
++/** What somebody does to pin n in Revu. */
++async function inRevu(bytes, n, fn) { const doc = await load(bytes), d = mains(doc).find(x => (text(x.lookup(N('Contents'))) || '').startsWith(String(n))); fn(d, doc); d.set(N('M'), L.PDFString.of("D:20261222100000+11'00'")); return doc.save({ useObjectStreams: true }); }
++const setCol = (d, i, v) => { const a = d.lookup(N('BSIColumnData')), now = a ? a.asArray() : []; while (now.length <= i) now.push(L.PDFString.of('')); now[i] = L.PDFHexString.fromText(v); d.set(N('BSIColumnData'), d.context.obj(now)); };
++
++console.log('days');
++eq([T.addDays('2026-12-28', 7), T.daysBetween('2026-10-03', '2026-10-05'), T.dayText('2026-02-09', { week: true })], ['2027-01-04', 2, 'Mon 9 Feb 2026'], 'a week over the end of a year, two days over a change of the clocks');
++eq([T.readDay('31/12/2026'), T.readDay('1/2/27'), T.readDay('31 December 2026'), T.readDay('2026-02-30'), T.readDay('soon')], ['2026-12-31', '2027-02-01', '2026-12-31', '', ''], 'dates as people type them, day first');
++eq([T.dueFrom({ days: 7 }, '2026-12-24'), T.dueFrom({ on: '2026-12-20' }, '2026-12-24'), T.dueFrom(null, '2026-12-24')], ['2026-12-31', '', ''], 'what a new pin gets: a day that has gone by is no date');
++
++console.log('what became of a pin');
++{
++  const m = pin(1), at = d => new Date(`${d}T10:00`).getTime();
++  T.setPinStatus(m, 'fixed', at('2026-12-15'));
++  ok(!m.hist && m.statusAt === at('2026-12-15'), 'one change is kept as before 0.8: status and statusAt, nothing else');
++  T.setPinStatus(m, 'rejected', at('2026-12-18'));
++  eq(['2026-12-10', '2026-12-11', '2026-12-16', '2026-12-18'].map(d => T.statusOn(m, d)), [null, 'open', 'fixed', 'rejected'], 'its status on four days');
++  m.status = 'fixed'; m.statusAt = at('2026-12-20');                 // an iPad that still has 0.7
++  eq([T.statusOn(m, '2026-12-19'), T.statusOn(m, '2026-12-20')], ['rejected', 'fixed'], 'changed by an older Redline, which keeps only the last one: still right');
++  const old = pin(2, { made: undefined, status: 'fixed', statusAt: at('2026-12-15') });
++  eq([T.statusOn(old, '2026-12-14'), T.statusOn(old, '2026-12-15')], ['open', 'fixed'], 'a pin from before pins had a date of birth');
++}
++
++console.log('a drawing without trades is written as it always was');
++{
++  const doc = await load(await save([pin(1), pin(2, { status: 'fixed', note: '' })]));
++  ok(!doc.catalog.has(N('BSIAnnotColumns')) && !doc.catalog.has(N('RedlineInfo')) && mains(doc).every(d => !d.has(N('BSIColumnData'))), 'no columns, nothing in the catalog');
++  eq(mains(doc).map(d => text(d.lookup(N('Contents')))), ['1: Defect 1', '2 (Fixed)'], 'the words are the same');
++}
++
++const set = [pin(1, { trade: 'Electrical', due: '2026-12-31' }), pin(2, { trade: 'Fire', due: '2026-12-21', status: 'rejected', statusAt: 1.79e12, photos: ['jPHOTO'] }), pin(3), pin(4, { due: '2027-01-05', note: '' }), pin(5, { trade: 'Lüftung & "Kälte" (neu)', note: 'Zwei\nZeilen' })];
++const info = { job: { number: 'NH-104' }, trades: { Electrical: { firm: 'Brightline', email: 'sam@brightline.example' } } };
++const out = await save(set, src, { info, trades: ['Electrical', 'Fire', 'Builder'] });
++console.log('there');
++{
++  const doc = await load(out), d = defs(doc);
++  eq(d.map(x => [text(x.lookup(N('Name'))), String(x.lookup(N('Subtype')))]), [['Trade', '/Choice'], ['Due', '/Text'], ['Pin status', '/Choice']], 'three columns in the file');
++  ok(text(d[0].lookup(N('Items')).get(4)) === undefined && text(d[0].lookup(N('Items')).get(3)) === 'Lüftung & "Kälte" (neu)', 'the trades to choose from: the person\'s, then the one on the drawing');
++  eq(mains(doc).map(cols), [['Electrical', '2026-12-31', 'Open'], ['Fire', '2026-12-21', 'Not accepted'], ['', '', 'Open'], ['', '2027-01-05', 'Open'], ['Lüftung & "Kälte" (neu)', '', 'Open']], 'each pin has its values');
++  eq(mains(doc).map(x => text(x.lookup(N('Contents')))), ['1: Defect 1\nElectrical, due 31 Dec 2026', '2 (Not accepted): Defect 2\nFire, due 21 Dec 2026', '3: Defect 3', '4\nDue 5 Jan 2027', '5: Zwei\nZeilen\nLüftung & "Kälte" (neu)'], 'the comment says it too, a pin without a trade as before');
++  const flat = await load(await save(set, src, { info, flatten: true }));
++  ok(!flat.catalog.has(N('RedlineInfo')) && !flat.catalog.has(N('BSIAnnotColumns')), 'a flattened copy has no firms and no columns');
++}
++console.log('and back');
++{
++  const back = await importPdf(L, out);
++  eq(back.markups, set.map(m => ({ ...m })), 'every pin is exactly as it was');
++  eq(back.info, info, 'the job and the firms are back');
++  const again = await importPdf(L, await save(back.markups, back.baseBytes, { info, trades: ['Electrical', 'Fire', 'Builder'] })), d = defs(await load(await save(again.markups, again.baseBytes, { info })));
++  ok(d.length === 3 && Math.abs(again.baseBytes.length - back.baseBytes.length) < 400, `a second time: still three columns, the file does not grow (${again.baseBytes.length - back.baseBytes.length} bytes)`);
++}
++console.log('changed in Revu');
++{
++  const one = async (n, fn) => { const back = await importPdf(L, await inRevu(out, n, fn)); return byN(back.markups, n) || back.markups.find(m => m.type !== 'pin'); };
++  let m = await one(1, d => { setCol(d, 0, 'Fire'); setCol(d, 1, '14/01/2027'); });
++  eq([m.type, m.trade, m.due, m.note, m.status], ['pin', 'Fire', '2027-01-14', 'Defect 1', undefined], 'another trade and date in the columns');
++  m = await one(2, d => setCol(d, 2, 'Fixed'));
++  eq([m.type, m.status, new Date(m.statusAt).toISOString(), (m.photos || []).length, T.statusOn(m, '2026-12-21')], ['pin', 'fixed', '2026-12-21T23:00:00.000Z', 1, 'rejected'], 'fixed in the column: with the day it was done, its photo and what it was before');
++  m = await one(1, d => setCol(d, 0, ''));
++  eq([m.type, 'trade' in m, m.due], ['pin', false, '2026-12-31'], 'trade taken away');
++  m = await one(1, d => setCol(d, 1, 'after handover'));
++  eq([m.type, m.due, m.note], ['pin', '2026-12-31', 'Defect 1\nDue: after handover'], 'words where a date should be are kept in the note');
++  m = await one(1, d => d.set(N('Contents'), L.PDFHexString.fromText('1: Defect 1, second floor too\rElectrical, due 31 Dec 2026')));
++  eq([m.type, m.note, m.trade], ['pin', 'Defect 1, second floor too', 'Electrical'], 'a word more in the comment is a word more in the note');
++  m = await one(1, d => d.set(N('Contents'), L.PDFHexString.fromText('1: Replaced on Monday')));
++  eq([m.type, m.note, m.trade, m.due], ['pin', 'Replaced on Monday', 'Electrical', '2026-12-31'], 'the comment written anew: a new note, the same trade');
++  m = await one(1, d => d.delete(N('BSIColumnData')));
++  eq([m.type, m.trade, m.due], ['pin', 'Electrical', '2026-12-31'], 'a program that throws the columns away changes nothing');
++  m = await one(3, d => d.set(N('Contents'), L.PDFHexString.fromText('3: Defect 3, urgent')));
++  eq([m.type, m.note], ['pin', 'Defect 3, urgent'], 'a pin without a trade as well');
++  m = await one(1, d => { const r = d.lookup(N('Rect')).asArray().map(v => v.asNumber()); d.set(N('Rect'), d.context.obj([r[0] + 30, r[1] - 10, r[2] + 30, r[3] - 10])); setCol(d, 0, 'Builder'); });
++  eq([m.type, m.trade, Math.round(m.p.x), Math.round(m.p.y)], ['pin', 'Builder', 370, 410], 'moved and given to another trade at once');
++}
++console.log('a file with columns of somebody else');
++{
++  const doc = await load(src);
++  doc.catalog.set(N('BSIAnnotColumns'), doc.context.obj([{ Subtype: 'Text', Name: L.PDFString.of('Room'), DisplayOrder: 1, Multiline: false }, { Subtype: 'Choice', Name: L.PDFString.of('Trade'), DisplayOrder: 2, Items: [L.PDFString.of('Sparky')], AllowCustom: false }]));
++  const own = await doc.save(), b = await save([pin(1, { trade: 'Electrical', cols: ['0.12', ''] })], own), d = defs(await load(b));
++  eq(d.map(x => [text(x.lookup(N('Name'))), x.lookup(N('DisplayOrder')).asNumber()]), [['Room', 1], ['Trade', 2], ['Due', 3], ['Pin status', 4]], 'theirs stay, one called Trade is used, ours go after them');
++  eq(d[1].lookup(N('Items')).asArray().map(text), ['Sparky', 'Electrical'], 'its list has our trade as well');
++  eq(cols(mains(await load(b))[0]), ['0.12', 'Electrical', '', 'Open'], 'and what the pin had in their column is still there');
++  const back = await importPdf(L, b);
++  eq([back.markups[0].type, back.markups[0].cols, back.markups[0].trade], ['pin', ['0.12', ''], 'Electrical'], 'back as it was');
++}
++console.log('a drawing that turns every page in it');
++{
++  const doc = await load(src); doc.catalog.lookup(N('Pages')).set(N('Rotate'), L.PDFNumber.of(90));
++  const b = await load(await save([pin(1, { trade: 'Fire', photos: ['jPHOTO'] })], await doc.save()));
++  eq(b.getPages().map(p => p.getRotation().angle), [90, 90, 90, 0], 'the page of a photo stands upright all the same');
++}
++console.log(bad ? `${bad} FAILED` : 'all good');
++process.exit(bad ? 1 : 0);
