@@ -213,6 +213,8 @@ await part('an answer in a form', async () => {
 await part('the scales being checked', async () => {
   await wipe(); await open(Q, await made('Roof', 1)); await open(P, await made('Site', 40)); const errors = window.__errs.length; app.scales.check(); await until(() => /check|sheet/i.test(sheet()), 3000); const inBox = sheet();
   await app.tabs.show(idOf(Q)); await ready(); await T.wait(400); ok(current() === Q && !app.markups.length && !app.undoStack.length && !sheet() && window.__errs.length === errors, `a check of all the scales that is running stops, and nothing goes wrong (${inBox.slice(0, 60)}; ${window.__errs.slice(errors)})`); await go(P); ok(app.doc.pageCount === 40, 'and the drawing is there');
+  // What was said about a scale is said once, not every time the drawing comes to the front.
+  app.doc.scale.def = 0.0352778; const says = async () => { const n = told.length; app.setTool('dim'); await T.wait(700); app.setTool('select'); app.ui.closeSheet(); return told.slice(n).filter(t => /^Scale /.test(t)).length; }; const first = await says(); await go(Q); await go(P); const again = await says(); ok(first === 1 && !again, `the scale is said when the first measurement is made, and not again after a change of tabs (${first}, ${again})`);
 });
 await part('a Save that is running', async () => {
   if (!app.files.canPick) return ok(true, 'no Save here');
