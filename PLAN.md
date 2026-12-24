@@ -204,9 +204,13 @@ iPad app/
       home.js           the start page with the drawings on the device, and the same list as a panel
       pagessheet.js     the Pages sheet
       menu.js           the pop-up menu: right-click, holding a finger, its keys
-      menus.js, table.js, status.js, tabs.js, snap.js, overlay.js
-                        what others may ask of the menus, the markups table, the status bar, drawing tabs, object snaps
-                        and the overlay; they answer, and are built one by one for version 0.7
+      menus.js, table.js, status.js, tabs.js
+                        the menus of the PC, the markups table, the status bar, the tabs
+      propspanel.js, panel-parts.js   the Properties panel; what the panels have in common
+      snap.js, snap-lines.js    catching the lines of the drawing
+      windows.js        a drawing is open in one window of the browser at a time
+      desktop.js        the app's side of the Windows program
+      overlay.js        a stand-in until 0.7.1
       viewer.js         page rendering, zoom, pan
       tools.js          what each tool does with a drag or tap
       editor.js         typing into a text box
@@ -303,7 +307,9 @@ Every markup carries its own drawn appearance, so it looks the same in iOS Files
 - [x] 10. Toolkit: symbols tray, stickers, stamps, saved tools, pins and photos, list and counts, site report, measuring, forms and signing, page tools, find, retype, text to Word
 - [x] 11. Symbol set cut from the company legend (157 symbols, kept in `kits/`, outside git)
 
-### Where it stands (23 Dec 2026)
+### Where it stands (24 Dec 2026)
+
+Version 0.7.0 has the interface of `docs/design-0.7`: menus, properties bar, panels beside the drawing, tabs, the markups table, snaps on the lines of the drawing, light or dark, and a Windows program with a setup (`desktop/`). Two parts of that design are not in it and follow as 0.7.1: laying another PDF over the drawing, and the dark drawing. Until then `app/js/overlay.js` is a stand-in, and no button or menu offers either.
 
 Stages 0 to 8, the toolkit (10, 11) and version 3 (section 4) are done. The app is live at <https://abbasalawie-art.github.io/redline/>. Nothing has run on a real iPad yet.
 

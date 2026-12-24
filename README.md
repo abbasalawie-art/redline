@@ -1,6 +1,6 @@
 # Redline
 
-Simple PDF markup for site work on iPad, iPhone and PC. Clouds, callouts, arrows and text; your own legend symbols as stickers; numbered pins with site photos; measuring; form filling and signing; a site report in Word, PDF or Excel. Markups save as real PDF markups that Revu can edit, and markups made in Revu can be edited here.
+Simple PDF markup for site work on iPad, iPhone and PC. Clouds, callouts, arrows and text; your own legend symbols as stickers; numbered pins with site photos; measuring that catches the lines of the drawing; several drawings open side by side; a table of all markups; form filling and signing; a site report in Word, PDF or Excel. Markups save as real PDF markups that Revu can edit, and markups made in Revu can be edited here.
 
 The plan, the feature breakdown and what is next are in [PLAN.md](PLAN.md).
 
@@ -21,14 +21,22 @@ Redline is live at **<https://abbasalawie-art.github.io/redline/>** (GitHub Page
 
 ## Use it on a PC
 
-It is the same app at the same address: open **<https://abbasalawie-art.github.io/redline/>** in Chrome or Edge. To give it its own window and taskbar icon, click the install icon at the right-hand end of the address bar (Chrome: *Install Redline*; Edge: *App available*). It then opens with no signal as well.
+There are two ways, with the same app in both.
 
-- **Open** with the Open a PDF button, Ctrl+O, or by dragging a PDF onto the window. Once Redline is installed, Windows also offers it under right-click › *Open with* for PDFs.
-- **Save (Ctrl+S)** writes your markups straight back into the PDF you opened, still editable. The first time, the browser asks whether Redline may change that file. **Save as** is Ctrl+Shift+S. A red dot on the Save button means there are changes that are not in the file yet.
+- **The Windows program.** `Redline Setup.exe` puts Redline into the Start menu and on the desktop, for the person who runs it; no administrator is needed. It is not signed, so Windows may warn first: *More info*, then *Run anyway*. It works with no signal, updates itself from the address above, opens PDFs through right-click › *Open with*, and saves straight into them. How it is built and tested: [desktop/README.md](desktop/README.md).
+- **In Chrome or Edge**, at **<https://abbasalawie-art.github.io/redline/>**. The install icon at the right-hand end of the address bar gives it a window and an icon of its own.
+
+The program, Chrome and Edge each keep their own drawings and symbols. **File › Back up or restore** brings everything from one into the other.
+
+Across the top are the menus (File, Edit, View, Document, Markup, Measure, Help), under them the properties of the tool in hand or of what is picked. The strip at the left opens the panels, the one at the right holds the tools, and the line at the bottom has the next step, the scale, the snaps, the sheet and the zoom. A right-click on a markup, a row or the paper offers what can be done there.
+
+- **Open** with Ctrl+O, the + beside the tabs, or by dragging PDFs onto the window. Several at once open as a tab each.
+- **Save (Ctrl+S)** writes your markups straight back into the PDF you opened, still editable. The first time, a browser asks whether Redline may change that file. **Save as** is Ctrl+Shift+S. A dot on the tab means there are changes that are not in the file yet.
 - Revu locks a PDF while it has it open, so close it there before saving from Redline.
 - If the file was changed somewhere else since you opened it (the iPad, Revu, a colleague), Save says so and offers to save a separate copy instead.
-- Mouse wheel zooms, Shift + wheel moves sideways, the middle button drags the page.
-- Each browser keeps its own copy of the tray and of the drawings. Load the symbol set once per browser (**Symbols › Symbol set**).
+- Mouse wheel zooms, Shift + wheel moves sideways, the middle button drags the page. The wheel over Width, Opacity or Text size changes it a step.
+- **View › Dark mode** turns the window dark; the sheet stays white. Settings has *Same as this device* as well.
+- Load the symbol set once in each (**Symbols › Symbol set**).
 
 Open and Save in place need Chrome or Edge on a PC. Safari on the iPad cannot write into a file, so there you export.
 
@@ -56,20 +64,23 @@ The same keys as Bluebeam Revu, for everything Redline also does. **F1** shows t
 | Ctrl+G, Ctrl+Shift+G | Group, Ungroup |
 | Ctrl+Alt+L / R / T / B / E / M | Align left, right, top, bottom, centre, middle |
 | Arrow keys, Shift+arrows | Nudge the selected markup |
-| Tab, Shift+Tab | Next, previous markup |
+| F3, F8, Alt held | Snaps on or off, level and upright on or off, no snap for as long as it is held |
+| Tab, Shift+Tab | Next snap while a point is being set, otherwise next markup; previous markup |
 | F2 | Edit the text |
 | Ctrl+] and Ctrl+[ (with Shift: all the way) | Bring forward, send backward |
 | Ctrl+O, Ctrl+S, Ctrl+Shift+S | Open, Save, Save as |
+| Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+W | Next drawing, previous drawing, close the drawing |
 | Ctrl+P, Ctrl+E | Export (to print, email or share) |
 | Ctrl+Shift+M | Flatten into a copy |
 | Ctrl+Shift+R, Ctrl+Shift+N, Ctrl+Shift+X, Ctrl+Shift+D | Rotate page, blank page, extract pages, delete page |
 | Ctrl+9, Ctrl+0, Ctrl+8 | Fit page, fit width, actual size |
 | = and - | Zoom in, zoom out |
 | PageDown, PageUp, Home, End | Next, previous, first, last page |
-| Ctrl+F, F3 | Search, next match |
-| Alt+L, Alt+T, Alt+X | Markups list, Thumbnails (Pages), Tool Chest (Symbols) |
+| Ctrl+F, F3 | Find, next match while there are any |
+| Alt+L, Alt+T, Alt+X | Markups table, Thumbnails (Sheets), Tool Chest (Symbols) |
+| F10 | The menus |
 
-A few of Revu's keys belong to the browser and cannot be taken over: Ctrl+W, Ctrl+N, Ctrl+T and, in a browser tab, Ctrl+Shift+N.
+In a browser tab a few keys belong to the browser: Ctrl+W, Ctrl+Tab, Ctrl+Shift+Tab and Ctrl+Shift+N. In the Windows program they are Redline's.
 
 ### One drawing on the iPad and the PC
 
@@ -95,7 +106,7 @@ The `app` folder is the whole app: plain files, no build step. After changing an
 node tools/publish.mjs
 ```
 
-That refreshes the offline file list and uploads the `app` folder to the `gh-pages` branch of the GitHub repository `abbasalawie-art/redline`, which is what the address serves. The site updates within a minute or two. Redline looks for the new version whenever it is opened or brought back to the front while online, and moves onto it a few seconds later. If you are in the middle of something it asks first. Copies older than 0.5.1 only switch on the launch after they find it: close Redline fully (swipe it away) and open it again.
+That refreshes the offline file list and uploads the `app` folder to the `gh-pages` branch of the GitHub repository `abbasalawie-art/redline`, which is what the address serves. The site updates within a minute or two. Redline looks for the new version whenever it is opened or brought back to the front while online, and moves onto it a few seconds later. If you are in the middle of something it asks first. A device keeps a new version only if every file of it arrived whole; otherwise it goes on with the one it has and tries again later. Copies older than 0.5.1 only switch on the launch after they find it: close Redline fully (swipe it away) and open it again.
 
 `node tools/publish.mjs --dry` lists what would go up without uploading. The rest of the project (plan, tools, tests) is on the `main` branch; save it with a normal `git commit` and `git push`.
 
@@ -110,6 +121,8 @@ node tools/serve.mjs --lan
 Open `http://<this PC's IP address>:5173` in Safari on the iPad. This is for a look only: it needs the PC running, and offline use and installing properly need the `https://` address above.
 
 ## Using it
+
+On the iPad and the phone, what has no button of its own is behind ⋯. On a PC the same lines are in the menus: *Drawing scale* under Measure, *Back up or restore* under File, *Compare* is **Document › What changed**.
 
 | Tool | How |
 |---|---|
@@ -126,15 +139,37 @@ Open `http://<this PC's IP address>:5173` in Safari on the iPad. This is for a l
 | Measure | Length (drag), Run (tap along a cable route, then Done), Area (tap the corners) or Count (tap each item). The scale comes from the PDF where it has one (see Measuring). |
 | Lock | Keeps the current tool on instead of dropping back to Select. |
 
-Tapping the tool that is already on turns it off and goes back to Select. A button with a small corner mark holds more than one tool: tap it, then pick the one you want at the left of the options bar (for example Arrow, Line or Polyline). On a phone the tool row scrolls sideways.
+Tapping the tool that is already on turns it off and goes back to Select. A button with a small corner mark holds more than one tool: tap it, then pick the one you want (for example Arrow, Line or Polyline). On a phone **All tools** shows every one with its name.
 
 - Pinch to zoom and two fingers to move the page, in any tool.
 - After an Apple Pencil touches the screen, the Pencil draws and a finger moves the page (change this under ⋯ › Settings).
-- The options bar along the bottom changes the selected markup, or the next one you draw. Each tool remembers its own options.
+- The options bar changes the selected markup, or the next one you draw. What there is no room for is behind its last button, *More options*. Each tool remembers its own options.
 - **★ Save** in the options bar keeps a tool with its colours and sizes. Saved tools are at the top of the Symbols tray.
 - **Style** in the options bar sets the line type of a line, arrow, polyline, box, ellipse, polygon, cable run or area: solid, dotted, short dash, dashed, dash dot, centre line or long short. They are the same six dashed styles Revu has, and Revu shows them as its own.
-- **Snap** (on by default, ⋯ › Settings): a line drawn within a few degrees of level or upright becomes exactly so, and a symbol or pin placed nearly in line with another clicks into line, with a blue guide.
+- **Snaps** and **Level and upright**: see Snaps below.
 - Everything is saved on the device as you go. **Files** lists what is stored.
+
+### Several drawings open
+
+Each PDF you open gets a tab, on the PC and the iPad. On the phone, **Files** lists them under *Open now*. A tab keeps its drawing as you left it: the place, the markups, Undo. Closing one asks nothing, because the drawing stays under **Files** with its markups. After a restart the tabs are there again.
+
+In a browser a drawing is open in one window at a time. Opened in a second one, the first stores it and puts it down.
+
+### Snaps
+
+While you set a point (Length, Run, Area, Line, Box and so on), Redline catches the lines of the drawing itself: **Endpoint, Midpoint, Intersection, Centre, Quadrant, Perpendicular, Nearest**. A green mark and its name show what is caught. **Tab** goes to the next one nearby, **Alt** held down turns them off, **F3** switches them on and off; which kinds there are is in the status bar and under **View › Snaps**. On a touch screen a magnifier shows the point under your finger.
+
+They need a PDF plotted from CAD. A scan has no lines to catch, and the status bar says so.
+
+**Level and upright** (F8): a line drawn within a few degrees of level or upright becomes exactly so, and a symbol or pin placed nearly in line with another clicks into line, with a blue guide.
+
+### Markups table
+
+**Alt+L**, or the *Markups* button at the bottom, opens a table under the drawing with every markup: subject, sheet, comments, measured, author, date, status, colour. Type in **Filter**, choose who made them or which status, press a heading to sort. A row picks the markup and brings up its sheet; Shift and Ctrl pick several, over any number of sheets, and Delete, a colour or a status then goes for all of them. The total says how many have no scale. **Excel** and **Site report** work from here too. The phone has it as a list.
+
+### Panels
+
+The strip at the left opens **Files, Sheets, Layers, Symbols, Properties, Measurements** and **Find** beside the drawing, one at a time; the drawing makes room. **Properties** holds the comment on a markup, what it measures, who made it, its layer, status and the replies from Revu. **Measurements** has the scale and the sums for the sheet.
 
 ### Several markups at once
 
@@ -186,7 +221,7 @@ This cuts each row of a legend sheet (a vector PDF plotted from CAD) into a symb
 - **Status:** Open, Fixed or Not accepted. Fixed pins turn green with a tick, not-accepted ones amber with a cross, and the date of the change is kept. On a return visit, filter the list to Open and work down it.
 - **Photos:** as many as you like on one pin. After taking or choosing a photo you can **draw on it** (circle the fault, point at it) before it is kept, and again later with *Draw on it*. Closing the box keeps the photo too; only *Cancel* drops it.
 - **Export** adds a page at the back of the PDF for each photo, with its number, status and note (this can be turned off). Open the file in Redline again and those pages are taken off and the photos go back on their pins. A photo page stays if its pin was changed or deleted in Revu, or if somebody marked the page up.
-- The list button (or ⋯ › *Markups and report*) shows every pin, measurement and note. Tap a row to jump to it.
+- The markups table (on the phone the list) shows every pin, measurement and note. Tap a row to jump to it.
 - **Counts** in the list are per page and for the whole drawing: every symbol placed, and everything ticked off with the Count tool.
 - **Word report**, **PDF report** and **Excel** build a site report: pins grouped by status (open first), each with its note, a picture of where it is on the drawing and its photos; then counts, measurements and notes. Markups that came with the PDF and have not been changed here are left out of the Word and PDF reports, which say how many there are. Markups you gave a status are listed with it. Once a symbol is in the report, its count is of the whole drawing, as in the list and the legend. Excel lists them all.
 - **Report details** sets what goes at the top: title, job number, site address, who prepared it, company and logo. Job number and address are kept with the drawing; the rest is the same for every report.
@@ -201,9 +236,9 @@ This cuts each row of a legend sheet (a vector PDF plotted from CAD) into a symb
 
 ### Sheets, links and layers
 
-- **Pages** and the page button show sheet names (E101, E102 and so on). They come from the PDF's bookmarks and page labels, or are read off the title blocks where it has none. The list can be filtered by typing.
+- **Sheets** (Alt+T) and the page button show sheet names (E101, E102 and so on). They come from the PDF's bookmarks and page labels, or are read off the title blocks where it has none. The list can be filtered by typing.
 - **Links** in the PDF work: tap one to go to that sheet, and the arrow that appears takes you back. ⋯ › *Show links on this page* lights them up.
-- ⋯ › **Layers** lists the layers the drawing was plotted with. Switch them one by one, or **Hide the background** to leave only the services. This changes the view here and the pictures in a report; an exported PDF keeps every layer.
+- **Layers** lists the layers the drawing was plotted with. Switch them one by one, or **Hide the background** to leave only the services. This changes the view here and the pictures in a report; an exported PDF keeps every layer.
 
 ### Moving to a new revision
 
@@ -227,15 +262,15 @@ In Revu, lengths, runs, areas, sketches to scale and counts arrive as Revu's own
 
 ### Forms and signing
 
-Fillable PDFs show their fields tinted blue. In Select, tap a field to type, tick or choose. What you typed is kept however you close the box. Answers are written into the PDF's own form fields on export, or made permanent with *Flattened*. A checklist can be added to a drawing with *Pages › Add a PDF*, more than once: each copy keeps its own answers. Place your signature from the Symbols tray.
+Fillable PDFs show their fields tinted blue. In Select, tap a field to type, tick or choose. What you typed is kept however you close the box. Answers are written into the PDF's own form fields on export, or made permanent with *Flattened*. A checklist can be added to a drawing with *Sheets › + › Add a PDF*, more than once: each copy keeps its own answers. Place your signature from the Symbols tray.
 
 ### Pages
 
-**Pages** (the page number in the top bar) lists the sheets. The buttons at the top act on the page you are viewing: Turn, move Earlier or Later, add a Blank page, Add a PDF at the end, Pull out pages into a new PDF, Delete. What was only on the other sheets does not go into a pulled-out PDF, form answers included, except the names of bookmarks. Page changes cannot be undone, and text notes stay upright when a page is turned, so turn pages before marking them up.
+**Sheets** (or the sheet number) lists the pages with small pictures. *Turn, move, pull out, delete* and **+** at its top act on the page you are viewing, and on a PC the same is under **Document**: Turn, move Earlier or Later, add a Blank page, Add a PDF at the end, Pull out pages into a new PDF, Delete. What was only on the other sheets does not go into a pulled-out PDF, form answers included, except the names of bookmarks. Page changes cannot be undone, and text notes stay upright when a page is turned, so turn pages before marking them up.
 
 ### Finding, retyping and copying text
 
-- ⋯ › **Find text** searches every page, including lettering AutoCAD draws as lines (SHX fonts), where the PDF was plotted with its hidden text. Matches are highlighted and the bar at the top steps through them.
+- **Find** (Ctrl+F) searches every page, including lettering AutoCAD draws as lines (SHX fonts), where the PDF was plotted with its hidden text. Matches are highlighted and the bar at the top steps through them.
 - **Text › Retype**: tap a line of typed text and it is covered with a white patch carrying the same words, ready to change. On drawings whose text is drawn as lines, drag a box instead to cover it and type on top. The old text is covered, not removed: this is not redaction.
 - ⋯ › **Text to Word** copies the words of the PDF into a Word file. Layout, tables and pictures are not kept.
 
@@ -249,6 +284,7 @@ Fillable PDFs show their fields tinted blue. In Select, tap a field to type, tic
 app/            the app (this is what gets hosted)
   js/           geometry, shapes, viewer, tools, export … see PLAN.md section 6
   vendor/       PDF.js (draws pages) and pdf-lib (writes markups), bundled for offline use
+desktop/        the Windows program and its setup
 tools/          local server, offline-list builder, publisher, symbol-set maker
 tests/          export tests and test drawings
 kits/           symbol sets made from legends (private: git ignores this folder)
@@ -271,6 +307,8 @@ Writes every kind of markup onto a normal page and a rotated page, reads them ba
 | `tests/native-test.mjs` | lengths, areas, sketches and counts as Revu's own measurements |
 | `tests/toolsets-test.mjs` | Revu tool sets, damaged ones included |
 | `tests/scales-test.mjs`, `tests/carry-test.mjs` | scales in a PDF; lining up two revisions |
+| `tests/offline-try-test.mjs`, `tests/offline-mixed-test.mjs` | the offline copy: nothing under `/try/` gets into it, and it is never made of two versions |
+| `tests/desktop-test.ps1`, `tests/setup-test.ps1` | the Windows program and its setup |
 | `tests/sheets-test.mjs` | sheet numbers read off title blocks; layers a joined PDF forgot to list |
 
 The app itself is tested in a browser of its own, with a script and pictures in `tests/out`:
