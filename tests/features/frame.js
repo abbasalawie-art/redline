@@ -234,6 +234,16 @@ if (!app.look.phone) {
   const was = rect(ta), pageAt = paper(); await push(); const now = rect(ta); ok(near(now.l - was.l, paper().l - pageAt.l, 0.5) && near(now.t - was.t, paper().t - pageAt.t, 0.5) && !!app.editing && document.activeElement === ta, `a note being typed stays on its place of the page (${(now.l - was.l).toFixed(1)}, ${(now.t - was.t).toFixed(1)})`);
   await back(); app.commitEdit(); const m = app.markups.at(-1); ok(m.text === 'Move this board' && m.box && near(m.box.ax, n[0], 60), 'and is kept where it was put'); }
 
+// ---- the properties come and go on the phone -----------------------------------------------------------------------
+if (app.look.phone) {
+  app.setTool('select'); app.select(null); app.viewer.fit(); await painted();
+  const tall = rect($('stage')).h;
+  app.setTool('callout'); ok(rect($('stage')).h < tall && whole(), 'a tool in hand: the sheet has made room for its properties at once');
+  await T.wait(200); app.setTool('select'); app.select(app.markups[0].id); await painted(); await T.wait(60);
+  ok(rect($('stage')).h < tall && whole(), 'put down and a markup picked in one go: the sheet stands in the middle of the room that is left');
+  app.select(null); await painted(); await T.wait(60); ok(rect($('stage')).h === tall && whole(), 'and has all the room again with nothing picked');
+}
+
 // ---- the drawing is taken off the device while a panel shows it ----------------------------------------------------
 if (!app.look.phone) {
   app.setTool('select'); if (app.ui.panel !== 'sheets') await app.ui.togglePanel('sheets'); await T.wait(300);

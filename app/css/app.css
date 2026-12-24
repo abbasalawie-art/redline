@@ -90,6 +90,8 @@ b { font-weight: 600; }
   border: 1px solid var(--rule); border-radius: var(--r2); background: var(--paper); font-weight: 600;
 }
 .btn.primary { background: var(--hand); color: var(--hand-ink); border-color: transparent; }
+/* Three answers beside each other take the width of their words, or the longest would break in two. */
+.row > .btn:nth-last-child(n + 3):first-child, .row > .btn:nth-last-child(n + 3):first-child ~ .btn { flex-basis: auto; }
 .btn.slim { flex: 0 1 auto; min-height: var(--least); padding: 0 11px; }
 .btn.danger, .link.danger { color: var(--danger); }
 .btn[aria-pressed="true"] { background: var(--lit); color: var(--lit-ink); border-color: transparent; }

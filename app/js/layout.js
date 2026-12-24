@@ -84,7 +84,7 @@ export function initLayout(app) {
   let spot = null;
   function stageMoved(always) {
     const r = stage.getBoundingClientRect(), was = spot || r;
-    spot = { left: r.left, top: r.top };
+    spot = { left: r.left, top: r.top, w: r.width, h: r.height };
     const dx = r.left - was.left, dy = r.top - was.top;
     if (always || dx || dy) app.viewer.resized({ dx, dy });
   }
@@ -105,6 +105,14 @@ export function initLayout(app) {
   }).observe(box);
   new ResizeObserver(() => stageMoved(true)).observe(stage);
   coarse.addEventListener('change', arrange);
+  // On the phone the properties come up with a tool and go with it. The drawing makes room at once, so that whoever draws
+  // straight away, and a script, starts on the page as it is going to stand. What follows in the same breath (a tool put
+  // down and a markup picked) can bring back the size the observer saw last, of which it says nothing: so look once more.
+  app.on('tool', () => {
+    if (!app.look.phone) return;
+    stageMoved(true);
+    requestAnimationFrame(() => { const r = stage.getBoundingClientRect(); if (r.width !== spot.w || r.height !== spot.h) stageMoved(true); });
+  });
   // The keyboard goes down after the field has been left, not with it. (The end of a note is told by 'state' too: a window
   // that is not in front hears nothing of the cursor.)
   const left = () => { if (size && box.clientHeight <= LOW && !app.look.phone) setTimeout(() => { if (!typing()) arrange(); }, 250); };

@@ -119,5 +119,10 @@
 #props .prop[data-key="bold"]::after { content: "B"; font-weight: 700; font-size: 15px; }
 #props .prop:is([data-key="bold"], [data-key="talign"]) :is(.lbl, .word) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 [data-look="pad"] #props .prop[data-key="bold"]::after { font-size: 18px; }
+/* On a narrower window the names of what shows itself go first; reader and tooltip keep them. */
+[data-look="pc"] #bar { container: bar / inline-size; }
+@container bar (max-width: 1359px) {
+  [data-look="pc"] #props .prop:is([data-key="color"], [data-key="fill"], [data-key="head"], [data-key="textColor"]) .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
 /* The colours need no name on the phone. */
 [data-look="phone"] #props .prop:has(> .sw) .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
