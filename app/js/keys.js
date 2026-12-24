@@ -216,7 +216,7 @@ export function initKeys(app) {
   // ---- Esc ------------------------------------------------------------------
   // One press is one step back. Whoever has something open or half done says with app.keys.onEsc(order, fn) what a step back is
   // there; the lowest number is asked first, and the first that answers true has used the press up:
-  //   10 menu or pop-up, 20 box, 30 overlay being placed by hand, 40 half-drawn shape, 50 tool, 60 what is picked
+  //   10 menu or pop-up, 20 box, 30 overlay being placed by hand, 40 half-drawn shape, 50 tool, 60 what is picked, 65 an overlay that is being lined up by itself
   const steps = [], ON_TOP = 20;          // up to here it lies over the drawing, and goes first whatever has the cursor
   function onEsc(order, fn) { steps.push({ order, fn }); steps.sort((a, b) => a.order - b.order); }
   onEsc(10, () => { if (pop.hidden) return false; app.ui.closePop(); return true; });

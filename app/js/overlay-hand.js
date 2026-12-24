@@ -2,27 +2,38 @@
 //
 // A sheet of glass over the stage takes the pointer: one finger (or the mouse) moves the overlay or picks points, two fingers and the
 // wheel move the view as always. Every step is written down where the overlay lies (overlay.js), so nothing is lost if the drawing is left.
-import { matrixOf, invert, apply, byPoints } from './overlay-fit.js';
+//
+// A point is caught as when drawing (snap.js): the first of a pair on the overlay, the second on this drawing. After each pair, and whenever it
+// has been dragged, the lines close by say where it belongs and whether they meet there (overlay-fit.js). What they said is `met`: true, they
+// do; false, they do not; undefined, not known. It is written down with the place, and the bar goes by it: nothing is called matched that is not.
+import { matrixOf, invert, apply, byPoints, placeNear } from './overlay-fit.js';
+import { rests } from './snap-lines.js';
 
 const SAY = { from: 'Tap a corner on the overlay', to: 'Now tap the same corner on your drawing', from2: 'Good. Tap a second corner far away on the overlay, or press Done', to2: 'And the same corner on your drawing' };
-const LENS = 148, ZOOM = 2.6;
+const MET = 'Matched: the lines meet', POOR = 'The lines do not meet yet. Zoom in and match once more.', LOOKING = 'Checking whether the lines meet…';
+const HALF_MM = 1.42;          // points: what is matched is out by no more than this anywhere on the sheet
 
 /**
- * `pics`: createPictures. `placeAt(hand, m)` writes down where it lies, `begin(l)` and `end(hand, keep)` are told of the start and the end,
- * `sizes(l)` gives likely sizes, `settle(hand, size)` finds by the lines close by where it belongs, `paint` draws the bar.
+ * `pics`: createPictures. `placeAt(hand, m, met)` writes down where it lies, `begin(l)` and `end(hand, keep)` are told of the start and the end,
+ * `sizes(l)` gives likely sizes, `guest(l)` its page { pdf, page, layers } and `sheets(hand, stale)` both sheets for placeNear, `paint` draws the bar.
  */
-export function createHand(app, pics, { placeOf, placeAt, begin, end, sizes, settle, paint }) {
-  const { h } = app.ui, stage = app.el.stage, marks = h('div', { id: 'over-marks' }), lens = h('canvas', { id: 'over-loupe', hidden: true }), glass = h('div', { id: 'over-glass', hidden: true }, marks, lens);
+export function createHand(app, pics, { placeOf, placeAt, begin, end, sizes, guest, sheets, paint }) {
+  const { h } = app.ui, stage = app.el.stage, marks = h('div', { id: 'over-marks' }), glass = h('div', { id: 'over-glass', hidden: true }, marks);
   stage.append(glass);
   const fingers = new Map();
   let hand = null, drag = null, pinch = null;
+  let seen = null;               // the pointer as it is over the drawing, to go over it again when something else changes what it means
 
-  const step = () => (!hand || hand.mode !== 'points' ? null : hand.half ? (hand.pairs.length ? 'to2' : 'to') : hand.pairs.length ? 'from2' : 'from');
+  const step = () => (!hand || hand.mode !== 'points' ? null : hand.half ? (hand.pairs.length === 1 ? 'to2' : 'to') : hand.pairs.length === 1 ? 'from2' : 'from');
   /** The next step in words, and what there is to know beside it. */
   function words() {
-    const s = step();
-    if (s) return [SAY[s], ''];
-    return ['Drag to move the overlay', hand.said || (app.look.pc ? 'It clicks in when the lines meet. Arrow keys nudge it, the wheel zooms.' : 'It clicks in when the lines meet. Two fingers move the page.')];
+    const s = step(), { met, miss, said, run, slow } = hand;
+    if (run && (hand.leaving || (slow && hand.pairs.length !== 1))) return [LOOKING, ''];
+    if (s === 'from2' && met) return [MET, 'Press Done, or tap a second corner to be sure.'];
+    if (s === 'from' && hand.poor) return [POOR, ''];
+    if (s) return [SAY[s], [miss, s === 'from2' && met === false ? 'The lines do not meet yet.' : run && slow ? LOOKING : ''].filter(Boolean).join(' ')];
+    if (hand.matched) return [MET, 'Press Done, or drag it for a touch more.'];
+    return ['Drag to move the overlay', said || (app.look.pc ? 'It clicks in when the lines meet. Arrow keys nudge it, the wheel zooms.' : 'It clicks in when the lines meet. Two fingers move the page.')];
   }
 
   function start(l, mode = 'move') {
@@ -30,92 +41,163 @@ export function createHand(app, pics, { placeOf, placeAt, begin, end, sizes, set
     if (app.tool !== 'select') app.setTool('select');
     app.select(null);
     const at = placeOf(l);
-    hand = { l, doc: app.doc, page: app.doc.pageIndex, mode, was: { ...at }, m: matrixOf(at, at.w, at.h), pairs: [], half: null, back: [], said: '', look: {} };
+    hand = { l, doc: app.doc, page: app.doc.pageIndex, mode, was: { ...at }, m: matrixOf(at, at.w, at.h), met: at.by === 'hand' ? at.met : undefined, pairs: [], half: null, back: [], said: '', miss: '', look: {} };
     glass.hidden = false; stage.classList.add('laying');
     begin(l); marksNow();
+    const mine = hand;
+    guest(l).then(g => { if (hand === mine) { mine.guest = g; arm(); } }, () => {});
   }
   /** Done, or Cancel: then it lies where it lay before. */
   function stop(keep) {
     if (!hand) return;
     const was = hand;
-    clearTimeout(was.timer);
-    hand = drag = pinch = null; fingers.clear();
-    glass.hidden = lens.hidden = true; marks.textContent = ''; stage.classList.remove('laying', 'pointing');
+    for (const t of [was.timer, was.due, was.told]) clearTimeout(t);
+    hand = drag = pinch = seen = null; fingers.clear();
+    glass.hidden = true; marks.textContent = ''; stage.classList.remove('laying', 'pointing');
+    app.snap.match(null);
+    was.look.gone = true;
+    for (const k of Object.values(was.look)) if (k && k.over && k.over.getContext) k.over.width = k.over.height = 0;
     end(was, keep);
   }
-  /** It lies differently: shown at once by moving its pictures, drawn anew when the hand rests. */
-  function lay(m) {
+  /** Done: what the lines have to say to it is waited for, but not for long. */
+  async function done() {
+    const mine = hand;
+    if (!mine) return;
+    if (mine.due) verify();
+    if (mine.run) { mine.leaving = true; paint(); await Promise.race([mine.run.done, new Promise(r => setTimeout(r, 4000))]); }
+    if (hand === mine) stop(true);
+  }
+  /** It lies differently: shown at once by moving its pictures, drawn anew when the hand rests. `met`: whether the lines meet there, if that is known. */
+  function lay(m, met = undefined) {
     const { l } = hand;
-    hand.m = m;
-    placeAt(hand, m);
+    Object.assign(hand, { m, met, matched: false });
+    placeAt(hand, m, met);
     pics.moved(l);
     clearTimeout(hand.timer);
     hand.timer = setTimeout(() => pics.draw(l), 120);
   }
-  const state = () => ({ m: hand.m, pairs: hand.pairs.slice(), half: hand.half, mode: hand.mode, said: hand.said });
+  /** What is under way is given up: it lies differently now, or something else is wanted. */
+  function halt() { clearTimeout(hand.due); clearTimeout(hand.told); hand.run = null; hand.due = 0; hand.slow = false; }
+  const state = () => ({ m: hand.m, met: hand.met, matched: hand.matched, poor: hand.poor, loose: hand.loose, base: hand.base, pairs: hand.pairs.slice(), half: hand.half, mode: hand.mode, said: hand.said, miss: hand.miss });
   function undo() {
     const b = hand && hand.back.pop();
     if (!b) return;
+    halt();
+    lay(b.m, b.met);
     Object.assign(hand, b);
-    lay(b.m); paint(); marksNow();
+    paint(); marksNow(); arm();
   }
-  function setMode(mode) { Object.assign(hand, { mode, pairs: [], half: null, said: '' }); paint(); marksNow(); }
+  function setMode(mode) { halt(); Object.assign(hand, { mode, pairs: [], half: null, said: '', miss: '', poor: false, matched: false }); paint(); marksNow(); arm(); }
 
   function marksNow() {
     marks.textContent = '';
     stage.classList.toggle('pointing', !!hand && hand.mode === 'points');
     if (!hand || hand.mode !== 'points') return;
-    const put = (p, cls, n) => { const q = app.viewer.toStage(p.x, p.y); marks.append(h('span', { class: `over-mark ${cls}`, style: `left:${q.x}px;top:${q.y}px;--c:${hand.l.color || 'var(--ink)'}` }, String(n))); };
+    const put = (p, cls, n) => { const q = app.viewer.toStage(p.x, p.y); marks.append(h('span', { class: `over-mark ${cls}${p.on ? '' : ' loose'}`, style: `left:${q.x}px;top:${q.y}px;--c:${hand.l.color || 'var(--ink)'}` }, String(n))); };
     hand.pairs.forEach((p, i) => put(p.to, 'set', i + 1));
-    if (hand.half) put(apply(hand.m, hand.half), 'half', hand.pairs.length + 1);
-  }
-  /** On this drawing a point snaps as it does when drawing; on the overlay it is where it is tapped. */
-  const snapped = (p, e) => { const s = hand.half && app.snap.on && app.snap.find ? app.snap.find(p, e, {}) : null; return s ? { x: s.x, y: s.y } : p; };
-  function tap(p) {
-    hand.back.push(state());
-    if (!hand.half) hand.half = apply(invert(hand.m), p);                            // kept in the overlay's own points
-    else {
-      if (hand.pairs.length === 2) hand.pairs = [];
-      const pairs = [...hand.pairs, { from: hand.half, to: p }], f = byPoints(pairs, hand.m, { sizes: sizes(hand.l) });
-      hand.half = null;
-      if (!f) { hand.back.pop(); app.ui.toast('Those two points are too close together'); } else {
-        hand.pairs = pairs;
-        lay(f.m);
-        if (pairs.length === 2) { hand.mode = 'move'; hand.pairs = []; hand.said = 'Size, turn and place are set. Drag it if it needs a touch more.'; clickIn(true); }
-      }
-    }
-    paint(); marksNow();
-  }
-  /** Put down roughly by hand: it clicks in when the lines close by say clearly where. */
-  async function clickIn(size = false) {
-    const mine = hand, { m } = hand, f = await settle(mine, size).catch(() => null);
-    if (hand !== mine || mine.m !== m || drag || !f || f.moved < 0.05) return;
-    mine.back.push(state());
-    lay(f.m);
-    mine.said = 'Clicked in: the lines meet. Undo puts it back where you let go.';
-    paint();
+    if (hand.half) put({ ...apply(hand.m, hand.half), on: hand.half.on }, 'half', (hand.pairs.length % 2) + 1);
   }
 
-  /** A finger covers what it points at: a magnifier beside it. What is to be tapped now is strong in it, the other drawing pale. */
-  function showLens(e) {
-    const r = stage.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, v = app.viewer.view, { w, h: hh } = app.viewer.size, d = Math.min(window.devicePixelRatio || 1, 3), S = LENS * d, half = LENS / 2 / ZOOM, W = w * v.scale, H = hh * v.scale;
-    if (lens.width !== S) lens.width = lens.height = S;
-    const g = lens.getContext('2d'), under = getComputedStyle(app.el.layer).backgroundColor, m = hand.m, at = placeOf(hand.l), over = pics.canvases(hand.l);
-    const part = (c, el) => g.drawImage(c, v.tx + (parseFloat(el.style.left) / 100) * W, v.ty + (parseFloat(el.style.top) / 100) * H, (parseFloat(el.style.width) / 100) * W, (parseFloat(el.style.height) / 100) * H);
-    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.fillStyle = under; g.fillRect(0, 0, S, S);
-    const z = ZOOM * d, view = [z, 0, 0, z, -(x - half) * z, -(y - half) * z];
-    g.setTransform(...view);
-    if (app.el.base.width) g.drawImage(app.el.base, v.tx, v.ty, W, H);
-    if (app.el.detail.style.display === 'block') part(app.el.detail, app.el.detail);
-    if (!hand.half) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 0.65; g.fillRect(0, 0, S, S); g.setTransform(...view); }
-    g.globalAlpha = hand.half ? 0.3 : 1;
-    if (over.sharp) part(over.detail, over.detail);
-    else { g.transform(v.scale, 0, 0, v.scale, v.tx, v.ty); g.transform(...m); g.drawImage(over.base, 0, 0, at.w, at.h); }
-    g.setTransform(d, 0, 0, d, 0, 0); g.globalAlpha = 1;
-    for (const [colour, width] of [['rgba(255, 255, 255, .8)', 3.6], ['#14201c', 1.6]]) { g.strokeStyle = colour; g.lineWidth = width; g.beginPath(); for (const [a, b, c, e2] of [[0, -22, 0, -5], [0, 5, 0, 22], [-22, 0, -5, 0], [5, 0, 22, 0]]) { g.moveTo(LENS / 2 + a, LENS / 2 + b); g.lineTo(LENS / 2 + c, LENS / 2 + e2); } g.stroke(); }
-    lens.hidden = false;
-    lens.style.left = `${Math.max(4, Math.min(r.width - LENS - 4, x - LENS / 2))}px`; lens.style.top = `${y > LENS + 60 ? y - LENS - 50 : y + 60}px`;
+  // ---- point by point ---------------------------------------------------------------
+  /** From now on points are caught on the overlay, or on this drawing, whichever is next; with nothing to point at, on neither. */
+  function arm() {
+    if (!hand || hand.mode !== 'points') return app.snap.match(null);
+    const { l } = hand;
+    app.snap.match({ over: !hand.half, guest: hand.guest, drawing: () => !pics.ready(l) && !l.lost, at: () => hand.m, colour: l.color, again, ready });
   }
+  /** Where a point set down now goes: { x, y, q }, `q` the snap it is caught by. */
+  function aim(e) { const p = app.viewer.toPage(e.clientX, e.clientY), q = app.snap.find(p, e); return q ? { x: q.x, y: q.y, q } : { x: p.x, y: p.y, q: null }; }
+  /** A finger covers what it points at: it looks through the magnifier. */
+  function hover(e, lens = false) {
+    seen = { pointerType: e.pointerType, clientX: e.clientX, clientY: e.clientY, altKey: false, lens };
+    const a = aim(e);
+    app.snap.show(e, { at: a, q: a.q, lens });
+  }
+  function again() { if (hand && seen && hand.mode === 'points') hover(seen, seen.lens); }
+  function leave() { if (seen) { seen = null; app.snap.clear(); } }
+
+  /** A point that has caught nothing says so: it is no better than the hand. */
+  const missed = () => ({ off: 'Snaps are off. The point is just where you tapped.', reading: 'The lines are still being read.', none: 'No lines to catch here. The point is just where you tapped.', failed: 'No lines to catch here. The point is just where you tapped.' }[app.snap.state] || 'Nothing was caught. The point is just where you tapped.');
+  /** The lines are there now: a point that was set down before that goes onto them. */
+  function late(p, over, m = hand.m) {
+    const q = p.late && app.snap.nearTo(over ? apply(m, p) : p, p.late, over);
+    return q ? { ...(over ? apply(invert(m), q) : { x: q.x, y: q.y }), on: q.id } : p;
+  }
+  function ready() {
+    if (!hand) return;
+    if (hand.half && hand.half.late) { const p = late(hand.half, true); if (p !== hand.half) { hand.half = p; hand.miss = ''; paint(); marksNow(); } }
+    again();
+  }
+
+  /** How far a point set down by hand can be out, in points of the sheet. */
+  const slip = touch => Math.min(45, Math.max(5, (touch ? 20 : 12) / app.viewer.view.scale));
+  function tap(a, e = {}) {
+    halt();
+    hand.back.push(state());
+    const touch = e.pointerType === 'touch', q = a.q || null, on = { on: q ? q.id : null, late: !q && app.snap.state === 'reading' ? { pointerType: e.pointerType } : null };
+    hand.miss = q ? '' : missed();
+    if (!hand.half) {
+      if (hand.pairs.length === 2) hand.pairs = [];
+      Object.assign(hand, { half: { ...apply(invert(hand.m), a), ...on }, poor: false });          // kept in the overlay's own points
+    } else {
+      const from = hand.half, pairs = [...hand.pairs, { from, to: { x: a.x, y: a.y, ...on } }], near = slip(touch), was = apply(hand.m, from);
+      // The lines have said already where it lies, and this pair says no other: then it stays.
+      const same = hand.met && Math.hypot(was.x - a.x, was.y - a.y) < near, f = same ? { m: hand.m } : byPoints(pairs, hand.m, { sizes: sizes(hand.l) });
+      hand.half = null;
+      if (!f) { hand.back.pop(); hand.miss = ''; app.ui.toast('Those two points are too close together'); } else {
+        if (pairs.length === 1) hand.base = hand.m;
+        hand.pairs = pairs;
+        if (!same) lay(f.m);
+        const far = pairs.length === 2 ? Math.hypot(pairs[1].to.x - pairs[0].to.x, pairs[1].to.y - pairs[0].to.y) : 0;
+        // How much size and turn may still be out: at first as much as a sheet printed to fit, or scanned askew, is.
+        if (far) hand.loose = Math.min(0.035, Math.max(0.004, (2 * near) / far));
+        check({ near, loose: hand.loose ?? 0.035 });
+      }
+    }
+    paint(); marksNow(); arm();
+  }
+
+  // ---- what the lines say ---------------------------------------------------------------
+  /**
+   * Do the lines meet, and where would they? It goes there when they say so clearly. `near`, `loose`: how far place, size and turn may be out.
+   * `dropped`: after it has been dragged. `verify`: only looked at, it stays where it is (the arrow keys place it to a hair, and that is what they are for).
+   */
+  function check({ near, loose, dropped = false, verify: only = false }) {
+    const mine = hand, run = { done: null }, stale = () => hand !== mine || mine.run !== run;
+    halt();
+    mine.run = run;
+    mine.told = setTimeout(() => { if (!stale()) { mine.slow = true; paint(); } }, 350);
+    return (run.done = (async () => {
+      let r = null;
+      try {
+        const both = await sheets(mine, stale);
+        if (stale()) return;
+        // Set down before the lines had been read: caught now.
+        const pairs = dropped || only ? [] : mine.pairs.map(p => ({ from: late(p.from, true, mine.base), to: late(p.to, false) })), last = pairs.at(-1);
+        if (pairs.some((p, i) => p.from !== mine.pairs[i].from || p.to !== mine.pairs[i].to)) { const f = byPoints(pairs, mine.base, { sizes: sizes(mine.l) }); if (f) { mine.pairs = pairs; if (last.to.on) mine.miss = ''; lay(f.m); marksNow(); } }
+        const at = !last ? null : pairs.length === 2 ? { x: (pairs[0].to.x + last.to.x) / 2, y: (pairs[0].to.y + last.to.y) / 2 } : last.to;
+        r = await placeNear(both.over, both.main, mine.m, { at, near, grow: loose, spin: loose, look: mine.look, options: both.options, mainOptions: both.mainOptions, rest: rests(8, stale) });
+      } catch (e) { if (!stale()) console.warn('it could not be checked whether the lines meet', e); }
+      if (stale()) return;
+      halt();
+      if (drag && drag.moved && mine.mode === 'move') return;          // it is on its way elsewhere
+      say(r || { met: null }, { dropped, only });
+    })());
+  }
+  function say(r, { dropped, only }) {
+    const met = r.met === null ? undefined : r.met && (!only || r.moved < HALF_MM), had = hand.pairs.length, m = met && !only && r.moved > 0.02 ? r.m : hand.m;
+    if (dropped && m !== hand.m) { hand.back.push(state()); hand.said = 'Clicked in: the lines meet. Undo puts it back where you let go.'; } else if (dropped || only) hand.said = met ? 'The lines meet.' : only && met === false ? 'The lines do not meet.' : '';
+    lay(m, met);
+    if (!dropped && !only && had === 2) {
+      hand.pairs = []; hand.miss = '';
+      if (met === false) hand.poor = true;
+      else Object.assign(hand, { mode: 'move', matched: !!met, said: met ? '' : 'The lines do not say clearly whether it fits. Look closely before you press Done.' });
+    }
+    paint(); marksNow(); arm();
+  }
+  /** Put down roughly by hand: it clicks in when the lines close by say clearly where. */
+  const clickIn = () => check({ near: (app.look.pc ? 8 : 14) / app.viewer.view.scale, loose: 0.003, dropped: true });
+  const verify = () => check({ near: 3, loose: 0.002, verify: true });
 
   glass.addEventListener('pointerdown', e => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;               // the wheel button moves the view, as always
@@ -123,14 +205,14 @@ export function createHand(app, pics, { placeOf, placeAt, begin, end, sizes, set
     try { glass.setPointerCapture(e.pointerId); } catch { /* fine */ }
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (fingers.size === 2) {
-      if (drag) { pics.shift(hand.l, 0, 0); drag = null; }
-      lens.hidden = true;
+      if (drag) { clearTimeout(drag.hold); pics.shift(hand.l, 0, 0); drag = null; }
+      leave();
       const [a, b] = [...fingers.values()], v = app.viewer.view, r = stage.getBoundingClientRect();
       pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2 - r.left, y: (a.y + b.y) / 2 - r.top, scale: v.scale, tx: v.tx, ty: v.ty };
-    } else if (fingers.size === 1) { drag = { x: e.clientX, y: e.clientY, p: app.viewer.toPage(e.clientX, e.clientY), touch: e.pointerType !== 'mouse', moved: false }; if (hand.mode === 'points' && drag.touch) showLens(e); }
+    } else if (fingers.size === 1) { drag = { x: e.clientX, y: e.clientY, p: app.viewer.toPage(e.clientX, e.clientY), touch: e.pointerType === 'touch', moved: false, last: e }; if (hand.mode === 'points') { if (drag.touch) { const d = drag; d.hold = setTimeout(() => { if (drag === d) hover(d.last, true); }, 250); } else hover(e); } }
   });
   glass.addEventListener('pointermove', e => {
-    if (!fingers.has(e.pointerId)) return;
+    if (!fingers.has(e.pointerId)) { if (hand && hand.mode === 'points' && e.pointerType !== 'touch' && !e.buttons) hover(e); return; }
     e.stopPropagation();
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pinch && fingers.size >= 2) {
@@ -139,20 +221,30 @@ export function createHand(app, pics, { placeOf, placeAt, begin, end, sizes, set
       return;
     }
     if (!drag) return;
+    drag.last = e;
     if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 5) drag.moved = true;
-    if (hand.mode === 'move' && drag.moved) { const q = app.viewer.toPage(e.clientX, e.clientY); pics.shift(hand.l, q.x - drag.p.x, q.y - drag.p.y); } else if (hand.mode === 'points' && drag.touch) showLens(e);
+    if (hand.mode === 'move' && drag.moved) { const q = app.viewer.toPage(e.clientX, e.clientY); pics.shift(hand.l, q.x - drag.p.x, q.y - drag.p.y); } else if (hand.mode === 'points' && (!drag.touch || drag.moved || (seen && seen.lens))) hover(e, drag.touch);
   });
   const lift = e => {
     if (!fingers.delete(e.pointerId)) return;
     e.stopPropagation();
     if (pinch) { if (fingers.size < 2) { pinch = null; drag = null; app.viewer.settle(); } return; }
     const d = drag;
-    drag = null; lens.hidden = true;
+    drag = null;
     if (!d || !hand) return;
-    if (e.type === 'pointercancel') { pics.shift(hand.l, 0, 0); return; }
-    const q = app.viewer.toPage(e.clientX, e.clientY);
-    if (hand.mode === 'points') return tap(snapped(q, e));
+    clearTimeout(d.hold);
+    if (e.type === 'pointercancel') { leave(); pics.shift(hand.l, 0, 0); return; }
+    if (hand.mode === 'points') {
+      const a = aim(e);
+      seen = null;
+      tap(a, e);
+      // Under a fingertip nothing is to be seen, so what was caught stays there a moment. The mouse goes on to the next point.
+      if (d.touch) app.snap.show(e, { at: a, q: a.q, linger: 1200 }); else if (hand && hand.mode === 'points') hover(e);
+      return;
+    }
     if (!d.moved) return;
+    halt();
+    const q = app.viewer.toPage(e.clientX, e.clientY);
     hand.back.push(state());
     const m = hand.m.slice(); m[4] += q.x - d.p.x; m[5] += q.y - d.p.y;
     hand.said = '';
@@ -160,6 +252,7 @@ export function createHand(app, pics, { placeOf, placeAt, begin, end, sizes, set
   };
   glass.addEventListener('pointerup', lift);
   glass.addEventListener('pointercancel', lift);
+  glass.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch' && !drag) leave(); });
   // Before the keys of the drawing itself: the arrows would move a markup, Enter would finish a shape.
   document.addEventListener('keydown', e => {
     if (!hand || app.ui.boxOpen() || !document.getElementById('pop').hidden || e.target.closest('input, textarea, select')) return;
@@ -168,9 +261,11 @@ export function createHand(app, pics, { placeOf, placeAt, begin, end, sizes, set
       const k = (e.shiftKey ? 10 : 1) / app.viewer.view.scale, m = hand.m.slice();
       if (!e.repeat) hand.back.push(state());
       m[4] += by[0] * k; m[5] += by[1] * k; hand.said = '';
-      lay(m); marksNow();
+      halt(); lay(m); marksNow();
       if (!e.repeat) paint();
-    } else if (e.key === 'Enter' && !e.target.closest('button')) stop(true);
+      hand.due = setTimeout(verify, 500);
+    } else if (e.key === 'Enter' && !e.target.closest('button')) done();
+    else if (e.key === 'Tab') { if (!app.snap.aiming || e.shiftKey) return e.stopImmediatePropagation(); app.snap.next(); }          // through the snaps while pointing, otherwise through the buttons
     else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') undo();
     else return;
     e.preventDefault(); e.stopImmediatePropagation();
@@ -178,5 +273,5 @@ export function createHand(app, pics, { placeOf, placeAt, begin, end, sizes, set
   app.keys.onEsc(30, () => { if (!hand) return false; stop(false); return true; });
   app.on('view', () => { if (hand) marksNow(); });
 
-  return { start, stop, undo, setMode, tap, words, step, get now() { return hand; } };
+  return { start, stop, done, undo, setMode, tap, words, step, get now() { return hand; } };
 }

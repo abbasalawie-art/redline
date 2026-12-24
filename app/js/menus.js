@@ -239,7 +239,7 @@ export function initMenus(app) {
   /** What a right-click on the drawing, or holding a finger on it, brings up. It picks what it is opened on. */
   function onStage(e) {
     if (!app.doc || !app.doc.pageInfo || e.target.closest('.stage-ui')) return null;
-    if (e.type !== 'contextmenu' && app.tool !== 'select' && app.tool !== 'lasso') return null;       // with a tool in hand holding is for the magnifier
+    if (e.type !== 'contextmenu' && (app.overlay.hand?.now || (app.tool !== 'select' && app.tool !== 'lasso'))) return null;       // with a tool in hand, or while an overlay is lined up, holding is for the magnifier
     if (app.tools.tapping) return halfRows();
     if (app.tools.pending) return noteRows();
     if (app.editing) app.commitEdit();

@@ -15,7 +15,7 @@ import { icon } from './icons.js';
 import { COLORS } from './tooldefs.js';
 import { wordsFrom, wordsInCommon } from './carry.js';
 import { FORMS_ON_TOP } from './viewer.js';
-import { lineUpPages, pictureOf, matrixOf, times, invert, settleIn } from './overlay-fit.js';
+import { lineUpPages, pictureOf, matrixOf, times, invert } from './overlay-fit.js';
 import { createPictures } from './overlay-draw.js';
 import { createHand } from './overlay-hand.js';
 import { follow, doubt, merge, plain, keysOf, forFile } from './overlay-keep.js';
@@ -280,6 +280,12 @@ export function initOverlay(app) {
   const asShown = pdf => ({ annotationMode: FORMS_ON_TOP, ...app.viewer.options(pdf) });
   const mainMpp = () => app.scaleOf(app.doc.pageIndex);
   const mppOf = (l, page) => (l.key === 'self' ? app.scaleOf(page) : (l.mpps || [])[page] || null);
+  /** The lines of page `page` of a layer and of the sheet in view, as the snaps read them, or null where one of the two has none. `stale`: nobody wants them any more. */
+  const guest = async (l, page = placeOf(l).page) => ({ pdf: await pdfOf(l), page, layers: l.key === 'self' ? app.doc.layers : null });
+  async function linesOf(l, page, stale) {
+    const over = await app.snap.linesOf(await guest(l, page), { stale, drawing: () => !pics.ready(l) && !l.lost }), main = over && await app.snap.linesOf(null, { stale });
+    return main && { over, main };
+  }
   const pending = (l, page = app.doc.pageIndex) => !!l.next && l.next[page] !== undefined;
   const drop = (l, page) => { if (l.next) { delete l.next[page]; if (!Object.keys(l.next).length) delete l.next; } };
   /** No lining up of this one counts any more. */
@@ -289,8 +295,9 @@ export function initOverlay(app) {
    * sheet or drawing in view it stops, and `resume` starts it again. `step`: Undo puts it back where it lay.
    */
   async function fitOn(l, page, { step = true } = {}) {
-    const doc = app.doc, at = doc.pageIndex, me = {}, there = l.pages[at], had = there && (there.sure || there.by) && there.page === page ? there : null;
-    const still = () => runs.get(l) === me && app.doc === doc && doc.pageIndex === at && layers().includes(l) && !hand.now;
+    const doc = app.doc, at = doc.pageIndex, me = {}, there = l.pages[at], had = there && (there.sure || (there.by && there.by !== 'stopped')) && there.page === page ? there : null;
+    let own = null;
+    const still = () => runs.get(l) === me && app.doc === doc && doc.pageIndex === at && layers().includes(l);
     const say = text => { if (still()) { l.busy = text; status(); } };
     const undo = step ? app.pushUndo({ lie: l.id, sheet: at, place: there ? { ...there } : null }) : null;
     runs.set(l, me); l.next = { ...l.next, [at]: page };
@@ -301,14 +308,13 @@ export function initOverlay(app) {
       const a = mppOf(l, page), b = mainMpp(), s = a && b ? a / b : Math.max(m.w, m.h) / Math.max(o.w, o.h), size = { page, w: o.w, h: o.h, W: m.w, H: m.h };
       if (!had) { l.pages[at] = { ...size, turn: 0, s, dx: (m.w - o.w * s) / 2, dy: (m.h - o.h * s) / 2, sure: 0, by: '' }; delete l.left; }
       l.fitting = true; compareNow(); pics.dress();
-      say('Lining up…');
+      l.busy = 'Lining up…'; paint();
       await quiet();
       if (!still()) return;
-      const mine = pics.mainPic() || await pictureOf(m, asShown(doc.pdf));          // now, while the steps of drawing it are still there
+      const mine = pics.mainPic() || (own = await pictureOf(m, asShown(doc.pdf)));          // now, while the steps of drawing it are still there
       for (let i = 0; i < 100 && still() && !pics.ready(l) && !l.lost; i++) { await pics.draw(l); if (!pics.ready(l)) await new Promise(r => setTimeout(r, 100)); }
       if (!still() || l.lost) return;
-      const f = await lineUpPages({ ...o, mpp: a, pic: pics.picOf(l) }, { ...m, mpp: b, pic: mine }, { options: app.viewer.options(pdf), stop: () => !still(), say: (n, of) => say(`Trying the usual scales, ${n} of ${of}…`) });
-      if (mine.canvas !== app.el.base) mine.canvas.width = mine.canvas.height = 0;
+      const f = await lineUpPages({ ...o, mpp: a, pic: pics.picOf(l) }, { ...m, mpp: b, pic: mine }, { options: app.viewer.options(pdf), stop: () => !still(), lines: stop => linesOf(l, page, stop), say: (n, of) => say(`Trying the usual scales, ${n} of ${of}…`) });
       if (!f || !still()) return;
       app.overlay.lastFit = f;
       drop(l, at);
@@ -319,12 +325,13 @@ export function initOverlay(app) {
     } catch (e) {
       if (still()) lost(l, e);
     } finally {
+      if (own) own.canvas.width = own.canvas.height = 0;
       busy--; note();
       if (runs.get(l) === me) halt(l);
       app.viewer.letGo((await read(doc.pdf, at).catch(() => ({}))).page);
       if (app.doc === doc) changed(); else resume();
     }
-    if (app.doc === doc && doc.pageIndex === at && layers().includes(l)) await pics.draw(l);
+    if (app.doc === doc && doc.pageIndex === at && layers().includes(l) && !hand.now) await pics.draw(l);
   }
   /** What was being lined up on this sheet when the person went elsewhere: it starts again. One after the other. */
   function resume() {
@@ -332,6 +339,15 @@ export function initOverlay(app) {
     const at = app.doc.pageIndex, l = layers().find(x => x.on && !x.lost && pending(x, at));
     if (l) fitOn(l, l.next[at], { step: false });
   }
+  /** Nobody waits for it any more: it stays where it lies. Shown at once, though the run may take a moment to notice. */
+  function stopFit(l) {
+    if (!runs.has(l)) return false;
+    const at = app.doc.pageIndex, p = l.pages[at];
+    halt(l); drop(l, at);          // or it would start again at once
+    if (p && !p.sure && !p.by) l.pages[at] = { ...p, by: 'stopped' };
+    changed(); return true;
+  }
+  app.keys.onEsc(65, () => { const l = cur(); return !!l && !!l.fitting && stopFit(l); });
   /** Which sheet of the overlay belongs on the one in view, and where. */
   async function nextPage(l) {
     const pdf = await pdfOf(l).catch(e => { lost(l, e); });
@@ -346,8 +362,8 @@ export function initOverlay(app) {
   }
   const hand = createHand(app, pics, {
     placeOf, paint: () => paint(),
-    placeAt: ({ l, page, was }, m) => { l.pages[page] = { page: was.page, w: was.w, h: was.h, W: was.W, H: was.H, m: m.slice(), sure: 2, by: 'hand' }; kept(); },
-    begin(l) { const st = state(); st.cur = l.id; st.off = false; l.on = true; changed(); if (!pics.ready(l)) pics.draw(l); },
+    placeAt: ({ l, page, was }, m, met) => { l.pages[page] = { page: was.page, w: was.w, h: was.h, W: was.W, H: was.H, m: m.slice(), sure: 2, by: 'hand', ...(met === undefined ? {} : { met }) }; kept(); },
+    begin(l) { const st = state(); halt(l); st.cur = l.id; st.off = false; l.on = true; changed(); if (!pics.ready(l)) pics.draw(l); },
     end({ l, doc, page, was, back }, keep) {
       if (!keep && back.length) l.pages[page] = was;
       if (keep && !back.length && was.check) { const { check, ...at } = l.pages[page]; l.pages[page] = { ...at, sure: 2, by: 'hand' }; }          // looked at, and it is right as it lies
@@ -356,9 +372,10 @@ export function initOverlay(app) {
       pics.moved(l); changed(); pics.draw(l);
     },
     sizes: l => { const at = placeOf(l), a = mppOf(l, at.page), b = mainMpp(); return [a && b ? a / b : 0, app.viewer.size.w / at.w, app.viewer.size.h / at.w]; },
-    async settle({ l, m, look }, size) {
-      const at = app.doc.pageIndex, pdf = await pdfOf(l), o = await read(pdf, placeOf(l).page), main = await read(app.doc.pdf, at);
-      return settleIn({ ...o, pic: pics.picOf(l) }, { ...main, pic: pics.mainPic() }, m, { options: app.viewer.options(pdf), mainOptions: asShown(app.doc.pdf), look, size, reach: (app.look.pc ? 8 : 14) / app.viewer.view.scale });
+    guest,
+    async sheets({ l }, stale) {
+      const at = placeOf(l).page, pdf = await pdfOf(l), over = await read(pdf, at), main = await read(app.doc.pdf, app.doc.pageIndex), lines = await linesOf(l, at, stale);
+      return { over: { ...over, pic: pics.picOf(l), lines: lines && lines.over }, main: { ...main, pic: pics.mainPic(), lines: lines && lines.main }, options: app.viewer.options(pdf), mainOptions: asShown(app.doc.pdf) };
     },
   });
 
@@ -399,8 +416,8 @@ export function initOverlay(app) {
   const CHECK = { sheet: 'This sheet has changed. Line it up again.', over: 'The sheet laid over it has changed. Line it up again.', maybe: 'This sheet may have changed. Check its place.' };
   const verdict = l => {
     const at = placeOf(l);
-    return l.busy ? ['', l.busy] : !l.lost && pending(l) ? ['', 'Not lined up yet'] : l.lost === 'gone' ? ['bad', 'Its PDF is no longer on this device'] : l.lost === 'page' ? ['bad', 'That page is no longer in its PDF'] : l.lost ? ['bad', 'Its PDF would not open'] : !at ? ['', l.left ? 'The sheet it was on has gone' : 'Not on this sheet'] : at.check ? ['warn', (CHECK[at.check] || CHECK.maybe).split(app.look.phone ? /\. .*$/ : null)[0]] : at.by === 'hand' ? ['', 'Placed by hand']
-      : at.sure === 2 ? ['good', 'Lined up by itself'] : at.sure === 1 ? ['warn', `${app.look.phone ? 'By' : 'Lined up by'} ${at.votes} words only. Check it.`] : ['bad', 'Could not line this up'];
+    return l.busy ? ['', l.busy] : !l.lost && pending(l) ? ['', 'Not lined up yet'] : l.lost === 'gone' ? ['bad', 'Its PDF is no longer on this device'] : l.lost === 'page' ? ['bad', 'That page is no longer in its PDF'] : l.lost ? ['bad', 'Its PDF would not open'] : !at ? ['', l.left ? 'The sheet it was on has gone' : 'Not on this sheet'] : at.check ? ['warn', (CHECK[at.check] || CHECK.maybe).split(app.look.phone ? /\. .*$/ : null)[0]] : at.by === 'hand' ? (at.met ? ['good', 'Matched by hand'] : at.met === false ? ['warn', app.look.phone ? 'By hand. The lines do not meet.' : 'Placed by hand. The lines do not meet.'] : ['', 'Placed by hand'])
+      : at.by === 'stopped' ? ['', 'Not lined up yet'] : at.sure === 2 ? ['good', 'Lined up by itself'] : at.sure === 1 ? ['warn', `${app.look.phone ? 'By' : 'Lined up by'} ${at.votes} words only. Check it.`] : ['bad', 'Could not line this up'];
   };
   const btn = (name, label, onclick, extra = {}) => h('button', { class: 'tb', 'data-key': label, title: label, 'aria-label': label, html: `${icon(name)}<span class="lbl">${label}</span>`, onclick, ...extra });
   const only = (name, label, onclick, extra = {}) => h('button', { class: 'tb icon', 'data-key': label, 'aria-label': label, title: label, html: icon(name), onclick, ...extra });
@@ -442,8 +459,8 @@ export function initOverlay(app) {
     const first = l.lost === 'gone' ? btn('files', 'Choose the PDF again', () => choose({ instead: l })) : l.lost === 'shut' ? btn('redo', 'Try again', () => { delete l.lost; changed(); pics.draw(l); }) : l.lost === 'page' ? btn('points', 'Choose the page', () => anotherPage(l))
       : !at ? btn('points', 'Lay it on this sheet', () => nextPage(l)) : btn('points', 'Line up', e => lineUpPop(l, e.currentTarget), { 'aria-haspopup': 'true' });
     first.classList.add('over-first');
-    if (l.busy) first.disabled = true;
-    else if (l.lost || !at || at.check || (!at.sure && at.by !== 'hand')) first.classList.add('primary');
+    if (l.busy && !l.fitting) first.disabled = true;          // while it is being lined up the hand can take over
+    else if (!l.fitting && (l.lost || !at || at.check || (!at.sure && at.by !== 'hand') || at.met === false)) first.classList.add('primary');
     const needs = !at || !!l.lost;
     bar.classList.toggle('needs', needs);
     return [chips, needs ? null : eye, chips ? null : colour, who, needs ? null : how, needs ? null : seg, h('span', { class: 'over-gap' }), first, only('more', 'Overlay options', e => options(l, e.currentTarget), { 'aria-haspopup': 'true' }), only('close', 'Take the overlay off', () => remove(l))].filter(Boolean);
@@ -452,7 +469,7 @@ export function initOverlay(app) {
     const [what, more] = hand.words(), { mode, back } = hand.now;
     return [h('div', { class: 'over-say', role: 'status' }, h('b', {}, what), more ? h('span', {}, more) : null),
       h('div', { class: 'seg', role: 'group', 'aria-label': 'Line up by hand' }, [['move', 'Drag it'], ['points', 'Match points']].map(([v, t]) => h('button', { 'data-key': t, 'aria-pressed': String(mode === v), onclick: () => hand.setMode(v) }, t))),
-      h('div', { class: 'over-do' }, btn('undo', 'Undo', hand.undo, { disabled: !back.length }), h('button', { class: 'tb', 'data-key': 'Cancel', onclick: () => hand.stop(false) }, 'Cancel'), h('button', { class: 'tb primary', 'data-key': 'Done', onclick: () => hand.stop(true) }, 'Done'))];
+      h('div', { class: 'over-do' }, btn('undo', 'Undo', hand.undo, { disabled: !back.length }), h('button', { class: 'tb', 'data-key': 'Cancel', onclick: () => hand.stop(false) }, 'Cancel'), h('button', { class: 'tb primary', 'data-key': 'Done', onclick: () => hand.done() }, 'Done'))];
   }
   /** Too little room: first the words that say nothing new give way, then the names, at last there are two rows. What it says about the fit always stays. */
   function tighten() {
@@ -470,7 +487,7 @@ export function initOverlay(app) {
     app.ui.openPop(a, h('div', { class: 'over-pop' },
       row('Match points', 'Tap a corner on each. One pair moves it, two set size and turn as well.', () => hand.start(l, 'points')),
       row('Drag it', `Slide it over with ${app.look.pc ? 'the mouse' : 'a finger'}.`, () => hand.start(l, 'move')),
-      row('Line up by itself again', 'By the words and lines both sheets have.', () => fitOn(l, placeOf(l).page))));
+      l.fitting ? row('Stop', 'Leave it where it lies now.', () => stopFit(l)) : row('Line up by itself again', 'By the words and lines both sheets have.', () => fitOn(l, placeOf(l).page))));
   }
   async function anotherPage(l) {
     const pdf = await pdfOf(l).catch(e => { lost(l, e); });
