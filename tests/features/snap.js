@@ -10,16 +10,20 @@ ok(app.snap.on && app.snap.level && app.snap.kinds.filter(k => k.on).map(k => k.
 
 const S = await import('/js/snap-lines.js'), P = app.PDFLib;
 const W = 800, H = 600;
-async function make(turn = 0, layerOn = false) {
+// A sheet need not begin at 0, 0: here it is a window in a larger one, and what is drawn is moved with it.
+const SHIFT = [-137.5, 62.25], KINDS = [[0, 0], SHIFT].flatMap(shift => [0, 90, 180, 270].map(turn => ({ turn, shift, says: `turned ${turn}${shift[0] ? ', the page box moved' : ''}` })));
+const window_ = (pg, [ox, oy], w, h) => { if (ox || oy) { pg.setMediaBox(ox - 30, oy - 20, w + 70, h + 45); pg.setCropBox(ox, oy, w, h); } return `q 1 0 0 1 ${ox} ${oy} cm\n`; };
+async function make(turn = 0, layerOn = false, shift = [0, 0]) {
   const d = await P.PDFDocument.create(), pg = d.addPage([W, H]), N = P.PDFName.of, c = d.context;
   if (turn) pg.setRotation(P.degrees(turn));
+  const move = window_(pg, shift, W, H);
   const font = await d.embedFont(P.StandardFonts.Helvetica);
-  pg.drawText('WORDS ARE NOT LINES', { x: 520, y: 520, size: 14, font });
+  pg.drawText('WORDS ARE NOT LINES', { x: 520 + shift[0], y: 520 + shift[1], size: 14, font });
   const form = c.stream('0 0 m 40 0 l S', { Type: 'XObject', Subtype: 'Form', BBox: [-1, -1, 41, 41], Matrix: [0, 2, -2, 0, 600, 100] });
   const ocg = c.register(c.obj({ Type: 'OCG', Name: P.PDFString.of('HIDDEN') }));
   d.catalog.set(N('OCProperties'), c.obj({ OCGs: [ocg], D: { Order: [ocg], ON: layerOn ? [ocg] : [], OFF: layerOn ? [] : [ocg] } }));
   const k = 0.5522847498, circ = (x, y, r) => `${x + r} ${y} m ${x + r} ${y + k * r} ${x + k * r} ${y + r} ${x} ${y + r} c ${x - k * r} ${y + r} ${x - r} ${y + k * r} ${x - r} ${y} c ${x - r} ${y - k * r} ${x - k * r} ${y - r} ${x} ${y - r} c ${x + k * r} ${y - r} ${x + r} ${y - k * r} ${x + r} ${y} c h S\n`;
-  let s = 'q 1 w 0 G\n100 100 m 300 100 l S\n';                                   // a level wall, 200 long
+  let s = `${move}q 1 w 0 G\n100 100 m 300 100 l S\n`;                                   // a level wall, 200 long
   s += 'q .5 0 0 .5 100 200 cm 0 0 200 100 re S Q\n';                             // a box by way of a transform: 100,200 to 200,250
   s += '200 60 m 200 140 l S\n';                                                    // crosses the wall in its middle
   s += circ(450, 300, 40);                                                          // a circle of curves
@@ -36,41 +40,41 @@ async function make(turn = 0, layerOn = false) {
     const C = [[500, 30], [580, 30], [580, 76], [500, 76], [500, 30]], at = t => { for (let i = 0; i < 4; i++) { const l = Math.abs(C[i + 1][0] - C[i][0]) + Math.abs(C[i + 1][1] - C[i][1]); if (t <= l) return [C[i][0] + ((C[i + 1][0] - C[i][0]) * t) / l, C[i][1] + ((C[i + 1][1] - C[i][1]) * t) / l]; t -= l; } return C[4]; };
     for (let t = 0; t < 252; t += 7) { const e = Math.min(252, t + 4), turn = [80, 126, 206].find(c => c > t && c < e); s += `${[at(t), ...(turn ? [at(turn)] : []), at(e)].map((p, i) => `${p.map(v => v.toFixed(3)).join(' ')} ${i ? 'l' : 'm'}`).join(' ')} S\n`; } }
   for (const a0 of [0, 18]) s += `${Array.from({ length: 19 }, (_, i) => { const a = ((a0 + i) * Math.PI) / 18; return `${(740 + 20 * Math.cos(a)).toFixed(3)} ${(50 + 20 * Math.sin(a)).toFixed(3)} ${i ? 'l' : 'm'}`; }).join(' ')} S\n`;      // a circle in two halves
-  s += '/F1 Do Q\n';
+  s += '/F1 Do Q Q\n';
   const st = c.register(c.stream(s));
   pg.node.normalize ? pg.node.normalize() : null;
   const res = pg.node.Resources(); res.set(N('XObject'), c.obj({ F1: c.register(form) })); res.set(N('Properties'), c.obj({ L1: ocg })); res.set(N('ExtGState'), c.obj({ Half: { ca: 0.5 } }));
   pg.node.addContentStream(st);
   return d.save();
 }
-async function read(bytes) {
+async function read(bytes, [ox, oy] = [0, 0]) {
   const pdf = await app.loadPdfjs(bytes), page = await pdf.getPage(1), vp = page.getViewport({ scale: 1 }), oc = await pdf.getOptionalContentConfig();
   const steps = await page.getOperatorList({ annotationMode: 0 });
   const L = await S.tidy(await S.readLines({ steps, OPS: app.pdfjs.OPS, vp, shows: w => oc.isVisible(w) }));
-  const G = await S.makeIndex(L), T = vp.transform, at = (x, y) => [T[0] * x + T[2] * y + T[4], T[1] * x + T[3] * y + T[5]];
+  const G = await S.makeIndex(L), T = vp.transform, at = (x, y) => [T[0] * (x + ox) + T[2] * (y + oy) + T[4], T[1] * (x + ox) + T[3] * (y + oy) + T[5]];
   const near = (x, y, kinds = S.USUAL, opt) => { const [a, b] = at(x, y), q = G.find(a + 2, b - 1.5, 6, kinds, opt); return q && { kind: q.kind, off: Math.hypot(q.x - a, q.y - b) }; };
   app.closePdf(pdf);
   return { G, L, near, at };
 }
-for (const turn of [0, 90, 180, 270]) {
-  const { near, G, at } = await read(await make(turn)), hit = (x, y, k, o) => { const q = near(x, y, S.USUAL | S.QUA, o); return q && q.kind === k && q.off < 0.02; };
-  ok(hit(100, 100, S.END) && hit(300, 100, S.END), `turned ${turn}: both ends of the wall`);
-  ok(hit(200, 200, S.END) && hit(200, 250, S.END) && hit(150, 200, S.MID), `turned ${turn}: corners and middle of a box drawn through a transform`);
-  ok(hit(200, 100, S.INT) || hit(200, 100, S.MID), `turned ${turn}: the crossing`);
-  ok(hit(450, 300, S.CEN) && hit(450, 340, S.QUA), `turned ${turn}: centre and quadrant of a circle made of curves`);
-  { const q = near(600, 400, S.CEN); ok(q && q.off < 0.05, `turned ${turn}: centre of a circle made of short lines`); }
-  ok(hit(100, 400, S.END) && hit(296, 400, S.END) && !hit(156, 400, S.END), `turned ${turn}: dashes are one line, 100 to 296`);
-  ok(hit(100, 500.25, S.END) && hit(300, 500.25, S.END), `turned ${turn}: a line drawn as a thin box`);
-  ok(!near(50, 20) && !near(90, 20) && hit(10, 20, S.END), `turned ${turn}: a line cut by the edge of a view has no end there`);
-  ok(!near(400, 100) && !near(480, 100), `turned ${turn}: white lines are not caught`);
-  ok(!near(400, 150), `turned ${turn}: a layer that is off is not caught`);
-  ok(hit(600, 100, S.END) && hit(600, 180, S.END), `turned ${turn}: a line inside a form, with the form's own matrix`);
-  ok(!near(340, 40) && !near(380, 40) && hit(350, 45, S.END) && hit(340, 75, S.END), `turned ${turn}: what is painted over is not caught, what is drawn on top of it is`);
+for (const { turn, shift, says } of KINDS) {
+  const { near, G, at } = await read(await make(turn, false, shift), shift), hit = (x, y, k, o) => { const q = near(x, y, S.USUAL | S.QUA, o); return q && q.kind === k && q.off < 0.02; };
+  ok(hit(100, 100, S.END) && hit(300, 100, S.END), `${says}: both ends of the wall`);
+  ok(hit(200, 200, S.END) && hit(200, 250, S.END) && hit(150, 200, S.MID), `${says}: corners and middle of a box drawn through a transform`);
+  ok(hit(200, 100, S.INT) || hit(200, 100, S.MID), `${says}: the crossing`);
+  ok(hit(450, 300, S.CEN) && hit(450, 340, S.QUA), `${says}: centre and quadrant of a circle made of curves`);
+  { const q = near(600, 400, S.CEN); ok(q && q.off < 0.05, `${says}: centre of a circle made of short lines`); }
+  ok(hit(100, 400, S.END) && hit(296, 400, S.END) && !hit(156, 400, S.END), `${says}: dashes are one line, 100 to 296`);
+  ok(hit(100, 500.25, S.END) && hit(300, 500.25, S.END), `${says}: a line drawn as a thin box`);
+  ok(!near(50, 20) && !near(90, 20) && hit(10, 20, S.END), `${says}: a line cut by the edge of a view has no end there`);
+  ok(!near(400, 100) && !near(480, 100), `${says}: white lines are not caught`);
+  ok(!near(400, 150), `${says}: a layer that is off is not caught`);
+  ok(hit(600, 100, S.END) && hit(600, 180, S.END), `${says}: a line inside a form, with the form's own matrix`);
+  ok(!near(340, 40) && !near(380, 40) && hit(350, 45, S.END) && hit(340, 75, S.END), `${says}: what is painted over is not caught, what is drawn on top of it is`);
   const on = (x, y, k) => { const [a, b] = at(x, y), q = G.find(a + 0.3, b - 0.2, 1, S.USUAL); return !!q && q.kind === k && Math.hypot(q.x - a, q.y - b) < 0.02; };
-  ok([[500, 30], [580, 30], [580, 76], [500, 76]].every(p => on(...p, S.END)) && hit(540, 30, S.MID) && ![[504, 30], [574, 30], [577, 30], [580, 34], [580, 38]].some(p => on(...p, S.END)), `turned ${turn}: a dashed box has four corners, however its dashes go round them`);
-  ok(hit(740, 50, S.CEN) && !hit(760, 50, S.END) && !hit(720, 50, S.END) && hit(760, 50, S.QUA), `turned ${turn}: two halves are one circle, with no ends`);
+  ok([[500, 30], [580, 30], [580, 76], [500, 76]].every(p => on(...p, S.END)) && hit(540, 30, S.MID) && ![[504, 30], [574, 30], [577, 30], [580, 34], [580, 38]].some(p => on(...p, S.END)), `${says}: a dashed box has four corners, however its dashes go round them`);
+  ok(hit(740, 50, S.CEN) && !hit(760, 50, S.END) && !hit(720, 50, S.END) && hit(760, 50, S.QUA), `${says}: two halves are one circle, with no ends`);
   const [ax, ay] = at(250, 160), [fx, fy] = at(250, 100), q = G.find(fx, fy, 6, S.PER, { from: { x: ax, y: ay } });
-  ok(q && q.kind === S.PER && Math.hypot(q.x - fx, q.y - fy) < 0.01, `turned ${turn}: square to the wall`);
+  ok(q && q.kind === S.PER && Math.hypot(q.x - fx, q.y - fy) < 0.01, `${says}: square to the wall`);
 }
 { const { near } = await read(await make(0, true)); ok(near(400, 150) && near(400, 150).kind === S.END, 'the layer shown: caught'); }
 
@@ -270,25 +274,25 @@ app.setTool('dim'); click(100, y(100)); app.viewer.setView({ scale: app.viewer.f
 // ---- a plan of known size, turned: what is measured is what CAD says -------------------------------------------------------------------------------------------------
 const mm = v => (v / 100) * (72 / 25.4);          // millimetres on site to points on a sheet at 1:100
 const ROOM = [4000, 5000, 12420, 11270], LAMP = [[6103, 7003], [8503, 7003], [10903, 9403]];
-async function plan(turn) {
+async function plan(turn, shift) {
   const d = await P.PDFDocument.create(), pg = d.addPage([1190.55, 841.89]), n = (...v) => v.map(q => mm(q).toFixed(4)).join(' '), [x0, y0, x1, y1] = ROOM; if (turn) pg.setRotation(P.degrees(turn));
-  let s = `q .5 w 0 G ${n(x0, y0)} m ${n(x1, y0)} l S ${n(x1, y0)} m ${n(x1, y1)} l S ${n(x1, y1)} m ${n(x0, y1)} l S ${n(x0, y1)} m ${n(x0, y0)} l S ${n(14250, 5000)} m ${n(19871, 9333)} l S\n`; const k = 0.5522847498;
+  let s = `${window_(pg, shift, 1190.55, 841.89)}.5 w 0 G ${n(x0, y0)} m ${n(x1, y0)} l S ${n(x1, y0)} m ${n(x1, y1)} l S ${n(x1, y1)} m ${n(x0, y1)} l S ${n(x0, y1)} m ${n(x0, y0)} l S ${n(14250, 5000)} m ${n(19871, 9333)} l S\n`; const k = 0.5522847498;
   for (const [a, b] of LAMP) { const r = 300; s += `${n(a + r, b)} m ${n(a + r, b + k * r, a + k * r, b + r, a, b + r)} c ${n(a - k * r, b + r, a - r, b + k * r, a - r, b)} c ${n(a - r, b - k * r, a - k * r, b - r, a, b - r)} c ${n(a + k * r, b - r, a + r, b - k * r, a + r, b)} c h S\n`; }
   pg.node.addContentStream(d.context.register(d.context.stream(`${s}Q`))); return d.save();
 }
-for (const turn of [0, 90, 180, 270]) {
-  await app.openBytes(`plan-${turn}.pdf`, await plan(turn)); app.setScale(MPP, true); app.setTool('dim'); await ready(); const vp = (await app.doc.pdf.getPage(1)).getViewport({ scale: 1 }), at = (a, b) => vp.convertToViewportPoint(mm(a), mm(b)), wrong = [], [x0, y0, x1, y1] = ROOM; let worst = 0;
+for (const { turn, shift, says } of KINDS) {
+  await app.openBytes(`plan-${turn}.pdf`, await plan(turn, shift)); app.setScale(MPP, true); app.setTool('dim'); await ready(); const vp = (await app.doc.pdf.getPage(1)).getViewport({ scale: 1 }), at = (a, b) => vp.convertToViewportPoint(mm(a) + shift[0], mm(b) + shift[1]), wrong = [], [x0, y0, x1, y1] = ROOM; let worst = 0;
   app.viewer.setView({ scale: Math.max(app.viewer.view.scale, 0.55) });
   for (const [name, a, b] of [['wall', [x0, y0], [x1, y0]], ['side', [x1, y1], [x1, y0]], ['across', [x0, y0], [x1, y1]], ['slope', [14250, 5000], [19871, 9333]], ['lamp to lamp', LAMP[0], LAMP[1]], ['lamp to lamp, slanted', LAMP[1], LAMP[2]], ['corner to lamp', [x0, y1], LAMP[0]]]) {
     const true_ = Math.hypot(a[0] - b[0], a[1] - b[1]) / 1000; app.setTool('dim'); app.markups = []; for (const p of [a, b]) { const [u, v] = at(...p), s = app.viewer.view.scale, r = app.el.stage; app.viewer.setView({ tx: r.clientWidth / 2 - u * s, ty: r.clientHeight / 2 - v * s }); click(u, v, 3, -4); }
     const m = kind('dim')[0], got = m ? len(m) * m.mpp : NaN, text = m && app.shapesOf(m).parts[0].measure; worst = Math.max(worst, Math.abs(got - true_)); if (!(Math.abs(got - true_) < 0.0001) || text !== `${true_.toFixed(2)} m`) wrong.push(`${name}: ${got} (${text}) for ${true_}`);
   }
-  ok(!wrong.length, `turned ${turn}: seven lengths as CAD has them, the worst ${(worst * 1000).toFixed(3)} mm off${wrong.length ? `. ${wrong.join('; ')}` : ''}`);
+  ok(!wrong.length, `${says}: seven lengths as CAD has them, the worst ${(worst * 1000).toFixed(3)} mm off${wrong.length ? `. ${wrong.join('; ')}` : ''}`);
   // Square from the middle of a lamp to the wall: 7,003 less 5,000 is 2,003 mm.
-  app.setTool('dim'); app.markups = []; app.viewer.fit(); app.viewer.setView({ scale: Math.max(app.viewer.view.scale, 0.55) }); { const go = (u, v) => { const s = app.viewer.view.scale, r = app.el.stage; app.viewer.setView({ tx: r.clientWidth / 2 - u * s, ty: r.clientHeight / 2 - v * s }); }; let p = at(...LAMP[0]); go(...p); click(...p, 2, -2); p = at(LAMP[0][0], y0); go(...p); over(...p, 2, 2); await T.wait(20); const t = tip(); click(...p, 2, 2); const m = kind('dim')[0]; ok(m && Math.abs(len(m) * m.mpp - 2.003) < 0.0001 && t === 'Perpendicular', `turned ${turn}: square to the wall, ${m && (len(m) * m.mpp).toFixed(4)} m ("${t}")`); }
+  app.setTool('dim'); app.markups = []; app.viewer.fit(); app.viewer.setView({ scale: Math.max(app.viewer.view.scale, 0.55) }); { const go = (u, v) => { const s = app.viewer.view.scale, r = app.el.stage; app.viewer.setView({ tx: r.clientWidth / 2 - u * s, ty: r.clientHeight / 2 - v * s }); }; let p = at(...LAMP[0]); go(...p); click(...p, 2, -2); p = at(LAMP[0][0], y0); go(...p); over(...p, 2, 2); await T.wait(20); const t = tip(); click(...p, 2, 2); const m = kind('dim')[0]; ok(m && Math.abs(len(m) * m.mpp - 2.003) < 0.0001 && t === 'Perpendicular', `${says}: square to the wall, ${m && (len(m) * m.mpp).toFixed(4)} m ("${t}")`); }
   // Level (or upright, on a sheet that is turned) from the middle of the wall to the slanted line: 5,000 + 3,135 / 4,333 of its rise.
-  app.setTool('dim'); app.markups = []; { const lie = app.viewer.view.scale, go = p => { const r = app.el.stage; app.viewer.setView({ tx: r.clientWidth / 2 - p[0] * lie, ty: r.clientHeight / 2 - p[1] * lie }); }, from = at(x1, 8135), x = 14250 + (3135 / 4333) * 5621, to = at(x, 8135); go(from); click(...from, 2, -2); go(to); over(...to, 2, 3); await T.wait(20); const t = tip(); if (turn === 90) await shot(`snap-turned-${tag}`); click(...to, 2, 3); const m = kind('dim')[0], got = m && len(m) * m.mpp;
-    ok(m && Math.abs(got - (x - x1) / 1000) < 0.0001 && t === `${turn % 180 ? 'Upright' : 'Level'}, to the line`, `turned ${turn}: straight across to the slanted line, ${got && got.toFixed(4)} m ("${t}")`); }
+  app.setTool('dim'); app.markups = []; { const lie = app.viewer.view.scale, go = p => { const r = app.el.stage; app.viewer.setView({ tx: r.clientWidth / 2 - p[0] * lie, ty: r.clientHeight / 2 - p[1] * lie }); }, from = at(x1, 8135), x = 14250 + (3135 / 4333) * 5621, to = at(x, 8135); go(from); click(...from, 2, -2); go(to); over(...to, 2, 3); await T.wait(20); const t = tip(); if (turn === 90 && !shift[0]) await shot(`snap-turned-${tag}`); click(...to, 2, 3); const m = kind('dim')[0], got = m && len(m) * m.mpp;
+    ok(m && Math.abs(got - (x - x1) / 1000) < 0.0001 && t === `${turn % 180 ? 'Upright' : 'Level'}, to the line`, `${says}: straight across to the slanted line, ${got && got.toFixed(4)} m ("${t}")`); }
 }
 
 // ---- leafing on while the lines are read; the sheets kept ----------------------------------------------------------------------------------------------------------------------

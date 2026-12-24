@@ -249,6 +249,8 @@ Seven kinds, in this order: Endpoint, Midpoint, Intersection, Centre, Quadrant, 
 
 - Works for Length, Run, Area, Calibrate, To scale, Line, Arrow, Polyline, Polygon, Box, Ellipse, and for dragging their ends. **Not** for Cloud, Pen, Highlight, Eraser, Text.
 - It catches the lines of this drawing and the markups on it, not those of an overlay (the trial reads `app.doc.pdf` only). While an overlay is on, the snap list says so: "Snaps to this drawing, not to the overlay."
+- Single strokes in a row are one line with dashes, or things that stand in a row (battens, tray, piers): the PDF does not say which. One line: all under 8 pt; long and short in turn as CAD's dash dot lines have them; or even strokes up to 40 pt when the sheet proves the pattern (lines with that dash and gap end within a dash at three places). Everything else stays as drawn, each stroke with its two ends and its middle: an end too many is better than one that is not offered.
+- A circle plotted as short lines is a circle. A figure whose corners turn by more than 17 degrees and stand out by more than 0.2 pt (a column with twelve sides) has its corners and middles, and its centre.
 - F3 on or off (next match only while there are matches to go through: the Find bar is on the drawing, or the Find panel lists some). Tab: next snap near the cursor. Alt held: no snap. F8: Level and upright (`prefs.snap`, today's setting).
 - Keep the trial's click, click: a click at one end, the line follows, a click at the other. Dragging still works.
 - Drop the trial's floating `#snapbox`, `#snapswitch`, `#snapmore`; the status bar has the switches, filled from `app.snap.kinds`. `#snapmenu` becomes the iPad's list in `#pop`. Green `#0a8f3c` becomes `--snap`.

@@ -162,6 +162,8 @@ While you set a point (Length, Run, Area, Line, Box and so on), Redline catches 
 
 They need a PDF plotted from CAD. A scan has no lines to catch, and the status bar says so.
 
+Battens, tray and piers that stand in a row each have their own ends and middle, and a line with dashes is one line. A PDF does not always say which of the two a row of strokes is. Where Redline cannot tell, it offers the end of every stroke.
+
 **Level and upright** (F8): a line drawn within a few degrees of level or upright becomes exactly so, and a symbol or pin placed nearly in line with another clicks into line, with a blue guide.
 
 ### Markups table

@@ -7,8 +7,8 @@
 // in the coordinates of the step, and is left as it is by drawing. Walking it costs no second reading of the page.
 //
 // readLines() turns that into page points as displayed (top-left origin, y down), with the drafting put back together:
-// dashes become the one line they stand for, short chords and curves become arcs with a centre, hair-thin filled boxes
-// become their middle line. makeIndex() puts a grid over it and find() gives the best snap near a point.
+// dashes become the one line they stand for (things in a row, battens or tray, stay as they are drawn: see "Rows"), short
+// chords and curves become arcs with a centre, hair-thin filled boxes become their middle line. makeIndex() puts a grid over it and find() gives the best snap near a point.
 //
 // All of it is done in short stretches with a pause between them (rests), so that neither drawing nor leafing waits for it,
 // and it is given up as soon as nobody wants it any more.
@@ -22,6 +22,11 @@ const TAU = Math.PI * 2;
 const SMALL_PT = 9;            // a figure smaller than this (3 mm on paper) is lettering or a tick: it only counts when nothing larger is near
 const HAIR = 1.3;              // a filled box thinner than this is a drawn line
 const JOIN = 0.03;             // two ends closer than this are the same point
+const DASH_PT = 8;             // pieces shorter than this (2.8 mm on paper) in a row are dashes, whatever else is on the sheet
+const PIECE_PT = 40;           // even ones longer than this (14 mm) are things
+
+const ONE = -1, THINGS = -2, MAYBE = -3;
+const PLAIN = [1 / 5, 1 / 4, 1 / 3, 2 / 5, 1 / 2, 3 / 5, 2 / 3, 3 / 4, 4 / 5, 5 / 6, 6 / 5, 5 / 4, 4 / 3, 3 / 2];       // of 300, 600, 900, 1200, 1500, 1800
 
 class Floats {
   constructor(n) { this.a = new Float32Array(n); this.n = 0; }
@@ -61,6 +66,8 @@ export class Lines {
     this.stat = { lines: 0, dashes: 0, chords: 0, bezier: 0, hair: 0, clipped: 0, text: 0, glyph: 0, double: 0, hatch: 0, dropped: 0, white: 0, off: 0, covered: 0 };
     this.words = null;
     this.covers = [];
+    this.rows = [];                                      // even rows that may be dashes or things: settle() says
+    this.pts = []; this.ptAt = [];                       // single points: x, y, kind; and how many covers there were before each
     this.picture = 0;
   }
   get count() { return this.seg.n / 4; }
@@ -106,6 +113,7 @@ export class Lines {
   }
   /** Too many: let the shortest go until there is room again. */
   thin() {
+    this.rows = [];                                      // their numbers no longer hold: those rows stay as they are
     const a = this.seg.a, fl = this.flag.a;
     while (this.seg.n / 4 > this.cap * 0.7 && this.minLen < 50) {
       this.minLen = this.minLen < 0.5 ? 0.5 : this.minLen * 1.5;
@@ -174,6 +182,8 @@ export class Lines {
       k++;
     }
     this.arc.n = k * 5;
+    const { pts, ptAt } = this, seen = ptAt.map((at, i) => !covers.some((c, n) => n >= at && under(c, pts[i * 3], pts[i * 3 + 1])));
+    this.pts = pts.filter((_, i) => seen[Math.floor(i / 3)]); this.ptAt = ptAt.filter((_, i) => seen[i]);
     this.covers = [];
   }
   /** An arc from angle a0 over `sweep` (may be negative on the way in). */
@@ -220,7 +230,10 @@ export class Lines {
       // A closed figure as wide as it is high: a circle, however roughly plotted?
       if (n >= 9 && Math.abs(px[0] - px[n - 1]) < 0.15 && Math.abs(py[0] - py[n - 1]) < 0.15 && Math.abs((x1 - x0) - (y1 - y0)) < 0.2 + 0.02 * (x1 - x0)) {
         const c = circleOf(px, py, 0, n - 2);
-        if (c && this.fits(c, 0, n - 1, px, py, 0.1)) { this.putArc(c.x, c.y, c.r, 0, TAU); this.stat.chords += n - 1; px.length = py.length = 0; return; }
+        if (c && this.fits(c, 0, n - 1, px, py, 0.1)) {
+          if (this.cornered(0, n - 1)) this.sides(0, n - 1, small, c); else { this.putArc(c.x, c.y, c.r, 0, TAU); this.stat.chords += n - 1; }
+          px.length = py.length = 0; return;
+        }
       }
       let i = from;
       this.plain = 0;
@@ -228,14 +241,36 @@ export class Lines {
         if (open && i === n - 2) { const a = px[i], b = py[i], c = px[i + 1], d = py[i + 1]; this.dash = { gap: 0, longest: Math.hypot(c - a, d - b), low: small, p: [a, b, c, d] }; break; }
         const j = n - i > 5 ? this.bend(i, n) : i;
         if (j - i >= 5) {
-          const c = circleOf(px, py, i, j);
-          if (c && this.fits(c, i, j, px, py, 0.06)) { this.arcFrom(c, px, py, i, j); this.stat.chords += j - i; }
+          const c = circleOf(px, py, i, j), round = c && this.fits(c, i, j, px, py, 0.06);
+          if (this.cornered(i, j)) this.sides(i, j, small, round && c);
+          else if (round) { this.arcFrom(c, px, py, i, j); this.stat.chords += j - i; }
           else for (let k = i; k < j; k++) this.put(px[k], py[k], px[k + 1], py[k + 1], small | FACET | (k === i ? A_END : 0) | (k === j - 1 ? B_END : 0));      // a spline or an ellipse: only its ends are ends
           i = j;
         } else { this.put(px[i], py[i], px[i + 1], py[i + 1], small | A_END | B_END | HAS_MID); this.stat.lines++; i++; }
       }
     }
     px.length = py.length = 0;
+  }
+  /**
+   * Bent so roughly that its corners are seen? CAD draws a circle with so many pieces that none leaves it by more than 0.2 pt.
+   * A column with twelve sides or a bay window has fewer, and its corners are what is measured.
+   */
+  cornered(i, j) {
+    const { px, py } = this;
+    for (let k = i + 1; k < j; k++) {
+      const ax = px[k] - px[k - 1], ay = py[k] - py[k - 1], bx = px[k + 1] - px[k], by = py[k + 1] - py[k], side = Math.sqrt(Math.min(ax * ax + ay * ay, bx * bx + by * by));
+      if (side < 2.8) continue;                          // too short to leave the curve, however sharp it turns
+      const turn = Math.abs(Math.atan2(ax * by - ay * bx, ax * bx + ay * by));
+      if (turn > 0.3 && side * turn > 8 * 0.22) return true;
+    }
+    return false;
+  }
+  /** Its sides, each a line of its own, and the centre `c` if it has one. */
+  sides(i, j, small, c) {
+    const { px, py, clip } = this;
+    for (let k = i; k < j; k++) this.put(px[k], py[k], px[k + 1], py[k + 1], small | A_END | B_END | HAS_MID);
+    this.stat.lines += j - i;
+    if (c && c.x > clip[0] && c.x < clip[2] && c.y > clip[1] && c.y < clip[3] && !(this.words && this.inWords(c.x, c.y, c.x, c.y))) { this.pts.push(c.x, c.y, CEN); this.ptAt.push(this.covers.length); }
   }
   /** How far from point i the chain keeps bending gently the same way, in pieces of about one length; i if it hardly bends. */
   bend(i, n) {
@@ -295,7 +330,7 @@ export class Lines {
       for (let i = 0; i < p.length; i += 2) { px.push(p[i]); py.push(p[i + 1]); }
       if (this.off(p, 0, n - 1)[0] > 0.6) {
         const c = circleOf(px, py, 0, px.length - 1);
-        if (c && c.r < 3000 && this.fits(c, 0, px.length - 1, px, py, 0.14)) { this.arcFrom(c, px, py, 0, px.length - 1); this.stat.dashes += n; return; }
+        if (c && c.r < 3000 && Math.hypot(p[6] - p[4], p[7] - p[5]) < 13 && this.fits(c, 0, px.length - 1, px, py, 0.14)) { this.arcFrom(c, px, py, 0, px.length - 1); this.stat.dashes += n; return; }
       }
     }
     this.pieces(p, 0, n - 1, d.low);
@@ -307,22 +342,125 @@ export class Lines {
     for (let k = i; k <= j; k++) for (let q = 0; q < 4; q += 2) { const e = Math.abs((p[k * 4 + q] - x) * dy - (p[k * 4 + q + 1] - y) * dx) / l; if (e > far) { far = e; at = k; } }
     return [far, at];
   }
+  // ---- Rows: one line with dashes, or things that stand in a row? ----
+  // Both come as single strokes with even gaps, and nothing in the PDF tells them apart. On paper dashes are short, or are long
+  // and short in turn, or their line ends in the middle of one; battens, tray and piers are all of a length. What cannot be told
+  // stays as it is drawn: an end too many can be passed over, one that is not offered makes a wrong length.
+  /**
+   * What the straight row i..j is: ONE line, THINGS, or MAYBE a line, which settle() decides when the whole sheet is known. A
+   * number k: two rows, the second from k on.
+   */
+  told(p, i, j) {
+    const n = j - i + 1, len = k => Math.hypot(p[k * 4 + 2] - p[k * 4], p[k * 4 + 3] - p[k * 4 + 1]), gap = k => Math.hypot(p[k * 4 + 4] - p[k * 4 + 2], p[k * 4 + 5] - p[k * 4 + 3]);
+    // The first and the last piece may be cut short, or drawn longer to make the line come out.
+    let big = 0, low = Infinity;
+    for (let k = i + 1; k < j; k++) { const l = len(k); if (l > big) big = l; if (l < low) low = l; }
+    // An end that is longer still is a line of its own, which begins after a gap as wide.
+    const more = most => (len(i) > most ? i + 1 : len(j) > most ? j : 0);
+    if (big < DASH_PT) return (n > 4 && more(1.6 * big + 0.5)) || ONE;
+    const gaps = []; for (let k = i; k < j; k++) gaps.push(gap(k));
+    const G = [...gaps].sort((a, b) => a - b)[gaps.length >> 1];
+    // Of 1200 and 600 in turn nobody can say what they are, unless it goes on and on.
+    const share = n < 18 ? 0.42 : 0.55;
+    if (low > share * big) {
+      if (big - low <= 0.5) {
+        let odd = -1, most = 0.5;                       // the first and the last gap may be cut short as well
+        gaps.forEach((g, k) => { const d = (k === 0 || k === gaps.length - 1) && g < G ? 0 : Math.abs(g - G); if (d > most) { most = d; odd = k; } });
+        if (odd >= 0) return i + odd + 1;
+        const L = (big + low) / 2, r = G / L, two = more(L + G / 2 + 0.5);
+        if (two) return two;
+        return L > PIECE_PT || r < 0.12 || r > 1.3 ? THINGS : MAYBE;            // lengths of tray have hardly a joint between them
+      }
+    } else { const period = this.inTurn(big, low, share, G, i, j, len, gaps); if (period) return more((big + period) / 2 + 0.5) || ONE; }
+    let odd = -1, most = Math.max(0.5, 0.15 * G);
+    gaps.forEach((g, k) => { const d = Math.abs(g - G); if (d > most) { most = d; odd = k; } });
+    return odd < 0 ? THINGS : i + odd + 1;
+  }
+  /** Long and short in turn, dash and dot: every long one as long as the others, the short ones too, and as many each time. Gives the length after which it begins anew, or 0. */
+  inTurn(big, low, share, G, i, j, len, gaps) {
+    if (low > 3 ? G < 0.45 * low || G > 1.7 * low : G < 0.8) return 0;
+    // A wall and a pier in turn, or 1500 and 600, look like that too. Of the long patterns only those that CAD has.
+    if (low > (low > 0.3 * big ? 7.5 : 9) && share < 0.5 && (j - i < 6 || G > 1.25 * low || (G < 0.8 * low && (low > 0.3 * big || Math.abs(G - low / 2) > 0.5)))) return 0;
+    if (G > 0.75 * big || gaps.some((g, k) => Math.abs(g - G) > Math.max(0.5, (low > 3 ? 0.2 : 0.3) * G) && !((k === 0 || k === gaps.length - 1) && g < G))) return 0;
+    let was = null, run = 0, turns = 0;
+    const most = { true: 0, false: 0 }, all = { true: 0, false: 0 };                  // how many long ones, and how many short ones, come together
+    for (let k = i + 1; k < j; k++) {
+      const l = len(k), long = l > share * big;
+      if (Math.abs(l - (long ? big : low)) > (long ? Math.max(0.5, 0.03 * big) : 0.6)) return 0;
+      if (long === was) { run++; continue; }
+      if (turns > 1) { if (all[was] && all[was] !== run) return 0; all[was] = run; }              // the first ones and the last may not all be there
+      if (was !== null && run > most[was]) most[was] = run;
+      was = long; run = 1; turns++;
+    }
+    if (run > most[was]) most[was] = run;
+    return turns < 2 || (all.true && most.true > all.true) || (all.false && most.false > all.false) ? 0 : most.true * (big + G) + most.false * (low + G);
+  }
+  /**
+   * A row that may be dashes is one line if the sheet proves it: lines with the same dash and gap end in the middle of a dash,
+   * at three different places or more, or at two if they are long. Things are whole, and what is shorter is so in a plain
+   * proportion (a 600 beside 1200s). A row of whole pieces is one of those lines only if nearly all with its dash and gap are.
+   */
+  settle() {
+    const { rows, covers } = this;
+    if (!rows.length || this.count >= this.cap) return;
+    this.rows = [];
+    const by = new Map(), key = (l, g) => l * 1000 + g, cut = (c, L) => Math.abs(c - 1) > Math.max(0.03, 0.15 / L), plain = (c, L) => PLAIN.some(k => Math.abs(c - k) < Math.max(0.012, 0.1 / L));
+    for (const r of rows) {
+      r.l = Math.round(r.L * 4); r.g = Math.round(r.G * 4);
+      r.cuts = [r.a, r.b].filter(c => cut(c, r.L)); r.odd = r.cuts.filter(c => !plain(c, r.L));
+      const k = key(r.l, r.g); if (!by.has(k)) by.set(k, []); by.get(k).push(r);
+    }
+    const known = new Map(), places = c => { c.sort((a, b) => a - b); let n = 0, at = -1; for (const v of c) if (v - at > 0.03) { n++; at = v; } return n; };
+    /** What the lines with this dash and gap say about it: 0 nothing, 1 it is a line if it ends in the middle of a dash, 2 in any case. */
+    const proof = r => {
+      const k = key(r.l, r.g);
+      if (!known.has(k)) {
+        const all = []; for (let l = -1; l < 2; l++) for (let g = -1; g < 2; g++) all.push(...(by.get(key(r.l + l, r.g + g)) || []));
+        const n = places(all.flatMap(q => q.odd)), whole = all.filter(q => !q.cuts.length).length, short = r.L < 13;
+        known.set(k, n > (short ? 2 : 3) && whole <= (all.length - whole) * (short ? 0.5 : 0.25) ? 2 : n > 2 || places(all.flatMap(q => (q.n >= 8 ? q.odd : []))) > 1 ? 1 : 0);
+      }
+      return known.get(k);
+    };
+    const s = this.seg, keep = this.clip;
+    let to = -1, from = 0, c = 0;                       // what lies from `from` on has yet to move up to `to`
+    const move = end => { if (to < 0) { to = end; return; } s.a.copyWithin(to * 4, from * 4, end * 4); this.flag.a.copyWithin(to, from, end); to += end - from; };
+    const total = this.count;
+    for (const r of rows) {
+      const short = r.L < 13, even = r.cuts.length > 1 && Math.abs(r.a - r.b) < 0.03;            // CAD lays the same piece of a dash at both ends
+      const alone = short && (r.n > 39 ? r.G < 0.7 * r.L : r.n > 7 && r.odd.length);           // forty short things in one row, and close together: hardly
+      if (proof(r) < (alone ? 0 : r.odd.length || even ? 1 : 2)) continue;
+      // Put down as one line where the row began, cut to the view it is in.
+      while (c < covers.length && covers[c].seg <= r.at) { if (to >= 0) covers[c].seg -= from - to; c++; }
+      move(r.at); from = r.at + r.put;
+      this.clip = r.clip; s.n = total * 4; this.flag.n = total;
+      this.put(r.p[r.i * 4], r.p[r.i * 4 + 1], r.p[r.j * 4 + 2], r.p[r.j * 4 + 3], A_END | B_END | HAS_MID);
+      if (s.n > total * 4) { s.a.copyWithin(to * 4, total * 4, total * 4 + 4); this.flag.a[to] = this.flag.a[total]; to++; }
+      this.stat.dashes += r.n; this.stat.lines -= r.n;
+    }
+    this.clip = keep; s.n = total * 4; this.flag.n = total;
+    if (to < 0) return;
+    for (; c < covers.length; c++) covers[c].seg -= from - to;
+    move(total); s.n = to * 4; this.flag.n = to;
+  }
   /** Three pieces are three lines more often than one with dashes: they have to look it. The first and last may be cut short. */
   three(p, k) {
     const l = o => Math.hypot(p[k + o + 2] - p[k + o], p[k + o + 3] - p[k + o + 1]), len = l(4), g1 = l(2), g2 = l(6);
     return len < 9 && Math.max(l(0), l(8)) < len + 0.2 && Math.abs(g1 - g2) < 0.2 && g1 < len * 1.3 && this.off(p, k / 4, k / 4 + 2)[0] < 0.16;
   }
   pieces(p, i, j, low = 0) {
-    const n = j - i + 1, f = A_END | B_END | HAS_MID;
+    const n = j - i + 1, f = A_END | B_END | HAS_MID, at0 = this.seg.n / 4;
+    let maybe = false;
     if (n >= 4 || (n === 3 && this.three(p, i * 4))) {
-      const [far, at] = this.off(p, i, j);
-      if (far < 0.16) { this.put(p[i * 4], p[i * 4 + 1], p[j * 4 + 2], p[j * 4 + 3], f); this.stat.dashes += n; return; }
-      const cut = Math.min(j - 1, Math.max(i, at));
-      this.pieces(p, i, cut, low); this.pieces(p, cut + 1, j);
-      return;
+      const [far, at] = this.off(p, i, j), what = far < 0.16 ? this.told(p, i, j) : Math.min(j - 1, Math.max(i, at)) + 1;
+      if (what === ONE) { this.put(p[i * 4], p[i * 4 + 1], p[j * 4 + 2], p[j * 4 + 3], f); this.stat.dashes += n; return; }
+      if (what >= 0) { this.pieces(p, i, what - 1, low); this.pieces(p, what, j); return; }
+      maybe = what === MAYBE;
     }
     for (let k = i * 4; k < j * 4 + 4; k += 4) this.put(p[k], p[k + 1], p[k + 2], p[k + 3], f | (k === i * 4 ? low : 0) | (Math.max(Math.abs(p[k + 2] - p[k]), Math.abs(p[k + 3] - p[k + 1])) < SMALL_PT / 2 ? SMALL : 0));
     this.stat.lines += n;
+    if (!maybe) return;
+    const l = k => Math.hypot(p[k * 4 + 2] - p[k * 4], p[k * 4 + 3] - p[k * 4 + 1]), m = (i + j) >> 1, L = l(m);
+    this.rows.push({ at: at0, put: this.seg.n / 4 - at0, n, p, i, j, L, G: Math.hypot(p[m * 4 + 4] - p[m * 4 + 2], p[m * 4 + 5] - p[m * 4 + 3]), a: l(i) / L, b: l(j) / L, clip: this.clip });
   }
   arcFrom(c, px, py, i, j) {
     let sweep = 0, was = Math.atan2(py[i] - c.y, px[i] - c.x);
@@ -560,6 +698,7 @@ export async function readLines({ steps, OPS, vp, shows = () => true, words = nu
     }
   }
   out.end();
+  out.settle();
   await out.uncover(rest);
   return out;
 }
