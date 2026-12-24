@@ -207,6 +207,7 @@ await app.openBytes('E101.pdf', await sheet());
   ok(app.getMarkup('PINXXXXXXXXXXXXX') && await store.getAsset(photo.id) && pages === 2, `a pin that Undo brings back still has its photo (${pages} pages in the export)`);
   app.select('PINXXXXXXXXXXXXX'); app.deleteSelected(); await app.saveNow();
   await app.openBytes('E102.pdf', await sheet({ id: 'cd' })); await T.wait(100);
+  await app.tabs.close(app.tabs.list.find(t => t.name === 'E101.pdf').id);          // as long as its tab is open, Undo is there
   await app.assets.sweep();
   ok(!await store.getAsset(photo.id), 'once nothing can bring it back, the photo is cleared out');
 }
