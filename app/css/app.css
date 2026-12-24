@@ -243,6 +243,7 @@ body:has(> :is(#sheet, #home, #pop):not([hidden])) #toast { position: fixed; bot
 .choice b { font-size: 16px; }
 .choice span { color: var(--muted); }
 .row { display: flex; gap: 10px; flex-wrap: wrap; }
+.row + .row { margin-top: 10px; }
 .btn {
   flex: 1 1 140px; min-height: 52px; padding: 0 16px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   border: 1px solid var(--line); border-radius: 14px; background: var(--panel); font-weight: 700; font-size: 16px;
@@ -317,7 +318,7 @@ body:has(> :is(#sheet, #home, #pop):not([hidden])) #toast { position: fixed; bot
   width: 100%; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink);
   font: inherit; font-size: 16px; -webkit-user-select: text; user-select: text;
 }
-.note-in { margin-bottom: 14px; resize: vertical; min-height: 84px; }
+.note-in { margin-bottom: 14px; resize: none; min-height: 84px; }
 .line-in { height: 48px; flex: 1 1 200px; margin-bottom: 0; }
 .sheet-body > .line-in { margin-bottom: 14px; }
 .pin-photo { margin-bottom: 14px; }
