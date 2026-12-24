@@ -180,7 +180,7 @@ if (!app.look.phone) {
   pan('sheets').click(); await app.saveNow(); await start(innerWidth, innerHeight); await T.wait(300); ok(A().ui.panel === null, 'closed by the person it stays closed'); frame.remove(); frame = null;
 
   // ---- the rest of the strip
-  pan('files').click(); await until(() => app.ui.panel === 'files'); ok(/rev C\.pdf/.test($('sheet').textContent) && /Second drawing/.test($('sheet').textContent) && button('Open a PDF', $('sheet')), 'Files lists the drawings on this device');
+  pan('files').click(); await until(() => /Second drawing/.test($('sheet').textContent)); ok(app.ui.panel === 'files' && /rev C\.pdf/.test($('sheet').textContent) && /Second drawing/.test($('sheet').textContent) && button('Open a PDF', $('sheet')), 'Files lists the drawings on this device');
   pan('props').click(); await until(() => app.ui.panel === 'props'); ok(/Properties/.test($('sheet').querySelector('h2').textContent), 'Properties opens too'); pan('props').click();
   button('Settings', $('side')).click(); await until(() => $('set-author')); ok(app.ui.boxOpen() && !!$('set-author'), 'Settings is a box'); app.ui.closeSheet();
 }
@@ -243,6 +243,47 @@ if (app.look.phone) {
   ok(rect($('stage')).h < tall && whole(), 'put down and a markup picked in one go: the sheet stands in the middle of the room that is left');
   app.select(null); await painted(); await T.wait(60); ok(rect($('stage')).h === tall && whole(), 'and has all the room again with nothing picked');
 }
+
+// ---- the device is turned with work in hand ---------------------------------------------------------------------------
+// The app itself is made narrow or low here: 'look' is said as when an iPad is turned.
+{ const box = $('app'), size = async (w, h) => { box.style.width = w ? `${w}px` : ''; box.style.height = h ? `${h}px` : ''; await T.wait(200); }, turn = () => (app.look.tall ? size(0, 380) : size(innerHeight - 60)), square = () => size();
+  const type = async words => { const e = app.el.editor; e.value = words; e.dispatchEvent(new Event('input', { bubbles: true })); await painted(); };
+  app.setTool('select'); app.select(null); app.viewer.fit();
+  if (!app.look.phone) {
+    await app.ui.togglePanel('find'); await T.wait(100); const f = $('sheet').querySelector('input'); f.value = 'room'; const s = app.viewer.size; app.setTool('text'); T.tap(s.w * 0.3, s.h * 0.3); await until(() => app.editing); await type('Move'); const note = app.editing, tall = app.look.tall;
+    await turn(); ok(app.look.tall !== tall && app.editing === note && document.activeElement === app.el.editor && $('sheet').contains(f) && f.value === 'room', `turned with a note open and a word in the panel: both are as they were (${app.look.name}${app.look.tall ? ', upright' : ''})`);
+    await type('Move this board'); await square(); ok(app.editing === note && app.el.editor.value === 'Move this board' && f.isConnected && f.value === 'room', 'and turned back'); app.commitEdit(); app.undo(); app.setTool('select'); await app.ui.togglePanel('find');
+    // A box over a panel, and the room for the panel goes and comes back.
+    await app.ui.togglePanel('sheets'); await T.wait(100); app.ui.alert('A question', 'Something about this drawing.'); await turn(); await square(); const still = app.ui.boxOpen() && /A question/.test($('sheet').textContent); app.ui.closeSheet(); await T.wait(100); ok(still && app.ui.panel === 'sheets' && $('sheet').dataset.dock === 'side', 'a box over a panel, turned and turned back: the box is still there, and the panel after it');
+    app.ui.alert('A question', 'Something about this drawing.'); await size(500); const small = app.look.phone && app.ui.boxOpen() && !app.ui.panel; await square(); await T.wait(100); const under = app.ui.boxOpen() && /A question/.test($('sheet').textContent) && app.ui.panel === 'sheets'; if (app.ui.boxOpen()) app.ui.closeSheet(); await T.wait(100);
+    ok(small && under && app.ui.panel === 'sheets' && $('sheet').dataset.dock === 'side', `made as narrow as a phone and wide again under a box: the panel comes back under it (${[small, under, app.ui.panel]})`); await app.ui.togglePanel('sheets');
+  } else {
+    await app.ui.togglePanel('find'); await T.wait(100); const f = $('sheet').querySelector('input'), tall = app.look.tall; f.value = 'room'; await turn(); ok(app.look.phone && app.look.tall !== tall && app.ui.boxOpen() && $('sheet').contains(f) && f.value === 'room', 'turned with a word typed in Find: it is still open, with the word in it'); await square(); app.ui.closeSheet();
+    await app.ui.togglePanel('layers'); await until(() => !$('layerpanel').hidden && $('layerpanel').querySelector('.lay-head, button')); await T.wait(200); await turn(); await T.wait(200); const p = rect($('layerpanel')), g = paper(); ok(app.ui.panel === 'layers' && !$('layerpanel').hidden && p.b <= innerHeight + 1, 'Layers stays open'); ok(g.t + g.h <= p.t + 1 || g.l >= p.r - 1, `and the sheet makes room for it anew (${say(p)}, sheet ${say(g)})`); await square(); await T.wait(100); await app.ui.togglePanel('layers');
+  }
+  app.viewer.fit(); await painted(); }
+
+// ---- a markup picked with the finger on the phone ----------------------------------------------------------------------
+if (app.look.phone) {
+  app.setTool('select'); app.select(null); app.viewer.fit(); await painted(); await T.wait(60);
+  const s = app.viewer.size, m = app.markups[0], r0 = JSON.stringify(m.rect), box = $('app'); let r = m.rect; const [x, y] = T.c(r.x, r.y + r.h / 2), was = paper(), target = document.elementFromPoint(x, y);
+  T.finger('pointerdown', x, y, target); await painted(); await T.wait(80); const moved = shift(was, paper()); T.finger('pointermove', x + 1, y, target); await T.wait(30); T.finger('pointerup', x + 1, y, target); await T.wait(80);
+  ok(app.picked().length === 1 && moved < 0.01 && shift(was, paper()) < 0.01 && JSON.stringify(app.getMarkup(m.id).rect) === r0, `a tap on a markup picks it: the sheet stays under the finger and the markup on its place (${moved.toFixed(1)} px)`);
+  const undo = app.undoStack.length; await hand.tap(x, y); await T.wait(80); ok(app.picked().length === 1 && app.undoStack.length === undo, 'a second tap on the same spot finds it again');
+  await hand.tap(4, rect($('stage')).t + 60); await T.wait(80); const free = !app.picked().length; await T.wait(60); ok(free && whole(), 'a tap beside it: nothing picked, and the whole sheet in the room there is');
+  // Its measured value has to be read whole, however narrow the phone.
+  app.setScale(0.0254 / 72 * 100, false); app.setTool('dim'); T.drag(s.w * 0.2, s.h * 0.5, s.w * 0.7, s.h * 0.5); await T.wait(100); app.ui.closeSheet(); const d = app.markups.at(-1); app.setTool('select'); app.select(d.id);
+  for (const w of [390, 360]) { box.style.width = `${w}px`; await T.wait(200); const tip = $('props').querySelector('.tip.strong'), end = $('props').querySelector('.actions'), t = tip && rect(tip); ok(d.type === 'dim' && tip && /\d/.test(tip.textContent) && t.l >= rect($('props')).l && t.r <= rect(end).l + 0.6, `at ${w} the value of a length can be read whole (${tip && tip.textContent}, ${t && say(t)}, buttons from ${Math.round(rect(end).l)})`); }
+  app.setTool('count'); T.tap(s.w * 0.2, s.h * 0.2); T.tap(s.w * 0.3, s.h * 0.2); app.setTool('select'); const c = app.markups.at(-1); c.label = 'Double socket outlets'; app.select(c.id);
+  for (const w of [390, 360]) { box.style.width = `${w}px`; await T.wait(200); const e = $('props').querySelector('.prop-title'), n = e.querySelector('.n'); ok(c.type === 'count' && e.textContent === 'Double socket outlets: 2' && n && rect(n).r <= rect($('props').querySelector('.actions')).l + 0.6 && rect(e.querySelector('.words')).w > 50, `at ${w} the number of a count as well, however long its name (${e.textContent}, ${n && say(rect(n))})`); }
+  box.style.width = ''; await T.wait(150); app.select(null); app.undo();
+}
+
+// ---- messages over what floats on the drawing, and small things a finger needs -------------------------------------------
+{ app.setTool('polyline'); const s = app.viewer.size; T.tap(s.w * 0.4, s.h * 0.4); T.tap(s.w * 0.6, s.h * 0.5); await T.wait(50); app.ui.toast('Tool stays on until you change it, and this is a long message'); await T.wait(30); const t = rect($('toast')), p = rect($('polybar')); ok(seen($('toast')) && seen($('polybar')) && !meet(t, p), `a message stands clear of Undo point and Done (${say(t)}, ${say(p)})`); app.tools.cancelPending({ discard: true }); app.setTool('select');
+  await app.layers.open(); await until(() => $('layerpanel').querySelector('.lay-flip, .lay-one')); $('layerpanel').querySelector('.lay-flip, .lay-one').click(); await T.wait(100); app.layers.close(); await until(() => seen($('layerchip'))); const wide = $('app').style.width; if (!app.look.phone) $('app').style.width = '740px'; await T.wait(200); app.ui.toast('Tool stays on until you change it, and this is a long message'); await T.wait(30); const c = rect($('layerchip')), t2 = rect($('toast')); ok(seen($('layerchip')) && !meet(t2, c), `and of the note about hidden layers (${say(t2)}, ${say(c)})`); $('app').style.width = wide; app.layers.reset(); await T.wait(200);
+  await app.ui.pagesSheet(); await until(() => $('sheet').querySelector('.pages-find')); await T.wait(100); const segs = [...$('sheet').querySelectorAll('.seg button')].filter(seen), least = coarse ? 44 : 24, body = $('sheet').querySelector('.sheet-body');
+  ok(segs.length && segs.every(b => rect(b).h >= least && rect(b).w >= least), `the halves of a switch are at least ${least} high (${segs.map(b => Math.round(rect(b).h))})`); ok(body.scrollWidth <= body.clientWidth, `and the list of sheets cannot be pushed sideways (${body.scrollWidth} in ${body.clientWidth})`); app.ui.closeSheet(); app.viewer.fit(); }
 
 // ---- the drawing is taken off the device while a panel shows it ----------------------------------------------------
 if (!app.look.phone) {

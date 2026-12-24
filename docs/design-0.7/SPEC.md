@@ -160,6 +160,8 @@ Left to right on the PC (44 high, fields 28 high):
 
 Nothing of 0.6 goes. With a markup picked, today's own actions (Edit, Note, Name, Add more, Calibrate, Check scale, Status, Read / History, Put it back, and what modules add on 'props') stay `.prop.act` in `.actions`, before Copy, with today's words as text or accessible name. Group reads Ungroup when what is picked is one group. The symbol in hand with its colour, New signature, the held tool-set tool (`.ts-held`) and My settings stand in place 4. The measured value of what is picked stands right after its name. What does not fit goes behind "More options", never away. On the phone all of these, the lock and the star are under "More options"; its short row (below) shows the first few as well.
 
+On the phone, where the buttons for what is picked stand over the end of the row, the measured value and the number of a count are always read whole: the name of the kind is only for a reader there, and a long name is cut before its number.
+
 `PROPS` (today in `ui.js`, from step 1 in `props.js`) stays the only list of what applies to what; the bar draws the fixed places from it. The places in 3 that do not apply are drawn with class `.prop-off` and `disabled`, **not** `.prop`, because tests and `hands.js` look for `#props .prop`. All present classes inside `#props` stay (9). `app.emit('props', …)` goes on letting modules add fields.
 
 The first field is called Line where the thing also has a fill or a text colour, otherwise Colour (today's rule in `LABELS`).
@@ -247,7 +249,7 @@ Seven kinds, in this order: Endpoint, Midpoint, Intersection, Centre, Quadrant, 
 
 - Works for Length, Run, Area, Calibrate, To scale, Line, Arrow, Polyline, Polygon, Box, Ellipse, and for dragging their ends. **Not** for Cloud, Pen, Highlight, Eraser, Text.
 - It catches the lines of this drawing and the markups on it, not those of an overlay (the trial reads `app.doc.pdf` only). While an overlay is on, the snap list says so: "Snaps to this drawing, not to the overlay."
-- F3 on or off (next match only while the Find bar is open, as the trial does). Tab: next snap near the cursor. Alt held: no snap. F8: Level and upright (`prefs.snap`, today's setting).
+- F3 on or off (next match only while there are matches to go through: the Find bar is on the drawing, or the Find panel lists some). Tab: next snap near the cursor. Alt held: no snap. F8: Level and upright (`prefs.snap`, today's setting).
 - Keep the trial's click, click: a click at one end, the line follows, a click at the other. Dragging still works.
 - Drop the trial's floating `#snapbox`, `#snapswitch`, `#snapmore`; the status bar has the switches, filled from `app.snap.kinds`. `#snapmenu` becomes the iPad's list in `#pop`. Green `#0a8f3c` becomes `--snap`.
 
@@ -284,7 +286,9 @@ Two or more: chips with colour and short name come before the name, the current 
 
 ### 5.5 What lies on the drawing
 
-On the phone `#btn-fit` floats (46, bottom right), and so do `#btn-prev` and `#btn-next` (46 each, a pair, bottom left; not when there is one sheet; not drawn in the pictures). `#polybar`, `#carrybar`, `#comparebar`, `#findbar`, `#linkback`, `#layerchip` keep id, content and place, and take the new colours. They sit above `#overbar`, `#table` and the dock without extra work, because those are regions and not laid over the stage.
+On the phone `#btn-fit` floats (46, bottom right), and so do `#btn-prev` and `#btn-next` (46 each, a pair, bottom left; not when there is one sheet; not drawn in the pictures). `#polybar`, `#carrybar`, `#comparebar`, `#findbar`, `#linkback`, `#layerchip` keep id, content and place, and take the new colours. They sit above `#overbar`, `#table` and the dock without extra work, because those are regions and not laid over the stage. A message (`#toast`) stands above all of them that are at the bottom, never behind or over a button: `--polybar`, `--message` and `--chip` in `app.css`.
+
+A press on the drawing takes the cursor from whatever had it, a button of the bars or the field of a docked panel: the next key is for the drawing. On the phone a markup is picked without the sheet moving under the finger.
 
 ---
 
@@ -310,7 +314,11 @@ Give them `app.ui.boxOpen()`.
 
 **Closing.** `closeSheet()` closes the box if one is open and gives the panel back. Only when no box is open does it close the docked panel. It never closes both. `closeSheet({ soft: true })` closes a box and never a docked panel; on the phone everything is a box, except Layers (above). `showDoc`, `openBytes` and every pick in a panel use soft. `openSheet` without `panel` never closes a docked panel; with `panel` it takes the place of the one that is open.
 
+**The focus.** A box that opens takes it, so that Tab begins in the box; all that lies behind it, the docked panel under it included, is `inert` until it closes, and then the focus goes back to where it was. The message on the drawing is not, and neither is what the box was opened beside (`beside`: the row of tools on the phone). The start page does the same when it lies over a drawing; on the PC the menus above it stay. A small list takes the focus only when it was opened with a key. A bar that is drawn anew keeps the focus on the same button.
+
 `prefs.panel` is written only when the person opens or closes a panel (strip, key, menu row, x), never when code closes one. Esc in the empty field of a docked panel closes that panel; anywhere else Esc closes no panel.
+
+Turning the device or another look does not rebuild an open panel or box: what was typed in it stays. A panel under a box comes back after it, also when the look has changed meanwhile.
 
 Code of a panel keeps its own elements in variables and does not look them up through `#sheet`, and asks `app.ui.panel === name`, not `!sheet.hidden`, because the panel is parked elsewhere while a box is open.
 
@@ -426,6 +434,7 @@ The 27 scripts in `tests/features` find things by these. Keep them, wherever the
 | Check | Now |
 |---|---|
 | `sheets.js:61` text of `#page-label` | "E101 Ground floor… 1 of 3" (phone "E101", then "1 of 3") |
+| `first-use.js:119` the sheet named beside `#btn-files` at 390 | at that width there is no `#btn-files`: the button for the sheets is clear of the menu and Undo there, and of Files at 740 |
 | `first-use.js:104-118` narrow `#app`; the file name fading out in the top bar | in `layout.js` the size is that of `#app`, not of the window, read by the same `ResizeObserver`; the check of the file name goes to `tabs.js`: a tab row that is too full scrolls. `#btn-files` is still clear of `#btn-pages` |
 | `layers.js:43` the More list has gone | check that no `.choice` is left and `app.ui.boxOpen()` is false |
 | `layers.js` keeps `#layerpanel` (PC and iPad; the phone: 6.1) | the element is made once, is given to `openSheet` as its body, and in `onClose` is hidden and put back under `#app`, never thrown away |
@@ -444,13 +453,14 @@ All keys in `keys.js` stay as they are. Changed or new:
 
 | Key | Does |
 |---|---|
-| F3 | snaps on or off; next match only while the Find bar is open |
+| F3 | snaps on or off; next match only while there are matches to go through (5.1) |
 | F8 | level and upright on or off |
 | Tab | while drawing with snaps: the next snap. Otherwise next markup as today, **but only when nothing in the bars has the focus**: today Tab on a button is taken as well, so the bars cannot be reached by keyboard |
+| Enter | presses the button that has the focus, as the space bar does. With a shape half drawn it ends the shape, as today |
 | Alt (held) | no snap while drawing |
 | Alt+L, Alt+U | markups table (phone: the sheet) |
 | Alt+T, Alt+X, Ctrl+F | Sheets, Symbols, Find panel; again closes it |
-| Esc | in this order, one step at a press: menu or pop-up, box, overlay being placed by hand, half-drawn shape, tool, picked markup |
+| Esc | in this order, one step at a press: menu or pop-up, box, overlay being placed by hand, what is held down and being dragged (it goes back), half-drawn shape, tool, picked markup |
 | With the cursor in a field of a docked panel | Ctrl+F, Alt+T, Alt+X, F3, F8 and F1 still work; Esc empties the field, then closes the panel. All other keys belong to the field |
 
 F1 lists them from the same table `DEFS`, new ones included.

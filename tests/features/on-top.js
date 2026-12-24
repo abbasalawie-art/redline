@@ -178,7 +178,8 @@ await app.compare.begin(new File([await bytesOf('/tests/test-features-b.pdf')], 
 app.setTool('path'); await T.wait(300); { const { w, h } = app.viewer.size; T.tap(w * 0.3, h * 0.2); await T.wait(80); T.tap(w * 0.4, h * 0.2); await T.wait(150); }
 const done = box([...$('polybar').querySelectorAll('button')].find(e => e.textContent === 'Done')), bar = box($('comparebar'));
 ok(done.height > 0 && clear(done, bar), `Done is clear of the comparison bar (${Math.round(done.top)} to ${Math.round(done.bottom)}, bar from ${Math.round(bar.top)})`); await shot('on-top-compare');
-app.tools.cancelPending({ discard: true }); app.setTool('select'); app.ui.toast('Nothing to copy'); ok(clear(box(toast), box($('comparebar'))), 'and so is a message');          // measured now: on a phone the bar comes down when the properties go app.compare.stop();
+app.tools.cancelPending({ discard: true }); app.setTool('select'); app.ui.toast('Nothing to copy'); ok(clear(box(toast), box($('comparebar'))), 'and so is a message');          // measured now: on a phone the bar comes down when the properties go
+app.compare.stop();
 
 // ---- a sheet with very many ----
 {

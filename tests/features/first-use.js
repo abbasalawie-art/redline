@@ -115,8 +115,12 @@ await press('Done', $('polybar'));
 const name = $('doc-name');
 $('app').style.width = phone ? '700px' : ''; await T.wait(100);
 ok(name.textContent === 'touch.pdf' && name.scrollWidth <= name.clientWidth, `with room the file name is there, all of it (${name.clientWidth} px)`);
+// The sheet is named too, clear of what stands beside it: on a phone the menu and Undo, in the narrowest of the others Files.
+const apart = (...ids) => { const r = ids.map(id => $(id).getBoundingClientRect()); return r.every((a, i) => a.width > 0 && a.height > 0 && r.every((b, j) => i === j || a.right <= b.left + 0.5 || b.right <= a.left + 0.5 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5)); };
 $('app').style.width = '390px'; await T.wait(100);
-ok($('btn-files').getBoundingClientRect().right <= $('btn-pages').getBoundingClientRect().left && /E101/.test($('page-label').textContent), 'the sheet is still named beside it');
+ok(app.look.phone && apart('btn-more', 'btn-pages', 'btn-undo') && /E101/.test($('page-label').textContent), 'on a phone the sheet is named between the menu and Undo');
+$('app').style.width = '740px'; await T.wait(100);
+ok(!app.look.phone && apart('btn-files', 'btn-pages', 'btn-undo', 'btn-next') && /E101/.test($('page-label').textContent), `and with a little more room clear of Files (${app.look.name})`);
 $('app').style.width = ''; app.viewer.resized(); await T.wait(300);
 
 // ---- a new revision --------------------------------------------------------------------------------
