@@ -553,8 +553,7 @@ export function translate(m, dx, dy, what) {
   for (const list of [m.pts, m.lead, ...(m.more || [])]) if (list) for (const p of list) { p[0] += dx; p[1] += dy; }
 }
 
-/** Drag one handle to a new position. */
-/** `fine`: the point stands on a snap, so the size is taken as it is there, to the millimetre. */
+/** Drag one handle to a new position. `fine`: it stands on a snap, so a true size is taken as it is there, to the millimetre. */
 export function dragHandle(m, id, p, tb, { fine = false } = {}) {
   if (m.lead) delete m.lead;                                  // the line from the box finds its own way again
   if (id === 'tip') { m.tip = { x: p.x, y: p.y }; return; }
