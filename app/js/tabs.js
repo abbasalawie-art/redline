@@ -1,12 +1,23 @@
 // The drawings that are open, side by side (#tabs). One is in view (app.doc); the others wait behind it as they were left (main.js), or, after a
-// restart, are only a name until they are pressed. Closing a tab asks nothing: the drawing stays on this device, with its markups. On a phone there is no
-// row; Files lists the same drawings under "Open now".
-//   app.tabs.list: [{ id, name, dirty, current }]    show(id)    close(id)    closeOthers(id)    next(1 | -1)    event 'tabs'
+// restart, are only a name until they are pressed. Closing a tab asks nothing: the drawing stays on this device, with its markups. If the file it came
+// from does not have the last of them, that is said, with a button that saves it. On a phone there is no row; Files lists the same drawings under "Open now".
+//   app.tabs.list: [{ id, name, when, into, dirty, current }]    show(id)    close(id)    closeOthers(id)    next(1 | -1)    event 'tabs'
+//     when    'opened 14:05', only for two that are open under the same name; else empty        into    see intoOf
+//   lacking()    those of them whose file does not have the last markups        save(ids)    puts them into their files; true if all are
 // show, close and closeOthers are over when it is done; what is not open is left alone. For main.js, which opens drawings: add(doc), swap(old, now), gone(id).
 import { icon } from './icons.js';
 import { getDoc } from './store.js';
 
-const CHANGES = 'Changes that are not in the file yet';
+/** Where the changes of a drawing can go: 'file', the one it came from; 'new', a PDF that is still to be made; 'none', its PDF cannot be written to. */
+export const intoOf = d => (d.writable === false ? 'none' : d.handle ? 'file' : 'new');
+/** What the dot of a drawing with changes says, and what is read out after its name. */
+export const DOT = {
+  file: ['Changes that are not in the file yet', 'with changes that are not in the file yet'],
+  new: ['Changes that are not in a PDF yet', 'with changes that are not in a PDF yet'],
+  none: ['This PDF cannot be changed: the markups are only in Redline', 'with markups that are only in Redline'],
+};
+/** Has it changes that are in no file? Drawings from before this was noted count as changed if they are marked up. */
+export const isDirty = d => d.dirty ?? (d.markups || []).length > 0;
 
 export function initTabs(app) {
   const { h } = app.ui, $ = id => document.getElementById(id), row = $('tablist');
@@ -14,47 +25,69 @@ export function initTabs(app) {
   row.replaceChildren(slot);
   row.setAttribute('role', 'tablist');
   row.setAttribute('aria-label', 'Open drawings');
-  const every = h('button', { class: 'tb icon', id: 'btn-tabs', hidden: true, 'aria-label': 'All open drawings', title: 'All open drawings', 'aria-haspopup': 'menu', html: icon('down'), onclick: () => app.menu.open(list().map(t => ({ title: t.name, checked: t.current, onclick: () => show(t.id) })), every) });
+  const every = h('button', { class: 'tb icon', id: 'btn-tabs', hidden: true, 'aria-label': 'All open drawings', title: 'All open drawings', 'aria-haspopup': 'menu', html: icon('down'), onclick: () => app.menu.open(list().map(t => ({ title: t.when ? `${t.name}, ${t.when}` : t.name, checked: t.current, onclick: () => show(t.id) })), every) });
   row.after(every, h('button', { class: 'tb icon', id: 'btn-open', 'aria-label': 'Open a PDF', title: 'Open a PDF   Ctrl+O', html: icon('plus'), onclick: () => app.files.openPicker() }));
 
   // ---- which are open --------------------------------------------------------
-  let open = [...new Set(Array.isArray(app.prefs.tabs) ? app.prefs.tabs : [])].map(id => ({ id, name: null, dirty: false }));          // name: null until it has been read
+  let open = [...new Set(Array.isArray(app.prefs.tabs) ? app.prefs.tabs : [])].map(id => ({ id, name: null, dirty: false, into: 'new', since: (app.prefs.tabsSince || {})[id] || 0 }));          // name: null until it has been read
   let asked = null;             // the tab that was pressed last, while it is on its way
   let going = null;             // the one in view that is being closed: it leaves the row as the next one comes
   const at = id => open.findIndex(t => t.id === id), nowId = () => (app.doc ? app.doc.id : null);
-  const list = () => open.filter(t => t.name !== null).map(({ id, name, dirty }) => ({ id, name, dirty, current: id === nowId() }));
+  const list = () => open.filter(t => t.name !== null).map(t => ({ id: t.id, name: t.name, when: whenOf(t), into: t.into, dirty: t.dirty, current: t.id === nowId() }));
 
-  function add({ id, name, dirty }, quiet = false) {
-    const t = open[at(id)];
-    if (t) Object.assign(t, { name, dirty: !!dirty }); else open.push({ id, name, dirty: !!dirty });
+  /** Two drawings can have the same file name, from two jobs: the time each was opened tells them apart. Nobody else has it. */
+  const twins = t => open.filter(o => o.name === t.name);
+  function whenOf(t) {
+    const all = twins(t);
+    if (all.length < 2) return '';
+    const day = ts => new Date(ts).toDateString(), today = day(Date.now()), clock = (o, second) => new Date(o.since).toLocaleString(undefined, { ...(day(o.since) === today ? {} : { day: 'numeric', month: 'short' }), hour: 'numeric', minute: '2-digit', second });
+    return `opened ${clock(t, new Set(all.map(o => clock(o))).size < all.length ? '2-digit' : undefined)}`;          // in the same minute: to the second
+  }
+  /** Its name is known: from now on no other of that name has the same second. */
+  function known(t, d) {
+    Object.assign(t, { name: d.name, dirty: !!isDirty(d), into: d.into || intoOf(d), since: t.since || Date.now() });
+    const second = o => Math.floor(o.since / 1000);
+    while (twins(t).some(o => o !== t && second(o) === second(t))) t.since += 1000;
+  }
+  /** `d`: a drawing, open or as it is stored, or a tab that was here before. */
+  function add(d, quiet = false) {
+    let t = open[at(d.id)];
+    if (!t) open.push(t = { id: d.id, since: d.since });
+    known(t, d);
     if (!quiet) paint();
   }
   /** A newer copy of a drawing takes the place of the one before it. The event comes with the drawing itself. */
-  function swap(old, now) { const i = at(old); if (i >= 0 && at(now) < 0) open[i] = { id: now, name: null, dirty: false }; else if (i >= 0) open.splice(i, 1); }
+  function swap(old, now) { const i = at(old); if (i >= 0 && at(now) < 0) open[i] = { id: now, name: null, dirty: false, into: 'new', since: 0 }; else if (i >= 0) open.splice(i, 1); }
   function gone(id) { open = open.filter(t => t.id !== id); paint(); }
 
   // The names of the last time. One that is not on this device any more has no tab.
-  Promise.all(open.map(async t => {
+  const read = Promise.all(open.map(async t => {
     const d = await getDoc(t.id).catch(() => null);
-    if (d && t.name === null) Object.assign(t, { name: d.name, dirty: d.dirty ?? (d.markups || []).length > 0 });
-    else if (d === undefined && t.name === null) open = open.filter(x => x !== t);
-  })).then(() => paint());
+    if (d && t.name === null) { known(t, d); return t.into === 'file' && { t, d }; }
+    if (d === undefined && t.name === null) open = open.filter(x => x !== t);
+    return null;
+  })).then(async links => {
+    paint();
+    // A link to a file that leads nowhere any more is let go of when the drawing opens (main.js): there is nothing to save into.
+    await Promise.all(links.filter(Boolean).map(async ({ t, d }) => { if (!(await app.files.answers(d.handle)) && nowId() !== t.id) t.into = 'new'; }));
+    paint();
+  });
 
   // ---- the row ---------------------------------------------------------------
   const parts = new Map();      // id → its element, for as long as it has a tab
   function make(id) {
     // Pressed with the mouse or a finger it does not keep the cursor: Delete is then for what is picked on the drawing, and does not close it.
-    const go = h('button', { class: 'tab-go', type: 'button', role: 'tab', onclick: e => { if (e.detail) go.blur(); show(id); } }, h('i', { class: 'tab-dot', hidden: true }), h('span', { class: 'tab-name' }));
+    const go = h('button', { class: 'tab-go', type: 'button', role: 'tab', onclick: e => { if (e.detail) go.blur(); show(id); } }, h('i', { class: 'tab-dot', hidden: true }), h('span', { class: 'tab-name' }), h('span', { class: 'tab-when', hidden: true }));
     const x = h('button', { class: 'tab-x', type: 'button', tabindex: '-1', html: icon('close'), onclick: () => close(id) });
     const el = h('div', { class: 'tab', role: 'presentation' }, go, x);
     el.dataset.tab = id;
-    return { el, go, x, dot: go.firstChild, name: go.lastChild };
+    return { el, go, x, dot: go.children[0], name: go.children[1], when: go.children[2] };
   }
   let told = '[]', kept = null, inView = null;
   function paint() {
     if (app.doc && at(app.doc.id) >= 0) add(app.doc, true);
-    const tabs = list(), what = JSON.stringify(tabs), ids = JSON.stringify(open.map(t => t.id));
-    if (ids !== kept) { kept = ids; if (ids !== JSON.stringify(app.prefs.tabs || [])) { app.prefs.tabs = JSON.parse(ids); app.savePrefs(); } }
+    const tabs = list(), what = JSON.stringify(tabs), since = Object.fromEntries(open.map(t => [t.id, t.since])), ids = JSON.stringify([open.map(t => t.id), since]);
+    if (ids !== kept) { kept = ids; if (ids !== JSON.stringify([app.prefs.tabs || [], app.prefs.tabsSince || {}])) { [app.prefs.tabs, app.prefs.tabsSince] = JSON.parse(ids); app.savePrefs(); } }
     if (what === told) return;
     told = what;
     draw(tabs);
@@ -64,19 +97,21 @@ export function initTabs(app) {
     for (const [id, p] of parts) if (!tabs.some(t => t.id === id)) { if (p.el.contains(slot)) slot.remove(); p.el.remove(); parts.delete(id); }
     tabs.forEach((t, i) => {
       if (!parts.has(t.id)) parts.set(t.id, make(t.id));
-      const { el, go, x, dot, name } = parts.get(t.id);
+      const { el, go, x, dot, name, when } = parts.get(t.id), full = t.when ? `${t.name}, ${t.when}` : t.name;
       if (row.children[i] !== el) row.insertBefore(el, row.children[i] || null);
       el.classList.toggle('cur', t.current);
       go.setAttribute('aria-selected', String(t.current));
-      go.setAttribute('aria-label', t.dirty ? `${t.name}, with changes that are not in the file yet` : t.name);
-      go.title = t.name;
+      go.setAttribute('aria-label', t.dirty ? `${full}, ${DOT[t.into][1]}` : full);
+      go.title = full;
       go.tabIndex = t.current || (!tabs.some(o => o.current) && !i) ? 0 : -1;
       dot.hidden = !t.dirty;
-      dot.title = CHANGES;
-      x.setAttribute('aria-label', `Close ${t.name}`);
+      dot.title = DOT[t.into][0];
+      x.setAttribute('aria-label', `Close ${full}`);
       x.title = 'Close   (it stays under Files)';
       if (name.textContent !== t.name) name.textContent = t.name;
       name.hidden = t.current;                             // there #doc-name says it
+      if (when.textContent !== t.when) when.textContent = t.when;
+      when.hidden = !t.when;
       if (t.current && !go.contains(slot)) dot.after(slot);
     });
     if (!slot.isConnected) row.append(slot);               // no drawing is in view: the name has to stand somewhere
@@ -124,15 +159,53 @@ export function initTabs(app) {
     app.savePrefs();
     app.ui.toast('Still under Files, with its markups.');
   }
+  /**
+   * Closed with markups that the file it came from does not have: that is said every time, or the old PDF goes out with the next mail. Those closed
+   * while it is still being said are in the same word, and under the same button. `named`: more were closed than these.
+   */
+  let offered = [];
+  function offer(more, named = false) {
+    const all = offered = [...offered.filter(t => at(t.id) < 0 && !more.some(m => m.id === t.id)), ...more], n = all.length;
+    if (!app.prefs.tabClosed) { app.prefs.tabClosed = true; app.savePrefs(); }          // it is said here
+    app.ui.toast(`Still under Files. ${n > 1 ? `${n} PDFs do` : `${named ? all[0].name : 'Its PDF'} does`} not have the last markups yet.`,
+      { label: 'Save', run: () => save(all.map(t => t.id)), gone: () => { if (offered === all) offered = []; } });
+  }
+  const lacks = t => t.dirty && t.into === 'file';
 
-  async function close(id) {
+  /**
+   * Put drawings into the files they came from, whether they are open or not. Only the one in view can be built, and what Save may have to ask is
+   * about what one sees. So each comes into view, is saved like any other, and goes back to where it was: closed, or behind. One that is not saved
+   * stays in view with what was said about it, and the rest is left as it is. True if all are saved. `back: false`: the program closes after it.
+   */
+  async function save(ids, { back = true } = {}) {
+    // The browser asks for leave to write only right after a press.
+    const all = await Promise.all(ids.map(async id => { const d = await getDoc(id).catch(() => null); return { id, d, may: !d || !d.handle || await app.files.allowed(d.handle).catch(() => false) }; }));
+    const was = nowId(), start = !$('home').hidden, no = all.filter(x => !x.may), done = [], shut = ids.filter(id => at(id) < 0), away = async () => { for (const id of done) if (shut.includes(id)) await close(id, { quiet: true, to: was }); };
+    for (const { id } of all.filter(x => x.may)) {
+      await app.whenFree();
+      if (nowId() !== id) await app.openStored(id, { stay: true });
+      if (nowId() !== id || !(await app.files.save()) || nowId() !== id) { if (back) await away(); return false; }
+      done.push(id);
+    }
+    if (back && done.length) {
+      if (was && nowId() !== was && at(was) >= 0) await app.openStored(was, { stay: true });
+      await away();
+      if (start) app.ui.showHome(true);
+    }
+    if (no.length) app.ui.toast(no.length === 1 ? `${no[0].d.name} is not saved: Redline was not allowed to write to it` : `${no.length} PDFs are not saved: Redline was not allowed to write to them`);
+    else if (done.length > 1) app.ui.toast(`${done.length} PDFs are saved`);
+    return !no.length;
+  }
+
+  /** `quiet`: nothing is said about it. `to`: the one that comes into view after it; null for none. */
+  async function close(id, { quiet = false, to } = {}) {
     if (at(id) < 0) return;
     await app.whenFree();
     const t = open[at(id)];
     if (!t) return;
     if (!(await app.keepDrawing(id))) return stays([t.name]);
     if (nowId() === id) {
-      const i = at(id), others = [...open.slice(i + 1), ...open.slice(0, i).reverse()].filter(o => o.name !== null);          // the one to its right, or else to its left
+      const i = at(id), others = [...open.slice(i + 1), ...open.slice(0, i).reverse()].filter(o => o.name !== null && (to === undefined || o.id === to));          // the one to its right, or else to its left
       going = id;
       for (const o of others) {
         if (await getDoc(o.id).catch(() => null) !== undefined) await app.openStored(o.id, { stay: true });
@@ -144,7 +217,7 @@ export function initTabs(app) {
     if (!(await app.dropAside(id))) { add(t); return stays([t.name]); }
     gone(id);
     if (!app.doc) app.ui.showHome(true);
-    first();
+    if (!quiet) { if (lacks(t)) offer([t]); else first(); }
     app.assets.sweep();
   }
 
@@ -153,12 +226,12 @@ export function initTabs(app) {
     if (nowId() !== id) await show(id);
     await app.whenFree();
     if (nowId() !== id) return;
-    const stay = [];
+    const stay = [], shut = [];
     for (const t of open.filter(o => o.id !== id)) {
-      if (await app.keepDrawing(t.id) && await app.dropAside(t.id)) open = open.filter(o => o !== t); else stay.push(t.name);
+      if (await app.keepDrawing(t.id) && await app.dropAside(t.id)) { open = open.filter(o => o !== t); shut.push(t); } else stay.push(t.name);
     }
     paint();
-    if (stay.length) stays(stay); else first();
+    if (stay.length) stays(stay); else if (shut.some(lacks)) offer(shut.filter(lacks), shut.length > 1); else first();
     app.assets.sweep();
   }
 
@@ -192,5 +265,5 @@ export function initTabs(app) {
     if (p) p.go.focus();
   });
 
-  app.tabs = { get list() { return list(); }, show, close, closeOthers, next, add, swap, gone };
+  app.tabs = { get list() { return list(); }, show, close, closeOthers, next, save, add, swap, gone, lacking: async () => { await read; paint(); return list().filter(lacks); } };
 }

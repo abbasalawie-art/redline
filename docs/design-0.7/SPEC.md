@@ -213,8 +213,10 @@ Files, Sheets, Layers, Symbols, Properties, Measurements, Find, a rule, **Overla
 
 PC 34 high above the drawing; iPad 48 high as the top row (menu button `#btn-more` 60 wide, tabs, `+`, Export at the right end). A tab: dot while `app.doc.dirty` (the same flag that lights Save today), name, cross (44 wide on touch). The name in the current tab is `#doc-name`. `+` opens the file picker. Too many: the row scrolls sideways and the current one is brought into view. Middle click closes. When the current tab is closed, the one to its right shows, else the one to its left, else the start page (`#home`).
 
-- Tabs are kept in `prefs.tabs` (ids) and come back at the next start.
-- **Closing a tab asks nothing and loses nothing**: the drawing and its markups stay on the device, under Files. The first time, a short word: "Still under Files, with its markups."
+- Tabs are kept in `prefs.tabs` (ids) and come back at the next start; `prefs.tabsSince` has the time each was opened.
+- Two that are open under the same file name say when each was opened ("opened 14:05", to the second if that is the same minute): on the tab, in its tooltip, in the list behind `#btn-tabs` and under Files. Nobody else has it.
+- The dot says where the changes are missing. From a file: "Changes that are not in the file yet". Never had one: "Changes that are not in a PDF yet". A PDF that cannot be written to: "This PDF cannot be changed: the markups are only in Redline". Under Files a closed drawing has it as well. Undo or Redo back to what is in the file takes it away.
+- **Closing a tab asks nothing and loses nothing**: the drawing and its markups stay on the device, under Files. The first time, a short word: "Still under Files, with its markups." If it came from a file that does not have the last changes, it is said every time, with a button: "Still under Files. Its PDF does not have the last markups yet." **Save**. Several closed one after another, or with "Close the others", are in one message. Save brings the drawing into view, saves it by all the rules of an ordinary Save and puts everything back as it was; if it could not be saved, it stays in view with what was said about it.
 - Several PDFs dropped or picked at once open a tab each. A tool set (`.btx .bpx .redlinekit .json`) goes to Symbols as today.
 - Phone: no tabs. A tap on the heading opens Sheets; the menu has Files, with "Open now" above "On this device".
 

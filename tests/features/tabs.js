@@ -332,6 +332,27 @@ await part('open now', async () => {
   window.confirm = ask; app.ui.toast = toast; app.prefs.tabClosed = true;
 });
 
+// ---- two of the same name, from two jobs --------------------------------------------------------------------------
+await part('two of the same name', async () => {
+  const N = 'E101 Power.pdf', ID = ['0123456789ABCDEF0123456789ABCDEF', 'FEDCBA9876543210FEDCBA9876543210', '00112233445566778899AABBCCDDEEFF'], when = () => app.tabs.list.map(t => t.when), clock = /^opened .*\d{1,2}[:.]\d\d/;
+  const said = () => row().map(t => { const go = t.querySelector('.tab-go'), w = t.querySelector('.tab-when'); return { shown: w.getClientRects().length ? w.textContent : '', title: go.title, heard: go.getAttribute('aria-label'), x: t.querySelector('.tab-x').getAttribute('aria-label') }; });
+  const rows = async () => { await app.ui.showHome(true); await T.wait(80); const r = [...$('home').querySelectorAll('.doc')].map(e => { const w = e.querySelector('.doc-when'); return `${e.querySelector('.doc-name').textContent}|${w ? w.textContent : ''}`; }); if (app.doc) await app.ui.showHome(false); return r; };
+  await wipe(); await open(N, await made('House', 1, undefined, ID[0])); await open('E102 Data.pdf', await made('Data', 1));
+  ok(when().join('') === '' && (await rows()).every(r => r.endsWith('|')) && (phone || said().every(t => !t.shown && !/opened/.test(t.title + t.heard))), `no two alike: nothing more than the names (${when()})`);
+  await open(N, await made('School', 1, undefined, ID[1])); const [a, , b] = app.tabs.list;
+  ok(app.tabs.list.length === 3 && clock.test(a.when) && clock.test(b.when) && a.when !== b.when && !when()[1], `two of one name: the time each was opened, and never the same (${when()})`);
+  const list = await rows(); ok(list.join() === `${N}|${a.when},E102 Data.pdf|,${N}|${b.when}`, `in the list of the open drawings (${list})`);
+  if (!phone) {
+    const s = said(); ok(s[0].shown === a.when && s[2].shown === b.when && !s[1].shown, `on their tabs (${s.map(t => t.shown)})`);
+    ok(s[0].title === `${N}, ${a.when}` && s[0].heard === `${N}, ${a.when}` && s[0].x === `Close ${N}, ${a.when}` && s[1].title === 'E102 Data.pdf', `in the tooltip, and read out (${s[0].title}; ${s[0].x})`);
+    ok(row().every(t => { const r = t.getBoundingClientRect(), w = t.querySelector('.tab-when').getBoundingClientRect(), x = t.querySelector('.tab-x').getBoundingClientRect(); return !w.width || (w.left > r.left && w.right <= x.left + 1); }), 'all of it on the tab, beside the cross'); await shot(`${tag}-same-name`);
+    app.ui.closeSheet(); $('btn-tabs').click(); await T.wait(60); const m = [...$('menu').querySelectorAll('.menu-row')].map(r => r.textContent.trim()); app.menu.close(); ok(m.length === 3 && m[0].includes(a.when) && m[2].includes(b.when) && !/opened/.test(m[1]), `in the list behind the button (${m})`);
+  } else { await app.ui.showHome(true); await T.wait(80); await shot(`${tag}-same-name`); await app.ui.showHome(false); }
+  await app.saveNow(); await restart(); ok(F().tabs.list.map(t => t.when).join() === when().join(), `the same after a restart (${F().tabs.list.map(t => t.when)})`); over();
+  await open(N, await made('Shop', 1, undefined, ID[2])); ok(new Set(when().filter(Boolean)).size === 3, `three of them (${when()})`); await app.tabs.close(app.doc.id); await until(() => app.tabs.list.length === 2); await ready();
+  await app.tabs.close(b.id); await T.wait(60); ok(app.tabs.list.length <= 2 && when().join('') === '', `one left of that name: nothing more than the name (${when()})`);
+});
+
 // ---- page work, and a drawing that goes at the same moment ------------------------------------------------------
 await part('a page being added', async () => {
   const wrong = [], error = console.error, alert = app.ui.alert; console.error = (...a) => { wrong.push(a.map(String).join(' ')); }; app.ui.alert = (...a) => { wrong.push(a.join(': ')); };

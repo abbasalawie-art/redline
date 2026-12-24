@@ -12,6 +12,8 @@
 /* Changes that are not in the file yet. */
 .tab-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
 .tab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* What tells two of the same name apart. The name is cut before it. */
+.tab-when { flex: none; font-weight: 400; font-size: var(--small); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 #doc-name { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #doc-name.tight { color: transparent; text-overflow: clip; }
 /* A line behind each that is not in view, but not beside the one that is. */
@@ -47,3 +49,7 @@
 [data-look="pad"] #tabs .tb.icon { flex: none; height: 48px; }
 [data-look="pad"] #tabs #btn-more { width: 60px; }
 [data-look="pad"] #tabs #btn-export { margin-left: auto; margin-right: 6px; }
+
+/* A message with a button that takes two lines (a phone): the words beside the button, not around it. */
+:root:not([data-look="pc"]) #toast:has(button):not([hidden]) { display: flex; align-items: center; text-align: left; }
+:root:not([data-look="pc"]) #toast > button { flex: none; }

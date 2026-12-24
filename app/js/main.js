@@ -231,9 +231,9 @@ app.saveSoon = scheduleSave;
 const touched = () => { if (app.doc) { app.doc.dirty = true; app.doc.changedAt = Date.now(); } };
 app.changed = () => { touched(); app.emit('change'); app.renderAll(); app.ui.refresh(); scheduleSave(); };
 /** Something other than a markup changed (a form answer): remember it, and that the drawing now differs from its file. */
-app.touch = () => { touched(); app.ui.refresh(); scheduleSave(); };
+app.touch = () => { touched(); if (app.doc) app.doc.filed = null; app.ui.refresh(); scheduleSave(); };
 /** The drawing as it stands has just been written to a file or exported. */
-app.markSaved = bytes => { if (!app.doc) return; app.doc.dirty = false; if (bytes) { app.doc.srcSize = bytes.length; app.doc.srcSum = sumOf(bytes); } app.ui.refresh(); saveNow(); };
+app.markSaved = bytes => { if (!app.doc) return; app.doc.dirty = false; app.doc.filed = null; if (bytes) { app.doc.srcSize = bytes.length; app.doc.srcSum = sumOf(bytes); } app.ui.refresh(); saveNow(); };
 app.saveNow = saveNow;
 app.sumOf = sumOf;
 /** The file behind the open drawing was read just now: Save asks if somebody else changes it after this. With the copy here carried on instead of that file, it asks in any case (1). */
@@ -244,8 +244,10 @@ const stepNow = () => JSON.stringify({ markups: app.markups, def: app.doc.scale.
 /** The markups in a step, whether or not it has a scale with it. */
 app.stepMarkups = s => { const was = JSON.parse(s); return Array.isArray(was) ? was : was.markups; };
 let undone = [];          // what could be redone before the last step was put down
+/** The step that is in the file is noted as it is left: come back to with Undo or Redo, there is nothing to save any more, and the drawing is as old as it was. */
+const leaveStep = () => { const step = stepNow(); if (!app.doc.dirty) app.doc.filed = { step, at: app.doc.changedAt }; return step; };
 app.pushUndo = () => {
-  app.undoStack.push(stepNow());
+  app.undoStack.push(leaveStep());
   // A drawing with hundreds of markups makes long steps: keep the last hundred, or fewer if they take up too much room.
   if (app.undoStack.length > 100 || (app.undoStack.length > 10 && app.undoStack.length * app.undoStack[app.undoStack.length - 1].length > 4e7)) app.undoStack.shift();
   undone = app.redoStack.splice(0);
@@ -258,7 +260,7 @@ function timeTravel(from, to) {
   app.tools.cancelPending();
   app.tools.abort();
   if (!from.length) return;
-  to.push(stepNow());
+  to.push(leaveStep());
   const step = from.pop(), was = JSON.parse(step);
   app.markups = app.stepMarkups(step);
   const sc = app.doc.scale, old = sc.pages, scaled = was.pages && JSON.stringify([sc.def, old]) !== JSON.stringify([was.def, was.pages]);
@@ -271,6 +273,8 @@ function timeTravel(from, to) {
   }
   app.sel = null;
   app.changed();
+  const { filed } = app.doc;
+  if (filed && filed.step === step && stepNow() === step) { app.doc.dirty = false; app.doc.changedAt = filed.at; app.ui.refresh(); }
   // Nothing on the sheet shows it.
   if (many && !(sc.def && !Object.keys(sc.pages).length)) app.ui.toast('The scale of every page is as it was before');
   else if (scaled) app.ui.toast(`Scale ${app.scales.label(on)} on ${many ? 'every page' : on === app.doc.pageIndex ? 'this page' : app.sheets.nameOf(on)}`);
@@ -960,7 +964,7 @@ async function joinTab(d, { handle, pages, time }) {
     const meta = handle ? { ...d, handle, fileTime: time } : d, there = await store.hasFile(d.id);
     if (!there) await store.saveBoth(meta, bufferOf(await pages())); else if (handle) await store.saveDoc(meta);
   }
-  app.tabs.add(d);
+  app.tabs.add(doc || (handle ? { ...d, handle } : d));
 }
 
 /**
@@ -1119,7 +1123,7 @@ app.replaceBytes = async (bytes, markups, pageIndex, { vps = null, revu = null, 
   const pdf = await loadPdfjs(bytes, doc), old = doc.pdf;
   if (app.doc !== doc) return closePdf(pdf);
   doc.bytes = bytes; doc.pdf = pdf;
-  touched();
+  touched(); doc.filed = null;
   doc.pageCount = pdf.numPages;
   doc.vps = vps; doc.revu = revu; doc.lost = lost;
   app.markups = markups;
