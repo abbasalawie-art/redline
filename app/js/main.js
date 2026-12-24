@@ -681,7 +681,7 @@ function keepAside(r) {
 }
 /** Close the PDF of one that is put aside. Its pages stay in memory as long as they are nowhere else. */
 function closeAside(r) {
-  app.viewer.pack(r.at);
+  app.viewer.shrink(r.at);
   if (r.doc.pdf) closePdf(r.doc.pdf);
   r.doc.pdf = null;
   if (r.kept) r.doc.bytes = null;
@@ -933,7 +933,7 @@ async function joinTab(d, { handle, pages, time }) {
  * Bring back one that was put aside, as it was left. False if there is something newer to show: what is stored was written by somebody else
  * since (a backup that was brought in, another window).
  */
-async function bringBack(r, handle, shown) {
+async function bringBack(r, handle) {
   const { doc } = r;
   await r.saved;
   if (r.kept) {
@@ -951,7 +951,7 @@ async function bringBack(r, handle, shown) {
     doc.pdf = await loadPdfjs(bytes, doc);
     doc.bytes = bytes;
   }
-  await Promise.all([assets.load(assets.idsOf(r.markups)), shown]);
+  await assets.load(assets.idsOf(r.markups));
   if (handle) doc.handle = handle;
   await takeUp(r);
   if (r.word) app.ui.alert(...r.word);
@@ -963,12 +963,11 @@ async function openStoredNow(id, handle = null, { replaced = false, pages = null
   let known = null;
   if (replaced) forget(id); else await finish();
   const r = aside.get(id);
-  let shown = null;
   if (!r || !r.doc.pdf) {
     // The picture of the sheet as it was left comes at once. The veil only if it takes longer than a moment.
     $('busy').classList.add('soon');
     app.ui.busy('Opening…');
-    if (r) shown = app.viewer.coverWith(r.at);
+    if (r) app.viewer.coverWith(r.at);
   }
   try {
     if (app.doc && app.doc.id === id && !replaced) await saveNow();        // it is open already: what was done to it a moment ago counts
@@ -977,7 +976,7 @@ async function openStoredNow(id, handle = null, { replaced = false, pages = null
       app.ui.showHome(false);
       return app.ui.refresh();
     }
-    if (r) { if (await bringBack(r, handle, shown)) return void (handle && saveNow()); forget(id); }
+    if (r) { if (await bringBack(r, handle)) return void (handle && saveNow()); forget(id); }
     app.ui.busy('Opening…');
     const [meta, buf] = await Promise.all([store.getDoc(id), store.loadFile(id)]);
     known = meta;

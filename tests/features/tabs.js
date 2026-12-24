@@ -286,6 +286,7 @@ await part('the picture', async () => {
   ok(seen[1] === '0' && seen[2], `with no veil over it, and its tab in front (${seen})`); ok(!stage.querySelector('.stage-still') && app.doc.name === 'Power.pdf' && !row().some(t => t.classList.contains('coming')), 'and it is gone when the sheet itself is there'); await T.wait(300);
   // Left again before its sheet was drawn: there is a picture all the same.
   await app.tabs.show(idOf('Lighting.pdf')); let grey = 0; const on = () => { if (app.el.layer.classList.contains('loading')) grey++; }; app.on('page', on); for (const w of ['Data', 'Lighting', 'Data', 'Lighting']) await app.tabs.show(idOf(`${w}.pdf`)); ok(!grey, `to and fro without a wait: never a white sheet (${grey})`);
+  const wide = []; for (let i = 0; i < 3; i++) for (const w of four) { await app.tabs.show(idOf(`${w}.pdf`)); wide.push(app.el.base.width); } const full = app.viewer.fitScale * Math.min(devicePixelRatio || 1, 3) * 842; ok(Math.min(...wide) > full * 0.45, `round and round without a wait: what is shown at first is a half of the size at the least (${Math.min(...wide)} of ${Math.round(full)})`);
 });
 
 // ---- the row and the hand -------------------------------------------------------------------------------------

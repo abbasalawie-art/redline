@@ -198,14 +198,14 @@ app.closePdf(other);
   for (const d of await store.listDocs()) await app.removeStored(d.id); live.clear();
   const aside = app.look.pc ? 2 : 1, dense = await made(6000); const from = side.length;
   document.createElement = (tag, ...a) => { const x = real(tag, ...a); if (tag === 'canvas') side.push(x); return x; };
-  const big = () => side.slice(from).filter(x => !x.isConnected && x.width * x.height > 40000).length;
+  const big = () => { const px = side.slice(from).filter(x => !x.isConnected).reduce((n, x) => n + x.width * x.height, 0), one = app.el.base.width * app.el.base.height; return Math.round(px / one * 10) / 10; };          // in pictures of a whole sheet
   for (const n of ['one', 'two', 'three', 'four']) { const d = await L.PDFDocument.load(dense); d.setTitle(n); await app.openBytes(`${n}.pdf`, await d.save()); await drawn(); await app.goPage(2); await drawn(); await T.wait(150); }
   ok(live.size <= aside + 1, `four drawings open: ${live.size} PDFs are kept, the one in view and ${aside} at most`);
   const id = n => app.tabs.list.find(t => t.name === `${n}.pdf`).id, now = [], to = async n => { await app.tabs.show(id(n)); await drawn(); await T.wait(350); };
   await to('one'); await to('two');
   for (let i = 0; i < 5; i++) { await to('one'); await to('two'); now.push([live.size, await steps(), big()].join('/')); }
   const [pdfs, kept, pics] = now.at(-1).split('/').map(Number), least = now[0].split('/').map(Number);
-  ok(pdfs <= aside + 1 && kept <= room.pages + 1 + (app.look.pc ? aside : 0) && pics <= room.pictures + (app.look.pc ? aside : 0), `five times to and fro: open PDFs / sheets with their steps / pictures on the side: ${now.join('  ')}`);
+  ok(pdfs <= aside + 1 && kept <= room.pages + 1 + (app.look.pc ? aside : 0) && pics <= room.pictures + (app.look.pc ? aside : 0) + 1, `five times to and fro: open PDFs / sheets with their steps / pictures of a sheet on the side: ${now.join('  ')}`);
   ok(pdfs <= least[0] && kept <= least[1] && pics <= least[2], 'and it does not grow');
   // Undo of a drawing with very many markups is long. Of those that wait it takes no more room together than that of one drawing may.
   const long = async n => { await to(n); app.setTool('rect'); T.drag(200, 200, 300, 300); app.setTool('select'); const s = app.undoStack.pop() + ' '.repeat(1e6); app.undoStack.push(...Array.from({ length: 30 }, (_, i) => `${s}${' '.repeat(i)}`)); };

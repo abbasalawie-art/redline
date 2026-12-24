@@ -42,7 +42,7 @@ export function createViewer(els, onView, hooks = {}) {
   const room = { pages: 2, mb: 250, pictures: 3, ...(hooks.room || {}) };      // besides the page in view
   // Of a drawing that is put aside for another (leave) the finished picture of its sheet is kept, so that it is there at once when it comes
   // back. On an iPad that is one of the `pictures`; on a PC there is room for it, and for the steps of that sheet too if they are light.
-  const touch = window.matchMedia('(pointer: coarse)').matches, left = new Set(), LIGHT = 120;
+  const touch = window.matchMedia('(pointer: coarse)').matches, left = new Set(), LIGHT = 120, small = [], SMALL = 8;          // `small`: those whose PDF is closed (shrink)
   let back = null;            // how the drawing that is coming back was left
 
   /** About how many megabytes pdf.js holds of a page (measured on 118 sheets). If a later pdf.js keeps them elsewhere, nothing but the page in view stays. */
@@ -407,12 +407,12 @@ export function createViewer(els, onView, hooks = {}) {
   /** The drawing in view is about to give way to another: where one was looking, and the finished picture of the sheet. For setDocument when it is back. */
   function leave() {
     if (!page) return null;
-    const r = stage.getBoundingClientRect(), { w, h } = stageSize(), at = { page: pageIdx, W, H, scale: view.scale, tx: view.tx, ty: view.ty, w, h, left: r.left, top: r.top, fit: Math.abs(view.scale - fitScale) < 1e-6, picture: null, still: null };
+    const r = stage.getBoundingClientRect(), { w, h } = stageSize(), at = { page: pageIdx, W, H, scale: view.scale, tx: view.tx, ty: view.ty, w, h, left: r.left, top: r.top, fit: Math.abs(view.scale - fitScale) < 1e-6, picture: null };
     if (!other && (done || base.width > 1)) {          // one that is not finished yet will do until it is drawn
       const canvas = document.createElement('canvas');
       canvas.width = base.width; canvas.height = base.height;
       canvas.getContext('2d').drawImage(base, 0, 0);
-      at.picture = { scale: baseScale, canvas, rough: !done };
+      at.picture = { scale: baseScale, canvas, rough: !done, full: baseSize() };
       left.add(at);
       if (done && !touch && weight(page) <= LIGHT) near.splice(near.indexOf(page), 1);          // setDocument lets go of what is in `near`
     }
@@ -420,41 +420,30 @@ export function createViewer(els, onView, hooks = {}) {
   }
   /** It does not come back. */
   function dropLeft(at) {
-    if (at && at.picture) drop(at.picture.canvas);
-    if (at) at.picture = at.still = null;
+    if (at && at.picture) { drop(at.picture.canvas); at.picture = null; }
     left.delete(at);
+    if (small.includes(at)) small.splice(small.indexOf(at), 1);
   }
-  /** Its PDF is closed, and is read again when it comes back. Until then the picture is kept packed: under 2 MB instead of 20. */
-  function pack(at) {
+  /**
+   * Its PDF is closed, and is read again when it comes back. Until then a small picture of the sheet is kept, a quarter of the memory. Not a
+   * packed one: the browser keeps every picture it unpacks for a long time (700 MB of them after a few dozen changes, in Chrome).
+   */
+  function shrink(at) {
     const p = at && at.picture;
-    if (!p) return;
-    at.wanted = false;
-    p.canvas.toBlob(blob => {
-      if (at.picture !== p || at.wanted) return;          // it is gone, or back already
-      at.picture = null;
-      left.delete(at);
-      drop(p.canvas);
-      if (blob) at.still = { blob, scale: p.scale };
-    }, 'image/jpeg', 0.85);
+    if (!p || small.includes(at)) return;
+    const less = Math.min(1, p.full / 2 / p.scale), canvas = document.createElement('canvas');          // 1: it was left before its sheet was drawn anew, and is small still
+    canvas.width = Math.max(1, Math.round(p.canvas.width * less)); canvas.height = Math.max(1, Math.round(p.canvas.height * less));
+    canvas.getContext('2d').drawImage(p.canvas, 0, 0, canvas.width, canvas.height);
+    dropLeft(at);
+    at.picture = { scale: p.scale * less, canvas, rough: true };
+    small.push(at);
+    while (small.length > SMALL) dropLeft(small[0]);
   }
   const cover = document.createElement('div');
   cover.className = 'stage-still';
   /** While its PDF is being read the picture lies over the stage, where the sheet is going to be. It serves as the first picture of the sheet, too. */
-  async function coverWith(at) {
-    if (!at || !(at.picture || at.still)) return;
-    at.wanted = true;
-    if (!at.picture) {
-      const img = new Image(), { blob, scale } = at.still, url = URL.createObjectURL(blob);
-      img.src = url;
-      try {
-        await img.decode();
-        const canvas = document.createElement('canvas');
-        canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
-        canvas.getContext('2d').drawImage(img, 0, 0);
-        at.picture = { scale, canvas, rough: true };
-        left.add(at);
-      } catch { return; /* it comes without */ } finally { URL.revokeObjectURL(url); }
-    }
+  function coverWith(at) {
+    if (!at || !at.picture) return;
     const r = stage.getBoundingClientRect(), { w, h } = stageSize(), m = 12, s = at.fit ? Math.min((w - 2 * m) / at.W, (h - 2 * m) / at.H) : at.scale, { canvas } = at.picture;
     canvas.style.cssText = `width:${at.W * s}px;height:${at.H * s}px;left:${at.fit ? (w - at.W * s) / 2 : at.tx + at.left - r.left}px;top:${at.fit ? (h - at.H * s) / 2 : at.ty + at.top - r.top}px`;
     cover.replaceChildren(canvas);
@@ -527,7 +516,7 @@ export function createViewer(els, onView, hooks = {}) {
   }
 
   return {
-    view, setView, fit, fitWidth, actualSize, zoomAt, setCompare, refresh, options, toPage, toStage, settle, showPage, setDocument, leave, dropLeft, pack, coverWith, uncover, pageInfo, resized, renderRegion, letGo, outdated, copySmall, room,
+    view, setView, fit, fitWidth, actualSize, zoomAt, setCompare, refresh, options, toPage, toStage, settle, showPage, setDocument, leave, dropLeft, shrink, coverWith, uncover, pageInfo, resized, renderRegion, letGo, outdated, copySmall, room,
     get size() { return { w: W, h: H }; },
     get shown() { return page ? pageIdx : -1; },          // while a turn is on its way still the sheet before
     get fitScale() { return fitScale; },
