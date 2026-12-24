@@ -430,6 +430,24 @@ ok(location.href === here && window.redline === keep, 'nor can a script lead the
   [void](Quit-Redline)
 }
 
+$checks['messages'] = {
+  New-Data 'messages'
+  [void](Start-Redline)
+  [void](Invoke-Page ($js + @'
+await until(() => !home.hidden);
+const post = m => chrome.webview.postMessage(m), back = []; chrome.webview.addEventListener('message', e => back.push(e.data));
+for (const m of ['ready', 7, null, [], {}, { type: 1 }, { type: ['kept'] }, { type: 'nothing' }, { type: 'kept' }, { type: 'kept', id: 'x', ok: 1 }, { type: 'kept', id: 1e99, ok: true }, { type: 'theme' }, { type: 'theme', choice: { a: 1 }, dark: 'yes', back: 'url(https://nine.example/)' },
+  { type: 'theme', back: 'rgb(1,2,300)' }, { type: 'theme', back: 'x'.repeat(1e6) }, ...['open', 'read', 'list', 'start', 'run', 'delete', 'quit', 'files', 'save'].map(type => ({ type, path: 'C:\\Windows\\win.ini', files: ['C:\\Windows\\win.ini'], url: 'https://nine.example/' }))]) post(m);
+await wait(600);
+ok(!back.length, `whatever the page asks for, nothing comes back (${JSON.stringify(back).slice(0, 80)})`);
+ok(!chrome.webview.hostObjects || !(await Promise.race([chrome.webview.hostObjects.anything.then(() => true, () => false), wait(500)])), 'and it has no other way in');
+post({ type: 'theme', choice: 'auto', dark: false, back: getComputedStyle(document.body).backgroundColor });
+'@))
+  Check ((Get-Asked) -notmatch '(?m)^(ask|open outside|save as)') 'nothing was started or asked'
+  Check ((Quit-Redline) -eq 0) 'the program goes on as before'
+  Check ((Get-Log) -notmatch 'unexpected|fatal') 'and nothing went wrong inside'
+}
+
 $checks['keyboard'] = {
   New-Data 'keys'
   $a = New-Pdf 'keys\E601.pdf'
