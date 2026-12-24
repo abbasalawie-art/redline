@@ -706,8 +706,14 @@ export function initOverlay(app) {
     compareNow(); pics.dress(); paint();
     app.emit('overlay');
   }
-  app.on('doc', d => { const other = d !== doc; doc = d; putAway(); renew(other); tend(); app.whenFree().then(goOn); });
-  app.on('page', () => { if (hand.now && hand.now.page !== app.doc.pageIndex) hand.stop(true); for (const l of layers()) { halt(l); if (l.lost === 'page') delete l.lost; } compareNow(); pics.dress(); paint(); resume(); });          // what is being lined up on the other sheet stops, and says nothing here
+  /**
+   * An older Redline that still runs in another window takes sheets out and turns them, and leaves the overlays where they lay. What is stored says how many sheets
+   * there were (`of`) and how large each was: if that is not so any more, a place is not certain either.
+   */
+  const recount = d => { const st = d && d.over, was = st && st.of; if (!was) return; delete st.of; if (was !== d.pageCount) for (const l of st.layers) for (const at of Object.values(l.pages || {})) at.check = at.check || 'maybe'; };
+  const resize = () => { const s = app.doc.pageInfo; for (const l of layers()) { const at = placeOf(l); if (s && at && !at.check && at.W && (Math.abs(at.W - s.w) > 1 || Math.abs(at.H - s.h) > 1)) at.check = 'maybe'; } };
+  app.on('doc', d => { const other = d !== doc; doc = d; recount(d); putAway(); renew(other); tend(); app.whenFree().then(goOn); });
+  app.on('page', () => { if (hand.now && hand.now.page !== app.doc.pageIndex) hand.stop(true); resize(); for (const l of layers()) { halt(l); if (l.lost === 'page') delete l.lost; } compareNow(); pics.dress(); paint(); resume(); });          // what is being lined up on the other sheet stops, and says nothing here
   app.on('close', () => { if (hand.now) hand.stop(true); doc = null; mine = null; pics.forget(); closeOthers(); paint(); app.emit('overlay'); sweep().catch(() => {}); });
   app.on('look', () => { pics.look(); paint(); });
   for (const e of ['tool', 'state']) app.on(e, () => { if (app.look.phone && bar.hidden !== (!cur() || off() || inTheWay())) paint(); });

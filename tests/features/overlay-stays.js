@@ -196,6 +196,17 @@ await part('taken over from another window', async () => {
   await app.openStored(id); await ready(); await go(1); ok(ov.layers().length === 2 && out(FLOOR) < 1 && words() === 'Lined up by itself', 'and here it lies as it did');
 });
 
+await part('sheets taken out and turned by 0.7.0, which still ran in another window', async () => {
+  // It keeps what it does not know of a drawing as it was, and changes the pages under it.
+  const old = async (kept, edit, count) => { const d = await loadDoc(L, SHEETS.elec); edit(d); await store.saveBoth({ ...kept, pageCount: count, pageIndex: 1, updated: Date.now() }, (await d.save()).buffer); await app.openStored(kept.id); await ready(); await settled(); }, MAYBE = phone ? 'This sheet may have changed' : 'This sheet may have changed. Check its place.';
+  await laid(); await app.saveNow(); const id = app.doc.id, kept = await store.getDoc(id), shut = async () => { await app.tabs.close(id); await until(() => !app.doc || app.doc.id !== id); }; await shut();
+  await old(kept, () => {}, 3); ok(words() === 'Lined up by itself' && out(FLOOR) < 1, `the same sheets: ${words()}`); await go(2); ok(words() === 'Lined up by itself', `and the other one: ${words()}`); await shut();
+  await old(kept, d => d.removePage(0), 2); ok(app.doc.pageCount === 2 && words() === MAYBE && kind() === 'warn', `a sheet less: ${words()}`); await go(0); await go(1); ok(words() === MAYBE, `still, when it comes into view again: ${words()}`); await app.saveNow(); await shut(); await app.openStored(id); await ready(); await settled(); ok(words() === MAYBE, `and after it was closed: ${words()}`); await shut();
+  await old(kept, d => d.getPage(1).setRotation(L.degrees(90)), 3); ok(words() === MAYBE, `a sheet turned: ${words()}`); await shot(`${tag}-maybe`); await go(2); ok(words() === 'Lined up by itself', `the one that was not: ${words()}`); await shut();
+  // Taken out here, the overlay goes with its sheet, and nothing is in doubt, now or later.
+  await old(kept, () => {}, 3); { const ask = window.confirm; window.confirm = () => true; app.pagesTool.remove(0); await until(() => app.doc.pageCount === 2); await app.pagesTool.idle(); window.confirm = ask; } await ready(); await go(0); ok(words() === 'Lined up by itself', `taken out here: ${words()}`); await app.saveNow(); await shut(); await app.openStored(id); await ready(); await go(0); ok(app.doc.pageCount === 2 && words() === 'Lined up by itself', `and opened again: ${words()}`);
+});
+
 await part('brought to a new revision with the markups', async () => {
   await laid(); await box(); await app.saveNow(); const old = app.doc.id, was = JSON.stringify(app.doc.over.layers);
   const bring = async (bytes, name = NAME) => { const dt = new DataTransfer(), f = $('carry-file'); dt.items.add(new File([bytes], name, { type: 'application/pdf' })); f.files = dt.files; f.dispatchEvent(new Event('change')); ok(await until(() => !$('sheet').hidden && !!$('sheet').querySelector('.carry-rows')), 'the sheets are up'); };

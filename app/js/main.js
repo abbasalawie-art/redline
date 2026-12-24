@@ -191,7 +191,7 @@ const metaOf = ({ doc, markups } = app) => ({
   dirty: !!doc.dirty, handle: doc.handle || undefined, fileTime: doc.fileTime || undefined,
   fp: doc.fp || undefined, changedAt: doc.changedAt || undefined, backAt: doc.backAt || undefined,
   vps: doc.vps || undefined, layers: doc.layers || undefined, lost: doc.lost || undefined, revu: doc.revu || undefined, carried: doc.carried || undefined,
-  synced: doc.synced || undefined, apart: doc.apart || undefined, over: doc.over || undefined, overIn: doc.overIn || undefined,
+  synced: doc.synced || undefined, apart: doc.apart || undefined, over: doc.over ? { ...doc.over, of: doc.pageCount } : undefined, overIn: doc.overIn || undefined,          // `of`: overlay.js, the drawing's 'doc'
 });
 let held = null;          // a drawing whose stored copy is newer than what is on screen (a backup is coming in): not to be written over
 app.holdSave = id => { held = id; };

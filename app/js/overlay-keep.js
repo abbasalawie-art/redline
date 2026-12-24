@@ -160,7 +160,7 @@ export async function matchSheets(L, was, now, want, { hints = null, pause = asy
 export const keysOf = over => ((over && over.layers) || []).map(l => l.key).filter(k => String(k).startsWith('over.'));
 /** A layer as it is kept: without what is only so while it is on the screen. */
 export const plain = l => { const { busy, fitting, lost, ...kept } = l; return JSON.parse(JSON.stringify(kept)); };
-const copyOf = over => ({ ...JSON.parse(JSON.stringify({ ...over, layers: undefined })), layers: over.layers.map(plain) });
+const copyOf = over => ({ ...JSON.parse(JSON.stringify({ ...over, of: undefined, layers: undefined })), layers: over.layers.map(plain) });
 /** A place on a sheet that is shown in another way than when it was laid on: turned, cropped. `move`: from how it was shown to how it is. */
 function moved(at, move, w, h) { const put = { ...at, W: w, H: h, m: times(move, matrixOf(at, at.w, at.h)) }; for (const k of ['turn', 's', 'dx', 'dy']) delete put[k]; return put; }
 /** The sheets something lies on, and those of the set that lie over another. */
