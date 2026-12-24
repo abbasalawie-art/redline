@@ -23,6 +23,7 @@
 :root[data-sheet="dark"] .fld-tick { stroke: #f4f6f5; }
 :root[data-sheet="dark"] :is(.fld-caret, .sel-box, .handle:not(.turn)) { stroke: #7d9bff; }
 :root[data-sheet="dark"] #editor { caret-color: #7d9bff; }
+:root[data-sheet="dark"] #toast { box-shadow: 0 0 0 1px rgba(255, 255, 255, .35); }          /* in the light app it is about as dark as the sheet */
 
 /* ---- the bar ---- */
 #overbar { --h: 60px; display: flex; align-items: center; min-width: 0; min-height: var(--h); padding: 0 6px 0 2px; overflow: hidden; background: var(--paper); border-top: 1px solid var(--rule); }

@@ -102,6 +102,8 @@ await part('markups', async () => {
   // Drawing one, and typing in one.
   app.setTool('rect'); const { color } = app.prefs.tools.rect; app.setProp('color', '#000000'); await T.wait(40); T.drag(...T.c(440, 470), ...T.c(680, 700)); await T.wait(60); const one = app.markups.at(-1); ok(one.color === '#000000' && app.el.marks.lastElementChild.querySelector('path').getAttribute('stroke') === '#ffffff', `a box drawn in black is seen in white, and stored in black (${one.type} ${one.color}, ${app.markups.length}, ${(app.el.marks.lastElementChild.querySelector('path') || { outerHTML: '' }).outerHTML.slice(0, 200)})`); app.setTool('select'); app.undo(); app.prefs.tools.rect.color = color;
   const m = app.markups[4]; app.startEdit(m); await T.wait(80); ok(contrast(hex(getComputedStyle($('editor')).color.match(/\d+/g).map(Number)), GROUND) > 13, 'words can be seen while they are typed'); app.commitEdit(); app.select(null);
+  // A message of the light app is dark too: its box or a line round it stands out from the sheet.
+  app.ui.toast('A message'); const box = getComputedStyle($('toast')), ring = box.boxShadow.match(/rgba?\([^)]*\)/), part = c => { const [r, g, b, a = 1] = c.match(/[\d.]+/g).map(Number); return hex([r, g, b].map((v, i) => Math.round(v * a + [30, 34, 40][i] * (1 - a)))); }; ok(contrast(part(box.backgroundColor), GROUND) > 3 || (ring && contrast(part(ring[0]), GROUND) > 2), `a message stands out from the dark sheet (${box.backgroundColor}, ${ring && ring[0]})`); $('toast').hidden = true;
 });
 
 await part('what others lay on the sheet', async () => {

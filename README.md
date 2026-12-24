@@ -264,7 +264,7 @@ Snaps catch the lines of your drawing, not those of the overlay. A scan can be l
 
 ### Dark drawings
 
-**Dark drawing** (⋯, **View** on a PC, or Settings) shows the sheet dark with light lines, as in AutoCAD. Colours stay what they are and keep about the contrast they had on white. Photos stay as they were taken. It is only a way of looking: what you export, print or save is white paper as always. It has nothing to do with Dark mode, which is for the window round it.
+**Dark drawing** (⋯, **View** on a PC, or Settings) shows the sheet dark with light lines, as in AutoCAD. Black lines are white, colours keep their hue and about the contrast they had on paper. Photos stay as they were taken. It is only a way of looking: what you export, print or save is white paper as always. It has nothing to do with Dark mode, which is for the window round it.
 
 ### Backup
 

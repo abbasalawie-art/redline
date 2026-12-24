@@ -79,7 +79,7 @@ await part('a newer copy under an overlay that was matched by hand', async () =>
   // What is sent out says where the lines do not meet, as the bar does.
   const { deliver } = app.ui; let note = ''; app.ui.deliver = (bytes, name, type, text) => { note = text; }; const send = async () => { note = ''; await press(on('Overlay options')); await press(row('Export with the overlay')); await until(() => note); return note; };
   try {
-    put(ROUGH); await ov.hand.start(layer(), 'move'); if (pc) { await hand.key('ArrowRight'); } else T.drag(...C1, C1[0] + 9, C1[1] + 7); await rested(); await ov.hand.done(); await settled(); ok(/The lines do not meet\.$/.test(words()) && /is not lined up\.$/.test(await send()), `beside its place: ${words()} The file: ${note}`);
+    put(ROUGH); await ov.hand.start(layer(), 'move'); await hand.key('Right'); await rested(); await ov.hand.done(); await settled(); ok(/The lines do not meet\.$/.test(words()) && /is not lined up\.$/.test(await send()), `beside its place: ${words()} The file: ${note}`);
     put(ROUGH); await match('askew'); await ov.hand.done(); ok(words() === 'Matched by hand' && OUT('askew') < 0.5, `matched again: ${words()}`);
     ok(!/not lined up/.test(await send()), `and then: ${note}`);
   } finally { app.ui.deliver = deliver; }
