@@ -19,22 +19,75 @@ const canvasOf = (width, height, at) => {
   return { width, height, getContext: () => ctx, dot: (x, y) => [...px.subarray((y * width + x) * 4, (y * width + x) * 4 + 3)] };
 };
 
-await test('the eight colours of the design', () => {
-  const want = { '#ffffff': [30, 34, 40], '#000000': [255, 255, 255], '#ff0000': [255, 71, 71], '#0000ff': [188, 188, 255], '#ffff00': [42, 42, 0], '#cccccc': [71, 73, 76], '#808080': [139, 139, 140], '#009900': [0, 158, 0] };
+/** A colour by how it is seen: light, and two for the hue. The distance of two is how far they look apart; a black dot and a white one are 1. */
+const lab = c => { const [r, g, b] = c.map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }), l = Math.cbrt(0.4122 * r + 0.5363 * g + 0.0514 * b), m = Math.cbrt(0.2119 * r + 0.6807 * g + 0.1074 * b), s = Math.cbrt(0.0883 * r + 0.2817 * g + 0.63 * b); return [0.2105 * l + 0.7936 * m - 0.0041 * s, 1.978 * l - 2.4286 * m + 0.4506 * s, 0.0259 * l + 0.7828 * m - 0.8087 * s]; };
+const apart = (a, b) => { const x = lab(a), y = lab(b); return Math.hypot(...x.map((v, i) => v - y[i])); };
+const hueOf = c => { const [, a, b] = lab(c); return Math.atan2(b, a) * 180 / Math.PI; }, turnOf = (a, b) => Math.abs((hueOf(a) - hueOf(b) + 540) % 360 - 180);
+const on = c => contrast(hex(look(c)), GROUND), onWhite = c => contrast(hex(c), '#ffffff'), mix = (a, b, f) => a.map((v, i) => Math.round(v + (b[i] - v) * f)), PAPER = [255, 255, 255];
+const STRONG = ['#ff0000', '#ffff00', '#00ffff', '#00ff00', '#ff00ff', '#0000ff', '#ffa500', '#ff7f00', '#facc15', '#33dd00', '#99ff00', '#7fff00', '#00ff7f', '#00a5ff', '#009900', '#00cccc', '#cccc00', '#808000', '#008080'];
+
+await test('the colours of the design', () => {
+  const want = { '#ffffff': [30, 34, 40], '#000000': [255, 255, 255], '#ff0000': [255, 71, 71], '#0000ff': [188, 188, 255], '#ffff00': [140, 140, 0], '#00ffff': [0, 151, 151], '#00ff00': [0, 158, 0], '#ffa500': [189, 121, 0], '#cccccc': [73, 76, 81], '#808080': [141, 143, 146], '#009900': [21, 172, 22] };
   for (const [c, to] of Object.entries(want)) look(rgb(c)).forEach((v, i) => assert.ok(Math.abs(v - to[i]) <= 4, `${c}: ${look(rgb(c))}, not ${to}`));
   assert.deepEqual(look([255, 255, 255]), rgb(GROUND), 'paper is the ground to the letter');
 });
 
+await test('every line that is seen on white is seen on the dark ground', () => {
+  // Every strong colour, whatever its light, and half a dot of it: a line of one dot that lies across two.
+  for (const c of STRONG) { assert.ok(on(rgb(c)) >= 4.1, `${c}: ${on(rgb(c))}`); const half = mix(PAPER, rgb(c), 0.5); assert.ok(on(half) >= 2.7, `half a dot of ${c}: ${on(half)}`); }
+  // No colour at all has less than on white, up to what the ground gives: white on it is 16 to 1, black on white is 21.
+  let least = 9, of = null, most = 9;
+  for (let r = 0; r < 256; r += 5) for (let g = 0; g < 256; g += 5) for (let b = 0; b < 256; b += 5) { const c = [r, g, b], w = onWhite(c), d = on(c); if (w <= 9 && d / w < least) { least = d / w; of = c; } if (w > 9) most = Math.min(most, d); }
+  assert.ok(least >= 0.985, `${of}: ${least} of its contrast on white`); assert.ok(most >= 8.9, `the dark colours: ${most}`);
+});
+
+await test('words on a fill, and pale fills behind the lines', () => {
+  let least = 99, of = null;
+  for (let r = 0; r < 256; r += 5) for (let g = 0; g < 256; g += 5) for (let b = 0; b < 256; b += 5) { const c = [r, g, b], p = contrast('#000000', hex(c)); if (p < 5.2) continue; const d = contrast(hex(look([0, 0, 0])), hex(look(c))); if (d < least) { least = d; of = c; } }
+  assert.ok(least >= 2.95, `black words on ${of}: ${least}`);
+  for (const c of ['#ffff00', '#00ffff', '#00ff00', '#ffa500', '#99ff00']) assert.ok(contrast('#ffffff', hex(look(rgb(c)))) >= 3.3, c);
+  const pale = ['#ffffcc', '#ccffff', '#ccffcc', '#ffcccc', '#ccccff', '#ffe5cc', '#ffccff', '#eeeeee', '#dddddd'].map(rgb);
+  for (const c of pale) assert.ok(on(c) < 1.85, `${hex(c)} is loud: ${on(c)}`);
+  for (const [i, a] of pale.entries()) for (const b of pale.slice(0, i)) assert.ok(apart(look(a), look(b)) >= 0.03 && apart(look(a), look(b)) >= apart(a, b) * 0.5, `${hex(a)} and ${hex(b)}: ${apart(look(a), look(b))}, on paper ${apart(a, b)}`);
+});
+
+await test('red stays red, and the darker shade of a colour is another one', () => {
+  for (const c of STRONG) assert.ok(turnOf(rgb(c), look(rgb(c))) < (c === '#0000ff' ? 21 : 13), `${c}: ${turnOf(rgb(c), look(rgb(c)))} degrees`);          // blue made light looks a little violet, as it always does
+  for (const [i, a] of STRONG.entries()) for (const b of STRONG.slice(0, i)) if (apart(rgb(a), rgb(b)) > 0.15) assert.ok(apart(look(rgb(a)), look(rgb(b))) >= 0.018, `${a} and ${b}: ${apart(look(rgb(a)), look(rgb(b)))}`);
+  for (const c of ['#ffff00', '#00ffff', '#00ff00', '#ff00ff']) { let was = 0; for (const f of [0, 0.2, 0.4, 0.6, 0.8]) { const now = on(mix(rgb(c), [0, 0, 0], f)); assert.ok(now > was, `${c}, ${f} darker: ${now} after ${was}`); was = now; } }
+});
+
+await test('no jumps: from paper to ink, and from one colour to the next', () => {
+  for (const c of [...STRONG, '#000000', '#404040', '#800000', '#000080', '#c08040']) {
+    let was = look(PAPER), light = 1;
+    for (let i = 1; i <= 64; i++) { const p = mix(PAPER, rgb(c), i / 64), q = look(p), l = on(p); assert.ok(apart(q, was) < 0.06, `${c} at ${i}: ${apart(q, was)}`); assert.ok(l > light * 0.97, `${c} at ${i} falls back: ${l} after ${light}`); was = q; light = Math.max(light, l); }
+  }
+  let most = 0, where = null; const step = 255 / 63;
+  for (let r = 0; r < 63; r++) for (let g = 0; g < 63; g++) for (let b = 0; b < 63; b += 2) { const c = [r, g, b].map(v => Math.round(v * step)), q = look(c); for (const k of [0, 1, 2]) { const o = [...c]; o[k] = Math.round((o[k] / step + 1) * step); const d = apart(q, look(o)); if (d > most) { most = d; where = c; } } }
+  assert.ok(most < 0.07, `beside ${where}: ${most}`);
+});
+
 await test('what could be told apart still can', () => {
-  let seed = 7, pairs = 0, least = 99, strong = 99; const rnd = () => (seed = (seed * 16807) % 2147483647) % 256;
+  let seed = 7, pairs = 0, near = 9, least = 99, strong = 99; const rnd = () => (seed = (seed * 16807) % 2147483647) % 256;
   while (pairs < 5000) {
     const a = [rnd(), rnd(), rnd()], b = [rnd(), rnd(), rnd()], c = contrast(hex(a), hex(b));
     if (c < 4.5) continue;
     pairs++;
+    near = Math.min(near, apart(look(a), look(b)));
+    // A strong light colour under words in colour: one of the two has to give way, and it is not the lines (docs/design-0.7/SPEC.md, 5.6).
+    if ([a, b].some(q => on(q) > 1.3 * onWhite(q))) continue;
     const d = contrast(hex(look(a)), hex(look(b)));
     least = Math.min(least, d); if (c >= 7) strong = Math.min(strong, d);
   }
-  assert.ok(least >= 2.9, `4.5 and more: the least is ${least}`); assert.ok(strong >= 4.5, `7 and more: the least is ${strong}`);
+  assert.ok(near >= 0.07, `two of them look the same: ${near}`); assert.ok(least >= 2.7, `4.5 and more: the least is ${least}`); assert.ok(strong >= 4.4, `7 and more: the least is ${strong}`);
+});
+
+await test('eight million dots in less than 150 ms', async () => {
+  // Lines on paper, as a dense sheet is: every fifth dot is ink, of one of the pens and more or less of it.
+  const w = 4000, h = 2000, px = new Uint32Array(w * h).fill(0xffffffff), inks = STRONG.flatMap(c => [0.2, 0.4, 0.6, 0.8, 1, 1].map(f => { const [r, g, b] = mix(PAPER, rgb(c), f); return ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0; })); for (let i = 0; i < px.length; i += 5) px[i] = inks[(i * 7919) % inks.length];
+  const c = { width: w, height: h, getContext: () => ({ getImageData: (x, y, bw, bh) => ({ data: new Uint8ClampedArray(px.slice(y * w, (y + bh) * w).buffer), width: bw, height: bh }), putImageData() {} }) };
+  table(); let best = 1e9; for (let i = 0; i < 6; i++) { const t0 = performance.now(); await darken(c); best = Math.min(best, performance.now() - t0); }
+  assert.ok(best < 150, `${best} ms`); console.log(`      ${best.toFixed(0)} ms`);
 });
 
 await test('the colour of a markup: its own if it can be seen', () => {

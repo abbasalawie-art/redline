@@ -193,10 +193,18 @@ export function createViewer(els, onView, hooks = {}) {
   });
   const dpr = () => Math.min(window.devicePixelRatio || 1, 3);
 
-  function apply() {
+  // The pictures have a dot for every dot of the screen. Laid between those, each would be smeared over two, and a thin line lost half of its
+  // strength: so at rest, and while it is pushed along, the sheet lies on whole dots. The view itself keeps where it is to the letter.
+  let edge = { x: 0, y: 0 }, laid = 0;          // where the stage begins on the screen; the scale the sheet lay at the last time
+  const ratio = () => window.devicePixelRatio || 1, onDot = (v, from) => Math.round((from + v) * ratio()) / ratio() - from;
+  function measure() { const r = stage.getBoundingClientRect(); edge = { x: r.left, y: r.top }; }
+  /** `rest`: it stays at this scale. */
+  function apply(rest = false) {
+    const whole = rest || view.scale === laid, x = whole ? onDot(view.tx, edge.x) : view.tx, y = whole ? onDot(view.ty, edge.y) : view.ty;
+    laid = view.scale;
     layer.style.width = `${W * view.scale}px`;
     layer.style.height = `${H * view.scale}px`;
-    layer.style.transform = `translate(${view.tx}px, ${view.ty}px)`;
+    layer.style.transform = `translate(${x}px, ${y}px)`;
     svg.style.setProperty('--hit', `${28 / view.scale}px`);
     onView(view);
   }
@@ -217,11 +225,12 @@ export function createViewer(els, onView, hooks = {}) {
     const was = { ...view };
     Object.assign(view, v);
     limit(was);
-    apply();
+    apply(doSettle);
     if (doSettle) settle();
   }
 
   function computeFit() {
+    measure();
     const s = stageSize(), m = 12;
     fitScale = Math.max(0.02, Math.min((s.w - 2 * m) / W, (s.h - 2 * m) / H));
   }
@@ -442,11 +451,17 @@ export function createViewer(els, onView, hooks = {}) {
     const my = gen;
     if (!page) return;
     const d = dpr(), mine = ++sharp, want = view.scale * d;
-    if (want <= baseScale * 1.08) return hideDetail();
+    measure(); apply(true);
+    // Made smaller by the browser, a picture loses its thin lines. So with the whole sheet in view in a room of another size than it was
+    // drawn for it is drawn anew, and at any other scale the part in view is. Unless the steps of drawing it had to go: it would be read again.
+    const by = want / baseScale, fitted = Math.abs(view.scale / fitScale - 1) < 1e-4, steps = heavy(page) > 0;
+    if (fitted && done && steps && Math.abs(baseSize() / baseScale - 1) > 0.002) return anew();
+    if (Math.abs(by - 1) < 0.002 || (by <= 1.08 && (fitted || !steps))) return hideDetail();
     const s0 = stageSize();
     const padX = (s0.w / view.scale) * 0.2, padY = (s0.h / view.scale) * 0.2;
-    const x0 = clamp(-view.tx / view.scale - padX, 0, W), x1 = clamp((s0.w - view.tx) / view.scale + padX, 0, W);
-    const y0 = clamp(-view.ty / view.scale - padY, 0, H), y1 = clamp((s0.h - view.ty) / view.scale + padY, 0, H);
+    const down = v => Math.floor(v * want + 1e-6) / want, up = v => Math.ceil(v * want - 1e-6) / want;          // from one whole dot to another
+    const x0 = down(clamp(-view.tx / view.scale - padX, 0, W)), x1 = up(clamp((s0.w - view.tx) / view.scale + padX, 0, W));
+    const y0 = down(clamp(-view.ty / view.scale - padY, 0, H)), y1 = up(clamp((s0.h - view.ty) / view.scale + padY, 0, H));
     if (x1 - x0 < 1 || y1 - y0 < 1) return;
     let s = want;
     const px = (x1 - x0) * s * (y1 - y0) * s;
@@ -473,6 +488,14 @@ export function createViewer(els, onView, hooks = {}) {
     });
     drawnPart = { s, x0, y0, x1, y1 };
     drawn('detail', { page: pageIdx, s, x0, y0, x1, y1 });
+  }
+
+  /** The same sheet in another size. What is on screen stays until it is there. */
+  function anew() {
+    gen++;
+    done = false;
+    cancelTasks();
+    baseRun = renderBase().catch(err => console.warn('page render', err));
   }
 
   /** Call when the view has stopped moving: sharpens the visible area. */
@@ -576,7 +599,7 @@ export function createViewer(els, onView, hooks = {}) {
     if (at.fit && (w !== at.w || h !== at.h)) return fit();
     Object.assign(view, { scale: at.scale, tx: at.tx + at.left - r.left, ty: at.ty + at.top - r.top });
     if (outside()) limit();
-    apply();
+    apply(true);
     settle();
   }
 
@@ -630,7 +653,7 @@ export function createViewer(els, onView, hooks = {}) {
     if (wasFit) return fit();
     view.tx -= dx; view.ty -= dy;
     if (outside()) limit();
-    apply();
+    apply(true);
     settle();
   }
 

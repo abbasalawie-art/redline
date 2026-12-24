@@ -21,24 +21,47 @@ export const contrast = (a, b) => { const x = bright(rgbOf(a)), y = bright(rgbOf
 const tables = new Map();
 const at = (r, g, b) => ((b >> 2) << 12) | ((g >> 2) << 6) | (r >> 2);
 /**
- * For every colour, in 64 steps for each part, the one it gets on this ground, as a canvas stores it. Made once. The rule: `u` is how far a
- * colour stands out from white paper (0 white, 1 black), `want` how bright it has to be to stand out as far from the ground, the middle a
- * little more, since light on dark looks weaker. Greys lean to the ground; a colour keeps its hue, and a pale one is made stronger.
+ * Strong colours that are as light as the paper (yellow, cyan, lime): how far they get at least on the way from the ground to white, by
+ * contrast. On the dark sheet that is 4.5 to 1. Not more: the black words of the paper are white here, and have to be read on a fill of it.
+ */
+const SHINE = 0.54, MOST = 0.6, WORDS = 4.7;          // MOST: the lift ends here. WORDS: inks with less contrast to paper than this can lie under black words
+/**
+ * For every colour, in 64 steps for each part, the one it gets on this ground, as a canvas stores it. Made once.
+ *
+ * A point of the sheet is ink on paper: `a` is how much of it lies there, `C` the ink itself (one of its parts is 0). So the pale edge of a
+ * thin line, a pale fill and the line itself are the same ink, laid on more or less thick, and stay so on the ground. The ink gets a colour
+ * by its contrast: what stands out from white paper stands out as much from the ground (`plain`, the middle a little more, since light on
+ * dark looks weaker), but a strong colour not less than SHINE, even one that is as light as the paper: there its colour made it seen, and a
+ * dark ground takes that away. The darker inks of the same hue close up above it, each still lighter than the one before. The hue is kept.
  */
 export function table(ground = GROUND) {
   if (tables.has(ground)) return tables.get(ground);
-  const t = new Uint32Array(64 ** 3), [G0, G1, G2] = rgbOf(ground).map(lin), Lg = lum([G0, G1, G2]), most = Math.log(1.05 / (Lg + 0.05)), l21 = Math.log(21);
-  const L = Float64Array.from({ length: 64 }, (_, i) => lin(i * 255 / 63)), fine = 1 << 14, E = Uint8Array.from({ length: fine + 1 }, (_, i) => enc(i / fine)), out = v => E[v <= 0 ? 0 : v >= 1 ? fine : (v * fine + 0.5) | 0];
-  for (let b = 0, i = 0; b < 64; b++) for (let g = 0; g < 64; g++) for (let r = 0; r < 64; r++, i++) {
-    const x = L[r], y = L[g], z = L[b], u = Math.log(1.05 / (0.2126 * x + 0.7152 * y + 0.0722 * z + 0.05)) / l21, want = (Lg + 0.05) * Math.exp(most * u + 0.3 * Math.sin(Math.PI * u)) - 0.05;
-    const k = (want - Lg) / (1 - Lg);
-    let p = G0 + k * (1 - G0), q = G1 + k * (1 - G1), s = G2 + k * (1 - G2);
-    const top = r > g ? (r > b ? r : b) : g > b ? g : b, low = (r < g ? (r < b ? r : b) : g < b ? g : b) / (top || 1), strong = top ? 1 - low * low * low : 0;
-    if (strong) {
-      const peak = L[top], hx = x / peak, hy = y / peak, hz = z / peak, Lh = 0.2126 * hx + 0.7152 * hy + 0.0722 * hz, down = want <= Lh ? want / Lh : 1, up = want <= Lh ? 0 : (want - Lh) / (1 - Lh);
-      p = (hx * down + up * (1 - hx)) * strong + p * (1 - strong); q = (hy * down + up * (1 - hy)) * strong + q * (1 - strong); s = (hz * down + up * (1 - hz)) * strong + s * (1 - strong);
+  const t = new Uint32Array(64 ** 3), g = rgbOf(ground), [G0, G1, G2] = g.map(lin), Lg = lum([G0, G1, G2]), most = Math.log(1.05 / (Lg + 0.05)), l21 = Math.log(21), least = most * SHINE;
+  const fine = 1 << 14, E = Uint8Array.from({ length: fine + 1 }, (_, i) => enc(i / fine)), out = v => E[v <= 0 ? 0 : v >= 1 ? fine : (v * fine + 0.5) | 0], back = Float64Array.from({ length: 256 }, (_, i) => lin(i));
+  // By how bright a colour is, 0 to 1: how far it stands out from paper (1: black), and what contrast it gets for that alone, as a logarithm.
+  const far = new Float64Array(4097), plain = new Float64Array(4097); for (let i = 0; i <= 4096; i++) { const u = far[i] = Math.log(1.05 / (i / 4096 + 0.05)) / l21; plain[i] = most * u + 0.3 * Math.sin(Math.PI * u); }
+  const of = L => (L * 4096 + 0.5) | 0, uW = Math.log(WORDS) / l21, upTo = most * uW + 0.3 * Math.sin(Math.PI * uW), light = ln => (Lg + 0.05) * Math.exp(ln) - 0.05, roof = light(most * MOST), part = Float64Array.from({ length: 64 * 64 }, (_, i) => ((i & 63) <= i >> 6 && i > 63 ? lin((i & 63) / (i >> 6) * 255) : 0));          // part[n * 64 + i]: i of n steps, as light
+  for (let b = 0, i = 0; b < 64; b++) for (let gr = 0; gr < 64; gr++) for (let r = 0; r < 64; r++, i++) {
+    const low = r < gr ? (r < b ? r : b) : gr < b ? gr : b, top = r > gr ? (r > b ? r : b) : gr > b ? gr : b, n = 63 - low;
+    if (!n) { t[i] = ((255 << 24) | (g[2] << 16) | (g[1] << 8) | g[0]) >>> 0; continue; }
+    const a = n / 63, C = n * 64, inkL = of(0.2126 * part[C + r - low] + 0.7152 * part[C + gr - low] + 0.0722 * part[C + b - low]);
+    let ln = plain[inkL], p = 0, q = 0, s = 0, hue = 0, thick = a;
+    if (top > low) {
+      const v = (top - low) / n, H = (top - low) * 64, x = part[H + r - low], y = part[H + gr - low], z = part[H + b - low], Lh = 0.2126 * x + 0.7152 * y + 0.0722 * z, pure = of(Lh);
+      if (plain[pure] < least && far[inkL] < uW) ln = least + Math.max(0, ln - plain[pure]) * (upTo - least) / (upTo - plain[pure]);
+      const want = light(ln), down = want <= Lh ? want / Lh : 1, up = want <= Lh ? 0 : (want - Lh) / (1 - Lh);
+      hue = 1 - (1 - v) ** 4;          // what is all but black has no hue to speak of
+      p = (x * down + up * (1 - x)) * hue; q = (y * down + up * (1 - y)) * hue; s = (z * down + up * (1 - z)) * hue;
+      thick = a + 4 * v * (1 - far[inkL] ** 3) * (a * (1 - a)) ** 2;          // half a point of a thin line: a colour needs a little more there than black
     }
-    t[i] = ((255 << 24) | (out(s) << 16) | (out(q) << 8) | out(p)) >>> 0;
+    const k = (light(ln) - Lg) / (1 - Lg) * (1 - hue), rest = 1 - hue;
+    let R = g[0] + thick * (out(p + G0 * rest + k * (1 - G0)) - g[0]), Gr = g[1] + thick * (out(q + G1 * rest + k * (1 - G1)) - g[1]), B = g[2] + thick * (out(s + G2 * rest + k * (1 - G2)) - g[2]);
+    // Never less than its own contrast on paper asks for; nor more, but for what the lift gives: words on a fill are still read.
+    const lr = back[(R + 0.5) | 0], lg = back[(Gr + 0.5) | 0], lb = back[(B + 0.5) | 0], L = 0.2126 * lr + 0.7152 * lg + 0.0722 * lb, own = light(plain[of(0.2126 * part[63 * 64 + r] + 0.7152 * part[63 * 64 + gr] + 0.0722 * part[63 * 64 + b])]);
+    if (L < own) { const f = (own - L) / (1 - L); R = out(lr + f * (1 - lr)); Gr = out(lg + f * (1 - lg)); B = out(lb + f * (1 - lb)); }
+    const cap = own > roof ? own : roof;
+    if (L > cap) { const f = (cap - Lg) / (L - Lg); R = out(G0 + f * (lr - G0)); Gr = out(G1 + f * (lg - G1)); B = out(G2 + f * (lb - G2)); }
+    t[i] = ((255 << 24) | (((B + 0.5) | 0) << 16) | (((Gr + 0.5) | 0) << 8) | ((R + 0.5) | 0)) >>> 0;
   }
   tables.set(ground, t);
   return t;

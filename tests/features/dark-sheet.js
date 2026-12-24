@@ -83,7 +83,7 @@ await part('the switch', async () => {
 await part('the sheet', async () => {
   const at = await screen(`${tag}-sheet`); ok(like(at(620, 60), PAPER, 2) && like(at(300, 102, true), [255, 255, 255], 30), `paper is the ground, a black line white (${at(620, 60)}; ${at(300, 102, true)})`);
   ok(like(at(300, 122, true), [255, 71, 71], 30) && like(at(300, 142, true), [188, 188, 255], 30), `red stays red, blue is a light blue (${at(300, 122, true)}; ${at(300, 142, true)})`);
-  ok(like(at(150, 210), [42, 42, 0], 6) && like(at(290, 210), [71, 73, 76], 6), 'fills are dark, and still tell apart'); const st = app.el.stage.getBoundingClientRect(); ok(getComputedStyle(app.el.stage).backgroundColor === `rgb(${PAPER.join(', ')})` && st.width > 0, 'the stage behind it too');
+  ok(like(at(150, 210), [140, 140, 0], 6) && like(at(290, 210), [73, 76, 81], 6), 'fills are dark, and still tell apart'); const st = app.el.stage.getBoundingClientRect(); ok(getComputedStyle(app.el.stage).backgroundColor === `rgb(${PAPER.join(', ')})` && st.width > 0, 'the stage behind it too');
   const photo = (x, y) => at(700 + 360 * x, 100 + 240 * y); ok([[0.1, 0.1], [0.5, 0.48], [0.5, 0.52], [0.9, 0.9]].every(([x, y]) => like(photo(x, y), photoAt(x, y), 10)), `the photo keeps its colours (${photo(0.5, 0.52)}, wanted ${photoAt(0.5, 0.52)})`);
   ok(like(at(760, 500), PAPER, 4) && like(at(700 + 0.6 * 24, 500), [255, 255, 255], 12), `the scan goes dark (${at(760, 500)}; ${at(700 + 0.6 * 24, 500)})`);
   await zoom(300, 130, 4); const close = await screen(`${tag}-close`); ok(like(close(300, 110), PAPER, 2) && like(close(300, 102.5), [255, 255, 255], 2) && like(close(300, 122.5), [255, 71, 71], 5), 'zoomed in it is the same');
