@@ -105,6 +105,35 @@ await part('the figures', async () => {
   app.select(at('RACK').id); app.copySelected();          // lets go of the symbol that was copied, and its picture
 });
 
+// ---- what it comes to, with a measurement that has no scale ----------------------------------------
+await part('totals', async () => {
+  await open('Set.pdf', '/tests/test-features-b.pdf');           // its first sheet has no scale of its own
+  const mpp = 0.0254 / 72 * 100, base = { page: 0, k: 1, color: '#1d4ed8', width: 1.5, opacity: 1, fill: null, fontSize: 14 }, mk = (id, o) => ({ id, ...base, ...o }), square = (x, w) => [[x, 900], [x + w, 900], [x + w, 900 + w], [x, 900 + w]];
+  const put = async list => { app.markups = list; app.changed(); await T.wait(80); }, dot = n => Array.from({ length: n }, (_, i) => [600 + i * 40, 700]);
+  const ALL = [
+    mk('dim', { type: 'dim', p1: { x: 200, y: 300 }, p2: { x: 400, y: 300 }, mpp }), mk('lost', { type: 'dim', p1: { x: 200, y: 340 }, p2: { x: 500, y: 340 }, mpp: null }), mk('run', { type: 'path', pts: [[200, 400], [400, 400]], mpp }),
+    mk('area', { type: 'area', pts: square(200, 100), mpp }), mk('bare', { type: 'area', pts: square(400, 100), mpp: null }), mk('light', { type: 'count', label: 'Downlight', size: 1, pts: dot(4) }), mk('power', { type: 'count', label: 'Power outlet', size: 1, pts: dot(3) }),
+  ];
+  const excel = async () => { file = null; app.report.build('xlsx'); await until(() => file); const all = unzip(file.bytes), names = [...new TextDecoder().decode(all.get('xl/workbook.xml')).matchAll(/<sheet name="([^"]+)"/g)].map(x => x[1]); app.ui.closeSheet();
+    return Object.fromEntries(names.map((n, i) => [n, [...new TextDecoder().decode(all.get(`xl/worksheets/sheet${i + 1}.xml`)).matchAll(/<row [^>]*>([^]*?)<\/row>/g)].map(r => [...r[1].matchAll(/<c r="[A-Z]+\d+"[^>]*>(?:<v>([^<]*)<\/v>|<is><t[^>]*>([^<]*)<\/t><\/is>)<\/c>/g)].map(c => (c[1] !== undefined ? Number(c[1]) : c[2])))])); };
+  const panel = async () => { if (app.ui.panel !== 'measure') await app.ui.togglePanel('measure'); await T.wait(150); return [...$('sheet').querySelectorAll('.ms-row')].map(b => [b.querySelector('.ms-name').firstChild, b.querySelector('small'), b.querySelector('.num')].filter(Boolean).map(e => e.textContent).join(' ')); };
+  const two = +(400 * mpp).toFixed(3), one = (200 * mpp).toFixed(2), flat = (100 * 100 * mpp * mpp).toFixed(2);
+
+  await put(ALL); let x = await excel(), t = '';
+  const line = (name, first) => x[name].find(r => r[0] === first) || [];
+  ok(!/NaN|\? m/.test(JSON.stringify(x)), 'Excel: NaN stands nowhere, nor "? m"');
+  ok(x.Measurements.filter(r => r[1] === 'no scale').length === 2 && x.Measurements.filter(r => typeof r[1] === 'number').length === 3, `Excel, Measurements: "no scale" where there is none (${JSON.stringify(x.Measurements.slice(1))})`);
+  ok(line('Details', 'Lengths, m').join() === `Lengths, m,${two},1 without scale` && /^Areas, m²,[\d.]+,1 without scale$/.test(line('Details', 'Areas, m²').join()), `Excel, Details: the sum, and that one is not in it (${JSON.stringify(x.Details.slice(-4))})`);
+  ok(!x.Details.some(r => r[1] === 7) && x.Details.some(r => /Downlight/.test(r[0]) && r[1] === 4) && x.Details.some(r => /Power outlet/.test(r[0]) && r[1] === 3), 'and four lights and three outlets are not seven of anything');
+  for (const kind of ['Word report', 'PDF report']) { t = await report(kind); ok(!/NaN|\? m/.test(t) && /Length no scale/.test(t) && t.includes(`Total length ${two.toFixed(2)} m, 1 without scale`) && t.includes(`Total area ${flat} m², 1 without scale`), `${kind}: the same (${(/Total length.{0,60}/.exec(t) || ['no total'])[0]})`); }
+  let rows = await panel(); ok(rows.join(' | ') === `Runs 1 ${one} m | Lengths 2, 1 without scale ${one} m | Areas 2, 1 without scale ${flat} m² | Downlight 4 | Power outlet 3`, `Measurements: ${rows.join(' | ')}`); await shot(`${tag}-totals`); app.ui.closeSheet();
+
+  // None of them has one, and all of them have.
+  await put(ALL.filter(m => ['lost', 'bare'].includes(m.id))); x = await excel(); rows = await panel(); app.ui.closeSheet();
+  ok(line('Details', 'Lengths, m').join() === 'Lengths, m,no scale' && line('Details', 'Areas, m²').join() === 'Areas, m²,no scale' && rows.join(' | ') === 'Lengths 1 no scale | Areas 1 no scale', `none with a scale: no figure, and no nought (${JSON.stringify(x.Details.slice(-2))}; ${rows.join(' | ')})`);
+  await put(ALL.filter(m => m.mpp)); x = await excel(); t = await report('Word report'); ok(line('Details', 'Lengths, m').join() === `Lengths, m,${two}` && !/without scale|no scale/.test(t + JSON.stringify(x)), 'all with one: not a word about it');
+});
+
 // ---- the statuses given here -----------------------------------------------------------------------
 await part('statuses', async () => {
   const author = app.prefs.author, both = async (re, what) => { for (const kind of ['Word report', 'PDF report']) { const t = await report(kind); ok(re.test(t), `${kind}: ${what}${re.test(t) ? '' : `, not "${t.slice(-260)}"`}`); } };

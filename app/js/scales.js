@@ -1,6 +1,6 @@
 // The scale of a drawing: read from the PDF's own views where it has them, or set by hand, and checked against the
 // title block, which is wrong often enough to matter (a wrong scale means wrong quantities).
-import { MEASURE_TYPES, fitSketch, scalePoints, measureOf, fmtLength, fmtArea } from './shapes.js';
+import { MEASURE_TYPES, fitSketch, scalePoints } from './shapes.js';
 import { loadDoc } from './pdf-export.js';
 import { onceAFrame } from './panel-parts.js';
 
@@ -326,6 +326,16 @@ export function initScales(app) {
     if (!votes.size) return v ? v.mpp : null;
     const most = Math.max(...votes.values()), top = [...votes.keys()].filter(k => votes.get(k) === most);
     return v && top.includes(v.mpp) ? v.mpp : top[0];
+  }
+  /**
+   * Where a point is on a sheet: { x, y, mpp }, in points of the page from the bottom left corner of the sheet as it is seen, `high`
+   * being its height. In a view with another scale than the sheet it is from the corner of that view, and in its scale.
+   */
+  function placeOf(i, p, high) {
+    const m = toPdf.get(i), mpp = ofPage(i), v = m && !byHand(i) && !common(i) ? viewAt(views(i), ...put(m, p.x, p.y)) : null;
+    if (!v || near(v.mpp, mpp, 0.002)) return { x: p.x, y: high - p.y, mpp };
+    const back = invert(m), a = put(back, v.box[0], v.box[1]), b = put(back, v.box[2], v.box[3]);
+    return { x: p.x - Math.min(a[0], b[0]), y: Math.max(a[1], b[1]) - p.y, mpp: v.mpp };
   }
   /** The different scales of the views a measurement runs through, or none when one scale does for the whole sheet. */
   function across(i, pts) {
@@ -658,16 +668,16 @@ export function initScales(app) {
 
   /** What has been measured and counted on a sheet, added up by kind. Pressing a line picks what is in it. */
   function totals(i) {
-    const g = app.report.gather(m => m.page === i), of = type => g.measures.filter(m => m.type === type), sum = (list, key) => list.reduce((n, m) => n + (measureOf(m)[key] || 0), 0);
+    const g = app.report.gather(m => m.page === i), of = type => g.measures.filter(m => m.type === type);
     const row = (name, n, value, list) => h('button', { class: 'ms-row', title: 'Pick them on the drawing', onclick: () => { app.ui.closeSheet({ soft: true }); app.selectMany(list.map(m => m.id)); } },
-      h('span', { class: 'ms-name' }, name, n ? h('small', {}, `${n}`) : null), h('span', { class: 'num' }, value));
-    const rows = [['path', 'Runs', 'length'], ['dim', 'Lengths', 'length'], ['area', 'Areas', 'area'], ['sketch', 'Drawn to scale', 'area']].flatMap(([type, name, key]) => {
+      h('span', { class: 'ms-name' }, name, n ? h('small', {}, n) : null), h('span', { class: 'num' }, value));
+    const rows = [['path', 'Runs'], ['dim', 'Lengths'], ['area', 'Areas'], ['sketch', 'Drawn to scale']].flatMap(([type, name]) => {
       const list = of(type);
       if (!list.length) return [];
-      const known = list.every(m => m.mpp);
-      return [row(name, list.length, known ? (key === 'area' ? fmtArea : fmtLength)(sum(list, key)) : 'no scale', list)];
+      const { figure, note } = app.report.sumOf(list);
+      return [row(name, [list.length, note].filter(Boolean).join(', '), figure, list)];
     });
-    const counts = g.counts.map(c => row(c.name, 0, String(c.total), c.of)), few = 8, cut = !allCounts && counts.length > few + 1;
+    const counts = g.counts.map(c => row(c.name, '', String(c.total), c.of)), few = 8, cut = !allCounts && counts.length > few + 1;
     rows.push(...(cut ? counts.slice(0, few) : counts));
     return [
       h('h3', { class: 'sheet-group' }, 'On this sheet'),
@@ -801,5 +811,5 @@ export function initScales(app) {
   app.ui.scaleSheet = () => open();              // the name the tools and the properties bar know it by
   app.ui.registerPanel('measure', { title: 'Measurements', short: 'Measure', icon: 'scale', open: () => open() });
 
-  app.scales = { name: scaleLabel, ofPage, at, remark, label, views, onMeasure: () => onMeasure(), open: how => open(how), ensure, warn, check, calibrate, known: measureKnown, printed: i => printedOf(i).then(p => p.said) };
+  app.scales = { name: scaleLabel, ofPage, at, placeOf, remark, label, views, onMeasure: () => onMeasure(), open: how => open(how), ensure, warn, check, calibrate, known: measureKnown, printed: i => printedOf(i).then(p => p.said) };
 }

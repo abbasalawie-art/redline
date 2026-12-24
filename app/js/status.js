@@ -8,7 +8,9 @@ const ZOOMS = [25, 50, 75, 100, 125, 150, 200, 400, 800];
 // What the lines of a sheet have to say for themselves takes the place of the word "Snap".
 const STATES = { reading: 'Reading lines…', none: 'A picture, no lines to snap to', failed: 'The lines of this sheet could not be read' };
 const MOMENT = 300;                     // reading is only said if it takes longer than this: most sheets are done before
-const FOLDS = ['no-marks', 'no-name', 'no-zoom'];         // what goes, in this order, when the bar is too full (status.css)
+// What goes, in this order, when the bar is too full or the next step in it is cut (status.css). The zoom goes only for the first,
+// and so do the kinds of snap on the PC while a tool is in hand that wants them.
+const FOLDS = { pc: ['no-paper', 'no-name', 'no-at', 'no-marks', 'no-zoom'], pad: ['no-marks', 'no-name', 'no-zoom'] };
 const MM = 25.4 / 72;
 /** Write only what is new. */
 const say = (e, text) => { if (e.textContent !== text) e.textContent = text; };
@@ -154,15 +156,16 @@ export function initStatus(app) {
     h('div', { class: 'st st-list' }, slot('status-markups')));
 
   // ---- where the cursor is --------------------------------------------------------------------
-  // From the bottom left corner of the sheet as it is seen, in metres; without a scale in millimetres of paper.
+  // From the bottom left corner of the sheet as it is seen, or of the view the cursor is in if that has a scale of its own, in
+  // metres: what is read here is what the Length tool measures there. Without a scale in millimetres of paper.
   let mouse = null, asked = 0;
   const far = (points, mpp) => (mpp ? `${(points * mpp).toFixed(Math.abs(points * mpp) < 1000 ? 2 : 1)} m` : `${Math.round(points * MM)} mm`);
   function paintPlace() {
     asked = 0;
     if (!app.look.pc) return;
-    const { w, h: high } = viewer.size, p = mouse && app.doc ? viewer.toPage(mouse.x, mouse.y) : null, on = !!p && p.x >= 0 && p.y >= 0 && p.x <= w && p.y <= high, mpp = on ? app.scaleOf(app.doc.pageIndex) : null;
-    say(X.v, on ? far(p.x, mpp) : '');
-    say(Y.v, on ? far(high - p.y, mpp) : '');
+    const { w, h: high } = viewer.size, p = mouse && app.doc ? viewer.toPage(mouse.x, mouse.y) : null, on = !!p && p.x >= 0 && p.y >= 0 && p.x <= w && p.y <= high, at = on ? app.scales.placeOf(app.doc.pageIndex, p, high) : null;
+    say(X.v, at ? far(at.x, at.mpp) : '');
+    say(Y.v, at ? far(at.y, at.mpp) : '');
   }
   const placeLater = () => { if (!asked && app.look.pc) asked = requestAnimationFrame(paintPlace); };
   window.addEventListener('pointermove', e => {
@@ -175,13 +178,27 @@ export function initStatus(app) {
 
   // ---- drawing it --------------------------------------------------------------------------------
   function paintZoom() { if (app.doc) { say(figure, `${percent()}%`); figure.setAttribute('aria-label', `Zoom, ${percent()}%`); } }
-  let filled = '';
-  /** What does not fit goes, the least needed first. Worked out by measuring. */
+  let filled = '', gone = 0, due = false;
+  const prompt = document.getElementById('hint'), words = document.createRange();
+  const cut = () => { if (!prompt.firstChild) return false; words.selectNodeContents(prompt); return words.getBoundingClientRect().width > prompt.getBoundingClientRect().width + 0.05; };
+  /**
+   * What does not fit goes, the least needed first, until the next step can be read whole. Worked out by measuring. What has gone
+   * stays away until another tool, sheet or width: nothing in the bar moves with every step.
+   */
   function fold() {
-    if (app.look.phone) return;
-    status.classList.remove(...FOLDS);
-    for (const f of FOLDS) { if (status.scrollWidth <= status.clientWidth) break; status.classList.add(f); }
+    due = false;
+    if (app.look.phone || !app.doc) return;
+    const list = FOLDS[app.look.name];
+    status.classList.remove(...FOLDS.pc);
+    status.classList.add(...list.slice(0, gone));
+    for (let over; gone < list.length && ((over = status.scrollWidth > status.clientWidth) || cut()); status.classList.add(list[gone++])) {
+      if (!over && (list[gone] === 'no-zoom' || (list[gone] === 'no-marks' && app.look.pc && app.snap.takes(app.tool)))) break;
+    }
+    prompt.title = app.look.pc && cut() ? prompt.textContent : '';
   }
+  /** Once all that changes has changed. */
+  const foldLater = () => { if (!due) { due = true; queueMicrotask(fold); } };
+  new MutationObserver(foldLater).observe(prompt, { childList: true, characterData: true, subtree: true });
   function paint() {
     if (!app.doc) return;
     say(tool, TOOL_NAME[app.tool] || '');
@@ -196,12 +213,12 @@ export function initStatus(app) {
     if (app.look.phone) markups.removeAttribute('aria-pressed'); else markups.setAttribute('aria-pressed', String(app.table.open));
     if (app.look.pc) { pages.title = 'Sheets. Click the figures at the end to type a number.'; figure.title = 'Zoom: type a figure or choose one'; markups.title = 'Markups table   Alt+L'; } else for (const b of [pages, figure, markups]) b.removeAttribute('title');
     paintZoom(); paintSnaps(); placeLater();
-    const now = `${app.look.name} ${app.look.tall} ${pages.textContent} ${ratio.textContent} ${word.textContent} ${many.textContent} ${paper.textContent} ${app.look.pad ? app.snap.kinds.map(k => k.on) : ''}`;
-    if (filled !== now) { filled = now; fold(); }
+    const now = `${app.look.name} ${app.look.tall} ${app.tool} ${pages.textContent} ${ratio.textContent} ${word.textContent} ${many.textContent} ${paper.textContent} ${app.look.pad ? app.snap.kinds.map(k => k.on) : ''}`;
+    if (filled !== now) { filled = now; gone = 0; foldLater(); }
   }
   for (const e of ['state', 'page', 'snap', 'overlay', 'table', 'change']) app.on(e, paint);
   app.on('view', () => { paintZoom(); placeLater(); });
   app.on('look', () => { buildSnaps(); filled = ''; if (typing) typing.blur(); paint(); });
-  new ResizeObserver(fold).observe(status);
+  new ResizeObserver(() => { gone = 0; fold(); }).observe(status);
   buildSnaps();
 }

@@ -89,8 +89,8 @@
 @container status (max-width: 1279px) { .st-paper { display: none; } }
 @container status (max-width: 1099px) { [data-look="pc"] #status .sheet-name { display: none; } }
 @container status (max-width: 999px) { .st-at { display: none; } }
-/* Then whatever does not fit, by measuring (status.js). */
-#status.no-marks :is(.st-marks, .st-mark), #status.no-name .sheet-name, #status.no-zoom .st-zoom { display: none; }
+/* Then whatever does not fit, or stands in the way of the next step, by measuring (status.js). */
+#status.no-paper .st-paper, #status.no-name .sheet-name, #status.no-at .st-at, #status.no-marks :is(.st-marks, .st-mark), #status.no-zoom .st-zoom { display: none; }
 @container status (max-width: 560px) { .st-scale { display: none; } }
 
 /* The lists that come up from the zoom and, on the iPad, from the snaps. They stand in #pop. */

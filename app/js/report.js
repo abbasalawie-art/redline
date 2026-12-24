@@ -1,6 +1,6 @@
 // The markups list, counts, and the site report (Word, PDF or Excel).
 import { icon } from './icons.js';
-import { measureOf, MEASURE_TYPES, TEXT_TYPES, PIN_STATUS, statusOf, photosOf, pinColour } from './shapes.js';
+import { measureOf, fmtLength, fmtArea, MEASURE_TYPES, TEXT_TYPES, PIN_STATUS, statusOf, photosOf, pinColour } from './shapes.js';
 import { docx, xlsx, DOCX_MIME, XLSX_MIME } from './office.js';
 import { TOOL_NAME } from './tooldefs.js';
 import { canvasBytes } from './assets.js';
@@ -10,6 +10,7 @@ const firstLine = s => String(s || '').split('\n')[0];
 const oneLine = s => String(s || '').slice(0, 600).replace(/\s+/g, ' ').trim();
 const restOf = s => String(s || '').split('\n').slice(1).join('\n').trim();
 const day = ts => new Date(ts).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+const NO_SCALE = 'no scale';                               // stands where a figure would, in the table, the panel and every report
 const STATUS_ORDER = ['open', 'rejected', 'fixed'];        // what still needs doing comes first
 
 /** What a colour is called: those of Revu are not the twelve that Redline draws in. '' for what is no colour. */
@@ -60,6 +61,23 @@ export function initReport(app) {
   function amountText(m) {
     if (m.type === 'count') return String(m.pts.length);
     return MEASURE_TYPES.has(m.type) ? measureRow(m)[m.type === 'sketch' ? 2 : 1] : '';
+  }
+  /**
+   * What markups of one kind come to: { sum, missing, figure, note, text }. `missing` is how many have no scale and so are not in the
+   * sum; the note says so. `sum` is null if none has one. Whatever shows a total takes it from here, so that none can leave one out
+   * without a word.
+   */
+  function sumOf(list) {
+    const known = list.map(amountOf).filter(Boolean), missing = list.length - known.length, sum = known.length ? known.reduce((n, a) => n + a.value, 0) : null;
+    const figure = !known.length ? NO_SCALE : [fmtLength, fmtArea, String][known[0].kind](sum), note = known.length && missing ? `${missing} without scale` : '';
+    return { sum, missing, figure, note, text: note ? `${figure}, ${note}` : figure };
+  }
+  /** The totals of a list of markups: lengths with runs, areas, and each thing that was counted by itself: [{ name, kind, of, ...sumOf }]. */
+  function totalsOf(list) {
+    const named = new Map();
+    for (const m of list) if (m.type === 'count') { const name = m.label || 'Counted'; if (!named.has(name)) named.set(name, []); named.get(name).push(m); }
+    const all = [['Length', 0, list.filter(m => m.type === 'dim' || m.type === 'path')], ['Area', 1, list.filter(m => m.type === 'area')], ...[...named].sort((a, b) => a[0].localeCompare(b[0])).map(([name, of]) => [name, 2, of])];
+    return all.filter(([, , of]) => of.length).map(([name, kind, of]) => ({ name, kind, of, ...sumOf(of) }));
   }
   /** When it was made, or null: markups of version 0.6 do not say. */
   const madeAt = m => { const iso = isoOf(m.made); return iso ? new Date(iso) : null; };
@@ -124,7 +142,7 @@ export function initReport(app) {
     return { all, pins, byStatus, notes, measures, stamps, tallies, rest, counts: sorted };
   }
   const pagesText = c => [...c.pages].sort((a, b) => a[0] - b[0]).map(([p, n]) => `p${p + 1}: ${n}`).join(', ');
-  const measureRow = m => { const q = measureOf(m); return m.type === 'sketch' ? ['To scale', q.label, `${(Math.round(q.area * 100) / 100)} m²`] : m.type === 'area' ? [TOOL_NAME.area, q.label, `${q.length.toFixed(2)} m round`] : [m.type === 'path' ? 'Run' : 'Length', q.label, '']; };
+  const measureRow = m => { const q = measureOf(m); return !Number.isFinite(q.area ?? q.length) ? [m.type === 'path' ? 'Run' : TOOL_NAME[m.type], NO_SCALE, ''] : m.type === 'sketch' ? ['To scale', q.label, `${(Math.round(q.area * 100) / 100)} m²`] : m.type === 'area' ? [TOOL_NAME.area, q.label, `${q.length.toFixed(2)} m round`] : [m.type === 'path' ? 'Run' : 'Length', q.label, '']; };
   const statusLine = m => (statusOf(m) === 'open' ? 'Open' : `${PIN_STATUS[statusOf(m)].label}${m.statusAt ? ` ${day(m.statusAt)}` : ''}`);
 
   // ---- the list -----------------------------------------------------------
@@ -299,9 +317,13 @@ export function initReport(app) {
 
   const countRows = g => g.counts.map(c => [c.name, c.kind === 'Counted' ? 'Counted on the drawing' : 'Symbol placed', c.total, pagesText(c)]);
   const pageCell = i => (app.sheets.named ? app.sheets.short(i) : i + 1);
+  /** What it says of itself, or how big it is. */
+  const saysOf = m => wordsOf(m) || (MEASURE_TYPES.has(m.type) ? measureRow(m)[1] : '');
   const measureRows = g => g.measures.map(m => { const r = measureRow(m); return [r[0], `${r[1]}${r[2] ? ` (${r[2]})` : ''}`, pageCell(m.page)]; });
+  /** Under the measurements: what they come to, where there is more than one of a kind. */
+  const totalRows = g => totalsOf(g.measures).filter(t => t.of.length > 1).map(t => [`Total ${t.name.toLowerCase()}`, t.text, '']);
   const noteRows = g => g.notes.map(m => [pageCell(m.page), `${kindOf(m)}${m.review ? ` (${m.review.state})` : ''}`, m.text]);
-  const judgedRows = g => g.judged.map(m => [pageCell(m.page), kindOf(m), wordsOf(m) || (measureOf(m) || {}).label || '', m.review.state, [m.review.by, m.review.at ? day(m.review.at) : ''].filter(Boolean).join(', ')]);
+  const judgedRows = g => g.judged.map(m => [pageCell(m.page), kindOf(m), saysOf(m), m.review.state, [m.review.by, m.review.at ? day(m.review.at) : ''].filter(Boolean).join(', ')]);
   const allTheirs = g => g.judged.every(m => !(app.revu.entryOf(m) || { own: true }).own);
   const judgedTitle = g => (allTheirs(g) ? 'Status of markups that came with the PDF' : 'Status of markups');
   const JUDGED = ['Page', 'Markup', 'Words', 'Status', 'Set by'];
@@ -327,7 +349,7 @@ export function initReport(app) {
       }
     }
     if (g.counts.length) b.push({ h: 'Counts', level: 1 }, { table: [['Item', 'How', 'Count', 'Where'], ...countRows(g)], header: true, widths: [6.5, 4, 2, 4] });
-    if (g.measures.length) b.push({ h: 'Measurements', level: 1 }, { table: [['Type', 'Value', 'Page'], ...measureRows(g)], header: true, widths: [5, 9, 2.5] });
+    if (g.measures.length) b.push({ h: 'Measurements', level: 1 }, { table: [['Type', 'Value', 'Page'], ...measureRows(g), ...totalRows(g)], header: true, widths: [5, 9, 2.5] });
     if (g.notes.length) b.push({ h: 'Notes on the drawing', level: 1 }, { table: [['Page', 'Markup', 'Note'], ...noteRows(g)], header: true, widths: [2, 3, 11.5] });
     if (g.judged.length) b.push({ h: judgedTitle(g), level: 1 }, { table: [JUDGED, ...judgedRows(g)], header: true, widths: [2, 3, 6, 2.3, 3.2] });
     return docx(b, { title, author: app.prefs.author || 'Redline' });
@@ -337,24 +359,25 @@ export function initReport(app) {
   /** Measured, its unit, the date in a form that sorts, the colour and the layer. */
   function moreCells(m) {
     const a = amountOf(m), d = madeAt(m), p = n => String(n).padStart(2, '0');
-    return [a ? Math.round(a.value * 1000) / 1000 : '', a ? a.unit : '', d ? `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}` : '', colourOf(m).name, layerOf(m)];
+    return [a ? Math.round(a.value * 1000) / 1000 : MEASURE_TYPES.has(m.type) ? NO_SCALE : '', a ? a.unit : '', d ? `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}` : '', colourOf(m).name, layerOf(m)];
   }
   function excel({ g, head }) {
     const pages = [...new Set([...g.stamps, ...g.tallies].map(m => m.page))].sort((a, b) => a - b);
-    const sum = (name, of) => { const all = of.map(amountOf).filter(Boolean); return all.length ? [[name, Math.round(all.reduce((n, a) => n + a.value, 0) * 1000) / 1000]] : []; };
+    const r3 = v => Math.round(v * 1000) / 1000, sums = totalsOf(g.all).map(t => [['Lengths, m', 'Areas, m²', t.name === 'Counted' ? t.name : `Counted, ${t.name}`][t.kind], t.sum === null ? NO_SCALE : r3(t.sum), t.note]);
     return xlsx([
       { name: 'Pins', widths: [6, 14, 14, 6, 60, 8], rows: [['No', 'Status', 'Status date', 'Page', 'Note', 'Photos'], ...g.pins.map(m => [m.n, PIN_STATUS[statusOf(m)].label, m.statusAt && statusOf(m) !== 'open' ? day(m.statusAt) : '', pageCell(m.page), m.note || '', photosOf(m).length])] },
       { name: 'Counts', widths: [36, 22, 8, ...pages.map(() => 9)], rows: [['Item', 'How', 'Total', ...pages.map(p => app.sheets.nameOf(p))], ...g.counts.map(c => [c.name, c.kind === 'Counted' ? 'Counted on the drawing' : 'Symbol placed', c.total, ...pages.map(p => c.pages.get(p) || 0)])] },
       { name: 'Measurements', widths: [12, 12, 8, 14, 18, 12], rows: [['Type', 'Value', 'Unit', 'Perimeter (m)', 'Size', 'Page'], ...g.measures.map(m => {
-        const q = measureOf(m), r3 = v => Math.round(v * 1000) / 1000, p = pageCell(m.page);
+        const q = measureOf(m), p = pageCell(m.page);
+        if (!amountOf(m)) return [m.subj || measureRow(m)[0], NO_SCALE, '', '', '', p];
         if (m.type === 'area') return [m.subj || 'Area', r3(q.area), 'm²', r3(q.length), '', p];
         if (m.type === 'sketch') return [m.subj || 'To scale', r3(q.area), 'm²', r3(q.length), q.label, p];
         return [m.subj || (m.type === 'path' ? 'Run' : 'Length'), r3(q.length), 'm', '', '', p];
       })] },
       { name: 'Notes', widths: [6, 12, 80], rows: [['Page', 'Markup', 'Note'], ...noteRows(g)] },
       // One line for every markup, so a set marked up in Revu can be sorted and filtered here.
-      { name: 'All markups', widths: [12, 22, 60, 20, 14, 12, 12, 6, 17, 10, 20], rows: [['Page', 'Markup', 'Words', 'Author', 'Status', 'From', 'Measured', 'Unit', 'Date', 'Colour', 'Layer'], ...g.all.map(m => [pageCell(m.page), kindOf(m), wordsOf(m) || (measureOf(m) || {}).label || '', author(m), m.review ? m.review.state : m.type === 'pin' ? PIN_STATUS[statusOf(m)].label : '', fromFile(m) ? 'The PDF' : 'Redline', ...moreCells(m)])] },
-      { name: 'Details', widths: [16, 60], rows: [['Detail', 'Value'], ...head, ...sum('Lengths, m', g.measures.filter(m => m.type === 'dim' || m.type === 'path')), ...sum('Areas, m²', g.measures.filter(m => m.type === 'area')), ...sum('Counted', g.tallies)] },
+      { name: 'All markups', widths: [12, 22, 60, 20, 14, 12, 12, 6, 17, 10, 20], rows: [['Page', 'Markup', 'Words', 'Author', 'Status', 'From', 'Measured', 'Unit', 'Date', 'Colour', 'Layer'], ...g.all.map(m => [pageCell(m.page), kindOf(m), saysOf(m), author(m), m.review ? m.review.state : m.type === 'pin' ? PIN_STATUS[statusOf(m)].label : '', fromFile(m) ? 'The PDF' : 'Redline', ...moreCells(m)])] },
+      { name: 'Details', widths: [30, 60, 18], rows: [['Detail', 'Value'], ...head, ...sums] },
     ]);
   }
 
@@ -438,11 +461,11 @@ export function initReport(app) {
       }
     }
     if (g.counts.length) { heading('Counts', 15); table([['Item', 'How', 'Count', 'Where'], ...countRows(g)], [7, 4.5, 2, 4]); }
-    if (g.measures.length) { heading('Measurements', 15); table([['Type', 'Value', 'Page'], ...measureRows(g)], [4, 9, 2]); }
+    if (g.measures.length) { heading('Measurements', 15); table([['Type', 'Value', 'Page'], ...measureRows(g), ...totalRows(g)], [4, 9, 2]); }
     if (g.notes.length) { heading('Notes on the drawing', 15); table([['Page', 'Markup', 'Note'], ...noteRows(g)], [1.5, 3, 12]); }
     if (g.judged.length) { heading(judgedTitle(g), 15); table([JUDGED, ...judgedRows(g)], [1.5, 3, 6.5, 2.3, 3.2]); }
     return pdf.save();
   }
 
-  app.report = { open, gather, details, build, kindOf, wordsOf, authorOf: author, measureRow, fromFile, subjectOf, commentOf, amountOf, amountText, madeAt, colourOf, layerOf };
+  app.report = { open, gather, details, build, kindOf, wordsOf, authorOf: author, measureRow, fromFile, subjectOf, commentOf, amountOf, amountText, sumOf, totalsOf, madeAt, colourOf, layerOf };
 }
