@@ -149,5 +149,5 @@ export function initFiles(app) {
   }
 
   // idle: when a Save that is running is over, however it ends. The Windows program does not close before that.
-  app.files = { canPick, openPicker, openHandle, openAll, save, allowed, answers, idle: () => writing.catch(() => {}) };
+  app.files = { canPick, openPicker, openHandle, openAll, save, allowed, answers, idle: () => writing.then(() => {}, () => {}) };
 }

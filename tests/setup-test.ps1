@@ -2,7 +2,7 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests/setup-test.ps1 [-Only <word>] [-Program <built program folder>]
 # Nothing real is touched: /root: stands in for this user's folders and /keys: for HKEY_CURRENT_USER\Software. Windows open outside the
 # visible screen and take no focus (REDLINE_TEST). Most of it runs with a small stand-in for Redline.exe that answers --quit and --data;
-# with -Program (desktop\out\Redline) the last part installs, runs, updates and removes the real one.
+# with -Program (desktop\out\Redline) the last parts install, run, update and remove the real one, and put it over 0.7.0 with drawings open in it.
 param([string]$Only, [string]$Program, [string]$Work = (Join-Path $env:TEMP "redline-setup-test-$PID"), [string]$Keys = "Software\RedlineTest-setup-$PID", [switch]$Keep)
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -32,6 +32,8 @@ public static class Help {
   [DllImport("kernel32.dll")] static extern IntPtr LoadResource(IntPtr m, IntPtr r);
   [DllImport("kernel32.dll")] static extern bool FreeLibrary(IntPtr m);
   public static IntPtr Window(int pid) { IntPtr found = IntPtr.Zero; EnumWindows(delegate(IntPtr w, IntPtr l) { int p; GetWindowThreadProcessId(w, out p); if (p == pid && IsWindowVisible(w)) { found = w; return false; } return true; }, IntPtr.Zero); return found; }
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr w, int m, IntPtr a, IntPtr b);
+  public static bool PostClose(IntPtr w) { return PostMessage(w, 0x10, IntPtr.Zero, IntPtr.Zero); }
   public static void CloseWindow(IntPtr w) { SendMessage(w, 0x10, IntPtr.Zero, IntPtr.Zero); }
   public static string Manifest(string exe) {
     IntPtr m = LoadLibraryEx(exe, IntPtr.Zero, 0x22), r = FindResource(m, new IntPtr(1), new IntPtr(24));
@@ -605,6 +607,45 @@ static class Shell {
     Same @() @((Files $root) -notmatch '\\asked\.log |^Redline\\$') 'nothing is left but what the test itself makes'
     Same @() @(Keys '') 'nor in the keys'
     Ok (Temp-Empty) 'nor of the remover'
+    Clear-All $root
+  }
+
+  if ($Program -and (Part 'Over the released 0.7.0')) {
+    # 0.7.0 as it was released (its commit, built here), at work with two drawings; then this one's setup, twice
+    $Program = (Get-Item -LiteralPath $Program).FullName; $top = Split-Path -Parent $here; $old = "$Work\v070"; $now = (Get-Item "$Program\Redline.exe").VersionInfo.ProductVersion
+    & git -C $top archive --format=zip -o "$old.zip" f53f89b; Expand-Archive "$old.zip" $old; Copy-Item "$top\desktop\lib" "$old\desktop\lib" -Recurse
+    & powershell -NoProfile -ExecutionPolicy Bypass -File "$old\desktop\build.ps1" | Out-Null
+    $r1 = "$Work\released.exe"; $r2 = "$Work\this.exe"; New-Setup @('-Folder', "$old\desktop\out\Redline", '-Version', '0.7.0') $r1; New-Setup @('-Folder', $Program, '-Version', $now) $r2
+    foreach ($n in 'E601 Power', 'E602 Data') { Copy-Item "$here\test-2page.pdf" "$Work\$n.pdf" }; $sums = { @(Get-FileHash "$Work\E60*.pdf" | ForEach-Object Hash) -join ' ' }; $was = & $sums
+    $l = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 0; $l.Start(); $port = $l.LocalEndpoint.Port; $l.Stop()
+    # No connection: the live site is never asked for anything
+    $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$port --disable-features=CalculateNativeWinOcclusion --host-resolver-rules=`"MAP * ~NOTFOUND`""
+    function Page([string]$js) {
+      [IO.File]::WriteAllText("$Work\page.js", "const list = () => app.tabs.list.map(t => t.name.slice(0, 4) + (t.dirty ? '*' : '')).join(' '), at = n => until(() => app.doc && app.doc.name.startsWith(n) && app.doc.pageInfo && !document.querySelector('#layer.loading'), 20000);`n$js")
+      foreach ($said in @(& node "$here\desktop-drive.mjs" --port $port --shots $Work "$Work\page.js" 2>&1 | ForEach-Object { "$_" })) { if ($said -like 'ok    *') { Ok $true $said.Substring(6) } elseif ($said -like 'FAIL*') { Ok $false $said.Substring(6) } }
+    }
+    $box = "ok(await until(() => { const s = document.getElementById('sheet'); return !s.hidden && s.innerText.includes('Save before closing?'); }), 'the cross: it asks about the two PDFs');"
+    try {
+      $code = Setup $r1 $root; Ok ($code -eq 0 -and (Get-Key $entry 'DisplayVersion') -eq '0.7.0') "0.7.0 is installed ($code $words)"
+      $run = [Help]::Start("$prog\Redline.exe", @('--data', $data, "$Work\E601 Power.pdf", "$Work\E602 Data.pdf"))
+      Page "await until(() => app.tabs.list.length === 2, 20000); await at('E602'); await until(() => navigator.serviceWorker.controller); for (const t of app.tabs.list) { app.tabs.show(t.id); await at(t.name); const r = document.getElementById('stage').getBoundingClientRect(), ev = (type, x, y) => cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 }); app.setTool('rect'); await ev('mousePressed', r.x + 300, r.y + 200); for (let i = 1; i < 6; i++) await ev('mouseMoved', r.x + 300 + 20 * i, r.y + 200 + 12 * i); await ev('mouseReleased', r.x + 400, r.y + 260); await until(() => app.markups.length === 1); } app.setTool('select'); app.prefs.author = 'Tester'; app.savePrefs(); ok(app.version === '0.7.0' && list() === 'E601* E602*', app.version + ' with two drawings, each with a markup that its PDF does not have (' + list() + ')');"
+      $code = Setup $r2 $root; Ok ($code -eq 0 -and $run.HasExited -and (Get-Key $entry 'DisplayVersion') -eq $now) "the setup of $now goes over it while it is open ($code $words)"
+      Same (@(Files $Program)) (@(Files $prog) -notmatch '^(setup\.txt|Uninstall\.exe) ') 'the folder is the new one, and nothing of the old is left in it'
+      $run = [Help]::Start("$prog\Redline.exe", @('--data', $data))
+      [IO.File]::WriteAllText("$Work\bare.js", "log('version ' + (window.redline ? window.redline.version : '-'));")
+      Ok (Wait-Until { (@(& node "$here\desktop-drive.mjs" --port $port --bare --shots $Work "$Work\bare.js" 2>&1) -join ' ') -match "version $([regex]::Escape($now))" } 12) 'the app moves on to the new version by itself (if not: was app/sw.js made anew before the program was built?)'
+      Page "await at('E60'); await until(() => list() === 'E601* E602*', 15000); ok(list() === 'E601* E602*' && app.prefs.author === 'Tester', 'both tabs are there with their dots, and the settings (' + list() + ')'); for (const t of app.tabs.list) { app.tabs.show(t.id); await at(t.name); ok(app.markups.length === 1 && app.doc.pdf.numPages === 2, t.name + ': its pages and its markup'); }"
+      Ok ((& $sums) -eq $was) 'no PDF was touched'
+      # Once more, while it asks whether to save
+      $more = [Help]::Start("$prog\Redline.exe", @('--data', $data, "$Work\E601 Power.pdf", "$Work\E602 Data.pdf")); [void]$more.WaitForExit(20000)
+      Page "ok(await until(async () => (await app.tabs.lacking()).length === 2, 15000), 'both PDFs are opened again');"
+      [void][Help]::PostClose([Help]::Window($run.Id)); Page $box
+      $clock = [Diagnostics.Stopwatch]::StartNew(); $code = Setup $r2 $root
+      Ok ($code -eq 0 -and $run.HasExited) "the setup does not wait behind that question ($code $words, $([math]::Round($clock.Elapsed.TotalSeconds, 1)) s)"
+      $run = [Help]::Start("$prog\Redline.exe", @('--data', $data)); Page "await at('E60'); ok(await until(() => list() === 'E601* E602*', 15000), 'and everything is there after it (' + list() + ')');"
+      Ok ((& $sums) -eq $was) 'no PDF was touched'
+      $code = Start-Line ((Get-Key $entry 'QuietUninstallString') + ' /drawings:delete'); Ok ($code -eq 0 -and $run.HasExited) "removed ($code)"
+    } finally { $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = $null; if ($run -and -not $run.HasExited) { $run.Kill() } }
     Clear-All $root
   }
 } finally {
