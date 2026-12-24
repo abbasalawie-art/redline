@@ -1,19 +1,49 @@
 /* The open drawings, side by side (js/tabs.js). */
 #tabs { display: flex; align-items: stretch; background: var(--bar-2); }
-#tablist { flex: 0 1 auto; min-width: 0; display: flex; align-items: stretch; }
-.tab { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; color: var(--ink-2); position: relative; white-space: nowrap; }
-.tab[aria-selected="true"] { color: var(--ink); font-weight: 600; }
+/* Too many of them: the row scrolls, #btn-tabs lists all and #btn-open stays in sight. */
+#tablist { flex: 0 1 auto; min-width: 0; display: flex; align-items: stretch; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+#tablist::-webkit-scrollbar { display: none; }
+.tab { flex: none; max-width: min(300px, 100%); display: flex; align-items: stretch; color: var(--ink-2); position: relative; white-space: nowrap; }
+.tab.cur { max-width: min(440px, 100%); color: var(--ink); font-weight: 600; }
+.tab.coming { color: var(--ink); }
+.tab-go, .tab-x { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; }
+.tab-go { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; }
+.tab-x { flex: none; display: grid; place-items: center; color: var(--ink-2); }
 /* Changes that are not in the file yet. */
 .tab-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
+.tab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #doc-name { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #doc-name.tight { color: transparent; text-overflow: clip; }
-[data-look="pc"] .tab { height: 34px; padding: 0 14px; gap: 10px; }
-[data-look="pc"] .tab[aria-selected="true"] { background: var(--paper); }
+/* A line between two that are not in view. */
+.tab:not(.cur)::after { content: ""; position: absolute; right: 0; top: var(--line-in); bottom: var(--line-in); width: 1px; background: var(--rule); }
+.tab:has(+ .tab.cur)::after, .tab:last-of-type::after { display: none; }
+
+/* One that has to be read from the device first: its tab comes forward at once, and so does the picture of the sheet as it was left
+   (js/viewer.js). The veil comes only if that takes longer than a moment. */
+#tablist:has(.coming) .cur:not(.coming) { background: none; color: var(--ink-2); }
+.stage-still { position: absolute; inset: 0; z-index: 6; overflow: hidden; background: var(--bench); pointer-events: none; }
+.stage-still img { position: absolute; background: #fff; box-shadow: 0 0 0 1px rgba(20, 32, 28, .28); }
+#busy.soon { animation: busy-in .15s .4s backwards; }
+@keyframes busy-in { from { opacity: 0; } }
+
+[data-look="pc"] #tabs { --line-in: 9px; }
+[data-look="pc"] .tab { height: 34px; }
+[data-look="pc"] .tab:is(.cur, .coming) { background: var(--paper); }
+[data-look="pc"] .tab-go { padding: 0 4px 0 14px; gap: 10px; }
+[data-look="pc"] .tab-x { width: 28px; margin-right: 1px; }
+[data-look="pc"] .tab-x .ic { width: 14px; height: 14px; }
 [data-look="pc"] .tab-dot { width: 7px; height: 7px; margin-right: -2px; }
 [data-look="pc"] #tabs .tb.icon { width: 32px; height: 34px; color: var(--ink-2); }
 [data-look="pc"] #tabs .tb.icon .ic { width: 17px; height: 17px; }
-[data-look="pad"] .tab { height: 48px; padding: 0 16px; gap: 9px; }
-[data-look="pad"] .tab[aria-selected="true"] { background: var(--bar); }
-[data-look="pad"] #tabs .tb.icon { height: 48px; }
+[data-look="pc"] .tab:not(.cur):hover { color: var(--ink); background: color-mix(in srgb, var(--paper) 45%, transparent); }
+[data-look="pc"] .tab-x:hover .ic { color: var(--ink); background: var(--rule); border-radius: 3px; box-shadow: 0 0 0 4px var(--rule); }
+
+[data-look="pad"] #tabs { --line-in: 14px; }
+[data-look="pad"] .tab { height: 48px; }
+[data-look="pad"] .tab:is(.cur, .coming) { background: var(--bar); }
+[data-look="pad"] .tab-go { padding: 0 0 0 16px; gap: 9px; }
+[data-look="pad"] .tab-x { width: 44px; }
+[data-look="pad"] .tab-x .ic { width: 17px; height: 17px; }
+[data-look="pad"] #tabs .tb.icon { flex: none; height: 48px; }
 [data-look="pad"] #tabs #btn-more { width: 60px; }
 [data-look="pad"] #tabs #btn-export { margin-left: auto; margin-right: 6px; }
