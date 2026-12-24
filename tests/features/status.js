@@ -39,3 +39,35 @@ if (pc && innerWidth >= 1000) for (const quarters of [0, 1, 2, 3]) {
     app.setScale(0.0254 / 72 * 50, false); await T.wait(60); const hand = await XY(S.l + 60, S.b - 40); ok(Math.abs(hand[0] - (S.l + 60) * 0.0254 / 72 * 50) < 0.06, `one scale set by hand goes for all of it, from the corner of the sheet (${hand[0]} m)`);
   }
 }
+
+// ---- the next step, whole --------------------------------------------------------------------------------------------
+{ const { TOOLS } = await import('/js/tooldefs.js'), box = $('app'), hint = $('hint'), range = document.createRange();
+  await T.fresh('/tests/test-features.pdf', 'Level 1 power.pdf'); await ready(); await until(() => /E101/.test($('page-label').textContent), 6000); T.snaps(true); await until(() => app.snap.state !== 'reading', 6000); await T.wait(80);
+  const whole = () => { range.selectNodeContents(hint); return range.getBoundingClientRect().width <= hint.getBoundingClientRect().width + 0.05; };
+  const ORDER = ['.st-paper', '.sheet-name', '.st-x', '.st-mark', '.st-zoom'], there = () => ORDER.filter(q => seen(status.querySelector(q)));
+  /** What is needed less goes first: whatever is still there, all that comes after it is there too. */
+  const inOrder = list => ORDER.every((q, i) => !i || !list.includes(ORDER[i - 1]) || list.includes(q));
+  const fits = () => status.scrollWidth <= status.clientWidth;
+  if (pc) {
+    for (const w of [1680, 1536, 1440, 1366]) { if (w > innerWidth) continue; box.style.width = `${w}px`; await T.wait(80);
+      const cut = [], gone = {};
+      for (const t of TOOLS.filter(x => !x.run)) { app.setTool(t.id); await painted(); if (!whole() || !fits()) cut.push(`${t.name} "${hint.textContent}"`); gone[t.id] = there(); }
+      for (const id of ['retype', 'stamp', 'sig']) { app.tool = id; app.ui.hint(null); app.ui.refresh(); await painted(); if (!whole() || !fits()) cut.push(`${id} "${hint.textContent}"`); }
+      app.setTool('select'); ok(!cut.length, `${w} wide: the first step of every tool is whole ${cut.join(', ')}`);
+      ok(gone.pen.includes('.st-x') && gone.pen.includes('.st-mark') && (w < 1500 || gone.pen.includes('.st-paper')), `${w}: a short one leaves the rest where it was (${gone.pen})`);
+      ok(Object.values(gone).every(inOrder), `${w}: what is needed less goes first: the paper, the name, X and Y, the snaps`);
+      ok(TOOLS.filter(x => x.group === 4 && x.id !== 'pin').every(t => gone[t.id].includes('.st-mark') && gone[t.id].includes('.st-zoom')), `${w}: and what measures keeps the switches of its snaps`);
+      if (w === 1366) { app.setTool('path'); await shot(`${tag}-1366-path`); }
+      // A run going on, with real presses, after the first and the second point.
+      app.setTool('path'); app.ui.closeSheet(); await T.wait(60); const press = async (x, y) => { const [cx, cy] = T.c(x, y); await hand.click(cx, cy); await T.wait(80); };
+      const steps = []; for (const p of [[600, 700], [900, 700], [900, 900]]) { await press(...p); steps.push([hint.textContent, whole() && fits(), there().join()]); }
+      ok(steps.every(s => s[1]) && /Esc to stop/.test(steps[2][0]), `${w}: with snaps on and a run going on too (${steps.map(s => `${s[1] ? '' : 'CUT '}${s[0]}`).join(' | ')})`);
+      ok(steps.every(s => s[2].includes('.st-mark')), `${w}: the snaps can still be switched`); if (w === 1366) await shot(`${tag}-1366-run`);
+      const kept = there().join(); await hand.key('Esc'); await T.wait(80); const after = there().join(); ok(after === kept, `${w}: nothing comes and goes while the tool is the same (${kept}; ${after})`);
+      app.setTool('select'); await painted(); app.setTool('pen'); await painted(); ok(there().includes('.sheet-name') || w < 1500, `${w}: another tool, and the name of the sheet is back`); app.setTool('select'); app.markups = []; app.changed(); }
+    // The words of the snaps are longer than the word they stand for.
+    box.style.width = `${Math.min(1366, innerWidth)}px`; await T.wait(80); const own = Object.getOwnPropertyDescriptor(app.snap, 'state'); Object.defineProperty(app.snap, 'state', { configurable: true, get: () => 'none' }); app.emit('snap'); app.setTool('dim'); await painted(); ok(whole() && fits(), 'and beside "A picture, no lines to snap to"'); Object.defineProperty(app.snap, 'state', own); app.emit('snap');
+    // Narrower than a laptop: what cannot be whole can be read by resting on it.
+    box.style.width = '1024px'; await T.wait(80); app.setTool('callout'); await painted(); ok(whole() || hint.title === hint.textContent, `cut in a small window: the whole of it comes up by resting on it ("${hint.title}")`); app.setTool('pen'); await painted(); ok(whole() && !hint.title, 'and only then');
+  }
+  box.style.width = ''; app.setTool('select'); await T.wait(80); }
