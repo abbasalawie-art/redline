@@ -46,10 +46,11 @@ export const TOOL_NAME = {
  * three ways of drawing, and a prompt for each: `cloud`, `cloud:poly`, `cloud:free`.
  */
 const same = text => ({ click: text, tap: text });
+const FIRST = { click: 'Click the first point, or drag.', tap: 'Tap the first point, or drag.' };
 export const PROMPT = {
   select: {
-    click: 'Click a markup to change it. Drag empty space to move the page. Turn the wheel to zoom.',
-    tap: 'Tap a markup to change it. Drag empty space to move the page. Pinch to zoom.',
+    click: 'Click a markup to change it.',
+    tap: 'Tap a markup to change it.',
   },
   lasso: {
     click: 'Draw a loop round markups to pick them. Click one to add it or take it out.',
@@ -74,15 +75,15 @@ export const PROMPT = {
   stamp: { click: 'Click where the symbol goes.', tap: 'Tap where the symbol goes.' },
   sig: { click: 'Click where your signature goes.', tap: 'Tap where your signature goes.' },
   snip: same('Drag a box around what you want to keep as a sticker.'),
-  line: same('Drag from one end to the other.'),
-  arrow: same('Drag from the tail to the tip.'),
+  line: FIRST,
+  arrow: FIRST,
   polyline: { click: 'Click the first point.', tap: 'Tap the first point.' },
-  rect: same('Drag from one corner to the other.'),
-  ellipse: same('Drag from one corner to the other.'),
+  rect: FIRST,
+  ellipse: FIRST,
   polygon: { click: 'Click the first corner.', tap: 'Tap the first corner.' },
   path: { click: 'Click where the run starts.', tap: 'Tap where the run starts.' },
   area: { click: 'Click the first corner.', tap: 'Tap the first corner.' },
-  dim: same('Drag from one end to the other.'),
+  dim: FIRST,
   count: { click: 'Click each one to count it.', tap: 'Tap each one to count it.' },
   sketch: { click: 'Click to place one at its true size, or drag out a size.', tap: 'Tap to place one at its true size, or drag out a size.' },
   pin: { click: 'Click where the photo or note belongs.', tap: 'Tap where the photo or note belongs.' },

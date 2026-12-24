@@ -33,12 +33,20 @@ export function initKeys(app) {
   const save = () => app.savePrefs();
   /** Pick a tool up, or put it down if it is already in hand. */
   const tool = (t, ready = () => true) => () => app.setTool(app.tool === t && ready() ? 'select' : t);
+  /** A shape is half drawn, or something is being dragged. To go to a match would throw it away. */
+  const half = () => app.tools.tapping || app.tools.dragging;
   /** Matches are being gone through: the bar on the drawing that steps through them is there, or the Find panel lists some. */
   const finding = () => app.search.found > 0 && (app.ui.panel === 'find' || !document.getElementById('findbar').hidden);
   const page = i => () => { if (i >= 0 && i < app.doc.pageCount && i !== app.doc.pageIndex) app.goPage(i); };
   const zoom = f => () => { const r = app.el.stage.getBoundingClientRect(); app.viewer.zoomAt(f, r.width / 2, r.height / 2); };
   /** Open a panel; again closes it. */
   const panel = name => () => app.ui.togglePanel(name);
+  /** Open already, with the cursor somewhere else: that is for another word, which goes in the place of the old one. */
+  function find() {
+    const f = app.ui.panel === 'find' && sheet.querySelector('.find-panel input');
+    if (!f || f === document.activeElement) return app.ui.togglePanel('find');
+    f.focus(); f.select();
+  }
   /** A browser keeps a few keys for itself, but only in a window with tabs: not where Redline is installed, nor in the Windows program. */
   const tabbed = () => !app.desktop && !['standalone', 'fullscreen', 'minimal-ui', 'window-controls-overlay'].some(m => window.matchMedia(`(display-mode: ${m})`).matches);
 
@@ -133,7 +141,7 @@ export function initKeys(app) {
     ['Edit', ['Ctrl+Alt+B'], 'Align bottom', () => app.align('bottom')],
     ['Edit', ['Left', 'Right', 'Up', 'Down'], 'Nudge what is picked. With nothing picked, move the page', null, { say: 'Arrow keys' }],
     ['Edit', ['Shift+Left', 'Shift+Right', 'Shift+Up', 'Shift+Down'], 'Nudge ten times as far', null, { say: 'Shift+arrow keys' }],
-    ['Edit', ['Tab'], 'Next snap while drawing, otherwise the next markup', () => { if (!app.snap.next()) app.selectNext(1); }],
+    ['Edit', ['Tab'], 'Next snap while drawing, otherwise the next markup', () => { if (!app.snap.next() && !app.snap.aiming) app.selectNext(1); }],
     ['Edit', ['Shift+Tab'], 'Previous markup', () => app.selectNext(-1)],
     ['Edit', ['Shift+F10', 'Menu'], 'What a right-click offers, for what is picked', () => app.menu.here()],
     ['Edit', ['F2', 'Enter'], 'Edit the text', editText],
@@ -155,6 +163,9 @@ export function initKeys(app) {
     ['File and pages', ['Ctrl+Shift+I'], 'Insert pages from another PDF', () => app.pagesTool.addPdf()],
     ['File and pages', ['Ctrl+Shift+X'], 'Extract pages', () => app.pagesTool.extract()],
     ['File and pages', ['Ctrl+Shift+D'], 'Delete the page', () => app.pagesTool.remove()],
+    ['File and pages', ['Ctrl+Tab'], 'Next drawing that is open', () => app.tabs.next(1), { when: () => !tabbed() }],
+    ['File and pages', ['Ctrl+Shift+Tab'], 'Previous drawing that is open', () => app.tabs.next(-1), { when: () => !tabbed() }],
+    ['File and pages', ['Ctrl+W'], 'Close the drawing. It stays under Files', () => app.tabs.close(app.doc.id), { when: () => !tabbed() }],
     ['File and pages', ['Ctrl+K'], 'Settings', () => app.ui.settingsSheet()],
     ['File and pages', ['F1'], 'This list', () => help()],
 
@@ -173,8 +184,8 @@ export function initKeys(app) {
     ['View', ['Alt+Left'], 'Back to where a link was followed', () => app.links.back()],
     ['View', ['Alt+Right'], 'Forward again', () => app.links.forward()],
     ['View', ['F10'], 'The menus at the top', () => app.menu.bar(), { when: () => app.look.pc }],
-    ['View', ['Ctrl+F', 'Alt+1'], 'Find: search the drawing', panel('find')],
-    ['View', ['F3'], 'Snaps on or off; the next match while there are some to go through', () => { if (finding()) app.search.step(1); else app.snap.toggle(); }],
+    ['View', ['Ctrl+F', 'Alt+1'], 'Find: search the drawing', find],
+    ['View', ['F3'], 'Snaps on or off. While there are matches to go through, the next one', () => { if (finding() && !half()) app.search.step(1); else app.snap.toggle(); }],
     ['View', ['F8'], 'Level and upright on or off', () => { app.snap.level = !app.snap.level; }],
     ['View', ['Shift+F3'], 'Previous match', () => app.search.step(-1)],
     ['View', ['Alt+L', 'Alt+U'], 'Markups table', () => (app.look.phone ? app.report.open() : app.table.toggle())],
@@ -195,7 +206,7 @@ export function initKeys(app) {
     const shown = DEFS.filter(([, , , , { when } = {}]) => !when || when()), caps = (keys, say) => (say ? [say] : keys.map(sayKey)).flatMap((k, i) => [i ? ' or ' : null, h('kbd', {}, k)]);
     body.push(h('div', { class: 'key-groups' }, [...new Set(shown.map(d => d[0]))].map(group => h('section', {}, h('h3', {}, group),
       h('table', { class: 'counts keys' }, shown.filter(d => d[0] === group).map(([, keys, what, , { say } = {}]) => h('tr', {}, h('td', {}, what), h('td', {}, caps(keys, say)))))))));
-    if (tabbed() && app.look.pc) body.push(h('p', { class: 'muted small' }, 'A few of Revu\'s keys belong to the browser and stay with it: Ctrl+W, Ctrl+N, Ctrl+T, and in a browser tab Ctrl+Shift+N.'));
+    if (tabbed() && app.look.pc) body.push(h('p', { class: 'muted small' }, 'In a browser tab a few keys stay with the browser: Ctrl+Tab and Ctrl+Shift+Tab (next and previous drawing), Ctrl+W (close the drawing) and Ctrl+Shift+N (blank page).'));
     app.ui.openSheet('Keyboard shortcuts', body, { wide: true });
   }
 
@@ -227,7 +238,9 @@ export function initKeys(app) {
   }
 
   /** These work with the cursor in a field of a panel beside the drawing, or of the table under it, too; all others belong to the field. */
-  const ALWAYS = new Set(['F1', 'F3', 'Shift+F3', 'F8', 'Ctrl+F', 'Alt+T', 'Alt+X']);
+  const ALWAYS = new Set(['F1', 'F3', 'Shift+F3', 'F8', 'Ctrl+F', 'Alt+1', 'Alt+T', 'Alt+X']);
+  /** These are about the program and never about what is being typed: they work from every field there is. */
+  const PROGRAM = new Set(['Ctrl+S', 'Ctrl+Shift+S', 'Ctrl+E', 'Ctrl+P', 'Ctrl+O', 'Ctrl+K', 'Alt+L', 'Alt+U', 'Ctrl+Tab', 'Ctrl+Shift+Tab', 'Ctrl+W']);
 
   /** These belong to a button that has the cursor. On the drawing nothing has it: a press there takes it away (tools.js). */
   const BUTTONS = new Set(['Tab', 'Shift+Tab', 'Enter', 'Shift+F10', 'Menu']);
@@ -237,8 +250,21 @@ export function initKeys(app) {
   const REPEATS = new Set(['Left', 'Right', 'Up', 'Down', 'Shift+Left', 'Shift+Right', 'Shift+Up', 'Shift+Down', '=', 'Shift+=', 'Ctrl+=', '-', 'Shift+-', 'Ctrl+-',
     'PageDown', 'PageUp', 'Ctrl+Left', 'Ctrl+Right', 'Tab', 'Shift+Tab', 'Ctrl+Z', 'Ctrl+Y', 'Ctrl+Shift+Z', 'Ctrl+]', 'Ctrl+[']);
 
+  const fieldOf = e => (e.target.closest && e.target.closest('input, textarea, select')) || null, isTick = field => !!field && /^(checkbox|button|submit|file|color)$/.test(field.type);
+  // Asked before the field itself is. It is left first, and its box closed, so that what was typed is in when the drawing is saved.
   document.addEventListener('keydown', e => {
-    const field = e.target.closest && e.target.closest('input, textarea, select'), tick = field && /^(checkbox|button|submit|file|color)$/.test(field.type);
+    const key = comboOf(e), field = fieldOf(e);
+    if (!PROGRAM.has(key) || !field || isTick(field)) return;
+    e.preventDefault(); e.stopPropagation();
+    if (e.repeat) return;
+    if (app.editing) app.commitEdit();
+    field.blur();
+    if (app.ui.boxOpen()) app.ui.closeSheet();
+    if (key === 'Ctrl+O' || (app.doc && home.hidden)) actions.get(key)();
+  }, true);
+
+  document.addEventListener('keydown', e => {
+    const field = fieldOf(e), tick = isTick(field);
     // A tick box is no field: it has the space bar, and the letters go on taking tools.
     const typing = tick ? null : field, button = tick ? field : e.target.closest && e.target.closest('button, a[href], [role="separator"]');
     const key = comboOf(e);
@@ -246,8 +272,8 @@ export function initKeys(app) {
     if (key === 'Esc') return stepBack(e, typing);
     if (app.ui.boxOpen()) {                // everything else is for the box
       const same = PANELS[key] && app.ui.panel === PANELS[key];
-      if (key === 'F1' || same) e.preventDefault();             // the browser's own help would come up instead
-      if (same && !e.repeat) app.ui.togglePanel(PANELS[key]);
+      if (key === 'F1' || same || PROGRAM.has(key)) e.preventDefault();             // the browser's own help would come up instead, or it would save its page
+      if (same && !e.repeat) actions.get(key)();
       return;
     }
     if (typing && !(ALWAYS.has(key) && (sheet.contains(typing) || table.contains(typing)))) return;
@@ -255,7 +281,8 @@ export function initKeys(app) {
     if (key === 'Ctrl+O') { e.preventDefault(); return app.files.openPicker(); }
     if (!app.doc || !home.hidden) return;
     if (key === 'Enter' && app.tools.tapping) { e.preventDefault(); return app.tools.polyDone(); }
-    if (button && BUTTONS.has(key)) return;
+    // A tool was clicked and the mouse is over the drawing: the button has the cursor, but Tab is for the point that is aimed at.
+    if (button && BUTTONS.has(key) && !(key === 'Tab' && app.snap.aiming)) return;
     const fn = actions.get(key);
     if (!fn) return;
     e.preventDefault();
