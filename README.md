@@ -35,7 +35,7 @@ Across the top are the menus (File, Edit, View, Document, Markup, Measure, Help)
 - Revu locks a PDF while it has it open, so close it there before saving from Redline.
 - If the file was changed somewhere else since you opened it (the iPad, Revu, a colleague), Save says so and offers to save a separate copy instead.
 - Mouse wheel zooms, Shift + wheel moves sideways, the middle button drags the page. The wheel over Width, Opacity or Text size changes it a step.
-- **View › Dark mode** turns the window dark; the sheet stays white. Settings has *Same as this device* as well.
+- **View › Dark mode** turns the window dark, and **View › Dark drawing** the sheet (see *Dark drawings* below). Settings has both, and *Same as this device* for the window.
 - Load the symbol set once in each (**Symbols › Symbol set**).
 
 Open and Save in place need Chrome or Edge on a PC. Safari on the iPad cannot write into a file, so there you export.
@@ -249,9 +249,22 @@ This cuts each row of a legend sheet (a vector PDF plotted from CAD) into a symb
 
 ⋯ › **Bring markups to a new revision**, and choose the new PDF. Check which sheet goes where, then every markup is put on the new drawing. If the plan has moved on the sheet, or the new sheet is another size or turned, the markups go with it. A bar then steps through them one by one: keep, move or delete. The old drawing stays as it was.
 
-### Comparing two revisions
+### Laying one drawing over another
 
-⋯ › **Compare with another revision**, and choose the other PDF of the same drawing. It is laid over the one you have open: what both have goes grey, what is only in the open drawing goes blue, what is only in the other goes red. You can mark up on top of it. The bar at the bottom left ends the comparison. Pages are matched by number, and the two sheets need to be the same size and line up; there is no way yet to nudge one against the other.
+**Overlay another PDF** (⋯, or **Document** on a PC), and choose the architect's plan or another trade's. It lies under your lines in one colour, and you mark up as before. Up to four can lie over a drawing at once.
+
+- It lines up by itself, by the words and lines both sheets have, also when it is plotted at another scale or the sheet is turned. The bar under the drawing says how that went: green when it fits, amber when you should check it, red when it could not be done.
+- **Line up** does it by hand. *Match points*: click a corner on the overlay, then the same corner on your drawing. One pair moves it, a second far away sets size and turn as well, and the lines close by settle the rest. *Drag it* slides it over. The bar says whether the lines meet.
+- **Fade** and the colour are in the bar, the eye hides it, x takes it off, and Undo brings it back. "…" has the rest: its own colours, on top of your lines or under them, another page.
+- **What changed** in the bar shows two revisions against each other: what both have is grey, what is only in this drawing blue, what is only in the overlay orange. ⋯ › **Compare with another revision** starts there.
+- When you open a newer copy of the drawing, the overlay stays where the sheet is the same. Where it has changed, the bar asks you to line it up again.
+- A normal export leaves the overlay out and says so. **With the overlay** in the Export box puts it on a page of its own behind each sheet, as a layer that Revu can switch off. Redline opens such a file as a drawing with its overlay again, and Save keeps it in.
+
+Snaps catch the lines of your drawing, not those of the overlay. A scan can be laid over too, but it often has to be lined up by hand.
+
+### Dark drawings
+
+**Dark drawing** (⋯, **View** on a PC, or Settings) shows the sheet dark with light lines, as in AutoCAD. Colours stay what they are and keep about the contrast they had on white. Photos stay as they were taken. It is only a way of looking: what you export, print or save is white paper as always. It has nothing to do with Dark mode, which is for the window round it.
 
 ### Backup
 
@@ -312,6 +325,8 @@ Writes every kind of markup onto a normal page and a rotated page, reads them ba
 | `tests/native-test.mjs` | lengths, areas, sketches and counts as Revu's own measurements |
 | `tests/toolsets-test.mjs` | Revu tool sets, damaged ones included |
 | `tests/scales-test.mjs`, `tests/carry-test.mjs` | scales in a PDF; lining up two revisions |
+| `tests/overlay-test.mjs`, `tests/overlay-meet-test.mjs`, `tests/overlay-keep-test.mjs` | an overlay: lined up by itself, whether the lines meet, which sheets of a newer copy are the same |
+| `tests/dark-test.mjs` | the colours of a dark drawing |
 | `tests/offline-try-test.mjs`, `tests/offline-mixed-test.mjs` | the offline copy: nothing under `/try/` gets into it, and it is never made of two versions |
 | `tests/desktop-test.ps1`, `tests/setup-test.ps1` | the Windows program and its setup |
 | `tests/sheets-test.mjs` | sheet numbers read off title blocks; layers a joined PDF forgot to list |

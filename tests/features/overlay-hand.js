@@ -2,7 +2,7 @@
 // how good it is. What is found by itself, what must not be, the magnifier over an overlay that is turned, and stopping. Every drawing is invented.
 //   node tests/drive.mjs tests/features/overlay-hand.js [--size 1680x950 | --ipad | --phone] [--dark] --timeout 280
 const P = await import('/tests/overlay-plans.js'), pdfjs = await import('/vendor/pdfjs/pdf.min.mjs'), $ = id => document.getElementById(id), L = app.PDFLib, ov = app.overlay;
-const { pc, phone } = app.look, dark = matchMedia('(prefers-color-scheme: dark)').matches, tag = `overlay-hand-${app.look.name}${dark ? '-dark' : ''}`;
+const { pc, phone } = app.look, TAP = app.look.pc ? 'Click' : 'Tap', dark = matchMedia('(prefers-color-scheme: dark)').matches, tag = `overlay-hand-${app.look.name}${dark ? '-dark' : ''}`;
 const until = async (f, ms = 15000) => { for (let t = 0; t < ms; t += 40) { if (await f()) return true; await T.wait(40); } return false; };
 const bar = $('overbar'), on = k => bar.querySelector(`[data-key="${k}"]`), row = t => [...document.querySelectorAll('#pop button, #sheet button')].find(b => b.textContent.trim().startsWith(t) && b.getClientRects().length);
 const words = () => (bar.querySelector('.over-said') || {}).textContent || '', kind = () => (bar.querySelector('.over-said') || { className: '' }).className.replace('over-said', '').trim(), prompt = () => (bar.querySelector('.over-say b') || {}).textContent || '', more = () => (bar.querySelector('.over-say span') || {}).textContent || '';
@@ -32,14 +32,14 @@ await part('a point is caught, on the overlay first', async () => {
   const p = P.go(M(), ...where('askew', C0)); await zoomTo(...p, phone ? 1.4 : 1); const [x, y] = T.c(...p), mark = () => { const g = document.querySelector('#snapmark .snap-mark'), t = g && /translate\(([-\d.]+) ([-\d.]+)\)/.exec(g.getAttribute('transform')); return t ? [Number(t[1]), Number(t[2])] : [1e9, 1e9]; };
   if (pc) {
     await hand.move(x - 7, y - 5); await T.wait(60); ok(near(mark(), p, 0.1) && !$('snaptip').hidden && $('snaptip').textContent === 'Endpoint', `the mouse beside a corner of the overlay: its mark and its name (${$('snaptip').textContent})`); await shot(`${tag}-first`);
-    await hand.move(...T.c(...P.go(M(), ...where('askew', [C0[0] + 5, C0[1] + 2])))); const first = mark(); await hand.key('Tab'); const next = mark(); ok(!near(first, next, 0.5) && near(next, first, 30) && prompt() === 'Tap a corner on the overlay', 'Tab goes to the next snap near it');
+    await hand.move(...T.c(...P.go(M(), ...where('askew', [C0[0] + 5, C0[1] + 2])))); const first = mark(); await hand.key('Tab'); const next = mark(); ok(!near(first, next, 0.5) && near(next, first, 30) && prompt() === `${TAP} a corner on the overlay`, 'Tab goes to the next snap near it');
     await hand.key('F3'); ok(!app.snap.on && near(mark(), [1e9, 1e9], 1), 'F3 puts the snaps out'); await hand.key('F3'); await hand.move(x - 6, y - 5); ok(near(mark(), p, 0.1), 'and in again');
   } else {
     const g = $('over-glass'); T.finger('pointerdown', x - 14, y - 9, g); await T.wait(330); ok(!$('loupe').hidden && $('loupesay').textContent === 'Endpoint' && near(mark(), p, 0.1), `a finger held beside a corner of the overlay: the magnifier, and its name (${$('loupesay').textContent})`); await T.wait(350); await shot(`${tag}-first`); ok(!app.menu.isOpen && !$('loupe').hidden, 'held on, no menu comes up under it'); T.finger('pointercancel', x - 14, y - 9, g); app.menu.close(); ok($('loupe').hidden && !ov.hand.now.half, 'taken away, nothing is placed');
   }
-  await poke(x - 7, y - 5); const h1 = ov.hand.now.half; ok(h1 && near([h1.x, h1.y], where('askew', C0), 0.1) && prompt() === 'Now tap the same corner on your drawing' && !more(), `the first point is the corner of the overlay itself, ${Math.hypot(h1.x - where('askew', C0)[0], h1.y - where('askew', C0)[1]).toFixed(3)} points from it`);
+  await poke(x - 7, y - 5); const h1 = ov.hand.now.half; ok(h1 && near([h1.x, h1.y], where('askew', C0), 0.1) && prompt() === `Now ${TAP.toLowerCase()} the same corner on your drawing` && !more(), `the first point is the corner of the overlay itself, ${Math.hypot(h1.x - where('askew', C0)[0], h1.y - where('askew', C0)[1]).toFixed(3)} points from it`);
   const [a, b] = T.c(...C0); await poke(a - 6, b - 6); const to = ov.hand.now.pairs[0].to; ok(near([to.x, to.y], C0, 0.1), 'the second is the corner of this drawing'); await rested(); await shot(`${tag}-second`);
-  await press(on('Undo')); await press(on('Undo')); ok(!ov.hand.now.half && prompt() === 'Tap a corner on the overlay', 'Undo goes back a point at a time');
+  await press(on('Undo')); await press(on('Undo')); ok(!ov.hand.now.half && prompt() === `${TAP} a corner on the overlay`, 'Undo goes back a point at a time');
   // Only the kinds that are on.
   const was = app.snap.kinds.filter(k => k.on).map(k => k.id); for (const k of was) if (k !== 'mid') app.snap.setKind(k, false); await zoomTo(...P.go(M(), ...where('askew', C0)), phone ? 1.4 : 1); await poke(...T.c(...P.go(M(), ...where('askew', C0)).map(v => v + 1)));
   ok(!ov.hand.now.half.on && /Nothing was caught/.test(more()) && !!document.querySelector('.over-mark.loose'), `with the ends switched off none is caught, and it says so: ${more()}`); await shot(`${tag}-loose`); for (const k of was) app.snap.setKind(k, true); await press(on('Undo'));
@@ -49,7 +49,7 @@ await part('a point is caught, on the overlay first', async () => {
 await part('two poor pairs say so', async () => {
   await lay(main, await OVER('askew'), rough('askew')); await startPoints(); T.snaps(false);
   const wrong = [55, -70], tap = async (p, d = [0, 0]) => { await poke(...T.c(p[0] + d[0], p[1] + d[1])); await rested(); };
-  const from = q => P.go(M(), ...where('askew', q)); await tap(from(C0)); await tap(C0, wrong); ok(/^Good. Tap a second corner/.test(prompt()) && /The lines do not meet yet/.test(more()), `one pair, metres beside: ${prompt()} | ${more()}`);
+  const from = q => P.go(M(), ...where('askew', q)); await tap(from(C0)); await tap(C0, wrong); ok(/^Good. (Tap|Click) a second corner/.test(prompt()) && /The lines do not meet yet/.test(more()), `one pair, metres beside: ${prompt()} | ${more()}`);
   await tap(from(C1)); await tap(C1, [-60, 20]); ok(prompt() === 'The lines do not meet yet. Zoom in and match once more.' && ov.hand.step() === 'from' && on('Match points').getAttribute('aria-pressed') === 'true', `two pairs: ${prompt()}`); await shot(`${tag}-poor`);
   await press(on('Done')); ok(kind() === 'warn' && /lines do not meet/i.test(words()) && on('Line up').classList.contains('primary'), `and after Done: ${words()} (${kind()})`); await shot(`${tag}-poor-done`);
   const keep = JSON.stringify(ov.placeOf(layer())), id = app.doc.id; await app.goPage(0); await shown(); ok(JSON.parse(keep).met === false, 'it is written down with the place');

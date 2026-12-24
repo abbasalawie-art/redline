@@ -2,7 +2,7 @@
 // exported file has them only if asked. Every drawing in here is invented (tests/overlay-pair.js).
 //   node tests/drive.mjs tests/features/overlay.js [--size 1680x950 | --ipad | --phone] [--dark]
 const store = await import('/js/store.js'), P = await import('/tests/overlay-pair.js'), { loadDoc, importPdf } = await import('/js/pdf-export.js'), $ = id => document.getElementById(id), L = app.PDFLib, ov = app.overlay;
-const { pc, phone } = app.look, dark = matchMedia('(prefers-color-scheme: dark)').matches, tag = `overlay-${app.look.name}${pc && innerWidth > 1500 ? '-wide' : ''}${dark ? '-dark' : ''}`;
+const { pc, phone } = app.look, TAP = app.look.pc ? 'Click' : 'Tap', dark = matchMedia('(prefers-color-scheme: dark)').matches, tag = `overlay-${app.look.name}${pc && innerWidth > 1500 ? '-wide' : ''}${dark ? '-dark' : ''}`;
 const until = async (f, ms = 10000) => { for (let t = 0; t < ms; t += 40) { if (await f()) return true; await T.wait(40); } return false; };
 const ready = async () => { await until(() => app.doc && app.doc.pageInfo && $('busy').hidden && !app.el.layer.classList.contains('loading') && app.viewer.shown === app.doc.pageIndex); await T.wait(80); };
 const press = async e => { if (!e) throw new Error('nothing to press'); if (pc) await hand.click(e); else await hand.tap(e); await T.wait(80); };
@@ -87,10 +87,10 @@ await part('another sheet', async () => {
 
 await part('by hand', async () => {
   const c = (x, y) => T.c(...at(x, y)), poke = async (x, y) => { const p = T.c(x, y); if (pc) await hand.click(...p); else await hand.tap(...p); await T.wait(60); };
-  const was = JSON.stringify(place()); await press(on('Line up')); ok(['Match points', 'Drag it', 'Line up by itself again'].every(row), 'three ways'); await shot(`${tag}-line-up`); await press(row('Match points')); ok(prompt() === 'Tap a corner on the overlay' && !$('over-glass').hidden && !$('over-glass').closest('#app [hidden]'), prompt());
+  const was = JSON.stringify(place()); await press(on('Line up')); ok(['Match points', 'Drag it', 'Line up by itself again'].every(row), 'three ways'); await shot(`${tag}-line-up`); await press(row('Match points')); ok(prompt() === `${TAP} a corner on the overlay` && !$('over-glass').hidden && !$('over-glass').closest('#app [hidden]'), prompt());
   // Zoomed so that a finger can hit a point.
-  await poke(...at(0, 34)); ok(prompt() === 'Now tap the same corner on your drawing', prompt()); await shot(`${tag}-points`); const [a, b] = at(0, 34); await poke(a + 60, b + 40); await T.wait(60);
-  const one = M(); ok(Math.abs(one[4] - FLOOR[4] - 60) < 3 && Math.abs(one[5] - FLOOR[5] - 40) < 3 && Math.abs(one[0] - 2) < 0.01 && /Tap a second corner/.test(prompt()), `one pair moves it (${one})`); await press(on('Undo')); ok(prompt() === 'Now tap the same corner on your drawing' && Math.abs(M()[4] - FLOOR[4]) < 1, 'Undo takes back one step'); await press(on('Cancel')); ok(JSON.stringify(place()) === was && !prompt() && $('over-glass').hidden && words() === 'Lined up by itself', 'Cancel leaves it as it was');
+  await poke(...at(0, 34)); ok(prompt() === `Now ${TAP.toLowerCase()} the same corner on your drawing`, prompt()); await shot(`${tag}-points`); const [a, b] = at(0, 34); await poke(a + 60, b + 40); await T.wait(60);
+  const one = M(); ok(Math.abs(one[4] - FLOOR[4] - 60) < 3 && Math.abs(one[5] - FLOOR[5] - 40) < 3 && Math.abs(one[0] - 2) < 0.01 && /(Tap|Click) a second corner/.test(prompt()), `one pair moves it (${one})`); await press(on('Undo')); ok(prompt() === `Now ${TAP.toLowerCase()} the same corner on your drawing` && Math.abs(M()[4] - FLOOR[4]) < 1, 'Undo takes back one step'); await press(on('Cancel')); ok(JSON.stringify(place()) === was && !prompt() && $('over-glass').hidden && words() === 'Lined up by itself', 'Cancel leaves it as it was');
   // Laid wrong on purpose, half as large and somewhere else: two pairs set size and place.
   Object.assign(app.doc.over.layers[0].pages[1], { s: 1, dx: 300, dy: 200, sure: 0 }); ov.pics.moved(layer()); ov.setMode(null); await T.wait(80); ok(kind() === 'bad' && words() === 'Could not line this up' && on('Line up').classList.contains('primary'), `${words()}, and the way out is the button that stands out`); await shot(`${tag}-not`);
   await press(on('Line up')); await press(row('Match points')); const from = (x, y) => { const m = ov.matrixOf(layer()), [X, Y] = at(x, y), ox = (X + 150) / 2, oy = (Y - 10) / 2; return [m[0] * ox + m[4], m[3] * oy + m[5]]; };

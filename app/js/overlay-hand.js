@@ -24,14 +24,16 @@ export function createHand(app, pics, { placeOf, placeAt, begin, end, sizes, gue
   let hand = null, drag = null, pinch = null;
   let seen = null;               // the pointer as it is over the drawing, to go over it again when something else changes what it means
 
+  /** With the mouse one clicks. */
+  const how = t => (app.look.pc ? t.replace('Tap ', 'Click ').replace(/\btap /, 'click ').replace('tapped', 'clicked') : t);
   const step = () => (!hand || hand.mode !== 'points' ? null : hand.half ? (hand.pairs.length === 1 ? 'to2' : 'to') : hand.pairs.length === 1 ? 'from2' : 'from');
   /** The next step in words, and what there is to know beside it. */
   function words() {
     const s = step(), { met, miss, said, run, slow } = hand;
     if (run && (hand.leaving || (slow && hand.pairs.length !== 1))) return [LOOKING, ''];
-    if (s === 'from2' && met) return [MET, 'Press Done, or tap a second corner to be sure.'];
+    if (s === 'from2' && met) return [MET, how('Press Done, or tap a second corner to be sure.')];
     if (s === 'from' && hand.poor) return [POOR, ''];
-    if (s) return [SAY[s], [miss, s === 'from2' && met === false ? 'The lines do not meet yet.' : run && slow ? LOOKING : ''].filter(Boolean).join(' ')];
+    if (s) return [how(SAY[s]), [miss, s === 'from2' && met === false ? 'The lines do not meet yet.' : run && slow ? LOOKING : ''].filter(Boolean).join(' ')];
     if (hand.matched) return [MET, 'Press Done, or drag it for a touch more.'];
     return ['Drag to move the overlay', said || (app.look.pc ? 'It clicks in when the lines meet. Arrow keys nudge it, the wheel zooms.' : 'It clicks in when the lines meet. Two fingers move the page.')];
   }
@@ -117,7 +119,7 @@ export function createHand(app, pics, { placeOf, placeAt, begin, end, sizes, gue
   function leave() { if (seen) { seen = null; app.snap.clear(); } }
 
   /** A point that has caught nothing says so: it is no better than the hand. */
-  const missed = () => ({ off: 'Snaps are off. The point is just where you tapped.', reading: 'The lines are still being read.', none: 'No lines to catch here. The point is just where you tapped.', failed: 'No lines to catch here. The point is just where you tapped.' }[app.snap.state] || 'Nothing was caught. The point is just where you tapped.');
+  const missed = () => how({ off: 'Snaps are off. The point is just where you tapped.', reading: 'The lines are still being read.', none: 'No lines to catch here. The point is just where you tapped.', failed: 'No lines to catch here. The point is just where you tapped.' }[app.snap.state] || 'Nothing was caught. The point is just where you tapped.');
   /** The lines are there now: a point that was set down before that goes onto them. */
   function late(p, over, m = hand.m) {
     const q = p.late && app.snap.nearTo(over ? apply(m, p) : p, p.late, over);

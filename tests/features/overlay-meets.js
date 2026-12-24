@@ -2,7 +2,7 @@
 // on a tab that is closed while its file lacks the last markups, beside a run whose points are taken back. Every drawing and name in here is invented.
 //   node tests/drive.mjs tests/features/overlay-meets.js [--size 1680x950 | --ipad | --phone] [--dark] --timeout 280
 const store = await import('/js/store.js'), P = await import('/tests/overlay-plans.js'), { loadDoc } = await import('/js/pdf-export.js'), pdfjs = await import('/vendor/pdfjs/pdf.min.mjs');
-const $ = id => document.getElementById(id), L = app.PDFLib, ov = app.overlay, D = app.darkSheet, { pc, phone } = app.look, night = matchMedia('(prefers-color-scheme: dark)').matches, tag = `overlay-meets-${app.look.name}${night ? '-dark' : ''}`;
+const $ = id => document.getElementById(id), L = app.PDFLib, ov = app.overlay, D = app.darkSheet, { pc, phone } = app.look, TAP = app.look.pc ? 'Click' : 'Tap', night = matchMedia('(prefers-color-scheme: dark)').matches, tag = `overlay-meets-${app.look.name}${night ? '-dark' : ''}`;
 const until = async (f, ms = 15000) => { for (let t = 0; t < ms; t += 40) { if (await f()) return true; await T.wait(40); } return false; };
 const bar = $('overbar'), on = k => bar.querySelector(`[data-key="${k}"]`), row = t => [...document.querySelectorAll('#pop button, #sheet button')].find(b => b.textContent.trim().startsWith(t) && b.getClientRects().length);
 const said = () => bar.querySelector('.over-said'), words = () => (said() || {}).textContent || '', kind = () => (said() || { className: '' }).className.replace('over-said', '').trim(), prompt = () => (bar.querySelector('.over-say b') || {}).textContent || '';
@@ -72,10 +72,17 @@ await part('a newer copy under an overlay that was matched by hand', async () =>
   await app.openBytes(NAME, await saved(again), { modified: Date.now() + 60000 }); await ready(); await settled(); ok(layer() && same() && words() === 'Matched by hand' && kind() === 'good', `the same sheet, written anew by another program: ${words()}`);
   const NEW = async () => { await app.openBytes(NAME, await saved(d => { d.getPage(0).drawLine({ start: { x: 400, y: 400 }, end: { x: 900, y: 700 }, thickness: 3 }); }), { modified: Date.now() + 120000 }); await ready(); await settled(); };
   await NEW(); ok(same() && kind() === 'warn' && /^This sheet has changed/.test(words()), `the sheet has changed: ${words()}`); await shot(`${tag}-newer`);
-  // Looked at and left as it lies: that the lines meet was said of the sheet before.
+  // That the lines meet was said of the sheet before: neither the hand that takes it nor one that leaves it as it lies says so again.
+  await press(on('Line up')); await press(row('Match points')); ok(prompt() === `${TAP} a corner on the overlay` && !ov.hand.now.met, `taken in hand on the changed sheet: ${prompt()}`); await press(on('Cancel')); await until(() => !ov.hand.now); ok(same() && /^This sheet has changed/.test(words()), 'Cancel leaves it as it was');
   await press(on('Line up')); await press(row('Drag it')); await press(on('Done')); await until(() => !ov.hand.now); ok(same() && words() === 'Placed by hand' && kind() === '', `Done as it lies: ${words()}`);
-  await press(on('Line up')); await press(row('Match points')); ok(prompt() === 'Tap a corner on the overlay' && !ov.hand.now.met, 'to match it again it begins with the first corner'); await press(on('Cancel'));
-  put(ROUGH); await match('askew'); await ov.hand.done(); ok(words() === 'Matched by hand' && OUT('askew') < 0.5, `matched again: ${words()}`);
+  await press(on('Line up')); await press(row('Match points')); ok(prompt() === `${TAP} a corner on the overlay` && !ov.hand.now.met, 'to match it again it begins with the first corner'); await press(on('Cancel'));
+  // What is sent out says where the lines do not meet, as the bar does.
+  const { deliver } = app.ui; let note = ''; app.ui.deliver = (bytes, name, type, text) => { note = text; }; const send = async () => { note = ''; await press(on('Overlay options')); await press(row('Export with the overlay')); await until(() => note); return note; };
+  try {
+    put(ROUGH); await ov.hand.start(layer(), 'move'); if (pc) { await hand.key('ArrowRight'); } else T.drag(...C1, C1[0] + 9, C1[1] + 7); await rested(); await ov.hand.done(); await settled(); ok(/The lines do not meet\.$/.test(words()) && /is not lined up\.$/.test(await send()), `beside its place: ${words()} The file: ${note}`);
+    put(ROUGH); await match('askew'); await ov.hand.done(); ok(words() === 'Matched by hand' && OUT('askew') < 0.5, `matched again: ${words()}`);
+    ok(!/not lined up/.test(await send()), `and then: ${note}`);
+  } finally { app.ui.deliver = deliver; }
 });
 await part('the PDF of the overlay is chosen again', async () => {
   await lay(main, await OVER('askew')); await match('askew'); await ov.hand.done(); await app.saveNow(); const m = M().slice(), key = layer().key, id = app.doc.id;

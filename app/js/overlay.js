@@ -495,7 +495,7 @@ export function initOverlay(app) {
   function lineUpPop(l, a) {
     const row = (t, text, f) => h('button', { class: 'choice', onclick: () => { app.ui.closePop(); f(); } }, h('b', {}, t), h('span', {}, text));
     app.ui.openPop(a, h('div', { class: 'over-pop' },
-      row('Match points', 'Tap a corner on each. One pair moves it, two set size and turn as well.', () => hand.start(l, 'points')),
+      row('Match points', `${app.look.pc ? 'Click' : 'Tap'} a corner on each. One pair moves it, two set size and turn as well.`, () => hand.start(l, 'points')),
       row('Drag it', `Slide it over with ${app.look.pc ? 'the mouse' : 'a finger'}.`, () => hand.start(l, 'move')),
       l.fitting ? row('Stop', 'Leave it where it lies now.', () => stopFit(l)) : row('Line up by itself again', 'By the words and lines both sheets have.', () => fitOn(l, placeOf(l).page))));
   }

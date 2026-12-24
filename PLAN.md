@@ -210,7 +210,11 @@ iPad app/
       snap.js, snap-lines.js    catching the lines of the drawing
       windows.js        a drawing is open in one window of the browser at a time
       desktop.js        the app's side of the Windows program
-      overlay.js        a stand-in until 0.7.1
+      overlay.js        other PDFs over the drawing: the bar, what is kept, export
+      overlay-fit.js, overlay-meet.js, overlay-hand.js   lined up by itself; whether the lines meet; by hand
+      overlay-draw.js, overlay-pdf.js   its pictures; its page in an exported PDF, and reading that back
+      overlay-keep.js   a newer copy, a backup, what may be cleared away
+      dark.js           the dark drawing
       viewer.js         page rendering, zoom, pan
       tools.js          what each tool does with a drag or tap
       editor.js         typing into a text box
@@ -309,7 +313,7 @@ Every markup carries its own drawn appearance, so it looks the same in iOS Files
 
 ### Where it stands (24 Dec 2026)
 
-Version 0.7.0 has the interface of `docs/design-0.7`: menus, properties bar, panels beside the drawing, tabs, the markups table, snaps on the lines of the drawing, light or dark, and a Windows program with a setup (`desktop/`). Two parts of that design are not in it and follow as 0.7.1: laying another PDF over the drawing, and the dark drawing. Until then `app/js/overlay.js` is a stand-in, and no button or menu offers either.
+Version 0.7.0 has the interface of `docs/design-0.7`: menus, properties bar, panels beside the drawing, tabs, the markups table, snaps on the lines of the drawing, light or dark, and a Windows program with a setup (`desktop/`). Version 0.7.1 adds the two parts of that design it was without: laying other PDFs over the drawing, and the dark drawing.
 
 Stages 0 to 8, the toolkit (10, 11) and version 3 (section 4) are done. The app is live at <https://abbasalawie-art.github.io/redline/>. Nothing has run on a real iPad yet.
 
