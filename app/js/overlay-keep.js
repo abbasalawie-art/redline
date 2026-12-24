@@ -15,8 +15,22 @@ const PICTURE = 16e6;             // pixels: a larger picture is compared as it 
 const PATIENCE = 10000;           // ms for finding sheets that are not where they were
 const SAMPLE = 400;               // so many of its strokes stand for a sheet when it is compared with many others
 
-/** Two sums of what goes through, one after the other. */
-const sum = () => { let x = 0x811c9dc5, y = 7, n = 0; const one = c => { x = Math.imul(x ^ c, 16777619); y = (Math.imul(y, 31) + c) | 0; n++; }; return { one, all: b => { for (let i = 0; i < b.length; i++) one(b[i]); }, text: t => { for (let i = 0; i < t.length; i++) one(t.charCodeAt(i)); }, get value() { return `${n}.${x >>> 0}.${y >>> 0}`; }, get number() { return (x >>> 0) * 2097152 + ((y >>> 0) & 2097151); } }; };
+/** Two sums of what goes through, one after the other: four bytes at a time, as pictures are large. */
+function sum() {
+  let x = 0x811c9dc5, y = 7, n = 0;
+  return {
+    all(b) {
+      const words = b.length >> 2, w = new Uint32Array(b.byteOffset % 4 ? b.slice(0, words * 4).buffer : b.buffer, b.byteOffset % 4 ? 0 : b.byteOffset, words);
+      let p = x, q = y;
+      for (let i = 0; i < words; i++) { const v = w[i]; p = Math.imul(p ^ v, 16777619); p ^= p >>> 15; q = (Math.imul(q, 31) + v) | 0; }
+      for (let i = words * 4; i < b.length; i++) { p = Math.imul(p ^ b[i], 16777619); q = (Math.imul(q, 31) + b[i]) | 0; }
+      x = p; y = q; n += b.length;
+    },
+    text(t) { for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); x = Math.imul(x ^ c, 16777619); y = (Math.imul(y, 31) + c) | 0; } n += t.length; },
+    get value() { return `${n}.${x >>> 0}.${y >>> 0}`; },
+    get number() { return (x >>> 0) * 2097152 + ((y >>> 0) & 2097151); },
+  };
+}
 const unpacked = (L, s) => (s instanceof L.PDFRawStream ? L.decodePDFRawStream(s).decode() : s && s.getUnencodedContents ? s.getUnencodedContents() : new Uint8Array(0));
 /** The content of a page or a form in one piece. */
 function contentOf(L, ctx, c) {
@@ -27,24 +41,26 @@ function contentOf(L, ctx, c) {
 }
 /** Into a sum: a run of spaces as one, without the q and Q round the whole. Gives the names of the pictures and forms it draws. */
 function take(s, b) {
-  const names = new Set();
-  let i = 0, n = b.length, gap = false;
+  const names = new Set(), out = new Uint8Array(b.length);
+  let i = 0, n = b.length, gap = false, k = 0;
   for (;;) { while (i < n && SPACE[b[i]]) i++; if (b[i] !== 113 || (i + 1 < n && !SPACE[b[i + 1]])) break; i++; }
   for (;;) { while (n > i && SPACE[b[n - 1]]) n--; if (n <= i || b[n - 1] !== 81 || (n - 1 > i && !SPACE[b[n - 2]])) break; n--; }
   for (; i < n; i++) {
     const c = b[i];
     if (SPACE[c]) { gap = true; continue; }
-    if (gap) { s.one(32); gap = false; }
-    s.one(c);
+    if (gap) { out[k++] = 32; gap = false; }
+    out[k++] = c;
     if (c !== 111 || b[i - 1] !== 68 || !SPACE[b[i - 2]] || (i + 1 < n && !SPACE[b[i + 1]])) continue;          // "/Name Do"
     let to = i - 2; while (to > 0 && SPACE[b[to]]) to--;
     let from = to; while (from > 0 && b[from] !== 47 && !SPACE[b[from]]) from--;
     if (b[from] === 47) names.add(String.fromCharCode(...b.subarray(from + 1, to + 1)));
   }
+  s.all(out.subarray(0, k));
   return names;
 }
-/** What the pages of a PDF draw, each as a short sum. */
-function reader(L, pdf) {
+/** What the pages of a PDF draw, each as a short sum. `packed`: its streams as they are packed, which is quick even
+ * for hundreds of megabytes of lines; but another program may pack them anew. */
+function reader(L, pdf, packed = false) {
   const N = L.PDFName.of, ctx = pdf.context, pages = pdf.getPages(), had = new Map(), forms = new Map();
   const called = (res, name) => { const list = res && res.lookup(N('XObject')); return list instanceof L.PDFDict ? list.lookup(L.PDFName.of(name.replace(/#([0-9a-f]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))))) : null; };
   const drawn = (b, res, deep) => { const s = sum(); for (const name of take(s, b)) { const o = called(res, name); s.text(o && o.dict && deep < 12 ? `${name} ${of(o, res, deep)}` : name); } return s.value; };
@@ -63,11 +79,21 @@ function reader(L, pdf) {
     return value;
   }
   const content = i => contentOf(L, ctx, pages[i].node.Contents());
+  /** A page or a form and all that its resources have to draw with. */
+  const asPacked = (s, c, res, deep) => {
+    for (const x of c instanceof L.PDFArray ? c.asArray().map(r => ctx.lookup(r)) : [c]) s.all(x instanceof L.PDFRawStream ? x.contents : unpacked(L, x));
+    const list = res && res.lookup(N('XObject'));
+    if (list instanceof L.PDFDict) for (const [k, r] of list.entries().sort(([p], [q]) => (String(p) < String(q) ? -1 : 1))) {
+      const o = ctx.lookup(r); if (!(o instanceof L.PDFRawStream)) continue;
+      if (!forms.has(o)) { forms.set(o, 'itself'); const t = sum(), own = o.dict.lookup(N('Resources')); t.text(['Matrix', 'BBox', 'Width', 'Height'].map(n => String(o.dict.lookup(N(n)))).join()); if (deep < 12) asPacked(t, o, own instanceof L.PDFDict ? own : null, deep + 1); forms.set(o, t.value); }
+      s.text(`${k} ${forms.get(o)}`);
+    }
+  };
   /** Its strokes and words in their order, each as a number. */
   const strokes = i => { const all = []; try { const b = content(i); rewrite(b, (op, args, from, to) => { if (op !== 'q' && op !== 'Q') { const s = sum(); s.all(b.subarray(from, to)); all.push(s.number); } return null; }); } catch { /* it cannot be read */ } return all; };
   return {
     n: pages.length,
-    sum(i) { if (!had.has(i)) { let v; try { v = drawn(content(i), pages[i].node.Resources(), 0); } catch { v = null; } had.set(i, v); } return had.get(i); },
+    sum(i) { if (!had.has(i)) { let v; try { if (packed) { const s = sum(); asPacked(s, pages[i].node.Contents(), pages[i].node.Resources(), 0); v = s.value; } else v = drawn(content(i), pages[i].node.Resources(), 0); } catch { v = null; } had.set(i, v); } return had.get(i); },
     /** Its strokes and words, each as a number: those with the smallest numbers, which are the same ones on two sheets that have them. */
     pieces(i) { return [...new Set(strokes(i))].sort((x, y) => x - y).slice(0, SAMPLE); },
     strokes,
@@ -86,7 +112,8 @@ const equal = (a, b, slack = 0.01) => a.every((v, i) => Math.abs(v - b[i]) <= sl
  * sheet as it was shown to how it is shown now, if it was turned or cropped. `hints`: sheet → where somebody has said it is.
  */
 export async function matchSheets(L, was, now, want, { hints = null, pause = async () => {} } = {}) {
-  const a = reader(L, was), b = reader(L, now), out = new Map(), until = Date.now() + PATIENCE, same = (i, j) => a.sum(i) !== null && a.sum(i) === b.sum(j);
+  const a = reader(L, was, true), b = reader(L, now, true), a2 = reader(L, was), b2 = reader(L, now), out = new Map(), until = Date.now() + PATIENCE;
+  const equalIn = (x, y, i, j) => x.sum(i) !== null && x.sum(i) === y.sum(j), same = (i, j) => equalIn(a, b, i, j) || equalIn(a2, b2, i, j);
   const put = (i, to, is) => {
     if (to < 0) return out.set(i, { to: -1, same: false, move: null });
     const p = a.shape(i), q = b.shape(to), moved = !equal(p.view, q.view);
@@ -100,26 +127,32 @@ export async function matchSheets(L, was, now, want, { hints = null, pause = asy
 
   // Some are not where they were. Every sheet that is the same shows where it has gone, and what has changed stands between two of those. Sheets that are the
   // same to the letter keep their order; with one of them more or less nobody can say which is which.
-  const pair = new Map(), taken = new Set([...out.values()].map(m => m.to)), olds1 = new Map(), news1 = new Map(), twins = new Set();
+  const pair = new Map(), taken = new Set([...out.values()].map(m => m.to)), twins = new Set();
   for (const [i, m] of out) if (m.to >= 0) pair.set(i, m.to);
-  for (const [r, to, skip] of [[a, olds1, pair], [b, news1, taken]]) for (let i = 0; i < r.n && Date.now() < until; i++) if (!skip.has(i)) { await pause(); const v = r.sum(i); if (v !== null) to.set(v, [...(to.get(v) || []), i]); }
-  for (const [v, list] of olds1) { const there = news1.get(v) || []; list.forEach((i, k) => { if (k < there.length) { pair.set(i, there[k]); taken.add(there[k]); if (list.length > 1 && list.length !== there.length) twins.add(i); } }); }
+  const bySum = async (x, y) => {
+    const olds = new Map(), news = new Map();
+    for (const [r, to, skip] of [[x, olds, pair], [y, news, taken]]) for (let i = 0; i < r.n && Date.now() < until; i++) if (!skip.has(i)) { await pause(); const v = r.sum(i); if (v !== null) to.set(v, [...(to.get(v) || []), i]); }
+    for (const [v, list] of olds) { const there = news.get(v) || []; list.forEach((i, k) => { if (k < there.length) { pair.set(i, there[k]); taken.add(there[k]); if (list.length > 1 && list.length !== there.length) twins.add(i); } }); }
+  };
+  await bySum(a, b);
+  if (rest.some(i => !out.has(i) && !pair.has(i))) await bySum(a2, b2);
   for (const i of rest) if (pair.has(i)) put(i, pair.get(i), !twins.has(i));
-  const lost = () => rest.filter(i => !out.has(i));
+  const lost = () => rest.filter(i => !out.has(i)), near = new Map(), known = i => pair.get(i) ?? near.get(i);
+  /** The known sheets on both sides of one: how many stand between them, now and before. */
+  const between = i => { let p = i - 1, n = i + 1; while (p >= 0 && known(p) === undefined) p--; while (n < a.n && known(n) === undefined) n++; const from = p < 0 ? -1 : known(p), to = n < a.n ? known(n) : b.n; return { was: n - p, now: to - from, to, at: from + (i - p) }; };
+  // One alone between two known ones, before and now: it has changed.
+  for (const i of lost()) { const g = between(i); if (g.was === 2 && g.now === 2 && !taken.has(g.at)) { put(i, g.at, false); near.set(i, g.at); taken.add(g.at); } }
   if (!lost().length) return out;
-  // What is left has changed, or gone. First the pairs that have most of their strokes in common, the closest ones before the others.
+  // What is left has changed as well, or gone. First the pairs that have most of their strokes in common, the closest ones before the others.
   const olds = [], news = [], like = [];
-  for (let i = 0; i < a.n && Date.now() < until; i++) if (!pair.has(i)) { await pause(); olds.push([i, a.pieces(i)]); }
+  for (let i = 0; i < a.n && Date.now() < until; i++) if (known(i) === undefined) { await pause(); olds.push([i, a.pieces(i)]); }
   for (let j = 0; j < b.n && Date.now() < until; j++) if (!taken.has(j)) { await pause(); news.push([j, b.pieces(j)]); }
   for (const [i, x] of olds) for (const [j, y] of news) { const n = alike(x, y); if (n >= 0.4) like.push([n, i, j]); }
-  const near = new Map();
   for (const [, i, j] of like.sort((x, y) => y[0] - x[0])) if (!near.has(i) && !taken.has(j)) { near.set(i, j); taken.add(j); if (rest.includes(i)) put(i, j, false); }
   // Then by the place in the row, where as many stand between two known ones now as did before.
-  const known = i => pair.get(i) ?? near.get(i);
   for (const i of lost()) {
-    let p = i - 1, n = i + 1; while (p >= 0 && known(p) === undefined) p--; while (n < a.n && known(n) === undefined) n++;
-    const from = p < 0 ? -1 : known(p), to = n < a.n ? known(n) : b.n, j = from + (i - p);
-    if (to - from === n - p && !taken.has(j)) { put(i, j, false); taken.add(j); } else put(i, -1, false);
+    const { was, now, to, at } = between(i);
+    if ((was === now || (Date.now() >= until && at < to)) && !taken.has(at)) { put(i, at, false); taken.add(at); } else put(i, -1, false);
   }
   return out;
 }

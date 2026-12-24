@@ -263,18 +263,18 @@ While the plate or the magnifier shows, the draft (or the markup whose end is dr
 
 Holding the finger still 0.25 s, or starting a drag with a snapping tool, opens it: round, 148 across, 2.6 times, 46 above the finger; beside it near the top of the screen; always 12 px inside the edge. At its lower edge the plate: name of the snap on green, then the reading. While it is open the plate on the line is away. Lift to place. A tap without holding places at once, snapped. Pencil: no magnifier; the tag and the plate as on the PC.
 
-### 5.4 Overlay (`overlay.js`, `overlay-fit.js`, `overlay-pdf.js` from the trial)
+### 5.4 Overlay (`overlay.js`, `overlay-keep.js`, `overlay-fit.js`, `overlay-pdf.js`)
 
 **Starting**: Overlay in the strip, or Document > Overlay another PDF. A list: open tabs first, then "On this device", then "Choose a PDF…". It lines itself up, and the bar comes. Up to four.
 
 **The bar** (`#overbar`): PC 44, iPad 60, phone two rows of 48 (in place of the options row while Select is in hand). Left to right:
 
-1. eye (show, hide); colour, 26 square (a click changes it); name over what happened, with a dot: green "Lined up by itself", amber "Lined up by 14 words only. Check it.", red "Could not line this up", grey "Placed by hand", grey "Not on this sheet"
+1. eye (show, hide); colour, 26 square (a click changes it); name over what happened, with a dot: green "Lined up by itself", amber "Lined up by 14 words only. Check it.", red "Could not line this up", grey "Placed by hand", grey "Not on this sheet"; amber "This sheet has changed. Line it up again." (on a phone the first sentence, the button beside it says the rest); grey "Not lined up yet", grey "The sheet it was on has gone"
 2. Overlay mode: Fade, a slider in the overlay's colour, 0 to 100, first 80. What changed mode: the key, "Only in this drawing" blue, "Only in the overlay" orange
 3. segment **Overlay | What changed**
 4. Line up: Match points, Drag it, Line up by itself again. By hand, the bar shows the prompt with Undo, Cancel, Done, as in the trial
 5. "…": Its own colours or one colour; On top or under; How strong this drawing is; Another page; Add another PDF; Move up; Export with the overlay
-6. x takes it off, with "Undo" in the toast
+6. x takes it off, with "Undo" in the toast. Undo and Redo do the same as long as the drawing is open
 
 Two or more: chips with colour and short name come before the name, the current one tinted; everything after them belongs to the current one.
 
@@ -282,7 +282,13 @@ Two or more: chips with colour and short name come before the name, the current 
 
 **Compare**: The line "Compare with another revision" stays in `#btn-more` with its title and starts the overlay in What changed mode. In the PC menu Document the same entry is called "What changed". `app.compare` and `#comparebar` stay in the code for `carry.js` and the tests (`layers`, `carry`, `on-top`, `report-more`); only the way in is new.
 
-**Export**: a normal export leaves the overlay out and says so in the Export box ("The overlay is not in the file"), with a further choice there, "With the overlay".
+**Undo**: laying one on, taking one off and a new place (by hand, by itself again, another page) are steps, in one row with the markups. Fade, colour, order, hidden, on top or under and the strength of this drawing are not: they are how it is looked at, and one that comes back has them as they were. None of it makes the drawing "changed". The PDF of one that was taken off stays until the drawing is closed.
+
+**When the drawing gets other pages** (`overlay-keep.js`): a newer copy is opened, "Open the file" beside a copy with unsaved work, markups are brought to a new revision, a backup comes in. What each sheet draws is compared. The same: the overlay stays where it was, also on a sheet that was moved, turned or cropped. Changed: it stays in its place with the words above, and the toast says "Page 2 has changed: line up the overlay there again." with Show. Gone: it stays in the list. A backup and the drawing here keep the overlays of both, and of one that both have the newer. The PDF of an overlay is only cleared away when no drawing on the device, no open window and no step of Undo needs it.
+
+**Left half-way**: another tab or sheet while a PDF is opened, a page is chosen or it is being lined up: it goes on by itself on that sheet of that drawing when it is in view again. After the browser has ended the app in the middle of it, only on Show.
+
+**Export**: a normal export leaves the overlay out and says so in the Export box ("The overlay is not in the file"), with a further choice there, "With the overlay": behind each sheet that has one a page more, the overlay in a layer of its own. Opened in Redline again those pages are off and the overlay is an overlay, from its own PDF where the device has it, else from what is in the file; what somebody has written on such a page goes to the sheet. Save puts the overlay back into a file that came with it, and into no other.
 
 ### 5.5 What lies on the drawing
 

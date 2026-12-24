@@ -395,10 +395,11 @@ export function initOverlay(app) {
   }
 
   // ---- the bar --------------------------------------------------------------------------------------
+  // On a phone the button beside it says the second half.
   const CHECK = { sheet: 'This sheet has changed. Line it up again.', over: 'The sheet laid over it has changed. Line it up again.', maybe: 'This sheet may have changed. Check its place.' };
   const verdict = l => {
     const at = placeOf(l);
-    return l.busy ? ['', l.busy] : !l.lost && pending(l) ? ['', 'Not lined up yet'] : l.lost === 'gone' ? ['bad', 'Its PDF is no longer on this device'] : l.lost === 'page' ? ['bad', 'That page is no longer in its PDF'] : l.lost ? ['bad', 'Its PDF would not open'] : !at ? ['', l.left ? 'The sheet it was on has gone' : 'Not on this sheet'] : at.check ? ['warn', CHECK[at.check] || CHECK.maybe] : at.by === 'hand' ? ['', 'Placed by hand']
+    return l.busy ? ['', l.busy] : !l.lost && pending(l) ? ['', 'Not lined up yet'] : l.lost === 'gone' ? ['bad', 'Its PDF is no longer on this device'] : l.lost === 'page' ? ['bad', 'That page is no longer in its PDF'] : l.lost ? ['bad', 'Its PDF would not open'] : !at ? ['', l.left ? 'The sheet it was on has gone' : 'Not on this sheet'] : at.check ? ['warn', (CHECK[at.check] || CHECK.maybe).split(app.look.phone ? /\. .*$/ : null)[0]] : at.by === 'hand' ? ['', 'Placed by hand']
       : at.sure === 2 ? ['good', 'Lined up by itself'] : at.sure === 1 ? ['warn', `${app.look.phone ? 'By' : 'Lined up by'} ${at.votes} words only. Check it.`] : ['bad', 'Could not line this up'];
   };
   const btn = (name, label, onclick, extra = {}) => h('button', { class: 'tb', 'data-key': label, title: label, 'aria-label': label, html: `${icon(name)}<span class="lbl">${label}</span>`, onclick, ...extra });
