@@ -4,12 +4,22 @@ import { measureOf, MEASURE_TYPES, TEXT_TYPES, PIN_STATUS, statusOf, photosOf, p
 import { docx, xlsx, DOCX_MIME, XLSX_MIME } from './office.js';
 import { TOOL_NAME } from './tooldefs.js';
 import { canvasBytes } from './assets.js';
+import { isoOf } from './foreign.js';
 
 const firstLine = s => String(s || '').split('\n')[0];
 const oneLine = s => String(s || '').slice(0, 600).replace(/\s+/g, ' ').trim();
 const restOf = s => String(s || '').split('\n').slice(1).join('\n').trim();
 const day = ts => new Date(ts).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 const STATUS_ORDER = ['open', 'rejected', 'fixed'];        // what still needs doing comes first
+
+/** What a colour is called: those of Revu are not the twelve that Redline draws in. '' for what is no colour. */
+function colourName(hex) {
+  if (!/^#[0-9a-f]{6}$/i.test(hex || '')) return '';
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255), most = Math.max(r, g, b), least = Math.min(r, g, b), d = most - least, light = (most + least) / 2;
+  if (d < 0.12) return light < 0.2 ? 'Black' : light > 0.93 ? 'White' : 'Grey';
+  const hue = 60 * (most === r ? ((g - b) / d + 6) % 6 : most === g ? (b - r) / d + 2 : (r - g) / d + 4);
+  return hue < 15 || hue >= 345 ? 'Red' : hue < 42 ? (light < 0.36 ? 'Brown' : 'Orange') : hue < 70 ? 'Yellow' : hue < 165 ? 'Green' : hue < 197 ? 'Teal' : hue < 252 ? 'Blue' : hue < 315 ? 'Purple' : 'Pink';
+}
 
 function dataUrlBytes(url) {
   const bin = atob(url.split(',')[1]);
@@ -30,6 +40,55 @@ export function initReport(app) {
   /** What to call a markup: its own subject if it was given one, else the tool that makes it. */
   const kindOf = m => m.subj || (m.type === 'arrow' && m.head === 'none' ? 'Line' : m.type === 'stamp' ? m.name || 'Symbol' : TOOL_NAME[m.type] || m.type);
   const wordsOf = m => (m.type === 'pin' ? m.note : m.text) || m.says || '';
+
+  // ---- what the table (table.js) and the list in Excel say of a markup besides that ----
+  const subjectOf = m => (m.type === 'pin' ? `${kindOf(m)} ${m.n}` : kindOf(m));
+  /** Its words in one line: what is counted, the note of a pin and how many photos it has, the size of what is drawn to scale. */
+  function commentOf(m) {
+    const words = oneLine(wordsOf(m)), photos = m.type === 'pin' ? photosOf(m).length : 0;
+    if (m.type === 'count') return words || oneLine(m.label);
+    if (m.type === 'sketch') return words || measureOf(m).label;
+    return [words, photos ? `${photos} photo${photos === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ');
+  }
+  /** What it measures as a number: { value, unit, kind }, lengths before areas before counts. Null if it measures nothing, or its scale is not known. */
+  function amountOf(m) {
+    if (m.type === 'count') return { value: m.pts.length, unit: '', kind: 2 };
+    if (!MEASURE_TYPES.has(m.type)) return null;
+    const q = measureOf(m), area = m.type === 'area' || m.type === 'sketch', value = area ? q.area : q.length;
+    return Number.isFinite(value) ? { value, unit: area ? 'm²' : 'm', kind: area ? 1 : 0 } : null;
+  }
+  function amountText(m) {
+    if (m.type === 'count') return String(m.pts.length);
+    return MEASURE_TYPES.has(m.type) ? measureRow(m)[m.type === 'sketch' ? 2 : 1] : '';
+  }
+  /** When it was made, or null: markups of version 0.6 do not say. */
+  const madeAt = m => { const iso = isoOf(m.made); return iso ? new Date(iso) : null; };
+  function colourOf(m) {
+    const hex = (m.type === 'text' && m.textColor) || app.sharedValue(m, 'color'), name = colourName(hex);
+    return { hex: name ? hex : '', name };
+  }
+  const layerNames = new WeakMap();       // PDF → { done, names }: a markup of Revu knows its layer only by a number
+  function readLayers() {
+    const pdf = app.doc && app.doc.pdf;
+    if (!pdf) return Promise.resolve();
+    let got = layerNames.get(pdf);
+    if (!got) {
+      got = { names: null };
+      layerNames.set(pdf, got);
+      got.done = Promise.resolve(app.layers.renderOptions(pdf).optionalContentConfigPromise || pdf.getOptionalContentConfig())
+        .then(oc => { got.names = new Map([...oc].map(([id, g]) => [id, typeof g.name === 'string' ? g.name : ''])); })
+        .catch(e => { got.names = new Map(); console.warn('layers of markups not read', e && e.message); })
+        .then(() => { if (app.doc && app.doc.pdf === pdf) app.ui.refresh(); });
+    }
+    return got.done;
+  }
+  /** The layer Revu put it on, once that is read. */
+  function layerOf(m) {
+    if (!m.oc || !app.doc) return '';
+    readLayers();
+    const got = layerNames.get(app.doc.pdf);
+    return (got && got.names && got.names.get(m.oc)) || '';
+  }
 
   /**
    * A markup that was given a status. Somebody looked at it and decided: that belongs in the report, whether or not the markup
@@ -191,18 +250,20 @@ export function initReport(app) {
     finally { canvas.width = canvas.height = 0; }          // a report can have a hundred of them
   }
 
-  async function build(kind) {
+  /** `keep`: only these markups, for the list in Excel; the site report chooses by itself. */
+  async function build(kind, { keep } = {}) {
     app.ui.closeSheet({ soft: true });
     app.ui.busy('Building report…');
     try {
       // The site report is about what was found on site: markups that came with the file, still as they were, stay out of it.
-      const g = gather(kind === 'xlsx' ? undefined : m => !app.revu.isGhost(m)), r = app.prefs.report, job = app.doc.job;
+      const g = gather(kind === 'xlsx' ? keep : m => !app.revu.isGhost(m)), r = app.prefs.report, job = app.doc.job;
       // But how many there are of a thing is how many are on the drawing, as in the list and the legend: once one is in the report, all are counted.
-      g.counts = gather().counts.filter(c => g.counts.some(x => x.kind === c.kind && x.name === c.name));
+      if (!(kind === 'xlsx' && keep)) g.counts = gather().counts.filter(c => g.counts.some(x => x.kind === c.kind && x.name === c.name));
       g.stamps = g.counts.filter(c => c.kind === 'Symbol').flatMap(c => c.of);
       g.judged = kind === 'xlsx' ? [] : app.markups.filter(m => judged(m) && !g.notes.includes(m)).sort((a, b) => a.page - b.page);       // notes have it with their words
       const told = new Set([...g.judged, ...g.counts.flatMap(c => c.of)]), left = kind === 'xlsx' ? 0 : app.markups.filter(m => app.revu.isGhost(m) && !told.has(m)).length;
       const drawing = app.doc.name.replace(/\.pdf$/i, '');
+      if (kind === 'xlsx' && g.all.some(m => m.oc)) await readLayers();
       const when = new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
       await assets.load(g.pins.flatMap(photosOf));
       const snaps = new Map();
@@ -273,8 +334,14 @@ export function initReport(app) {
   }
 
   // ---- Excel --------------------------------------------------------------
+  /** Measured, its unit, the date in a form that sorts, the colour and the layer. */
+  function moreCells(m) {
+    const a = amountOf(m), d = madeAt(m), p = n => String(n).padStart(2, '0');
+    return [a ? Math.round(a.value * 1000) / 1000 : '', a ? a.unit : '', d ? `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}` : '', colourOf(m).name, layerOf(m)];
+  }
   function excel({ g, head }) {
     const pages = [...new Set([...g.stamps, ...g.tallies].map(m => m.page))].sort((a, b) => a - b);
+    const sum = (name, of) => { const all = of.map(amountOf).filter(Boolean); return all.length ? [[name, Math.round(all.reduce((n, a) => n + a.value, 0) * 1000) / 1000]] : []; };
     return xlsx([
       { name: 'Pins', widths: [6, 14, 14, 6, 60, 8], rows: [['No', 'Status', 'Status date', 'Page', 'Note', 'Photos'], ...g.pins.map(m => [m.n, PIN_STATUS[statusOf(m)].label, m.statusAt && statusOf(m) !== 'open' ? day(m.statusAt) : '', pageCell(m.page), m.note || '', photosOf(m).length])] },
       { name: 'Counts', widths: [36, 22, 8, ...pages.map(() => 9)], rows: [['Item', 'How', 'Total', ...pages.map(p => app.sheets.nameOf(p))], ...g.counts.map(c => [c.name, c.kind === 'Counted' ? 'Counted on the drawing' : 'Symbol placed', c.total, ...pages.map(p => c.pages.get(p) || 0)])] },
@@ -286,8 +353,8 @@ export function initReport(app) {
       })] },
       { name: 'Notes', widths: [6, 12, 80], rows: [['Page', 'Markup', 'Note'], ...noteRows(g)] },
       // One line for every markup, so a set marked up in Revu can be sorted and filtered here.
-      { name: 'All markups', widths: [12, 22, 60, 20, 14, 12], rows: [['Page', 'Markup', 'Words', 'Author', 'Status', 'From'], ...g.all.map(m => [pageCell(m.page), kindOf(m), wordsOf(m) || (measureOf(m) || {}).label || '', author(m), m.review ? m.review.state : m.type === 'pin' ? PIN_STATUS[statusOf(m)].label : '', fromFile(m) ? 'The PDF' : 'Redline'])] },
-      { name: 'Details', widths: [16, 60], rows: [['Detail', 'Value'], ...head] },
+      { name: 'All markups', widths: [12, 22, 60, 20, 14, 12, 12, 6, 17, 10, 20], rows: [['Page', 'Markup', 'Words', 'Author', 'Status', 'From', 'Measured', 'Unit', 'Date', 'Colour', 'Layer'], ...g.all.map(m => [pageCell(m.page), kindOf(m), wordsOf(m) || (measureOf(m) || {}).label || '', author(m), m.review ? m.review.state : m.type === 'pin' ? PIN_STATUS[statusOf(m)].label : '', fromFile(m) ? 'The PDF' : 'Redline', ...moreCells(m)])] },
+      { name: 'Details', widths: [16, 60], rows: [['Detail', 'Value'], ...head, ...sum('Lengths, m', g.measures.filter(m => m.type === 'dim' || m.type === 'path')), ...sum('Areas, m²', g.measures.filter(m => m.type === 'area')), ...sum('Counted', g.tallies)] },
     ]);
   }
 
@@ -377,5 +444,5 @@ export function initReport(app) {
     return pdf.save();
   }
 
-  app.report = { open, gather, details, build, kindOf, wordsOf, authorOf: author, measureRow, fromFile };
+  app.report = { open, gather, details, build, kindOf, wordsOf, authorOf: author, measureRow, fromFile, subjectOf, commentOf, amountOf, amountText, madeAt, colourOf, layerOf };
 }

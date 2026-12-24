@@ -1,2 +1,114 @@
-/* The table of markups under the drawing (js/table.js). Its region: 243 high on the PC. */
-#table { background: var(--paper); border-top: 1px solid var(--rule); }
+/* The table of markups under the drawing (js/table.js). On the PC its bar is 36 high, the heads 25, a row 26; on the iPad 48, 44
+   and 44. js/table.js counts with the same figures. */
+#table { position: relative; display: flex; flex-direction: column; background: var(--paper); border-top: 1px solid var(--rule); container: table / inline-size; }
+
+/* ---- its bar ------------------------------------------------------------- */
+.tl-bar { flex: none; display: flex; align-items: center; gap: 4px; min-height: 36px; margin-top: -1px; padding: 0 4px 0 14px; background: var(--bar); white-space: nowrap; }
+.tl-bar b { font-size: var(--title); }
+.tl-n { margin: 0 10px 0 2px; font-size: var(--title); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.tl-b { flex: none; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px; border: 0; border-radius: var(--r); background: transparent; white-space: nowrap; }
+.tl-b[aria-pressed="true"], .tl-b.on { background: var(--lit); color: var(--lit-ink); }
+.tl-b:active { background: var(--rule-2); }
+.tl-b .tl-t { overflow: hidden; text-overflow: ellipsis; }
+.tl-b .ic { display: block; }
+.tl-seg { flex: none; display: flex; gap: 4px; }
+.tl-narrow { display: contents; }
+.tl-find { flex: 0 20 200px; min-width: 110px; display: flex; align-items: center; gap: 8px; height: 28px; margin: 0 6px 0 10px; padding: 0 0 0 10px; border-radius: var(--r); background: var(--paper); color: var(--ink-2); }
+.tl-find input { flex: 1; min-width: 0; height: 100%; padding: 0 6px 0 0; border: 0; background: transparent; color: var(--ink); font-size: var(--field); -webkit-user-select: text; user-select: text; }
+.tl-find input:focus { outline: none; }
+.tl-find:focus-within { outline: 2px solid var(--hand); outline-offset: -1px; }
+.tl-who, .tl-st { flex: 0 1 auto; min-width: 60px; max-width: 190px; }
+.tl-car { color: var(--ink-2); }
+.tl-close { width: 32px; padding: 0; justify-content: center; }
+/* What is measured, added up. Where it has no room in the bar it stands at the foot of the table. */
+.tl-sum { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--ink-2); white-space: nowrap; }
+.tl-sum .num { top: 0; margin-right: 10px; color: var(--ink); font-size: 14px; line-height: 18px; }
+.tl-bar .tl-sum { padding: 0 8px 0 14px; }
+.tl-foot { display: none; flex: none; height: 24px; padding: 0 14px; line-height: 23px; border-top: 1px solid var(--rule); background: var(--bar); text-overflow: ellipsis; }
+#table[data-foot] .tl-foot { display: block; }
+#table[data-foot] .tl-bar .tl-sum { visibility: hidden; }
+
+/* ---- heads and rows ---------------------------------------------------------- */
+.tl-mid { flex: 1; min-height: 0; position: relative; display: flex; }
+.tl-scroll { flex: 1; min-width: 0; overflow: auto; overscroll-behavior: contain; touch-action: pan-x pan-y; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
+.tl-scroll:focus-visible { outline: none; }
+.tl-head, .tl-row { display: grid; grid-template-columns: var(--cols); min-width: var(--wide); }
+.tl-head { position: sticky; top: 0; z-index: 2; height: 25px; background: var(--bar-2); color: var(--ink-2); }
+.tl-h { min-width: 0; }
+.tl-h button { display: flex; align-items: center; gap: 4px; width: 100%; height: 100%; padding: 0 10px; border: 0; background: transparent; color: inherit; text-align: left; }
+.tl-h button:focus-visible { outline-offset: -2px; }
+.tl-h:first-child button, .tl-cell:first-child { padding-left: 14px; }
+.tl-h.right button { justify-content: flex-end; padding-right: 22px; }
+.tl-h.right .tl-dir { order: -1; }
+.tl-h[aria-sort="ascending"], .tl-h[aria-sort="descending"] { color: var(--ink); }
+.tl-h .tl-dir .ic { stroke-width: 2.2; }
+.tl-fill { position: relative; min-width: var(--wide); overflow: hidden; }
+.tl-row { position: absolute; left: 0; right: 0; top: 0; height: 26px; border-bottom: 1px solid var(--rule-2); contain: strict; cursor: default; }
+.tl-cell { min-width: 0; padding: 0 10px; line-height: 25px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-cell.num { top: 1px; font-size: 14px; }
+.tl-cell.right { padding-right: 22px; text-align: right; }
+.tl-cell[data-col="subject"], .tl-status { display: flex; align-items: center; gap: 9px; }
+.tl-cell .tl-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tl-cell[data-col="status"] { padding: 0 4px; }
+.tl-status { gap: 6px; width: 100%; height: 25px; padding: 0 6px; border: 0; border-radius: var(--r); background: transparent; text-align: left; }
+.tl-sign { color: var(--ink-2); }
+.tl-sign:empty { display: none; }
+.tl-sign .ic { stroke-width: 2.2; }
+.tl-col { display: block; width: 14px; height: 14px; margin-top: 5.5px; border-radius: 3px; background: var(--c); box-shadow: inset 0 0 0 1px rgba(20, 32, 28, .28); }
+[data-theme="dark"] .tl-col { box-shadow: inset 0 0 0 1px rgba(237, 243, 240, .3); }
+.tl-row[aria-selected="true"] { background: var(--lit); border-bottom-color: var(--rule); }
+.tl-row[aria-selected="true"] .tl-sign { color: inherit; }
+.tl-scroll:focus-visible .tl-row.at { outline: 2px solid var(--hand); outline-offset: -2px; }
+.tl-none { position: absolute; inset: 0; top: 25px; display: flex; align-items: center; justify-content: center; gap: 12px; color: var(--ink-2); pointer-events: none; }
+.tl-none button { pointer-events: auto; }
+@media (hover: hover) {
+  .tl-b:hover:not([aria-pressed="true"], .on), .tl-status:hover, .tl-row[aria-selected="true"] .tl-status:hover { background: var(--rule-2); }
+  .tl-row:not([aria-selected="true"]):hover { background: var(--bar); }
+  .tl-h button:hover { color: var(--ink); }
+}
+
+/* ---- its upper edge: drag it -------------------------------------------------------- */
+.tl-edge { position: absolute; left: 0; right: 0; top: -4px; z-index: 3; height: 8px; cursor: ns-resize; touch-action: none; }
+.tl-edge::after { content: ""; position: absolute; left: 0; right: 0; top: 2px; height: 3px; }
+.tl-edge:hover::after, .held .tl-edge::after { background: var(--rule); }
+.tl-edge:focus-visible { outline: none; }
+.tl-edge:focus-visible::after { background: var(--hand); }
+
+/* ---- iPad ----------------------------------------------------------------- */
+[data-look="pad"] .tl-bar { min-height: 48px; touch-action: none; }
+[data-look="pad"] .tl-b { height: 44px; min-width: 44px; padding: 0 12px; }
+[data-look="pad"] .tl-act, [data-look="pad"] .tl-close { justify-content: center; }
+[data-look="pad"] .tl-close { width: 44px; padding: 0; }
+/* 44 to the finger, 36 to the eye. */
+[data-look="pad"] .tl-find { height: 44px; border: 4px solid transparent; border-width: 4px 0; background-clip: padding-box; border-radius: 8px; }
+[data-look="pad"] .tl-find input { height: 44px; margin: -4px 0; }
+[data-look="pad"] .tl-find:focus-within { outline-offset: -5px; }
+[data-look="pad"] .tl-car .ic { width: 13px; height: 13px; }
+/* A line to take hold of, as at the edge of a panel on the iPad. */
+[data-look="pad"] .tl-edge { top: 0; height: 6px; pointer-events: none; }
+[data-look="pad"] .tl-edge::after { left: 50%; right: auto; top: 2px; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--rule); }
+[data-look="pad"] .tl-edge:focus-visible::after { background: var(--hand); }
+[data-look="pad"] .tl-head { height: 44px; }
+[data-look="pad"] .tl-row { height: 44px; }
+[data-look="pad"] .tl-cell { line-height: 43px; }
+[data-look="pad"] .tl-cell.num { font-size: 17px; }
+[data-look="pad"] .tl-status { height: 43px; }
+[data-look="pad"] .tl-cell .tl-pic .ic { width: 21px; height: 21px; }
+[data-look="pad"] .tl-none { top: 44px; }
+[data-look="pad"] .tl-foot { height: 32px; line-height: 31px; }
+[data-look="pad"] .tl-col { margin-top: 14.5px; }
+
+/* ---- what goes when it is narrow ------------------------------------------------- */
+.tl-act .tl-pic { flex: none; }
+@container table (max-width: 1009px) { .tl-act .tl-word { display: none; } .tl-act { padding: 0; width: 34px; justify-content: center; } }
+/* Then the filters go into a line of their own. */
+@container table (max-width: 819px) {
+  .tl-bar { flex-wrap: wrap; }
+  .tl-narrow { display: flex; align-items: center; gap: 4px; flex: 1 1 100%; order: 9; min-width: 0; padding-bottom: 4px; }
+  .tl-find { flex: 1 1 110px; margin-left: 0; }
+}
+@container table (max-width: 919px) {
+  [data-look="pad"] .tl-bar { flex-wrap: wrap; }
+  [data-look="pad"] .tl-narrow { display: flex; align-items: center; gap: 4px; flex: 1 1 100%; order: 9; min-width: 0; padding-bottom: 4px; }
+  [data-look="pad"] .tl-find { flex: 1 1 110px; margin-left: 0; }
+}
