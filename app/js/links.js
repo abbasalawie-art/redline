@@ -389,8 +389,19 @@ export function initLinks(app) {
   }
 
   // ---- what the rest of the app does ----------------------------------------
-  app.on('doc', () => { wipe(); seen = -1; if (!moving) forget(); });       // another drawing, or this one with its pages changed
-  app.on('close', () => { wipe(); seen = -1; forget(); });
+  // Each drawing that is open has a way back of its own, but for a link that leads from one to the other: that one goes along.
+  const ways = new WeakMap();             // drawing → { trail, ahead }
+  let on = null;                          // the drawing the trail at hand belongs to
+  app.on('doc', doc => {
+    wipe(); seen = -1;
+    if (on && on !== doc) ways.set(on, { trail: [...trail], ahead: [...ahead] });
+    const same = on === doc, was = ways.get(doc);
+    on = doc;
+    if (moving) return;
+    forget();                             // another drawing, or this one with its pages changed
+    if (was && !same) { ({ trail, ahead } = was); paintBack(); }
+  });
+  app.on('close', () => { wipe(); seen = -1; on = null; forget(); });
   app.on('page', i => {
     draw();
     const changed = i !== seen;

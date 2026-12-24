@@ -213,9 +213,15 @@ export function initSheets(app) {
   let now = null;                 // what has been read of the open drawing: { names, codes, labels }
   let ready = Promise.resolve(), full = Promise.resolve();        // read from bookmarks and labels; from the sheets as well
 
-  app.on('close', () => { now = null; });
+  // What was read of a drawing holds until its pages are changed, which only the one in view can be: one that comes back to the front has its names at once.
+  const read = new WeakMap();
+  let last = null;
+  app.on('close', () => { now = last = null; });
   app.on('doc', doc => {
-    now = null;
+    now = (doc !== last && read.get(doc)) || null;
+    if (!now) read.delete(doc);
+    last = doc;
+    if (now) { ready = full = Promise.resolve(now); return void queueMicrotask(() => app.emit('sheets')); }
     const pdf = doc.pdf, wanted = () => app.doc === doc && doc.pdf === pdf;
     ready = readSheets(pdf, wanted).catch(e => { console.warn('sheet names not read', e && e.message); return null; }).then(got => {
       if (!got || !wanted()) return;
@@ -224,11 +230,12 @@ export function initSheets(app) {
       if (got.names.some(Boolean)) tell();
       // The rest is on the sheets themselves. That takes reading them, so the page in view is drawn first.
       full = (async () => {
-        if (got.codes.every(Boolean)) return;
+        if (got.codes.every(Boolean)) return void read.set(doc, got);
         await new Promise(r => setTimeout(r, 1200));
         const more = wanted() && await readTitleBlocks(pdf, got, i => app.annotsOf(i, pdf), wanted).catch(e => { console.warn('title blocks not read', e && e.message); return null; });
         if (!more || !wanted()) return;
         now = more;
+        read.set(doc, more);
         tell();
       })();
     });
