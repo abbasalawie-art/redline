@@ -33,8 +33,8 @@ export function inkOf(ctx, w, h) {
  * What counts is how much darker one of them is, never whether the other has any ink at all: a new board on a grey floor is new. But two sheets hardly
  * ever lie on each other to the dot, and half a dot takes half of a thin line away. So a dot that is darker on one sheet is new only if it still is with
  * the other pushed by a dot, the way its surroundings fit best (`gone`, on softened pictures, where half a dot is a quarter of a line). That is blind to a
- * 10 A that became 16 A: a stroke of a small figure is no more than a dot. Where the lines of both sheets do lie on each other to a hair and are as dark
- * (`slack`, most issues of one drawing do and are), the plain difference counts as well.
+ * 10 A that became 16 A: a stroke of a small figure is no more than a dot. So the plain difference counts as well, as far as it is more than the way the
+ * two sheets lie explains (`slack`): where their lines are on each other to a hair and as dark, as in most issues of one drawing, that is all of it.
  *
  * `s`: dots a point of the sheet. A wall that is black on one sheet and grey on the other is the same at every size it is looked at, a grey floor is none.
  */
@@ -71,9 +71,11 @@ function* changesIn(mine, other, w, h, put, s) {
         if (sum < best) { best = sum; by = to; }
       }
       if (A[j] - B[j + by] <= much) { last = by * way; return false; }
-      // The same wall may be black and thick on one sheet, thin and grey on the other. So a line of its own that B has here will do; a grey floor is none.
+      // The same wall may be black and thick on one sheet, thin and grey on the other. So a line of its own that B has here will do; a grey floor is none,
+      // nor is the pale hatching that a black fitting lies on.
       let peak = 0, floor = 255;
       for (let v = j + by - wide; v <= j + by + wide; v += wide) for (let u = v - 1; u <= v + 1; u++) if (B[u] > peak) peak = B[u];
+      if (peak < top * 0.3) return true;
       for (let v = 0, k = first + by; v < side; v++, k += wide - side) for (let u = 0; u < side; u++, k++) if (B[k] < floor) floor = B[k];
       const least = Math.min(peak - Math.max(16, (top - low) * 0.15), (B[j + by] - peak * 0.6) / 0.4);          // as light it has to be beside it for that
       return least < 0 || (floor > least && !line(way > 0 ? other : mine, x, y + y0, least));
@@ -83,7 +85,7 @@ function* changesIn(mine, other, w, h, put, s) {
       if (p < PALE && q < PALE) continue;
       const by = p > q ? p - q : q - p, most = p > q ? p : q;
       let part = 0;                       // how much of it is new
-      if (by > PALE) { if (by > slack(x, y)) part = Math.min(1, (2.5 * by) / most); if (part < 1 && (p > q ? gone(M, O, x, y - y0, 1) : gone(O, M, x, y - y0, -1))) part = 1; }
+      if (by > PALE) { const m = slack(x, y); if (!m || by > PALE + m * span(mine, other, j, w, h)) part = Math.min(1, (2.5 * by) / most); if (part < 1 && (p > q ? gone(M, O, x, y - y0, 1) : gone(O, M, x, y - y0, -1))) part = 1; }
       const grey = most * 0.5 * (1 - part), hue = strong[most] * part, C = p > q ? H : T;
       d[i] = 255 - grey - hue * C[0]; d[i + 1] = 255 - grey - hue * C[1]; d[i + 2] = 255 - grey - hue * C[2];
     }
@@ -101,29 +103,36 @@ function soften(ink, w, h, from, to, row, out, pad) {
   }
 }
 /**
- * How much darker a dot may be on one sheet before the plain difference says that something is new: (x, y) → 0 to 255. Read off the edges that both have
- * in the same place, by squares of TILE dots with those around them, those of upright lines (a push to the side shows on them) apart from those of level
- * ones: on two sheets that lie on each other to a hair at least 17 of 20 of them are as dark, whatever else has changed.
+ * What part of the darkness round a dot (`span`) the plain difference may be before it says that something is new: (x, y) → 0, the sheets lie on each other
+ * to a hair and are as dark, to 1, it says nothing here. Read off the edges that both have in the same place, by squares of TILE dots with those around them,
+ * those of upright lines (a push to the side shows on them) apart from those of level ones. A sheet that is out is out everywhere, so 7 of 10 of them say
+ * it: what has changed makes edges differ as well, but not so many that run the same way on both, and never more here than on the whole sheet.
  */
 function slackOf(mine, other, w, h) {
-  const tw = Math.ceil(w / TILE), th = Math.ceil(h / TILE), all = new Uint32Array(64), near = new Uint32Array(64), each = new Uint32Array(tw * th * 64), out = new Uint8Array(tw * th);
+  const tw = Math.ceil(w / TILE), th = Math.ceil(h / TILE), all = new Uint32Array(64), near = new Uint32Array(64), each = new Uint32Array(tw * th * 64), out = new Float32Array(tw * th);
   for (let y = 1; y < h - 1; y++) for (let x = 1, j = y * w + 1, t = Math.floor(y / TILE) * tw * 64; x < w - 1; x++, j++) {
     const p = mine[j], q = other[j];
     if (p < PALE && q < PALE) continue;
-    const u = Math.abs(mine[j + 1] - mine[j - 1]), v = Math.abs(mine[j + w] - mine[j - w]);
-    if (u + v < 40 || Math.abs(other[j + 1] - other[j - 1]) + Math.abs(other[j + w] - other[j - w]) < 40) continue;
-    const k = ((p > q ? p - q : q - p) >> 3) + (u < v ? 32 : 0);
+    const u = mine[j + 1] - mine[j - 1], v = mine[j + w] - mine[j - w], a = other[j + 1] - other[j - 1], b = other[j + w] - other[j - w];
+    if (Math.abs(u) + Math.abs(v) < 40 || Math.abs(a) + Math.abs(b) < 40 || u * a + v * b < 0.95 * Math.sqrt((u * u + v * v) * (a * a + b * b))) continue;
+    const k = Math.floor((Math.abs(p - q) * 31) / span(mine, other, j, w, h)) + (Math.abs(u) + Math.abs(a) < Math.abs(v) + Math.abs(b) ? 32 : 0);
     all[k]++; each[t + Math.floor(x / TILE) * 64 + k]++;
   }
-  /** By how much 17 of 20 differ at most, of upright lines (`o` 0) or level ones (32). -1: too few to tell. */
-  const most = (n, o) => { let sum = 0, k = o; for (let i = o; i < o + 32; i++) sum += n[i]; if (sum < 24) return -1; for (let s = n[o]; s < sum * 0.85; s += n[++k]); return k > o ? (k - o) * 8 + 4 : 0; }, worst = two => (Math.max(...two) < 0 ? 255 : Math.max(...two)), whole = [most(all, 0), most(all, 32)];
+  /** By how much 7 of 10 differ at most, of upright lines (`o` 0) or level ones (32), 0 to 31. -1: too few to tell. */
+  const most = (n, o) => { let sum = 0, k = o; for (let i = o; i < o + 32; i++) sum += n[i]; if (sum < 24) return -1; for (let s = n[o]; s < sum * 0.7; s += n[++k]); return k - o; }, whole = [most(all, 0), most(all, 32)];
   for (let ty = 0; ty < th; ty++) for (let tx = 0; tx < tw; tx++) {
     near.fill(0);
-    for (let v = Math.max(0, ty - 1); v <= Math.min(th - 1, ty + 1); v++) for (let u = Math.max(0, tx - 1); u <= Math.min(tw - 1, tx + 1); u++) for (let k = 0, t = (v * tw + u) * 64; k < 64; k++) near[k] += each[t + k];
-    const by = Math.min(worst(whole), worst([0, 1].map(o => { const n = most(near, o * 32); return n < 0 ? whole[o] : n; })));
-    out[ty * tw + tx] = by > 24 ? 255 : PALE + by * 1.5;
+    for (let v = Math.max(0, ty - 2); v <= Math.min(th - 1, ty + 2); v++) for (let u = Math.max(0, tx - 2); u <= Math.min(tw - 1, tx + 2); u++) for (let k = 0, t = (v * tw + u) * 64; k < 64; k++) near[k] += each[t + k];
+    const by = Math.max(...whole.map((all, o) => { const n = most(near, o * 32); return n < 0 ? all : Math.min(n, all); })) / 31;
+    out[ty * tw + tx] = by < 0 ? 1 : by && Math.min(1, 0.1 + by * 1.5 + by * by * 2);
   }
   return (x, y) => out[Math.floor(y / TILE) * tw + Math.floor(x / TILE)];
+}
+/** From the lightest to the darkest of a dot and the four beside it, on both sheets. */
+function span(a, b, j, w, h) {
+  const x = j % w; let lo = 255, hi = 0;
+  for (const k of [j, x ? j - 1 : j, x < w - 1 ? j + 1 : j, j < w ? j : j - w, j < w * (h - 1) ? j + w : j]) { const p = a[k], q = b[k]; if (p < lo) lo = p; if (q < lo) lo = q; if (p > hi) hi = p; if (q > hi) hi = q; }
+  return Math.max(1, hi - lo);
 }
 
 /**

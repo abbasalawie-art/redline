@@ -47,6 +47,33 @@ for (const [s, name] of [[96 / 72, '100 %'], [2, '150 %'], [4, '300 %']]) {
   if (s >= 2) { const x = Math.round(760 * s), y = Math.round((H - 215) * s); let best = 0; for (let v = y - 2; v <= y + 2; v++) best = Math.max(best, o[(v * w + x) * 4 + 2] - o[(v * w + x) * 4]); ok(best >= 40, `${name}: a pale new line can be seen (${best})`); }
 }
 
+// A hatched ceiling, looked at as a whole. Fittings are new, gone or moved by 12 points, some of them beside hatching that is another one: that is a change,
+// not a sheet that lies badly, and nothing of it may be grey that was coloured in 0.7.0.
+{ const CW = 1684, CH = 1190, RW = 246, RH = 340, boxes = [];
+  const ceiling = async (news, { heavy = 1 } = {}) => {
+    const pdf = await PDFDocument.create(), f = await pdf.embedFont(StandardFonts.Helvetica), p = pdf.addPage([CW, CH]), K = rgb(0, 0, 0), line = (x, y, u, v, t, c = K) => p.drawLine({ start: { x, y }, end: { x: u, y: v }, thickness: t * heavy, color: c });
+    const hatch = (x, y, w, h, step, t, c) => { for (let d = -h; d < w; d += step) { const a = Math.max(0, d), b = Math.min(w, d + h); line(x + a, y + a - d, x + b, y + b - d, t, c); } };
+    for (let n = 0; n < 18; n++) {
+      const x = 40 + (n % 6) * 270, y = 40 + Math.floor(n / 6) * 380, big = n % 3 === 0;
+      for (const o of [0, 5]) { line(x - o, y - o, x + RW + o, y - o, 0.7); line(x - o, y + RH + o, x + RW + o, y + RH + o, 0.7); line(x - o, y - o, x - o, y + RH + o, 0.7); line(x + RW + o, y - o, x + RW + o, y + RH + o, 0.7); }
+      hatch(x, y, RW, RH, 5, 0.35, grayscale(0.35)); if (big && news) hatch(x + 60, y + 60, 120, 120, 3.5, 0.5, K);
+      for (let i = 0; i < 30; i++) {
+        const u = x + 24 + (i % 5) * 46, v = y + 26 + Math.floor(i / 5) * 56, how = (i * 7 + n * 5) % 6, put = a => { if (i % 3 === 0) p.drawCircle({ x: a, y: v, size: 3, color: K }); else if (i % 3 === 1) p.drawCircle({ x: a, y: v, size: 4.5, borderWidth: 0.7 * heavy, borderColor: K }); else p.drawText(`L${i}`, { x: a - 5, y: v - 3, size: 7, font: f, color: K }); };
+        if (how > 2 || (how === 0 && news) || (how === 1 && !news)) put(u); if (how === 2) put(news ? u + 12 : u);
+        if (news && how < 3 && heavy === 1) for (const a of how === 2 ? [u, u + 12] : [u]) boxes.push([big, a - 6, v - 5, 12, 10]);
+      }
+    }
+    return page(await pdf.save());
+  };
+  const here = await ceiling(true), there = await ceiling(false), heavy = await ceiling(false, { heavy: 1.6 }), draw = async (p, s, out = 0) => { const c = document.createElement('canvas'); c.width = Math.round(CW * s); c.height = Math.round(CH * s); const x = c.getContext('2d', { alpha: false, willReadFrequently: true }); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); await p.render({ canvas: c, canvasContext: x, viewport: p.getViewport({ scale: s, offsetX: out, offsetY: out * 0.6 }) }).promise; return V.inkOf(x, c.width, c.height); };
+  for (const pct of [44, 60, 75]) {
+    const s = (pct / 100) * (96 / 72), w = Math.round(CW * s), h = Math.round(CH * s), a = await draw(here, s), b = await draw(there, s), old = before(a, b, w, h);
+    const many = (o, [, x, y, bw, bh]) => { let n = 0; for (let v = Math.floor((CH - y - bh) * s); v < (CH - y) * s; v++) for (let u = Math.floor(x * s); u < (x + bw) * s; u++) { const i = (v * w + u) * 4; if (Math.abs(o[i + 2] - o[i]) >= 40) n++; } return n; }, was = boxes.map(q => many(old, q)), seen = (o, least = 0.8) => [true, false].map(big => boxes.reduce((k, q, i) => k + (q[0] === big && was[i] > 0 && many(o, q) >= was[i] * least), 0)), all = [true, false].map(big => boxes.reduce((k, q, i) => k + (q[0] === big && was[i] > 0), 0));
+    const got = seen(mix(a, b, w, h)); ok(got.join() === all.join() && all[0] > 50, `${pct} %: a hatched ceiling, every fitting that changed is coloured (${got[0]} of ${all[0]} beside another hatch, ${got[1]} of ${all[1]} elsewhere)`);
+    const thick = seen(mix(a, await draw(heavy, s), w, h)); ok(thick[0] + thick[1] >= 0.9 * (all[0] + all[1]), `${pct} %: also when the old issue has heavier lines (${thick.join(' and ')})`);
+    const beside = seen(mix(a, await draw(there, s, 0.1 * s), w, h), 0.5); ok(beside[0] + beside[1] >= 0.85 * (all[0] + all[1]), `${pct} %: also when it lies a tenth of a point off (${beside.join(' and ')})`);
+  } }
+
 // Through the app: the new issue is open, the one before lies over it.
 for (const d of await store.listDocs()) await app.removeStored(d.id);
 T.snaps(false); await app.openBytes('Issue B.pdf', NOW.slice()); await ready(); await ov.add('Issue A.pdf', WAS.slice(), { mode: 'changes' }); await ov.idle(); await until(() => app.viewer.comparing); await ready();
