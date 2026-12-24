@@ -1,6 +1,6 @@
 // The Sheets panel: a small picture, the number and the name of every page, how many markups are on it, and the tools that turn,
 // add, move and take out pages. A right-click on a sheet, or holding it, gives those tools for that sheet.
-import { headTools, headButton, walk, onceAFrame, count } from './panel-parts.js';
+import { headTools, headButton, walk, onceAFrame, unlessPressed, count } from './panel-parts.js';
 
 const NEAR = '400px';          // how far outside the list a picture is still drawn beforehand
 
@@ -80,10 +80,14 @@ export function initPagesSheet(app) {
   const button = headButton(h, 'more', 'Turn, move, pull out, delete', () => { tools = !tools; sayTools(); });
   const add = headButton(h, 'plus', 'Add pages', () => app.menu.open([
     { title: 'Add a PDF', icon: 'merge', off: () => !app.doc.writable, onclick: () => app.pagesTool.addPdf(again) },
-    { title: 'Blank page', icon: 'plus', key: app.look.pc ? 'Ctrl+Shift+N' : '', off: () => !app.doc.writable, onclick: () => app.pagesTool.blank(again) },
+    { title: 'Blank page', icon: 'plus', key: app.look.pc ? app.keys.say('Ctrl+Shift+N') : '', off: () => !app.doc.writable, onclick: () => app.pagesTool.blank(again) },
   ], add), { 'aria-haspopup': 'menu' });
   function sayTools() {
     button.setAttribute('aria-expanded', String(tools));
+    if (!root.isConnected || !app.doc) return;
+    unlessPressed([root], drawTools);
+  }
+  function drawTools() {
     if (!root.isConnected || !app.doc) return;
     app.ui.redraw(root, () => {
       const next = app.pagesTool.toolbar(again);

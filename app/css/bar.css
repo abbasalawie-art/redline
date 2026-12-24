@@ -27,6 +27,9 @@
 [data-look="phone"] #btn-pages:active { background: var(--rule-2); }
 [data-look="phone"] #page-label { display: contents; }
 [data-look="phone"] #page-label .sheet { grid-area: 1 / 1 / 2 / -1; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; line-height: 23px; }
+/* Its two parts stand side by side in a row of their own (status.css): the dots have to be asked for on the name itself. */
+#page-label .num { flex: none; }
+#page-label :is(.sheet-name, .sheet-only) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 [data-look="phone"] #page-label .num { margin-right: 4px; font-size: 19px; }
 [data-look="phone"] #page-label .q { grid-area: 2 / 2; font-size: 13px; line-height: 16px; color: var(--ink-2); white-space: nowrap; }
 [data-look="phone"] #page-label .q::before { content: ", "; white-space: pre; }
@@ -49,6 +52,12 @@
 .keep:not(.prop)[aria-pressed="true"] { background: var(--lit); color: var(--lit-ink); }
 /* As wide whatever the name, so that what follows does not move from one tool to the next. */
 [data-look="pc"] .prop-title { width: 146px; height: 32px; gap: 8px; padding: 0 4px 0 14px; }
+/* Made by somebody else: whose it is under what it is, and where the places of the PC are not fixed the block is as wide as the name. */
+:root:not([data-look="phone"]) .theirs .words:has(> .whose) { display: grid; line-height: 1.15; }
+:root:not([data-look="phone"]) .theirs .dot { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+:root:not([data-look="phone"]) .theirs :is(.what, .whose) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+:root:not([data-look="phone"]) .theirs .whose { font-weight: 400; font-size: var(--small); color: var(--ink-2); }
+[data-look="pc"] #props:not([data-room="fixed"]) > .theirs { flex: 0 1 auto; width: auto; min-width: 146px; max-width: 260px; }
 [data-look="pc"] .keep:not(.prop) { width: 28px; height: 28px; }
 [data-look="pc"] .keep:not(.prop) .ic { width: 18px; height: 18px; }
 [data-look="pad"] .prop-title { max-width: 250px; height: 46px; gap: 9px; padding: 0 8px 0 15px; }
@@ -148,7 +157,7 @@
 .prop[data-key="width"] .wline { display: none; }
 /* Bold and the side the text keeps to: a sign, the word for a reader. */
 #props > :is([data-key="bold"], [data-place="bold"]):not(.rest)::after { content: "B"; font-weight: 700; font-size: 15px; }
-.prop[data-key="talign"] .word, #props > :is([data-key="bold"], [data-key="talign"], [data-place="bold"], [data-place="talign"]):not(.rest) .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+:is(#props, .more-list) .prop[data-key="talign"] .word, #props > :is([data-key="bold"], [data-key="talign"], [data-place="bold"], [data-place="talign"]):not(.rest) .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 [data-look="pad"] #props .prop[data-key="bold"]::after { font-size: 18px; }
 /* An arrow without a head: on touch the word, since the line alone does not say what it is about. */
 [data-look="pc"] .none-word, .prop[data-key="head"]:not(:has(.none-word:empty)) .none-word:empty { display: none; }
