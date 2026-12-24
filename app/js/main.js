@@ -820,6 +820,8 @@ const inTurn = fn => { queued++; const p = opening.then(fn, fn).finally(() => { 
  * work opens drawings itself with openStored and openBytes, so those do not wait for it.
  */
 app.whenFree = async () => { while (queued || !$('busy').hidden) await wait(30); };
+/** Another drawing comes into view, or this one goes: page work that began while that waited its turn is done first, in the drawing it belongs to. */
+const workDone = async () => { while (!$('busy').hidden) await wait(30); };
 
 /**
  * Open a PDF. `handle` (PC only) is the file it came from, so Save can write back into it; `modified` is when
@@ -1013,7 +1015,7 @@ async function openStoredNow(id, handle = null, { replaced = false, pages = null
   } finally { app.viewer.uncover(); app.ui.busy(null); $('busy').classList.remove('soon'); }
 }
 /** Open a drawing kept on this device. `replaced`: what is stored is newer than what is on screen (a backup was brought in). */
-app.openStored = (id, how) => inTurn(() => openStoredNow(id, null, how));
+app.openStored = (id, how = {}) => inTurn(async () => { if (how.stay) await workDone(); return openStoredNow(id, null, how); });
 
 /** With no drawing in view: the start page is what is left. */
 function putDown() {
@@ -1044,6 +1046,7 @@ app.dropAside = id => inTurn(async () => {
 });
 /** Put the drawing in view away and show none. It stays on the device. False if it could not be stored: then it stays in view. */
 app.leaveDoc = () => inTurn(async () => {
+  await workDone();
   if (!app.doc) return true;
   await finish();
   if (app.doc.id !== held && !(await write(app))) { warnNotKept(); return false; }
@@ -1051,28 +1054,35 @@ app.leaveDoc = () => inTurn(async () => {
   return true;
 });
 
+/** For good, with its markups. What is going on with it (a page being added) is done first: it would be stored again. */
 app.removeStored = async id => {
-  if (app.doc && app.doc.id === id) clearTimeout(saveTimer);
-  forget(id);
-  await store.removeDoc(id);
-  app.tabs.gone(id);
-  if (app.doc && app.doc.id === id) putDown();
-  assets.sweep();
+  await app.whenFree();
+  await inTurn(async () => {
+    if (app.doc && app.doc.id === id) clearTimeout(saveTimer);
+    forget(id);
+    await store.removeDoc(id);
+    app.tabs.gone(id);
+    if (app.doc && app.doc.id === id) putDown();
+    assets.sweep();
+  });
 };
 
 /**
  * Swap the open drawing's pages for an edited set (pages turned, added, removed, moved).
  * The markups given are already on their new pages; undo history does not survive this. `map` says where each page went
- * (its new number, or -1) and `turned` which one was turned, for whoever keeps something else by page.
+ * (its new number, or -1) and `turned` which one was turned, for whoever keeps something else by page. All of it changes at
+ * once, when the new pages have been read; if they cannot be, or the drawing has gone meanwhile, nothing does.
  */
 app.replaceBytes = async (bytes, markups, pageIndex, { vps = null, revu = null, lost = null, map = null, turned = null } = {}) => {
-  const doc = app.doc, old = doc.pdf;
+  const doc = app.doc;
+  if (!doc) return;
   if (app.editing) app.commitEdit();
   app.tools.cancelPending({ discard: true });
-  doc.bytes = bytes;
+  const pdf = await loadPdfjs(bytes, doc), old = doc.pdf;
+  if (app.doc !== doc) return closePdf(pdf);
+  doc.bytes = bytes; doc.pdf = pdf;
   touched();
-  doc.pdf = await loadPdfjs(bytes, doc);
-  doc.pageCount = doc.pdf.numPages;
+  doc.pageCount = pdf.numPages;
   doc.vps = vps; doc.revu = revu; doc.lost = lost;
   app.markups = markups;
   app.sel = null; app.undoStack = []; app.redoStack = [];
@@ -1083,10 +1093,11 @@ app.replaceBytes = async (bytes, markups, pageIndex, { vps = null, revu = null, 
   if (map) app.emit('pages', { map, turned });
   app.emit('doc', doc);
   clearTimeout(saveTimer);
-  await store.saveBoth(metaOf(), bufferOf(bytes)).then(() => { doc.loose = false; }, err => { console.warn('could not keep the new pages', err); doc.loose = true; });
-  await app.goPage(clamp(pageIndex, 0, doc.pageCount - 1));
-  saveNow();
+  await store.saveBoth(metaOf({ doc, markups }), bufferOf(bytes)).then(() => { doc.loose = false; }, err => { console.warn('could not keep the new pages', err); doc.loose = true; });
   closePdf(old);
+  if (app.doc !== doc) return;
+  await app.goPage(doc.pageIndex);
+  saveNow();
 };
 
 let goes = 0, going = null;
@@ -1165,6 +1176,8 @@ async function start() {
   initPins(app);
   initForms(app);
   initPages(app);
+  // The pages of a drawing are changed when no other is on its way into view: read from the one, they would be stored as the other's.
+  for (const k of ['turn', 'blank', 'extract', 'remove']) { const now = app.pagesTool[k]; app.pagesTool[k] = async (...how) => { await app.whenFree(); return app.doc ? now(...how) : undefined; }; }
   initSearch(app);
   initReport(app);
   initFiles(app);

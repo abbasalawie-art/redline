@@ -31,10 +31,13 @@ export function initHome(app) {
           h('span', { class: 'doc-name' }, tab && tab.dirty ? h('i', { class: 'tab-dot doc-dot', role: 'img', 'aria-label': 'Not saved in the file yet', title: 'Changes that are not in the file yet' }) : null, d.name),
           h('span', { class: 'doc-meta' }, h('span', {}, d.pageCount ? count(d.pageCount, 'page') : 'Not opened yet'), h('span', { class: 'doc-marks' }, count(n, 'markup')),
             d.srcSize ? h('span', {}, sizeOf(d.srcSize)) : null, h('span', {}, ago(d.updated)))),
+        // Without a row of tabs this is where one is closed. The list stays, whatever comes into view behind it.
+        tab && app.look.phone ? h('button', { class: 'tb icon doc-shut', style: 'align-self: center; color: var(--ink-2)', 'aria-label': `Close ${d.name}`, title: 'Close   (it stays on this device)', html: icon('close'), onclick: async () => { await app.tabs.close(d.id); again(); } }) : null,
         h('button', {
           class: 'doc-del', 'aria-label': `Remove ${d.name}`, title: 'Remove from this device', html: icon('trash', 22),
           onclick: async () => {
             if (!window.confirm(`Remove "${d.name}" and its markups from this device?`)) return;
+            if (inView) await closeFirst(d.id);
             await app.removeStored(d.id);
             again();
           },
@@ -44,14 +47,23 @@ export function initHome(app) {
     // In the order of the tabs, not of the last change: a list that is worked from must not jump about.
     return { open: list([...tabs.keys()].map(id => docs.find(d => d.id === id)).filter(Boolean)), rest: list(docs.filter(d => !tabs.has(d.id))) };
   }
+  /** The one in view is to go for good: its tab is closed, so that the one beside it comes into view. That it stays under Files is not said then. */
+  async function closeFirst(id) {
+    const said = app.prefs.tabClosed;
+    app.prefs.tabClosed = true;
+    try { await app.tabs.close(id); } finally { app.prefs.tabClosed = said; app.savePrefs(); }
+  }
   const NONE = 'Nothing here yet. PDFs you open are kept on this device with their markups, so they are ready when there is no signal.';
 
+  let filling = 0;
   async function showHome(show) {
+    const mine = ++filling, stayed = show && !home.hidden ? home.scrollTop : 0;
     if (show) closePop();
     home.hidden = !show;
     app.ui.guard();
     if (!show) return;
     const list = await drawings(() => showHome(true), () => showHome(false)), none = !list.open && !list.rest;
+    if (mine !== filling) return;              // asked for again, or left, while the list was read
     const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
     const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     home.textContent = '';
@@ -67,6 +79,7 @@ export function initHome(app) {
       none && app.desktop ? h('div', { class: 'empty' }, app.desktop.note) : null,
       h('button', { class: 'home-link', onclick: () => app.backup.open() }, 'Back up or restore everything on this device'),
       ios && !standalone ? h('div', { class: 'note', html: '<b>Install it:</b> tap the Share button in Safari, then <b>Add to Home Screen</b>. Redline then opens full screen and works offline.' }) : null));
+    home.scrollTop = stayed;
     app.ui.guard();                            // what had the cursor may have gone with the old list
   }
 
@@ -96,7 +109,7 @@ export function initHome(app) {
   }
   // The list is read again only when a drawing is opened or put away; what is done to the one in view is told in its own row.
   const showing = () => app.ui.panel === 'files' && files.isConnected && !!app.doc;
-  app.on('tabs', onceAFrame(() => { if (showing()) fill(); }));
+  app.on('tabs', onceAFrame(() => { if (!home.hidden) showHome(true); else if (showing()) fill(); }));
   app.on('change', onceAFrame(() => {
     const e = showing() && files.querySelector('.doc[aria-current="true"] .doc-marks');
     if (e) e.textContent = count(marked(app.markups), 'markup');

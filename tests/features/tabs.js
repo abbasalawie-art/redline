@@ -312,5 +312,40 @@ if (!phone) await part('the row', async () => {
   await app.tabs.next(1); await ready(); ok(current() === `${long} 3.pdf`, 'the next one, round to the first'); await app.tabs.next(-1); await ready(); ok(current() === 'K2.pdf', 'and back');
   const quick = [app.tabs.next(1), app.tabs.next(1), app.tabs.next(1)]; await Promise.all(quick); await ready(); ok(current() === `${long} 3.pdf`, `three at once: three on (${current()})`);
 });
+// ---- the start page, and Files on the phone --------------------------------------------------------------------
+await part('open now', async () => {
+  await wipe(); for (const w of ['Ground', 'First', 'Roof']) await open(`${w}.pdf`, await made(w, 1)); await app.ui.showHome(true); await T.wait(60);
+  const home = $('home'), head = w => [...home.querySelectorAll('h2')].find(e => e.textContent === w), list = w => { const e = head(w); return e ? [...e.nextElementSibling.querySelectorAll('.doc')] : []; };
+  const open1 = () => list('Open now').map(d => d.querySelector('.doc-open').title).join(), rest = () => list('On this device').map(d => d.querySelector('.doc-open').title).join(), at = w => [...home.querySelectorAll('.doc')].find(d => d.querySelector('.doc-open').title === w);
+  ok(open1() === 'Ground.pdf,First.pdf,Roof.pdf' && !rest(), `Open now: ${open1()}`);
+  if (phone) {
+    const x = at('First.pdf').querySelector('[aria-label="Close First.pdf"]'); ok(x && x.getBoundingClientRect().width >= 44 && x.getBoundingClientRect().height >= 44, 'without tabs each of them can be closed here, with a finger'); await shot(`${tag}-open-now`);
+    if (x) await press(x); await until(() => rest() === 'First.pdf'); ok(open1() === 'Ground.pdf,Roof.pdf' && rest() === 'First.pdf' && !home.hidden && current() === 'Roof.pdf', `First closed: open are ${open1()}, on this device ${rest()}`);
+    const y = at('Roof.pdf').querySelector('[aria-label="Close Roof.pdf"]'); if (y) await press(y); await until(() => rest().includes('Roof')); await T.wait(80); ok(open1() === 'Ground.pdf' && current() === 'Ground.pdf' && !home.hidden, `the one in view closed: the list stays, ${current()} comes into view behind it`);
+  } else { ok(!home.querySelector('[aria-label^="Close "]'), 'where there are tabs their crosses close them'); await app.tabs.close(idOf('First.pdf')); await until(() => rest() === 'First.pdf', 1500); ok(open1() === 'Ground.pdf,Roof.pdf' && rest() === 'First.pdf', `a tab closed while the page is up: ${open1()} and ${rest()}`); await app.tabs.close(idOf('Roof.pdf')); await app.ui.showHome(true); }
+  await app.tabs.show(idOf('Ground.pdf')); await open('Cellar.pdf', await made('Cellar', 1)); await app.ui.showHome(true); await until(() => open1().includes('Cellar'), 1500); ok(open1() === 'Ground.pdf,Cellar.pdf', `one opened: ${open1()}`);
+  // The bin on the drawing in view.
+  const ask = window.confirm, toast = app.ui.toast, told = []; window.confirm = () => true; app.ui.toast = t => { told.push(t); }; app.prefs.tabClosed = false;
+  await press(at('Cellar.pdf').querySelector('.doc-del')); await until(async () => !(await stored('Cellar.pdf'))); await until(() => !open1().includes('Cellar')); await T.wait(120);
+  ok(current() === 'Ground.pdf' && app.doc && app.doc.name === 'Ground.pdf' && !(await stored('Cellar.pdf')) && open1() === 'Ground.pdf', `the bin on the drawing in view: gone, and the one beside it is in view (${app.doc && app.doc.name})`); ok(!told.some(t => /Still under Files/.test(t)), `nobody says it is still there (${told})`);
+  await app.ui.showHome(true); await press(at('Ground.pdf').querySelector('.doc-del')); await until(async () => !(await stored('Ground.pdf'))); await T.wait(120); ok(!app.doc && !home.hidden && !open1() && rest().split(',').sort().join() === 'First.pdf,Roof.pdf', `and on the last one that is open: the start page, with ${rest()}`);
+  window.confirm = ask; app.ui.toast = toast; app.prefs.tabClosed = true;
+});
+
+// ---- page work, and a drawing that goes at the same moment ------------------------------------------------------
+await part('a page being added', async () => {
+  const wrong = [], error = console.error, alert = app.ui.alert; console.error = (...a) => { wrong.push(a.map(String).join(' ')); }; app.ui.alert = (...a) => { wrong.push(a.join(': ')); };
+  const inside = async name => { const d = await stored(name); if (!d) return `${name} gone`; const pdf = await app.pdfjs.getDocument({ data: new Uint8Array(await store.loadFile(d.id)) }).promise, t = await (await pdf.getPage(1)).getTextContent(), r = `${name} ${t.items.map(i => i.str).join('')} ${pdf.numPages} of ${d.pageCount}`; pdf.destroy?.(); return r; };
+  const id = () => app.doc.id, other = () => app.tabs.list.find(t => !t.current).id, page = () => app.pagesTool.blank();
+  const DO = { closed: () => app.tabs.close(id()), removed: () => app.removeStored(id()), 'left for another tab': () => app.tabs.show(other()) };
+  for (const [what, act] of Object.entries(DO)) for (const first of ['page', 'other']) for (const gap of [0, 1, 12]) {
+    await wipe(); await open('Behind.pdf', await made('Behind', 5)); await open('Front.pdf', await made('Front', 2)); wrong.length = 0;
+    const one = first === 'page' ? page() : act(); if (gap) await T.wait(gap); const two = first === 'page' ? act() : app.doc && page(); await Promise.all([one, two]).catch(e => wrong.push(e.message)); await until(() => $('busy').hidden); await T.wait(150);
+    const front = await inside('Front.pdf'), back = await inside('Behind.pdf'), tabs = names(), pages = (/(\d) of \1$/.exec(front) || [])[1], more = (/(\d) of \1$/.exec(back) || [])[1];
+    const fine = back.startsWith('Behind.pdf Behind 1 ') && (what === 'removed' ? front === 'Front.pdf gone' && more === '5' && tabs === 'Behind.pdf' : front.startsWith('Front.pdf Front 1 ') && +pages + +more === 8 && tabs === (what === 'closed' ? 'Behind.pdf' : 'Behind.pdf,Front.pdf'));
+    if (!fine || wrong.length) ok(false, `${what}, ${first === 'page' ? 'while a page is added' : 'and a page asked for'} ${gap} ms later: ${front} | ${back} | tabs ${tabs} | ${wrong.join('; ')}`); else wrong.n = (wrong.n || 0) + 1;
+  }
+  ok(wrong.n === 18, `closed, removed or left while a page is added, or just before: each keeps its own pages, all of them or none (${wrong.n} of 18)`); console.error = error; app.ui.alert = alert;
+});
 app.ui.toast = ui0.toast; await wipe();
 ok(!window.__errs.length, `nothing went wrong on the way ${window.__errs.join(' | ')}`);
