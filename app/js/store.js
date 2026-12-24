@@ -28,6 +28,7 @@ async function run(stores, mode, fn) {
     const t = d.transaction(stores, mode);
     let out;
     const req = fn(t);
+    if (mode === 'readwrite' && t.commit) t.commit();          // written even if the page goes this very moment (a reload, the tab closed)
     if (req) req.onsuccess = () => { out = req.result; };
     t.oncomplete = () => resolve(out);
     t.onerror = t.onabort = () => reject(t.error);

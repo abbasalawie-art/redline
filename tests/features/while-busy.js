@@ -41,4 +41,12 @@ if (app.files.canPick) {
   mid = async () => { app.duplicateSelected(); }; app.select(app.markups[0].id); app.touch(); await app.files.save(); await T.wait(60);
   ok(app.markups.length === 2 && await inFile() === 1 && app.doc.dirty, `whatever does change it meanwhile still counts as not saved (${app.markups.length} here, ${await inFile()} in the file, ${app.doc.dirty ? 'changes' : 'no changes'})`);
 }
+// ---- the page goes ----
+// A reload, or the tab of the browser closed, a moment after a stroke: it is on the device all the same.
+const frame = document.createElement('iframe'); frame.style.cssText = `position:fixed;left:0;top:0;width:${innerWidth}px;height:${innerHeight}px;border:0;z-index:999`; frame.src = '/'; document.body.append(frame);
+const F = () => frame.contentWindow.redline, up = async () => { await until(() => F() && F().started && F().ui); await F().started; await until(() => F().doc && F().doc.pageInfo); await T.wait(300); };
+await app.saveNow(); await up(); const marks = F().markups.length, id = F().doc.id;
+F().paste(true); F().copySelected(); if (F().markups.length === marks) { F().selectAll(); F().copySelected(); F().paste(true); }
+const drawn = F().markups.length, gone = F(); frame.contentWindow.location.reload(); await until(() => F() && F() !== gone); await up();
+ok(drawn > marks && F().doc.id === id && F().markups.length === drawn, `reloaded at once after a change: it is there (${marks}, ${drawn}, then ${F().markups.length})`); frame.remove();
 ok(!window.__errs.length, `no error (${window.__errs.slice(0, 3)})`);
