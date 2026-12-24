@@ -345,7 +345,7 @@ Panel `replies`, in the strip after Find: PC icon with tooltip, iPad "Replies".
 
 In the box Export, under **Flattened**: "3 replies are not in a flattened copy." Under **Editable**: nothing if all is in. A trade's list never has replies.
 
-Until the check in Revu has been passed (12.1), README, first-use text and release notes say "made to show in Revu, not yet seen there"; nothing in the app claims it.
+**Seen in Revu 21.11 on 24 Dec 2026** (12.1): Revu lists them under the markup they answer. README, first-use text and release notes may say so.
 
 ### 5.3 Review stamps
 
@@ -671,7 +671,8 @@ files store    up:<drawing id>    the PDF that waits, as a Blob             was:
 
 | | |
 |---|---|
-| Reply | `/Annot /Text`, `Subj (Note)`, `F 30` (hidden: nothing on the page), `C [1 1 0]`, `CreationDate`, `M`, `T`, `Name /Note`, `NM`, `Contents`, `IRT` = the markup, `Rect` 18 x 20 at its lower left corner, `AP/N` a small yellow note shared by all. No `RT`, `RC`, `Popup`: what the check in Revu says about these (12.1) wins |
+| Reply | `/Annot /Text`, `Subj (Re: ` + the subject of what is answered + `)` as Revu writes it, `F 30` (hidden: nothing on the page, in no program; Revu's own have 28 and leave it to each program not to draw them), `C [1 1 0]`, `CreationDate`, `M`, `T`, `Name /Note`, `NM`, `Contents`, `IRT` = the markup, `Rect` 18 x 20 at its lower left corner, `AP/N` a small yellow note shared by all. `IRT` of an answer to a reply = that reply. No `RT`, `Popup`: Revu writes none. No `RC`, `AP/D`, `BSIColumnData`: Revu writes them and does not need them |
+| Reply made in Revu | the same with `F 28`, `RC`, `AP/D`, `BSIColumnData`. `M` is when the typing ended, some seconds after `CreationDate`: "changed" only from ten minutes on. Its yellow note is not drawn on the sheet (in 0.7: `prepare` in `revu.js`, test `reply-notes`) |
 | Own reply, changed | `Contents` and `M` new, `RC` removed. Deleted: taken out; answers to it move one step up |
 | Review stamp | one `/Stamp`, `Subj` = the title, `Contents` = all its words, `AP/N` lines and Helvetica, no picture |
 | Pins, only if some pin has a trade or a date | catalog `/BSIAnnotColumns` with "Trade" (choice), "Due" (text), "Pin status" (choice) after any that are there; `/BSIColumnData` on each pin; the comment's second line "Electrical, due 31 Dec 2026" |
@@ -719,7 +720,7 @@ To be said in the guide in these words or shorter, and in the feature itself whe
 |---|---|
 | Count | Drawings plotted from CAD, code beside the symbol: right on all sheets of that kind that were tried (113 of 113, 61 of 61, 40 of 40, …). Code a little away: a part is asked about; before the change of 3.8 only 96 of about 154 were matched. Scans: only places to look at. A symbol drawn differently on another sheet is not found; it is reported if it has a code. Types drawn alike with no code cannot be told apart. An enlarged view at the same scale, or the same lights on two sheets, count twice. Sheets of more than 2.5 million steps are refused; one real lighting plan had 3.6 million |
 | Set check | With a drawing list 91 % of left-out sheets are noticed, without one 30 %. One sheet left at an old revision 81 %. A title copied and not changed 21 % in the trial, only for neighbours. Six made-up kinds of title block it had not seen (42 sheets): number right on 35, title, revision and date on 21 each. **With a firm never seen, up to one finding in four was wrong**; after the rules were mended on the person's own drawings, 3 of 164 were. A block drawn as lines or scanned cannot be read. An old block under a white patch is read as if it were there. A help before issuing, not a sign-off |
-| Replies | Not yet seen in Revu. Locked markups cannot be answered. They live in the copy they were written in. Not in a flattened copy |
+| Replies | Locked markups cannot be answered. They live in the copy they were written in. Not in a flattened copy |
 | Review stamps | A clear place was found on 252 of 263 sheets for the plain stamp, on 223 of 263 with signature and words; where there is none the app says which. White space inside a room is "clear" as well |
 | Defects | No web page can put a file into a mail to a named person: the share sheet or the prepared mail does it with one more tap. Several lists in one share go to one person. New Outlook may not open the prepared mail as a draft |
 | Two sheets | Two very dense sheets may be too much for an iPad; not tested. Not on the phone |
@@ -731,7 +732,9 @@ To be said in the guide in these words or shorter, and in the feature itself whe
 
 ### 12.1 In Revu, by the person (ten minutes)
 
-`docs/design-0.8/trials/revu/what-to-see-in-revu.md` with `replies-for-revu.pdf` and `stamps-for-revu.pdf`. **The file that comes back with a reply typed in Revu is the first genuine example**: it becomes a test file if nothing private is in it (both files are made up, so it should not be), and the keys of 9.3 follow it. If Revu does not show ours, add in this order and look again: `/RT /R`, `/RC`, a `/Popup`. Then a third file with trades: do the columns show, can Trade be chosen from its list, does a change come back.
+`docs/design-0.8/trials/revu/what-to-see-in-revu.md` with `replies-for-revu.pdf` and `stamps-for-revu.pdf`. **The file that comes back with a reply typed in Revu is the first genuine example**: it becomes a test file if nothing private is in it (both files are made up, so it should not be), and the keys of 9.3 follow it. If Revu does not show ours, add in this order and look again: `/RT /R`, `/RC`, a `/Popup`. Still to do: a third file with trades: do the columns show, can Trade be chosen from its list, does a change come back.
+
+**Done on 24 Dec 2026 in Revu 21.11.** All replies of ours stand under the markup they answer, with names, times, umlauts and quotes right, the statuses Completed and Accepted with who set them, the cloud as one row, no yellow note on the page. A reply to a reply is offered and lands one step in. Two replies and a status were made there and saved: `docs/design-0.8/trials/revu/answered-in-revu.pdf` (the name of who typed them replaced by "R. Viewer", nothing else touched). The trial read all three. Stamps: type, subject and words right on all 8 sheets; one was moved and one drawn larger by its corner, as one thing. The moved one comes back as a stamp whose words can be changed, the larger one as a picture of a stamp that keeps its words. **Not tried there:** changing or deleting a reply of ours, 800 %, Print to PDF, Flatten.
 
 ### 12.2 On the iPad
 

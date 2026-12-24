@@ -1,5 +1,7 @@
 # What must be seen in Revu
 
+**Seen on 24 December 2026 in Revu 21.11.** What came of it, and what was not tried, stands in SPEC 12.1; the file that came back is `answered-in-revu.pdf`.
+
 Two made-up files, written by the trial itself (`tests/revu-like.pdf` and `tests/test-set.pdf` marked up and exported). Open each in Revu 21 and show the Markups list (Alt+L).
 
 ## replies-for-revu.pdf
