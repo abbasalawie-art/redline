@@ -34,16 +34,17 @@ namespace Redline
             using (Ask w = new Ask(owner, heading, text, null, answers, enter, closed)) { w.ShowDialog(owner); return w.pick; }
         }
 
-        /// <summary>Ask for a line of text. Null if it was called off.</summary>
-        public static string Line(IWin32Window owner, string text, string start)
+        /// <summary>Ask for a line of text; `secret`: show dots for what is typed. Null if it was called off.</summary>
+        public static string Line(IWin32Window owner, string text, string start, bool secret)
         {
+            string line = "fill in" + (secret ? " (dots): " : ": ") + text + " [" + start + "]";
             if (Test.On && !Test.Windows)
             {
-                string a = Test.Answer("fill in: " + text + " [" + start + "]");
+                string a = Test.Answer(line);
                 return a != null && a.StartsWith("=", StringComparison.Ordinal) ? a.Substring(1) : null;
             }
-            Test.Note("fill in: " + text + " [" + start + "]");
-            using (Ask w = new Ask(owner, null, text, start ?? "", new[] { "OK", "Cancel" }, 0, 1)) { w.ShowDialog(owner); return w.pick == 0 ? w.field.Text : null; }
+            Test.Note(line);
+            using (Ask w = new Ask(owner, null, text, start ?? "", new[] { "OK", "Cancel" }, 0, 1)) { w.field.UseSystemPasswordChar = secret; w.ShowDialog(owner); return w.pick == 0 ? w.field.Text : null; }
         }
 
         /// <summary>Just say it.</summary>

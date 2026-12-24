@@ -62,6 +62,8 @@ namespace Redline
             try { data = Path.GetFullPath(data); }
             catch (Exception) { Ask.Tell(null, "Redline cannot start", "The folder for its data is not a path that Windows knows."); return 2; }
             Test.Start(data);
+            // Explorer starts a program in the folder of the PDF. Redline and its web engine would stand in it until the end, and nobody could rename or move it.
+            try { Environment.CurrentDirectory = Environment.SystemDirectory; } catch (IOException) { }
 
             using (OneWindow one = new OneWindow(data))
             {
@@ -70,6 +72,11 @@ namespace Redline
                 {
                     OneWindow.Handed handed = one.HandOver(files, 30000);
                     if (handed == OneWindow.Handed.Over) return 0;
+                    if (handed == OneWindow.Handed.Stranger)
+                    {
+                        Ask.Tell(null, "Your files were not opened", "Another program answers in the place of Redline, so it was not told which files they are. It may be a second copy of Redline in another folder. Close it, then try again.");
+                        return 1;
+                    }
                     if (handed == OneWindow.Handed.NoAnswer)
                     {
                         Ask.Tell(null, "Redline does not answer", "It is running already, but busy or about to close. Look for its window, or try again in a moment.");

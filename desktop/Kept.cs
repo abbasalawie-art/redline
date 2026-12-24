@@ -1,4 +1,4 @@
-// What the program itself remembers, in <data>/window.txt: where the window was, light or dark, and where the last export went.
+// What the program itself remembers, in <data>/window.txt: where the window was, light or dark, and the folders used last.
 // The drawings are not here: the page keeps them, as in a browser.
 using System;
 using System.Collections.Generic;
@@ -69,16 +69,25 @@ namespace Redline
             return Visible(r, screens, Screen.PrimaryScreen.WorkingArea);
         }
 
-        /// <summary>As it was, if enough of the title bar is on a screen to take hold of it. Otherwise in the middle of the main screen, no bigger than that.</summary>
+        /// <summary>
+        /// As it was, if enough of the title bar is on a screen to take hold of it; one from a larger screen is cut down to the one it is on. Otherwise
+        /// in the middle of the main screen, no bigger than that.
+        /// </summary>
         public static Rectangle Visible(Rectangle was, List<Rectangle> screens, Rectangle main)
         {
             if (!was.IsEmpty)
             {
                 Rectangle bar = new Rectangle(was.X, was.Y, was.Width, 32);
+                long seen = 0;
+                foreach (Rectangle s in screens) { Rectangle part = Rectangle.Intersect(was, s); seen += (long)part.Width * part.Height; }
                 foreach (Rectangle s in screens)
                 {
-                    Rectangle seen = Rectangle.Intersect(bar, s);
-                    if (seen.Width >= 120 && seen.Height >= 16) return was;
+                    Rectangle hold = Rectangle.Intersect(bar, s);
+                    if (hold.Width < 120 || hold.Height < 16) continue;
+                    // One that lies across two screens is as large as the person made it; and Windows counts a border of a few pixels that is not seen.
+                    if ((was.Width <= s.Width + 32 && was.Height <= s.Height + 32) || seen >= (long)was.Width * was.Height * 9 / 10) return was;
+                    int cw = Math.Min(was.Width, s.Width), ch = Math.Min(was.Height, s.Height);
+                    return new Rectangle(Math.Max(s.X, Math.Min(was.X, s.Right - cw)), Math.Max(s.Y, Math.Min(was.Y, s.Bottom - ch)), cw, ch);
                 }
             }
             int w = was.IsEmpty ? main.Width * 86 / 100 : Math.Min(was.Width, main.Width), h = was.IsEmpty ? main.Height * 90 / 100 : Math.Min(was.Height, main.Height);

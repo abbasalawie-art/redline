@@ -2,26 +2,49 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading.Tasks;
 
 namespace Redline
 {
+    /// <summary>A PDF that is to be opened: where it is, or why that will not do, in words that go in brackets behind its name.</summary>
+    sealed class Given { public string Path, Name, Why; }
+
     static class Files
     {
         /// <summary>As many PDFs as one start may bring.</summary>
         public const int Most = 30;
 
-        /// <summary>The full path of an existing PDF, or null: not a PDF, not there, a folder, or a path that means something else to Windows.</summary>
-        public static string Pdf(string given)
+        public static readonly string TooMany = "no more than " + Most + " open at a time";
+        const string TooLong = "its path has more than 259 letters, which Windows does not open: move it, or give a folder on the way a shorter name";
+
+        /// <summary>
+        /// Look for the files, each on a thread of its own. Windows waits 40 seconds and more for a server that is away; after `ms` that counts as
+        /// no answer, so it holds up the other files no longer. Not to be called by the thread of the window.
+        /// </summary>
+        public static List<Given> Look(List<string> given, int ms)
+        {
+            List<Task<Given>> looks = new List<Task<Given>>();
+            for (int i = 0; i < given.Count && i < Most; i++) { string f = given[i]; looks.Add(Task.Factory.StartNew(delegate { return Look(f); }, TaskCreationOptions.LongRunning)); }
+            Task.WaitAll(looks.ToArray(), ms);
+            List<Given> all = new List<Given>();
+            for (int i = 0; i < given.Count; i++) all.Add(i >= Most ? No(given[i], TooMany) : looks[i].IsCompleted ? looks[i].Result : No(given[i], "its server does not answer"));
+            return all;
+        }
+
+        static Given No(string given, string why) { return new Given { Name = NameOf(given), Why = why }; }
+
+        static Given Look(string given)
         {
             try
             {
                 string full = Path.GetFullPath(given);
-                if (!full.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) return null;
-                if (full.StartsWith(@"\\.\", StringComparison.Ordinal) || full.StartsWith(@"\\?\", StringComparison.Ordinal)) return null;
-                if (full.IndexOf(':', 2) >= 0) return null;                  // a stream inside another file
-                return File.Exists(full) ? full : null;
+                bool device = full.StartsWith(@"\\.\", StringComparison.Ordinal) || full.StartsWith(@"\\?\", StringComparison.Ordinal);
+                if (device || !full.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) || full.IndexOf(':', 2) >= 0) return No(given, "not a PDF");         // the last: a stream inside another file
+                if (File.Exists(full)) return new Given { Path = full, Name = NameOf(full) };
+                return No(given, full.Length > 259 ? TooLong : "moved, renamed or deleted");
             }
-            catch (Exception e) { if (e is ArgumentException || e is IOException || e is NotSupportedException || e is UnauthorizedAccessException) return null; throw; }
+            catch (PathTooLongException) { return No(given, TooLong); }
+            catch (Exception e) { if (e is ArgumentException || e is IOException || e is NotSupportedException || e is UnauthorizedAccessException) return No(given, "not a file Windows can open"); throw; }
         }
 
         /// <summary>What to call a file on screen, whatever was given.</summary>

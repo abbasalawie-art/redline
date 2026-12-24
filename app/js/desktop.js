@@ -9,17 +9,17 @@ export function initDesktop(app) {
   if (!host) return;
   const say = m => host.postMessage(m), sheet = document.getElementById('sheet');
 
-  /** Open PDFs one after another; the last stays in view. `refused`: names of those the program could not hand over. All that did not open is named once, at the end. */
+  /** Why a file could not be read, in words that go in brackets behind its name. */
+  const why = e => (e && e.name === 'NotFoundError' ? 'moved, renamed or deleted' : e && e.name === 'NotReadableError' ? 'another program has it open, or this account may not read it' : 'damaged, not a PDF, or locked with a password');
+  /** Open PDFs one after another; the last stays in view. `refused`: { name, why } of those the program could not hand over. All that did not open is named once, at the end. */
   async function onOpen(handles, refused = []) {
     const bad = [...refused];
     await app.started;                         // the drawing of the last time comes first, or it would land on top of these
     for (const handle of handles) {
-      let opened = false;
-      try { opened = (await app.files.openHandle(handle)) !== false; } catch (e) { console.warn('not opened', e && e.name); }
-      if (!opened) bad.push(handle.name);
+      try { if ((await app.files.openHandle(handle)) === false) bad.push({ name: handle.name, why: why() }); }
+      catch (e) { console.warn('not opened', e && e.name); bad.push({ name: handle.name, why: why(e) }); }
     }
-    if (bad.length === 1) app.ui.alert('That file would not open', `${bad[0]} may be damaged or not a PDF, or it was moved.`);
-    else if (bad.length) app.ui.alert(`${bad.length} files would not open`, `${bad.join(', ')}. They may be damaged or not PDFs, or they were moved.`);
+    if (bad.length) app.ui.alert(bad.length === 1 ? 'That file would not open' : `${bad.length} files would not open`, `${bad.map(b => `${b.name} (${b.why})`).join(', ')}.`);
   }
 
   /** Put away what is being worked on, as opening another drawing does. False if it could not be kept. */
@@ -64,6 +64,10 @@ export function initDesktop(app) {
   if (app.theme) app.on('theme', look);
   device.addEventListener('change', look);
   look();
+
+  // The title bar and the taskbar say which drawing is open. Whatever changes that, or its name, is followed by a refresh.
+  const refresh = app.ui.refresh;
+  app.ui.refresh = () => { refresh(); document.title = app.doc ? `${app.doc.name} - Redline` : 'Redline'; };
 
   app.desktop = {
     version: program.version, onOpen, save,

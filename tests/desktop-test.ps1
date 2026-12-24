@@ -1,5 +1,5 @@
 # Drives the real Redline.exe, as desktop/build.ps1 makes it, through its debugging port:
-#   powershell -NoProfile -ExecutionPolicy Bypass -File tests/desktop-test.ps1 [-Only offline,save] [-Pictures <folder>] [-Work <folder>] [-Program <folder>] [-Drawings <folder>]
+#   powershell -NoProfile -ExecutionPolicy Bypass -File tests/desktop-test.ps1 [-Only offline,save] [-Pictures <folder>] [-Work <folder>] [-Program <folder>] [-Drawings <folder>] [-Far <a PDF>]
 #
 # Nothing here touches the person's own Redline, browser or files. The program runs from a copy, keeps its data in a folder of the test, opens its
 # windows outside the visible screen, takes no focus and asks its questions in a file (desktop/Test.cs). The app's address is played by a small
@@ -7,7 +7,9 @@
 #
 # -Drawings: where the PDFs of the check "save" go. The web engine keeps no link to a file under AppData, so Save after a restart can only be
 # seen with a folder elsewhere; without one that part is left out, and says so.
-param([string[]]$Only = @(), [string]$Pictures = '', [string]$Work = '', [string]$Program = '', [string]$Drawings = '')
+# -Far: a PDF outside AppData, for the check "again". It is only read: the page is kept from writing. Without one the test drawing beside this script is
+# taken, if that is outside AppData.
+param([string[]]$Only = @(), [string]$Pictures = '', [string]$Work = '', [string]$Program = '', [string]$Drawings = '', [string]$Far = '')
 $ErrorActionPreference = 'Stop'
 $tests = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root = Split-Path -Parent $tests
@@ -103,13 +105,13 @@ $exe = Join-Path $home_ 'Redline.exe'
 if ($Drawings) { $Drawings = Join-Path $Drawings "drawings-$PID" }
 function New-Pdf([string]$name, [string]$from = 'test-a1.pdf', [string]$in = "$Work\pdfs") { $p = Join-Path $in $name; New-Item -ItemType Directory -Force (Split-Path $p) | Out-Null; Copy-Item (Join-Path $tests $from) $p -Force; $p }
 
-$script:port = 0
+$script:port = 0; $script:from = $Work
 $script:net = '--host-resolver-rules="MAP * ~NOTFOUND"'
 function Start-Program([string[]]$arguments, [hashtable]$more = @{}) {
   $i = New-Object Diagnostics.ProcessStartInfo $exe
   $i.Arguments = ($arguments | ForEach-Object { if ($_ -match '[\s"]') { "`"$_`"" } else { $_ } }) -join ' '
   $i.UseShellExecute = $false
-  $i.WorkingDirectory = $Work
+  $i.WorkingDirectory = $script:from
   $i.EnvironmentVariables['REDLINE_TEST'] = '1'
   $i.EnvironmentVariables['REDLINE_TEST_LOOK'] = 'light'
   $i.EnvironmentVariables['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = "--remote-debugging-port=$($script:port) --disable-features=CalculateNativeWinOcclusion $($script:net)"
@@ -127,6 +129,12 @@ function Get-Log { Read-Text (Join-Path $script:folder 'redline.log') }
 function Get-Asked { Read-Text (Join-Path $script:folder 'asked.log') }
 function Set-Answers([string[]]$lines) { [IO.File]::WriteAllLines((Join-Path $script:folder 'answers.txt'), $lines) }
 function Get-Window { Wait-For { $script:main.Refresh(); @([Win]::Of($script:main.Id) | Sort-Object { -[Win]::At($_).Width } | Where-Object { [Win]::At($_).Width -gt 300 })[0] } 8000 }
+<# Stop the web engine of this test's Redline from outside: the process of the page, or the whole of it. Gives how many were stopped. #>
+function Stop-Engine([string]$type) {
+  $n = 0
+  Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" | Where-Object { $_.CommandLine -like "*$($script:folder)*" -and ($(if ($type) { $_.CommandLine -like "*--type=$type*" } else { $_.CommandLine -notlike '*--type=*' })) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force; $n++ }
+  $n
+}
 $script:n = 0
 <# Start a script in the page, do something while it waits (it prints NOW), and let it finish. #>
 function Invoke-While([string]$js, [scriptblock]$do) {
@@ -230,6 +238,7 @@ $checks['files'] = {
   $broken = Join-Path $Work 'pdfs\Broken.pdf'; [IO.File]::WriteAllText($broken, 'this is not a PDF')
   $text = Join-Path $Work 'pdfs\notes.txt'; [IO.File]::WriteAllText($text, 'x')
   [void](Start-Redline @($a))
+  Check ([bool](Wait-For { [Win]::Text((Get-Window)) -eq 'E101 Level 1.pdf - Redline' })) 'the title of the window, and so the taskbar, says which drawing is open'
   [void](Invoke-Page ($js + "ok(await opened('E101 Level 1.pdf'), 'a PDF on the command line opens'); ok(app.doc.handle && await app.doc.handle.queryPermission({ mode: 'readwrite' }) === 'granted', 'and may be written to');"))
   Check ((Start-Second @('pdfs\E102.pdf')) -eq 0) 'a second start hands its file over and ends'
   [void](Invoke-Page ($js + "ok(await opened('E102.pdf'), 'the file is open in the first window, though its path was a short one');"))
@@ -237,7 +246,7 @@ $checks['files'] = {
   Check ((Start-Second @($broken, $a, $text, (Join-Path $Work 'pdfs\Gone.pdf'))) -eq 0) 'a start with four files, one of them good'
   [void](Invoke-Page ($js + @'
 ok(await until(() => !sheet.hidden && /3 files would not open/.test(sheet.textContent), 15000), `one message for all that did not open: ${sheet.textContent.replace(/\s+/g, ' ')}`);
-ok(['Broken.pdf', 'notes.txt', 'Gone.pdf'].every(n => sheet.textContent.includes(n)), 'it names each of them');
+ok(sheet.textContent.includes('Broken.pdf (damaged, not a PDF, or locked with a password)') && sheet.textContent.includes('notes.txt (not a PDF)') && sheet.textContent.includes('Gone.pdf (moved, renamed or deleted)'), 'it names each of them, with the reason');
 ok(await opened('E101 Level 1.pdf'), 'the good one is open');
 await shot('refused');
 await key('Escape', 'Escape', 0, 27); ok(sheet.hidden, 'and Esc puts the message away');
@@ -252,6 +261,156 @@ ok(app.doc.name === 'S30.pdf', `the last one is in view (${app.doc.name})`);
 '@) -Timeout 90)
   Check ((Quit-Redline) -eq 0) 'closed'
   Check ((Get-Log) -notmatch 'E101|E102|S0\d|Broken|\.pdf') 'no name of a file in the log'
+}
+
+$checks['reasons'] = {
+  New-Data 'reasons'
+  $a = New-Pdf 'reasons\E104.pdf'; $held = New-Pdf 'reasons\Held.pdf'
+  $deep = "$Work\pdfs\reasons\$('d' * 120)\$('e' * 120)"; & cmd /c "mkdir `"\\?\$deep`" & copy `"$a`" `"\\?\$deep\Deep.pdf`" >nul"
+  # An address that is set aside for examples: nothing ever answers there
+  $away = '\\192.0.2.55\share\Away.pdf'
+  $t = [Diagnostics.Stopwatch]::StartNew()
+  [void](Start-Redline @($away, $a))
+  Check ([bool](Wait-For { @([Win]::Of($script:main.Id)).Count } 5000)) ("a PDF on a server that does not answer: the window is there after {0:n1} s" -f $t.Elapsed.TotalSeconds)
+  [void](Invoke-Page ($js + "ok(await until(() => !sheet.hidden && /its server does not answer/.test(sheet.textContent), 15000), 'and says so: ' + sheet.textContent.replace(/\s+/g, ' ')); ok(await opened('E104.pdf'), 'the other file is open'); app.ui.closeSheet(); window.slowest = 0; let last = performance.now(); setInterval(() => { slowest = Math.max(slowest, performance.now() - last); last = performance.now(); }, 50);"))
+  Check ($t.Elapsed.TotalSeconds -lt 12) ("all that within {0:n1} s" -f $t.Elapsed.TotalSeconds)
+  $lock = [IO.File]::Open($held, 'Open', 'ReadWrite', 'None')
+  try {
+    $t = [Diagnostics.Stopwatch]::StartNew(); $w = Get-Window
+    Check ((Start-Second @($away, $held, "$deep\Deep.pdf")) -eq 0 -and $t.Elapsed.TotalSeconds -lt 4) ("a second start with one is done in {0:n1} s" -f $t.Elapsed.TotalSeconds)
+    $r = 0; $free = $true; while ($t.Elapsed.TotalSeconds -lt 5) { if (-not [Win]::Ask($w, 0, 0, 500, [ref]$r)) { $free = $false }; Start-Sleep -Milliseconds 50 }
+    Check $free 'and the window answers all the while'
+    [void](Invoke-Page ($js + @'
+ok(await until(() => !sheet.hidden && /3 files would not open/.test(sheet.textContent), 15000), `each is named once, with its reason: ${sheet.textContent.replace(/\s+/g, ' ')}`);
+for (const [n, why] of [['Away.pdf', 'its server does not answer'], ['Held.pdf', 'another program has it open'], ['Deep.pdf', 'its path has more than 259 letters']]) ok(sheet.textContent.includes(`${n} (${why}`), `${n}: ${why}`);
+'@))
+  } finally { $lock.Close(); Remove-Tree "$Work\pdfs\reasons\$('d' * 120)" }
+  [void](Quit-Redline)
+  # The folder a start comes from is the person's: it can be renamed while Redline runs
+  $job = New-Pdf 'job\E105.pdf'; $script:from = Split-Path $job
+  try { [void](Start-Redline @('E105.pdf')) } finally { $script:from = $Work }
+  [void](Invoke-Page ($js + "ok(await opened('E105.pdf'), 'started in the folder of a PDF');"))
+  [void](Start-Second @($a)); [void](Invoke-Page ($js + "ok(await opened('E104.pdf'), 'with another drawing open by now');"))
+  $moved = $true; try { Rename-Item (Split-Path $job) 'job renamed' -ErrorAction Stop } catch { $moved = $false }
+  Check $moved 'that folder can be renamed'
+  [void](Quit-Redline)
+}
+
+$checks['choose'] = {
+  New-Data 'choose'
+  $a = New-Pdf 'choose\E202.pdf'; $new = Join-Path $Work 'pdfs\choose\E202 marked.pdf'
+  [void](Start-Redline)
+  $own = Invoke-Page ($js + "await until(() => !home.hidden); ok(![window.showOpenFilePicker, window.showSaveFilePicker].some(f => /native code/.test(Function.prototype.toString.call(f))), 'Open and Save as are windows of the program, not of the engine');")
+  if ($own -match 'FAIL') { [void](Quit-Redline); return }              # they would come up in front of the person
+  Set-Answers @('', $a, '', $new)
+  [void](Invoke-Page ($js + @'
+await app.files.openPicker(); ok(!app.doc && sheet.hidden, 'Open, called off: nothing happens');
+await app.files.openPicker(); ok(await opened('E202.pdf'), 'a PDF chosen there opens'); await cloud();
+await app.files.save({ as: true }); ok(app.doc.name === 'E202.pdf' && sheet.hidden && toast.hidden, 'Save as, called off: nothing happens');
+await app.files.save({ as: true }); ok(await said('Saved to E202 marked.pdf') && app.doc.name === 'E202 marked.pdf', 'Save as into a new file');
+await cloud(); await key('s', 'KeyS', 2); ok(await until(() => !app.doc.dirty) && await app.files.idle() === undefined, 'and from there on Ctrl+S saves into that one');
+'@))
+  Check ((Read-Text $new).StartsWith('%PDF') -and (Get-Item $a).Length -eq (Get-Item (Join-Path $tests 'test-a1.pdf')).Length) 'the new file is there, the first is as it was'
+  $q = Get-Asked
+  Check ($q -match '(?m)^open: a PDF from ' -and $q -match '(?m)^save as: E202\.pdf in .*\\choose\r?$') "with the drawing's name, in the folder it came from"
+  Check ([Win]::Text((Get-Window)) -eq 'E202 marked.pdf - Redline') 'the title of the window goes along'
+  [void](Quit-Redline)
+}
+
+$checks['meanwhile'] = {
+  # Another program saves the file while Redline is building the PDF, which takes seconds for a large one
+  New-Data 'meanwhile'
+  $a = New-Pdf 'meanwhile\E203.pdf'
+  [void](Start-Redline @($a))
+  Invoke-While ($js + "await opened('E203.pdf'); await cloud(); const b = app.buildPdf; app.buildPdf = async o => { const r = await b(o); log('NOW'); await wait(1500); return r; }; await key('s', 'KeyS', 2); ok(await until(() => !sheet.hidden && /has changed since you opened it/.test(sheet.textContent), 6000), 'a file changed while Save is building the PDF is noticed'); await key('Escape', 'Escape', 0, 27); await app.files.idle();") {
+    [IO.File]::AppendAllText($a, "`n% changed by somebody else`n")
+  }
+  Check ((Read-Text $a) -match 'changed by somebody else') 'and not written over'
+  [void](Quit-Redline)
+}
+
+$checks['locked'] = {
+  New-Data 'locked file'
+  $a = New-Pdf 'locked\E120.pdf' 'test-a1-secured.pdf'; $was = (Get-FileHash $a).Hash
+  [void](Start-Redline @($a))
+  [void](Invoke-Page ($js + @'
+await opened('E120.pdf'); app.ui.closeSheet(); await cloud(); await key('s', 'KeyS', 2);
+ok(await until(() => !sheet.hidden && /takes the protection off/.test(sheet.textContent), 5000), `Ctrl+S over a protected PDF asks first: ${sheet.textContent.replace(/\s+/g, ' ')}`); await shot('protected');
+await key('Escape', 'Escape', 0, 27); await app.files.idle(); ok(app.doc.dirty, 'called off: not saved');
+'@))
+  Check ((Get-FileHash $a).Hash -eq $was) 'and the file is as it was'
+  [void](Invoke-Page ($js + "await key('s', 'KeyS', 2); await until(() => button('Save without protection')); await click(button('Save without protection')); ok(await said('Saved to E120.pdf'), 'told to, it saves'); await cloud(); await key('s', 'KeyS', 2); await until(() => !app.doc.dirty); await app.files.idle(); ok(sheet.hidden && !app.doc.dirty, 'the next time there is nothing to ask');"))
+  Check ((Get-FileHash $a).Hash -ne $was) 'the file is written'
+  [void](Quit-Redline)
+}
+
+$checks['again'] = {
+  # A PDF that was dropped on the window, the next day. The web engine keeps links only to files outside AppData, so this one is a drawing of the tests in
+  # its own place. It is read, never written: the page has nothing to write with.
+  if (-not $Far) { $Far = Join-Path $tests 'test-a1.pdf' }
+  if ($Far -like "$env:LOCALAPPDATA\*" -or -not (Test-Path $Far)) { Write-Host '      left out: needs a PDF outside AppData (-Far). It is only read'; return }
+  $name = Split-Path $Far -Leaf; $was = (Get-FileHash $Far).Hash
+  $never = "FileSystemFileHandle.prototype.createWritable = async () => { throw new Error('never'); }; const may = async () => { let r = null; addEventListener('keydown', () => { r = app.doc.handle.requestPermission({ mode: 'readwrite' }).catch(e => e.name); }, { once: true, capture: true }); await key('F8', 'F8', 0, 0x77); return r; };"
+  New-Data 'again'
+  [void](Start-Redline)
+  [void](Invoke-Page ($js + $never + "const file = '$($Far.Replace('\', '/'))';" + @'
+await until(() => !home.hidden);
+for (const type of ['dragEnter', 'dragOver', 'drop']) await cdp('Input.dispatchDragEvent', { type, x: 600, y: 500, data: { items: [], files: [file], dragOperationsMask: 1 } });
+await until(() => app.doc && app.doc.handle); app.ui.closeSheet(); ok(await may() === 'granted', 'a PDF dropped on the window may be written to'); await app.saveNow();
+'@))
+  [void](Quit-Redline); [void](Start-Redline)
+  [void](Invoke-Page ($js + $never + "await until(() => app.doc && app.doc.name === '$name'); await wait(500); ok(app.doc.handle, 'after a restart its file is still known'); const r = await may(); ok(r === 'granted', 'and the first press of a key gets leave to write (' + r + ')');"))
+  [void](Quit-Redline)
+  Check ((Get-FileHash $Far).Hash -eq $was) 'the PDF itself was only read'
+}
+
+$checks['words'] = {
+  # Things that belong to a browser or an iPad
+  New-Data 'words'
+  $a = New-Pdf 'words\E106.pdf'
+  [void](Start-Redline @($a))
+  [void](Invoke-Page ($js + @'
+await opened('E106.pdf'); await key('F1', 'F1', 0, 0x70);
+ok(await until(() => !sheet.hidden && /Keyboard shortcuts/.test(sheet.textContent)) && !/browser/i.test(sheet.textContent), 'the list of keys does not speak of a browser'); app.ui.closeSheet();
+const st = stage.getBoundingClientRect(), wheel = async (deltaY, modifiers) => { const was = app.viewer.view.scale; await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: st.x + 400, y: st.y + 300, deltaX: 0, deltaY, modifiers }); await until(() => app.viewer.view.scale !== was, 2000); await wait(150); return app.viewer.view.scale / was; };
+const plain = await wheel(-100, 0), ctrl = await wheel(-100, 2), pinch = await wheel(-5, 2);
+ok(Math.abs(plain - ctrl) < 0.02 && ctrl > 1.1 && ctrl < 1.4, `one notch of the wheel zooms the same with Ctrl held (${ctrl.toFixed(2)} and ${plain.toFixed(2)})`); ok(pinch > 1.04 && pinch < 1.1, `a pinch is as it was (${pinch.toFixed(3)})`);
+await key('n', 'KeyN'); for (const type of ['mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, x: st.x + 300, y: st.y + 300, button: 'left', clickCount: 1 });
+ok(await until(() => !sheet.hidden && /Photo/i.test(sheet.textContent)) && !/Take photo/.test(sheet.textContent), 'a pin takes a photo from a file; the camera is for the iPad'); await shot('pin'); app.ui.closeSheet();
+const L = await import(new URL('vendor/pdf-lib/pdf-lib.esm.min.js', location.href)), d = await L.PDFDocument.create(), p = d.addPage([600, 400]);
+p.node.set(L.PDFName.of('Annots'), d.context.obj([d.context.register(d.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [50, 50, 200, 90], Border: [0, 0, 0], A: { S: 'URI', URI: L.PDFString.of('tel:+61200000000') } }))]));
+await app.openBytes('Phone.pdf', await d.save()); await until(() => app.links.list().length); app.links.tap(app.links.list()[0].id);
+ok(await until(() => !sheet.hidden && sheet.textContent.includes('+61200000000')) && button('Copy the number') && !button('Open'), `a phone number can be copied; nothing is offered that the program then refuses (${sheet.textContent.replace(/\s+/g, ' ')})`); app.ui.closeSheet();
+'@))
+  [void](Quit-Redline)
+}
+
+$checks['other programs'] = {
+  # Any program of this user can reach the pipe between two starts, or take its name first.
+  New-Data 'pipes'
+  $a = New-Pdf 'pipes\E107.pdf'; $b = New-Pdf 'pipes\E108.pdf' 'test-2page.pdf'
+  $before = @([IO.Directory]::GetFiles('\\.\pipe\')); [void](Start-Redline)
+  [void](Invoke-Page ($js + "ok(await until(() => !home.hidden), 'started');"))
+  $name = @([IO.Directory]::GetFiles('\\.\pipe\') | Where-Object { $before -notcontains $_ -and $_ -match 'Redline' })[0] -replace '^.*\\', ''
+  $silent = @(); try { for ($i = 0; $i -lt 16; $i++) { $c = New-Object IO.Pipes.NamedPipeClientStream '.', $name, 'InOut'; $c.Connect(1000); $silent += $c } } catch { }
+  Check ($silent.Count -ge 15) "$($silent.Count) connections that say nothing"
+  $t = [Diagnostics.Stopwatch]::StartNew()
+  Check ((Start-Second @($a)) -eq 0) ("a start still hands over its file ({0:n1} s)" -f $t.Elapsed.TotalSeconds)
+  [void](Invoke-Page ($js + "ok(await opened('E107.pdf'), 'which opens');"))
+  $silent | ForEach-Object { $_.Dispose() }
+  Check (@((Get-Log) -split "`n" | Where-Object { $_ -match 'listening for other starts' }).Count -le 1) 'the log is not filled with it'
+  [void](Quit-Redline)
+  # The name is taken before Redline starts
+  $thief = New-Object IO.Pipes.NamedPipeServerStream $name, 'InOut', 16, 'Byte', 'Asynchronous'
+  try {
+    $came = $thief.BeginWaitForConnection($null, $null)
+    [void](Start-Redline)
+    [void](Invoke-Page ($js + "ok(await opened('E107.pdf'), 'started');"))
+    Check ((Start-Second @($b)) -eq 1 -and (Get-Asked) -match 'ask: Your files were not opened / Another program answers in the place of Redline') 'another program has the name of the pipe: a second start says so'
+    $heard = ''; if ($came.IsCompleted) { $thief.EndWaitForConnection($came); $buf = New-Object byte[] 4096; $r = $thief.BeginRead($buf, 0, 4096, $null, $null); if ($r.AsyncWaitHandle.WaitOne(2000)) { $heard = [Text.Encoding]::UTF8.GetString($buf, 0, $thief.EndRead($r)) } }
+    Check ($came.IsCompleted -and $heard -notmatch 'E108') "and the other program is not told which ($($heard.Length) letters)"
+  } finally { $thief.Dispose() }
+  [void](Quit-Redline)
 }
 
 $checks['save'] = {
@@ -297,10 +456,9 @@ await key('Escape', 'Escape', 0, 27);
     [void](Start-Redline)
     [void](Invoke-Page ($js + @'
 ok(await opened('E201.pdf') && app.markups.length === 2, `the change is there (${app.markups.length})`);
-let asked = null; window.showSaveFilePicker = async o => { asked = o.suggestedName; throw new DOMException('called off', 'AbortError'); };   // the real window would come up in front of the person
-await key('s', 'KeyS', 2);
-ok(await until(() => asked === 'E201.pdf', 4000), 'Save asks where, as for a drawing that has no file');
+await key('s', 'KeyS', 2); await wait(600); ok(true, 'Ctrl+S for a drawing whose file is not known any more');
 '@))
+    Check ((Get-Asked) -match '(?m)^save as: E201\.pdf in .*\\mail\r?$') 'Save asks where, in the folder the last PDF came from'
     [void](Quit-Redline)
   }
 }
@@ -334,6 +492,70 @@ app.saveNow = async () => false;
   Check ($script:main.HasExited) 'the program is gone'
 }
 
+$checks['going back'] = {
+  # The page, or the whole engine, dies while the program is closing, and the person then stays.
+  $a = New-Pdf 'back\E302.pdf'; $b = New-Pdf 'back\E303.pdf' 'test-2page.pdf'
+  foreach ($type in 'renderer', '') {
+    New-Data "back$type"
+    [void](Start-Redline @($a))
+    [void](Invoke-Page ($js + "await opened('E302.pdf'); await cloud(); await app.saveNow(); await until(() => navigator.serviceWorker.controller); app.saveNow = () => new Promise(() => {}); ok(true, 'a page that gives no answer');"))
+    $p = Start-Program @('--quit', '--data', $script:folder); Start-Sleep -Milliseconds 1500
+    Check ((Stop-Engine $type) -ge 1) "while closing, $(if ($type) { 'the page' } else { 'the web engine' }) is stopped from outside"
+    [void]$p.WaitForExit(20000)
+    Check ($p.ExitCode -eq 1 -and (Get-Asked) -match 'could not save your last change') 'it asks, and the person goes back'
+    # Which drawing was open last is written down by the engine some seconds late: if the whole of it ended before that, the start page comes up, with the drawing in it
+    [void](Invoke-Page ($js + "await until(() => app.doc || !home.hidden); await app.started; const by = app.doc ? 'by itself' : 'from the start page'; if (!app.doc) await click(await until(() => home.querySelector('.doc-open'))); ok(await opened('E302.pdf') && app.markups.length === 1, 'the page is started again, with the drawing and its cloud (' + by + ')');"))
+    Check ((Start-Second @($b)) -eq 0) 'a second start hands over its file'
+    [void](Invoke-Page ($js + "ok(await opened('E303.pdf'), 'which opens');"))
+    Check ((Quit-Redline) -eq 0) 'and it closes as usual'
+  }
+}
+
+$checks['no room'] = {
+  # The disk is full: played by a file that lies where the web engine wants to make its folder for large pieces of data.
+  New-Data 'room'
+  [void](Start-Redline)
+  [void](Invoke-Page ($js + "await until(() => !home.hidden && navigator.serviceWorker.controller); ok(true, 'started once');")); [void](Quit-Redline)
+  $large = Get-Item "$($script:folder)\WebView2\EBWebView\Default\IndexedDB\*.indexeddb.leveldb" | ForEach-Object { $_.FullName -replace 'leveldb$', 'blob' }
+  Remove-Tree $large; [IO.File]::WriteAllText($large, 'in the way')
+  # A drawing of 3 MB: the engine puts only large ones there. What makes it large is a remark; the PDF still ends with where its index is.
+  $a = New-Pdf 'room\E304.pdf'; $t = [IO.File]::ReadAllText($a, [Text.Encoding]::GetEncoding(28591)); $at = @([regex]::Matches($t, 'startxref\s+(\d+)'))[-1].Groups[1].Value
+  [IO.File]::AppendAllText($a, "`n%$('x' * 3MB)`nstartxref`n$at`n%%EOF`n")
+  [void](Start-Redline @($a))
+  [void](Invoke-Page ($js + @'
+ok(await opened('E304.pdf'), 'a drawing opens though there is no room to keep it');
+ok(await until(() => !sheet.hidden && /are not being kept/.test(sheet.textContent)), `that is said at once, and stays (${sheet.textContent.replace(/\s+/g, ' ')})`);
+ok(/Ctrl\+S/.test(sheet.textContent), 'with what to do'); await shot('not-kept');
+await key('Escape', 'Escape', 0, 27); ok(await cloud(), 'it can be marked up'); ok(await app.saveNow() === false, 'and the page knows that it is not kept'); await wait(1500); ok(sheet.hidden, 'which is said once');
+'@))
+  Check ((Quit-Redline) -eq 1 -and (Get-Asked) -match 'could not save your last change') 'closing asks first'
+  Remove-Item $large
+  [void](Invoke-Page ($js + "ok(await cloud() && await app.saveNow() === true, 'with room again, the next change is kept');"))
+  Check ((Quit-Redline) -eq 0) 'and it closes'
+  [void](Start-Redline)
+  [void](Invoke-Page ($js + "const n = app.markups.length; ok(await opened('E304.pdf') && app.markups.filter(m => m.type === 'cloud').length >= 2, 'the drawing is back with both clouds, and its pages');"))
+  # What an earlier version left behind: a drawing whose pages were never stored
+  [void](Invoke-Page ($js + @'
+await opened('E304.pdf'); await app.saveNow(); const id = app.doc.id;
+await new Promise((y, n) => { const r = indexedDB.open('redline'); r.onsuccess = () => { const t = r.result.transaction('files', 'readwrite'); t.objectStore('files').delete(id); t.oncomplete = () => { r.result.close(); y(); }; t.onerror = n; }; });
+ok(true, 'its pages are taken away');
+'@))
+  [void](Quit-Redline); [void](Start-Redline)
+  [void](Invoke-Page ($js + "ok(await until(() => !sheet.hidden && /Open the PDF it came from/.test(sheet.textContent)), 'without them it says what helps: ' + sheet.textContent.replace(/\s+/g, ' '));"))
+  Check ((Start-Second @($a)) -eq 0) 'the PDF is opened again'
+  [void](Invoke-Page ($js + "ok(await opened('E304.pdf') && app.markups.filter(m => m.type === 'cloud').length >= 2, 'and the markups are back on it');"))
+  [void](Quit-Redline); [void](Start-Redline)
+  [void](Invoke-Page ($js + "ok(await opened('E304.pdf'), 'from here on it opens by itself again');")); [void](Quit-Redline)
+
+  # Nothing at all can be stored
+  New-Data 'storage'
+  $db = "$($script:folder)\WebView2\EBWebView\Default\IndexedDB"; New-Item -ItemType Directory -Force $db | Out-Null
+  [IO.File]::WriteAllText("$db\https_abbasalawie-art.github.io_0.indexeddb.leveldb", 'in the way')
+  [void](Start-Redline @($a))
+  [void](Invoke-Page ($js + "ok(await opened('E304.pdf') && await until(() => !sheet.hidden && /are not being kept/.test(sheet.textContent)), 'storage that cannot be opened is said with the first drawing, not when closing');"))
+  Set-Answers 'Close anyway'; [void](Quit-Redline)
+}
+
 $checks['exports'] = {
   New-Data 'exports'
   $a = New-Pdf 'exports\E401.pdf'
@@ -355,6 +577,7 @@ ok(sheet.hidden && !app.doc.dirty, 'the choices go away, and the drawing counts 
 await shot('exported');
 '@))
   Check ((Read-Text (Join-Path $out 'Marked up.pdf')).StartsWith('%PDF')) 'the file is there'
+  Check (-not (Get-Item (Join-Path $out 'Marked up.pdf') -Stream 'Zone.Identifier' -ErrorAction SilentlyContinue)) 'and is not marked as fetched from the internet'
   Set-Answers @((Join-Path $out 'Words.docx'), (Join-Path $out 'Backup.zip'))
   [void](Invoke-Page ($js + @'
 app.search.textToWord(); ok(await said('Saved to Words.docx'), 'the words for Word');
@@ -377,6 +600,18 @@ app.backup.make(); ok(await said('Saved to Backup.zip'), 'a backup, also with a 
   [void](Quit-Redline)
 }
 
+$checks['late export'] = {
+  New-Data 'late'
+  $big = Join-Path $Work 'out\Big.zip'; New-Item -ItemType Directory -Force (Split-Path $big) | Out-Null; [IO.File]::WriteAllText($big, 'the old one')
+  [void](Start-Redline)
+  Set-Answers $big
+  [void](Invoke-Page ($js + "await until(() => !home.hidden); const part = new Uint8Array(8 << 20); app.desktop.save(new File(Array(50).fill(part), 'Big.zip')); ok(true, 'a file of 400 MB is on its way');"))
+  [void](Wait-For { (Get-Asked) -match 'save as: Big\.zip' })
+  Check ((Quit-Redline) -eq 0) 'closed at once'
+  Check ((Get-Item $big).Length -eq 400MB) ("the file is there, whole ({0:n0} MB)" -f ((Get-Item $big).Length / 1MB))
+  Remove-Item $big
+}
+
 $checks['questions'] = {
   New-Data 'questions'
   [void](Start-Redline)
@@ -391,12 +626,18 @@ alert('Noted'); ok(true, 'alert: read');
 '@))
   $q = Get-Asked
   Check ($q -match 'ask: Remove "E1 & E2\.pdf"\? \[OK\] \[Cancel\]' -and $q -match 'fill in: Words on the stamp: \[AS BUILT\]' -and $q -match 'ask: Noted \[OK\]') 'all of them were windows of the program'
+  Check ($q -match 'fill in \(dots\): This PDF needs a password:') 'and a password shows as dots'
   [void](Quit-Redline)
 }
 
 $checks['outside'] = {
   New-Data 'outside'
-  [void](Start-Redline)
+  $ear = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 0; $ear.Start(); $net = $script:net
+  $script:net = '--host-resolver-rules="MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"'                # this one could be reached, if anything let it
+  try { [void](Start-Redline) } finally { $script:net = $net }
+  [void](Invoke-Page ($js + "const s = await new Promise(r => { try { const w = new WebSocket('ws://127.0.0.1:$($ear.LocalEndpoint.Port)/secret'); w.onerror = () => r('stopped'); setTimeout(r, 1500, 'waits for an answer'); } catch (e) { r('stopped'); } }); ok(s === 'stopped', 'nor does a socket get out (' + s + ')');"))
+  Check (-not $ear.Pending()) 'nobody was called'
+  $ear.Stop()
   [void](Invoke-Page ($js + @'
 await until(() => !home.hidden); const here = location.href, keep = window.redline;
 const link = async (href, target) => { const a = document.createElement('a'); a.href = href; if (target) a.target = target; a.textContent = 'a link'; a.style.cssText = 'position:fixed;left:20px;top:20px;z-index:999;background:#fff;width:80px;height:30px'; document.body.append(a); await click(a); await wait(250); a.remove(); };
@@ -483,6 +724,16 @@ await click(f); for (const c of 'ab') await cdp('Input.dispatchKeyEvent', { type
   $m = @((Get-Asked) -split "`r`n" | Where-Object { $_ -like 'menu:*' })
   Check ($m.Count -eq 1) 'a menu comes up in fields only'
   Check ($m[0] -match '^menu: Undo cut copy paste selectAll$') "with what is needed for typing ($($m[0]))"
+  Set-Answers 'Undo'
+  [void](Start-Second @((New-Pdf 'menu\E603.pdf')))
+  [void](Invoke-Page ($js + @'
+await opened('E603.pdf'); await key('t', 'KeyT'); const r = stage.getBoundingClientRect(); await drag(r.x + 200, r.y + 120, r.x + 420, r.y + 190);
+ok(await until(() => app.editing), 'a text is being typed on the drawing'); const f = document.activeElement, b = f.getBoundingClientRect();
+await cdp('Input.insertText', { text: 'one' }); ok(f.value === 'one', 'with a word in it');
+for (const type of ['mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, x: b.x + b.width / 2, y: b.y + b.height / 2, button: 'right', clickCount: 1 });
+ok(await until(() => f.value === '', 3000), `Undo, chosen in the menu, takes it back ("${f.value}")`); ok(app.editing, 'and typing goes on');
+'@))
+  Check (@((Get-Asked) -split "`r`n" | Where-Object { $_ -like 'menu:*' }).Count -eq 2) 'the menu comes up there as well'
   [void](Quit-Redline)
 }
 
@@ -587,6 +838,40 @@ $checks['updates'] = {
   } finally { Stop-Live }
 }
 
+$checks['behind'] = {
+  # The setup brings a newer app than the offline copy holds, and the address cannot be asked for it.
+  New-Data 'behind'
+  $a = New-Pdf 'behind\E502.pdf'
+  $old = New-Version 'old' '0.0.9'
+  try {
+    Start-Live $old
+    [void](Start-Redline @($a))
+    [void](Invoke-Page ($js + "ok(await opened('E502.pdf') && app.version === '0.0.9', 'an old version from the address'); await cloud(); await until(() => navigator.serviceWorker.controller); await app.saveNow();")); [void](Quit-Redline)
+    [void](Start-Redline)
+    [void](Invoke-Page ($js + "await opened('E502.pdf'); await wait(2500); ok(app.version === '0.0.9', 'as long as the address answers, it decides');")); [void](Quit-Redline)
+    Stop-Live
+    [void](Start-Redline)
+    Check ([bool](Wait-For { (Invoke-Page 'log("version " + (window.redline ? window.redline.version : "-"));' -Bare) -match 'version (?!0\.0\.9|-)' } 25000)) 'with no connection the newer app beside the program takes its place'
+    [void](Invoke-Page ($js + "ok(await opened('E502.pdf') && app.markups.length === 1, 'the drawing is as it was (' + app.version + ')'); ok(app.version === app.desktop.version, 'the app is as new as the program');")); [void](Quit-Redline)
+    [void](Start-Redline); [void](Invoke-Page ($js + "ok(await opened('E502.pdf') && app.version === app.desktop.version, 'and so at the next start');")); [void](Quit-Redline)
+    Check (@((Get-Log) -split "`n" | Where-Object { $_ -match 'made anew from the files beside it' }).Count -eq 1) 'made anew once'
+  } finally { Stop-Live }
+}
+
+$checks['slow'] = {
+  # A PC so busy that the app needs 11 seconds
+  New-Data 'slow'
+  $f = Join-Path $Work 'live-slow'; New-Item -ItemType Directory $f | Out-Null; Copy-Item "$home_\app" "$f\app" -Recurse
+  $m = "$f\app\js\main.js"; [IO.File]::WriteAllText($m, "await new Promise(r => setTimeout(r, 11000));`n" + [IO.File]::ReadAllText($m)); Update-List $f
+  try {
+    Start-Live "$f\app"
+    [void](Start-Redline)
+    [void](Invoke-Page ($js + "ok(await until(() => !home.hidden, 20000), 'an app that needs 11 seconds comes up');"))
+    Check ((Get-Log) -notmatch 'did not come up' -and (Get-Asked) -notmatch '(?m)^ask') 'without being broken off or asked about'
+    [void](Quit-Redline)
+  } finally { Stop-Live }
+}
+
 $checks['older'] = {
   # The version of the app from before js/desktop.js is what the address has until 0.7 is published.
   New-Data 'older'
@@ -645,17 +930,16 @@ $checks['crash'] = {
   $a = New-Pdf 'crash\E801.pdf'
   [void](Start-Redline @($a))
   [void](Invoke-Page ($js + "await opened('E801.pdf'); await cloud(); await app.saveNow(); await until(() => navigator.serviceWorker.controller); ok(true, 'a drawing with a cloud');"))
-  $kill = { param($type) $n = 0; Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" | Where-Object { $_.CommandLine -like "*$($script:folder)*" -and ($(if ($type) { $_.CommandLine -like "*--type=$type*" } else { $_.CommandLine -notlike '*--type=*' })) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force; $n++ }; $n }
-  Check ((& $kill 'renderer') -ge 1) 'the process of the page is stopped from outside'
+  Check ((Stop-Engine 'renderer') -ge 1) 'the process of the page is stopped from outside'
   Start-Sleep -Milliseconds 800
   [void](Invoke-Page ($js + "ok(await opened('E801.pdf') && app.markups.length === 1, 'the page starts again by itself, with the drawing'); ok(await said('started again'), 'and says so');"))
   Check ((Get-Asked) -notmatch '(?m)^ask') 'the first time without a question'
   Set-Answers 'Start it again'
-  Check ((& $kill 'renderer') -ge 1) 'and stopped once more'
+  Check ((Stop-Engine 'renderer') -ge 1) 'and stopped once more'
   Check ([bool](Wait-For { (Get-Asked) -match 'ask: The page stopped working again' })) 'the second time it asks'
   [void](Invoke-Page ($js + "ok(await opened('E801.pdf'), 'and starts it again');"))
   Set-Answers 'Start it again'
-  Check ((& $kill '') -eq 1) 'the whole web engine is stopped from outside'
+  Check ((Stop-Engine '') -eq 1) 'the whole web engine is stopped from outside'
   Start-Sleep -Milliseconds 1200
   [void](Invoke-Page ($js + "ok(await opened('E801.pdf') && app.markups.length === 1, 'that is mended as well');"))
   Check ((Quit-Redline) -eq 0) 'closed'
@@ -725,6 +1009,12 @@ $checks['place'] = {
   Check ($line -match 'maximised') 'and maximised, as it was'
   [void](Quit-Redline)
   Check ((Read-Text $kept) -match 'maximised=1') 'which it still is for the next time'
+  $wide = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+  [IO.File]::WriteAllLines($kept, @("place=$($wide.X + 100),$($wide.Y + 60),$($wide.Width * 3),$($wide.Height * 2)", 'maximised=0'))
+  [void](Start-Redline); [void](Invoke-Page 'ok(true, "with a place from a much larger screen");')
+  $line = @((Get-Asked) -split "`r`n" | Where-Object { $_ -like 'window at*' })[-1]
+  Check ($line -match 'X=(-?\d+),Y=(-?\d+),Width=(\d+),Height=(\d+)' -and $wide.Contains((New-Object Drawing.Rectangle ([int]$Matches[1]), ([int]$Matches[2]), ([int]$Matches[3]), ([int]$Matches[4])))) "it is cut down to this one ($line)"
+  [void](Quit-Redline)
   [IO.File]::WriteAllText($kept, "place=x,,-1`r`n===`r`nlook=purple`r`n")
   [void](Start-Redline); [void](Invoke-Page 'ok(true, "a damaged window.txt does no harm");'); [void](Quit-Redline)
 }
@@ -774,7 +1064,7 @@ $checks['pictures'] = {
     [void](Start-Second @($a))
     [void](Invoke-Page ($js + "await opened('E101 Level 1.pdf'); await cloud(); await wait(600); ok(true, 'a drawing');"))
     Save-Picture (Get-Window) "window-drawing-$look"
-    foreach ($q in @(@('confirm', "confirm('Remove `\`"E101 Level 1.pdf`\`" from this device? Its markups go with it.')"), @('prompt', "prompt('Words on the stamp:', 'AS BUILT')"), @('alert', "alert('Noted.')"))) {
+    foreach ($q in @(@('confirm', "confirm('Remove `\`"E101 Level 1.pdf`\`" from this device? Its markups go with it.')"), @('prompt', "prompt('Words on the stamp:', 'AS BUILT')"), @('password', "prompt('This PDF needs a password:', 'made up')"), @('alert', "alert('Noted.')"))) {
       Invoke-While "log('NOW'); await wait(400); $($q[1]); ok(true, '$($q[0]) answered');" { $w = Get-Question; if ($w) { Start-Sleep -Milliseconds 400; Save-Picture $w "$($q[0])-$look"; Close-Question $w } else { Check $false "no window for $($q[0])" } }
     }
     [void](Invoke-Page ($js + "app.saveNow = async () => false; ok(true, 'cannot save');"))

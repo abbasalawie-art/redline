@@ -5,8 +5,13 @@
 //   { type: 'theme', choice, dark, back }             light or dark, and the colour of its background
 //   { type: 'kept', id, ok }                          the answer to 'closing'
 //   { type: 'offline' }                               the offline copy of the app has been made
+//   { type: 'broken' }                                a script failed before the app was up
+//   { type: 'behind' }                                the offline copy is older than this program, and the address does not answer
+//   { type: 'pick', id, how, name, many }             the person is to choose a file: how is 'open' or 'save'
 // To the page:
-//   { type: 'open', refused: [names] } with handles   open these PDFs, and say which could not be
+//   { type: 'open', refused: [{ name, why }] } with handles   open these PDFs, and say which could not be
+//   { type: 'picked', id, failed } with handles       what the person chose; no handles: called off
+//   { type: 'renew' }                                 make the offline copy anew: the files beside the program answer now
 //   { type: 'closing', id }                           put away what is being worked on, and say when that is done
 //   { type: 'saved' | 'unsaved', uri, name, failed }  what became of a file the app handed over
 //   { type: 'say', text }                             a short line at the bottom
@@ -44,6 +49,7 @@ namespace Redline
         readonly string kit = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"kits\built-in.redlinekit");
         readonly JavaScriptSerializer json = new JavaScriptSerializer();
         readonly Cover cover = new Cover();
+        readonly List<string> first;                // the files this start was given
 
         CoreWebView2Environment environment;
         TaskCompletionSource<bool> browserGone;
@@ -76,7 +82,7 @@ namespace Redline
             Controls.Add(cover);
             clock.Interval = 250;
             clock.Tick += delegate { Tick(); };
-            Take(files);
+            first = files;
         }
 
         // ---- start ----------------------------------------------------------------
@@ -85,6 +91,7 @@ namespace Redline
         {
             base.OnShown(e);
             one.Listen(this);
+            Bring(first);
             Begin();
         }
 
@@ -98,6 +105,7 @@ namespace Redline
                 {
                     CoreWebView2EnvironmentOptions o = new CoreWebView2EnvironmentOptions();
                     o.EnableTrackingPrevention = false;                       // one address, one app: nothing to look out for
+                    o.ScrollBarStyle = CoreWebView2ScrollbarStyle.FluentOverlay;          // as in the programs of Windows 11, not as in a web page
                     o.TargetCompatibleBrowserVersion = "128.0.2739.42";       // the first with everything used here; Windows keeps it newer than this by itself
                     environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(data, "WebView2"), o);
                     environment.BrowserProcessExited += delegate { Log.Write("the web engine has ended"); if (browserGone != null) browserGone.TrySetResult(true); };
@@ -170,6 +178,9 @@ namespace Redline
             web.ProcessFailed += Failed;
             web.DocumentTitleChanged += delegate { string t = web.DocumentTitle; Text = string.IsNullOrWhiteSpace(t) || t.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? "Redline" : t; };
             await web.AddScriptToExecuteOnDocumentCreatedAsync(Resource.Text("page.js").Replace("#VERSION#", Program.Version).Replace("#KIT#", File.Exists(kit) ? "yes" : "no"));
+            // On record, not only asked for: after a restart the engine otherwise turns down the first Save into a file it knows from before, without a word to
+            // the program, and the press of Ctrl+S is used up. Only for the app's own address, as in Permission.
+            await web.Profile.SetPermissionStateAsync(CoreWebView2PermissionKind.FileReadWrite, Home, CoreWebView2PermissionState.Allow);
             Go();
         }
 
@@ -191,22 +202,35 @@ namespace Redline
 
         void Go() { ready = false; Wait(Stage.Asking, 12); web.Navigate(Root); }
 
+        // A PC that is busy gets the time it needs; a copy that is broken says so by itself (page.js), and is given up after a moment.
+        const int StartTime = 30;
+        bool broken;
+
         void Tick() { if (stage != Stage.Rest && DateTime.UtcNow > until && !closing) NotThere("too slow while " + stage, stage != Stage.Asking); }
 
         void Navigating(object sender, CoreWebView2NavigationStartingEventArgs e)
         {
             if (!IsApp(e.Uri)) { e.Cancel = true; Elsewhere(e.Uri, e.IsUserInitiated); return; }
             navigation = e.NavigationId;
-            ready = false;
+            ready = broken = false;
             Wait(Stage.Asking, 12);
         }
 
         void Navigated(object sender, CoreWebView2NavigationCompletedEventArgs e)
         {
             if (e.NavigationId != navigation || stage == Stage.Rest) return;
-            if (e.IsSuccess && e.HttpStatusCode < 400) { Wait(Stage.Starting, 8); return; }
+            if (e.IsSuccess && e.HttpStatusCode < 400) { Wait(Stage.Starting, broken ? 4 : StartTime); return; }
             if (e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled && stage != Stage.Asking) return;       // another one has taken its place
             NotThere(e.IsSuccess ? "answer " + e.HttpStatusCode : e.WebErrorStatus.ToString(), false);
+        }
+
+        /// <summary>A script failed before the app was up. If the app comes all the same, all is well.</summary>
+        void Broken()
+        {
+            if (stage != Stage.Loading && stage != Stage.Starting) return;
+            Log.Write("a script failed at the start");
+            broken = true;
+            if (stage == Stage.Starting) Wait(Stage.Starting, 4);
         }
 
         /// <summary>The app did not come up. `copy`: something did come, so a broken offline copy may be in the way.</summary>
@@ -331,7 +355,7 @@ namespace Redline
                         case CoreWebView2ScriptDialogKind.Alert: Ask.Tell(this, null, e.Message); e.Accept(); break;
                         case CoreWebView2ScriptDialogKind.Confirm: if (Ask.Pick(this, null, e.Message, new[] { "OK", "Cancel" }, 0, 1) == 0) e.Accept(); break;
                         case CoreWebView2ScriptDialogKind.Prompt:
-                            string line = Ask.Line(this, e.Message, e.DefaultText);
+                            string line = Ask.Line(this, e.Message, e.DefaultText, e.Message.IndexOf("password", StringComparison.OrdinalIgnoreCase) >= 0);
                             if (line != null) { e.ResultText = line; e.Accept(); }
                             break;
                         default: e.Accept(); break;          // leaving the page: the app has kept everything by itself
@@ -358,32 +382,40 @@ namespace Redline
         {
             IList<CoreWebView2ContextMenuItem> all = e.MenuItems;
             for (int i = all.Count - 1; i >= 0; i--) if (!InFields.Contains(all[i].Name)) all.RemoveAt(i);
+            Action back = delegate { web.ExecuteScriptAsync("document.execCommand('undo')"); };
             if (all.Count > 0 && all[0].Name != "undo")                     // the engine has a name for it, but does not offer it
             {
                 CoreWebView2ContextMenuItem item = environment.CreateContextMenuItem("Undo", null, CoreWebView2ContextMenuItemKind.Command);
                 item.IsEnabled = undo;
-                item.CustomItemSelected += delegate { web.ExecuteScriptAsync("document.execCommand('undo')"); };
+                item.CustomItemSelected += delegate { back(); };
                 all.Insert(0, item);
             }
             if (all.Count == 0) e.Handled = true;
             if (!Test.On || e.Handled) return;
             string names = "";
             foreach (CoreWebView2ContextMenuItem i in all) names += " " + (i.Name == "other" ? i.Label : i.Name) + (i.IsEnabled ? "" : " (off)");
-            Test.Note("menu:" + names);                        // a menu keeps to the visible screen: in a test it would open in front of the person
+            if (Test.Answer("menu:" + names) == "Undo") back();          // a menu keeps to the visible screen: in a test it would open in front of the person
             e.Handled = true;
         }
+
+        int writing;                                          // files that are on their way out: closing waits for them
+        TaskCompletionSource<bool> written;
+
+        void Written() { if (writing > 0 && --writing == 0) written.TrySetResult(true); }
 
         void Exporting(object sender, CoreWebView2DownloadStartingEventArgs e)
         {
             e.Handled = true;                                  // the browser's list of downloads stays away
+            if (writing++ == 0) written = new TaskCompletionSource<bool>();
             CoreWebView2Deferral wait = e.GetDeferral();
             Later(delegate
             {
                 CoreWebView2DownloadOperation job = e.DownloadOperation;
                 string uri = job.Uri;
+                bool goes = false;
                 try
                 {
-                    string to = AskWhere(Path.GetFileName(e.ResultFilePath));
+                    string to = AskWhere(Path.GetFileName(e.ResultFilePath), "folder");
                     if (to == null) { e.Cancel = true; Send(new Dictionary<string, object> { { "type", "unsaved" }, { "uri", uri } }); return; }
                     e.ResultFilePath = to;
                     EventHandler<object> done = null;
@@ -392,20 +424,83 @@ namespace Redline
                         if (job.State == CoreWebView2DownloadState.InProgress) return;
                         job.StateChanged -= done;
                         bool good = job.State == CoreWebView2DownloadState.Completed;
+                        // The engine marks what it writes as fetched from the internet, and Word then opens it for reading only. It was made on this PC, by the app.
+                        if (good && uri.StartsWith("blob:" + Home + "/", StringComparison.Ordinal)) DeleteFile(to + ":Zone.Identifier");
+                        Written();
                         Log.Write(good ? "export written" : "export failed: " + job.InterruptReason);
                         Send(new Dictionary<string, object> { { "type", good ? "saved" : "unsaved" }, { "uri", uri }, { "name", Path.GetFileName(to) }, { "failed", !good } });
                         if (!good) Later(delegate { Ask.Tell(this, "That did not save", "The file may be open in another program, the folder may not allow changes, or the disk may be full. Try another name or another folder."); });
                     };
                     job.StateChanged += done;
+                    goes = true;
                 }
-                finally { wait.Complete(); }
+                finally { if (!goes) Written(); wait.Complete(); }
             });
         }
 
-        string AskWhere(string name)
+        /// <summary>The page wants a file chosen. The engine has windows of its own for that, but they speak of a "site"; these are the usual ones, and a test can answer them.</summary>
+        void Pick(object id, string how, string name, bool many)
         {
-            string folder = kept["folder"], ext = Path.GetExtension(name).TrimStart('.').ToLowerInvariant(), to;
-            if (folder == "" || !Directory.Exists(folder)) folder = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            List<object> handles = new List<object>();
+            bool failed = false;
+            if (!picking)
+            {
+                picking = true;
+                try
+                {
+                    string[] files = how == "open" ? AskWhich(many) : new[] { AskWhere(name, "pdfs") };
+                    foreach (string f in files) if (f != null) handles.Add(environment.CreateWebFileSystemFileHandle(f, CoreWebView2FileSystemHandlePermission.ReadWrite));
+                }
+                catch (Exception e) { Log.Error("choosing a file", e); failed = true; }
+                finally { picking = false; }
+            }
+            Send(new Dictionary<string, object> { { "type", "picked" }, { "id", id }, { "failed", failed } }, handles);
+        }
+
+        bool picking;
+
+        /// <summary>Where a file window starts: the folder of the last time, if it is there. A server that is away must not hold the window up.</summary>
+        string Folder(string key)
+        {
+            string last = kept[key];
+            if (last != "")
+            {
+                Task<bool> there = Task.Factory.StartNew(delegate { return Directory.Exists(last); }, TaskCreationOptions.LongRunning);
+                if (there.Wait(1500) && there.Result) return last;
+            }
+            return Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        }
+
+        string[] AskWhich(bool many)
+        {
+            string folder = Folder("pdfs");
+            string[] files;
+            if (Test.On)
+            {
+                string one = Test.Answer("open: " + (many ? "PDFs" : "a PDF") + " from " + folder);
+                if (string.IsNullOrEmpty(one)) return new string[0];
+                files = one.Split('|');
+            }
+            else
+            {
+                using (OpenFileDialog d = new OpenFileDialog())
+                {
+                    d.Title = "Open";
+                    d.InitialDirectory = folder;
+                    d.Multiselect = many;
+                    d.RestoreDirectory = true;
+                    d.Filter = KindOf("pdf") + "|All files (*.*)|*.*";
+                    if (d.ShowDialog(this) != DialogResult.OK) return new string[0];
+                    files = d.FileNames;
+                }
+            }
+            kept["pdfs"] = Path.GetDirectoryName(files[0]);
+            return files;
+        }
+
+        string AskWhere(string name, string key)
+        {
+            string folder = Folder(key), ext = Path.GetExtension(name).TrimStart('.').ToLowerInvariant(), to;
             if (Test.On)
             {
                 to = Test.Answer("save as: " + name + " in " + folder);
@@ -421,12 +516,13 @@ namespace Redline
                     d.DefaultExt = ext;
                     d.AddExtension = true;
                     d.OverwritePrompt = true;
+                    d.RestoreDirectory = true;                 // the program stays in no folder of the person's
                     d.Filter = KindOf(ext) + "|All files (*.*)|*.*";
                     if (d.ShowDialog(this) != DialogResult.OK) return null;
                     to = d.FileName;
                 }
             }
-            kept["folder"] = Path.GetDirectoryName(to);
+            kept[key] = Path.GetDirectoryName(to);
             return to;
         }
 
@@ -466,6 +562,19 @@ namespace Redline
                     if (crashed) { crashed = false; Send(new Dictionary<string, object> { { "type", "say" }, { "text", "The page stopped working and was started again. Your drawing is kept." } }); }
                     HandFiles();
                     break;
+                case "broken": Broken(); break;
+                case "pick":
+                    object call, many;
+                    if (m.TryGetValue("id", out call) && call is int && (Word(m, "how") == "open" || Word(m, "how") == "save"))
+                        Later(delegate { Pick(call, Word(m, "how"), SafeName(Word(m, "name")), m.TryGetValue("many", out many) && many is bool && (bool)many); });
+                    break;
+                case "behind":
+                    // The setup has brought a newer app than the offline copy holds, and the address cannot be asked for it.
+                    if (!ready || beside || !own.Any) break;
+                    Log.Write("the offline copy is older than the program: it is made anew from the files beside it");
+                    beside = true;
+                    Send(new Dictionary<string, object> { { "type", "renew" } });
+                    break;
                 case "offline":
                     if (beside) Log.Write("the offline copy is made: the files beside the program are done with");
                     beside = false;
@@ -482,35 +591,60 @@ namespace Redline
             }
         }
 
+        /// <summary>A name the page suggests, as a name and nothing else.</summary>
+        static string SafeName(string name)
+        {
+            name = Files.NameOf(name ?? "");
+            foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
+            return name.Length > 150 ? name.Substring(0, 150) : name;
+        }
+
         static string Word(Dictionary<string, object> m, string key) { object v; return m.TryGetValue(key, out v) ? v as string : null; }
 
         // ---- files --------------------------------------------------------------------
 
         readonly List<string> toOpen = new List<string>();
-        readonly List<string> refused = new List<string>();
+        readonly List<Given> refused = new List<Given>();
 
-        void Take(List<string> files)
+        /// <summary>Look for the files, away from the window, and hand them to the page.</summary>
+        void Bring(List<string> files)
         {
-            foreach (string f in files)
+            if (files.Count == 0) return;
+            Task.Factory.StartNew(delegate { return Files.Look(files, 4000); }, TaskCreationOptions.LongRunning)
+                .ContinueWith(delegate(Task<List<Given>> t) { Take(t.Result); }, TaskScheduler.FromCurrentSynchronizationContext());
+        }
+
+        void Take(List<Given> files)
+        {
+            foreach (Given g in files)
             {
-                string full = Files.Pdf(f);
-                if (full == null) refused.Add(Files.NameOf(f));
-                else if (toOpen.Count >= Files.Most) refused.Add(Files.NameOf(f));
-                else if (!toOpen.Exists(delegate(string x) { return string.Equals(x, full, StringComparison.OrdinalIgnoreCase); })) toOpen.Add(full);
+                if (g.Path == null) refused.Add(g);
+                else if (toOpen.Count >= Files.Most) refused.Add(new Given { Name = g.Name, Why = Files.TooMany });
+                else if (!toOpen.Exists(delegate(string x) { return string.Equals(x, g.Path, StringComparison.OrdinalIgnoreCase); })) toOpen.Add(g.Path);
             }
+            if (toOpen.Count > 0) kept["pdfs"] = Path.GetDirectoryName(toOpen[toOpen.Count - 1]);          // "Save as" and "Open" start there
+            if (gather == null)
+            {
+                gather = new System.Windows.Forms.Timer();
+                gather.Interval = 200;
+                gather.Tick += delegate { gather.Stop(); HandFiles(); };
+            }
+            gather.Stop();
+            gather.Start();
         }
 
         void HandFiles()
         {
             if (!ready || closing || toOpen.Count + refused.Count == 0) return;
-            List<object> handles = new List<object>();
+            List<object> handles = new List<object>(), no = new List<object>();
             foreach (string f in toOpen)
             {
                 try { handles.Add(environment.CreateWebFileSystemFileHandle(f, CoreWebView2FileSystemHandlePermission.ReadWrite)); }
-                catch (Exception e) { Log.Error("a file", e); refused.Add(Files.NameOf(f)); }
+                catch (Exception e) { Log.Error("a file", e); refused.Add(new Given { Name = Files.NameOf(f), Why = "not a file Windows can open" }); }
             }
-            Log.Write("handing over " + handles.Count + " files" + (refused.Count > 0 ? ", " + refused.Count + " cannot be opened" : ""));
-            Send(new Dictionary<string, object> { { "type", "open" }, { "refused", refused.ToArray() } }, handles);
+            foreach (Given g in refused) no.Add(new Dictionary<string, object> { { "name", g.Name }, { "why", g.Why } });
+            Log.Write("handing over " + handles.Count + " files" + (no.Count > 0 ? ", " + no.Count + " cannot be opened" : ""));
+            Send(new Dictionary<string, object> { { "type", "open" }, { "refused", no } }, handles);
             toOpen.Clear();
             refused.Clear();
         }
@@ -523,16 +657,8 @@ namespace Redline
             return (bool)Invoke(new Func<bool>(delegate
             {
                 if (closing) return false;
-                Take(files);
                 ToFront();
-                if (gather == null)
-                {
-                    gather = new System.Windows.Forms.Timer();
-                    gather.Interval = 200;
-                    gather.Tick += delegate { gather.Stop(); HandFiles(); };
-                }
-                gather.Stop();
-                gather.Start();
+                Bring(files);
                 return true;
             }));
         }
@@ -561,6 +687,7 @@ namespace Redline
             try { Send(new Dictionary<string, object> { { "type", "closing" }, { "id", asked } }); }
             catch (Exception e) { Log.Error("asking the page to keep all", e); return false; }
             await Task.WhenAny(answer.Task, Task.Delay(KeepTime));
+            await Task.Yield();                                                        // out of the event that brought the answer: a question may follow
             bool ok = answer.Task.IsCompleted && answer.Task.Result;
             Log.Write(ok ? "everything is kept" : answer.Task.IsCompleted ? "the page could not keep the last change" : "the page did not say in time that everything is kept");
             return ok;
@@ -577,21 +704,42 @@ namespace Redline
         async void GoAway()
         {
             closing = true;
-            if (!await KeepAll() && Ask.Pick(this, "Redline could not save your last change", "If you close it now, what you did last may be lost.", new[] { "Close anyway", "Go back" }, 1, 1) == 1)
+            try { if (!await MayLeave()) return; }
+            catch (Exception e) { Log.Error("closing", e); }               // whatever went wrong: a window that cannot be closed, or a program nobody sees, must not stay
+            leaving = true;
+            foreach (TaskCompletionSource<bool> q in quitters) q.TrySetResult(true);
+            Log.Write("end");
+            Close();
+        }
+
+        /// <summary>Keep everything and put the page away. False if the person would rather stay.</summary>
+        async Task<bool> MayLeave()
+        {
+            bool stay = !await KeepAll() && Ask.Pick(this, "Redline could not save your last change", "If you close it now, what you did last may be lost.", new[] { "Close anyway", "Go back" }, 1, 1) == 1;
+            if (!stay && writing > 0)
             {
-                closing = false;
+                await Task.WhenAny(written.Task, Task.Delay(KeepTime));
+                stay = writing > 0 && Ask.Pick(this, "A file is still being written", "If you close Redline now, that file will be missing or stay as it was.", new[] { "Close anyway", "Go back" }, 1, 1) == 1;
+            }
+            if (stay)
+            {
                 foreach (TaskCompletionSource<bool> q in quitters) q.TrySetResult(false);
                 quitters.Clear();
-                HandFiles();
-                return;
+                GoBack();
+                return false;
             }
             RememberPlace();
             leaving = true;
             Hide();
             await EndBrowser();
-            foreach (TaskCompletionSource<bool> q in quitters) q.TrySetResult(true);
-            Log.Write("end");
-            Close();
+            return true;
+        }
+
+        /// <summary>Not closing after all. A page that died meanwhile is started again.</summary>
+        void GoBack()
+        {
+            closing = false;
+            if (dead) { dead = false; StartAgain(web == null); } else HandFiles();
         }
 
         /// <summary>Wait until the web engine has let go of the data folder: a start right after this, or the setup, finds it free.</summary>
@@ -635,7 +783,7 @@ namespace Redline
             ShutdownBlockReasonCreate(Handle, "Redline is keeping your last change");
             Task<bool> t = KeepAll();
             Stopwatch s = Stopwatch.StartNew();
-            while (!t.IsCompleted && s.ElapsedMilliseconds < KeepTime + 500) { Application.DoEvents(); Thread.Sleep(10); }
+            while ((!t.IsCompleted || writing > 0) && s.ElapsedMilliseconds < KeepTime + 500) { Application.DoEvents(); Thread.Sleep(10); }
             RememberPlace();
             ShutdownBlockReasonDestroy(Handle);
         }
@@ -643,6 +791,7 @@ namespace Redline
         // ---- when something breaks ---------------------------------------------------------
 
         bool crashed;
+        bool dead;                                   // the page has ended while the program was closing
         DateTime lastCrash;
 
         void Failed(object sender, CoreWebView2ProcessFailedEventArgs e)
@@ -652,7 +801,14 @@ namespace Redline
             if (k != CoreWebView2ProcessFailedKind.RenderProcessExited && k != CoreWebView2ProcessFailedKind.BrowserProcessExited) return;          // the others come back by themselves
             ready = false;
             Wait(Stage.Rest, 0);
-            if (closing) { if (answer != null) answer.TrySetResult(false); if (k == CoreWebView2ProcessFailedKind.BrowserProcessExited) web = null; return; }
+            if (writing > 0 && k == CoreWebView2ProcessFailedKind.BrowserProcessExited) { writing = 0; written.TrySetResult(false); }          // that has ended with it
+            if (closing)
+            {
+                dead = true;
+                if (k == CoreWebView2ProcessFailedKind.BrowserProcessExited) web = null;
+                if (answer != null) answer.TrySetResult(false);
+                return;
+            }
             Later(delegate { StartAgain(k == CoreWebView2ProcessFailedKind.BrowserProcessExited); });
         }
 
@@ -712,7 +868,7 @@ namespace Redline
                     break;
                 case 0x0011: ShutDown(); m.Result = (IntPtr)1; return;                              // WM_QUERYENDSESSION
                 case 0x0016:                                                                        // WM_ENDSESSION
-                    if (m.WParam != IntPtr.Zero) { leaving = true; Log.Write("end, with Windows"); Close(); } else closing = false;
+                    if (m.WParam != IntPtr.Zero) { leaving = true; Log.Write("end, with Windows"); Close(); } else GoBack();
                     return;
                 case WmDpiChanged:
                     Edges r = (Edges)Marshal.PtrToStructure(m.LParam, typeof(Edges));
@@ -731,6 +887,7 @@ namespace Redline
         [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int how);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool ShutdownBlockReasonCreate(IntPtr window, string reason);
         [DllImport("user32.dll")] static extern bool ShutdownBlockReasonDestroy(IntPtr window);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool DeleteFile(string path);
     }
 
     /// <summary>What is seen until the app is there: its icon, and after a while a word.</summary>
