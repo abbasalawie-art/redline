@@ -264,4 +264,17 @@ await part('a sheet turned', async () => {
   ok(/This sheet has views at .* 1 other sheet /.test(await set('1:200', true)), `one scale for every sheet is asked first: "${sheet()}"`); await press('Change nothing'); is(all(), ['14.11', '1.41', '2.82'], 'nothing has changed');
   await set('1:200', true); await press('Use 1:200'); is(all(), ['28.22', '14.11', '28.22'], 'yes: all of them go by it'); await step('undo'); is([all(), labels()], [['14.11', '1.41', '2.82'], ['1:100 and 1:20', '1:20']], 'and one Undo puts all of it back');
 });
+await part('a sheet larger than the one its title block names', async () => {
+  // "1:100 @ A1" on an A0 sheet: seldom enlarged from A1. Mostly it was drawn on A0 and the words were left in from another title block.
+  const A0 = 2 ** 0.5, answers = () => [...$('sheet').querySelectorAll('.row button')].map(b => b.textContent.trim()), fine = async (says, views) => { await fresh('a0.pdf', page('E101', says, views, A0)); return pick(); };
+  ok(/says 1:100 @ A1, but this sheet is A0\. If it was drawn on A0, that is 1:100\. If it was enlarged, it is 1:70\.7\./.test(await fine('1:100 @ A1')), `both are named: "${sheet()}"`);
+  is(answers(), ['Use 1:100', 'Use 1:70.7', 'Choose another', 'Measure something known'], 'and offered, the printed one first');
+  await shot(`${tag}-a0`);
+  await press('Use 1:100'); is([labels(), app.scales.warn(0), await pick()], [['1:100'], false, ''], 'drawn on A0: taken, and not questioned again');
+  app.scales.open(); await until(() => /1:100 @ A1/.test(sheet())); ok(/This sheet is A0: 1:100 if it was drawn on A0, 1:70\.7 if it was enlarged\./.test(sheet()), `Drawing scale says the same: "${sheet().slice(0, 260)}"`); app.ui.closeSheet();
+  await fine('1:100 @ A1'); await press('Use 1:70.7'); is([labels(), app.scales.warn(0), await pick()], [['1:70.7'], false, ''], 'enlarged: the same');
+  await fine('1:100, 1:20 @ A1'); is(answers().slice(0, 4), ['Use 1:100', 'Use 1:20', 'Use 1:70.7', 'Use 1:14.1'], 'two scales printed'); app.ui.closeSheet();
+  is(await fine('1:100 @ A1', at(100)), '', 'plotted at the one printed: nothing to ask'); is(await fine('1:100 @ A1', at(70.7107)), '', 'plotted as enlarged: nor here');
+  ok(/says 1:100 @ A1, which is 1:70\.7 on this A0 sheet if it was enlarged, but this sheet is plotted at 1:50/.test(await fine('1:100 @ A1', at(50))), `plotted at neither: asked "${sheet()}"`); is(answers(), ['Keep 1:50', 'Use 1:100', 'Use 1:70.7'], 'with both to choose from');
+});
 app.setTool('select');

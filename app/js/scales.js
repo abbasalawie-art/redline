@@ -264,9 +264,21 @@ export function ratiosHere(printed, paper) {
   }
   return out;
 }
+/**
+ * The printed scales as they stand, on a sheet larger than any paper named beside them: "1:100 @ A1" on an A0 sheet. That is seldom an A1 sheet
+ * enlarged (1:70.7): mostly it was drawn on A0 and the words were left in from another title block. The words do not tell which, so both are
+ * offered. None on any other sheet: a smaller one is a reduced print, and there ratiosHere is right.
+ */
+export function asDrawn(printed, paper) {
+  const no = s => Number(String(s.paper || '')[1]), list = printed && printed.kind === 'scale' && paper ? printed.list : [];
+  if (!list.length || !list.every(s => no(s) > Number(paper[1]))) return [];
+  const large = Math.min(...list.map(no)), out = [];
+  for (const s of list) { const r = no(s) === large && snapRatio(s.ratio); if (r && !out.some(x => near(x, r, 0.005))) out.push(r); }
+  return out;
+}
 /** Does the printed scale match one of the views on the page? null when there is nothing to compare. */
 export function agrees(printed, paper, views) {
-  const said = ratiosHere(printed, paper);
+  const said = [...ratiosHere(printed, paper), ...asDrawn(printed, paper)];
   if (!said.length || !views.length) return null;
   return said.some(r => views.some(v => near(r, v.ratio, 0.02)));
 }
@@ -423,12 +435,14 @@ export function initScales(app) {
   const who = p => (p.said.title ? 'The title block' : 'A label on this sheet');
   /** What the sheet says, and what that comes to when it was drawn for other paper: "1:100 @ A1, which is 1:200 on this A3 sheet,". */
   function saidHere(p) {
-    return asPrinted(p) ? p.said.text : `${p.said.text}, which is ${andList(ratiosHere(p.said, p.paper).map(ratioText))} on this ${p.paper} sheet,`;
+    return asPrinted(p) ? p.said.text : `${p.said.text}, which is ${andList(ratiosHere(p.said, p.paper).map(ratioText))} on this ${p.paper} sheet${asDrawn(p.said, p.paper).length ? ' if it was enlarged' : ''},`;
   }
   /** Is what is printed also the scale on this paper? */
   function asPrinted(p) { const here = ratiosHere(p.said, p.paper); return p.said.list.every(s => here.some(r => near(r, s.ratio, 0.005))); }
   /** The printed scales on this paper, or none when that cannot be told: a paper size is named, and this sheet is no size we know. */
   const sureHere = p => (p && p.said && p.said.title && (p.paper || !(p.said.list || []).some(s => s.paper)) ? ratiosHere(p.said, p.paper) : []);
+  /** The scales to choose from: on a sheet larger than its title block names, the printed ones as they stand come first. */
+  const toUse = p => [...asDrawn(p.said, p.paper).slice(0, 2), ...ratiosHere(p.said, p.paper).slice(0, 2)];
   /** What is plotted against what is printed: 'ok', 'differs', or 'none' when there is nothing to compare. */
   function verdict(i, p) {
     // Nothing plotted, but a scale set by hand that is also the one printed: those two were compared as well.
@@ -445,13 +459,12 @@ export function initScales(app) {
     const d = distinct(views(i)), hand = byHand(i), many = d.length > 1, p = known.get(i);
     if (!d.length) {
       // Nothing plotted to go by: a scale set by hand against what is printed on the sheet. As with views, it has to fit all of it.
-      const here = hand ? sureHere(p) : [];
-      const other = here.filter(r => !near(r * MPP_PER_RATIO, hand, 0.02));
-      if (!other.length) return null;
+      const here = hand ? sureHere(p) : [], drawn = here.length ? asDrawn(p.said, p.paper) : [], others = list => list.filter(r => !near(r * MPP_PER_RATIO, hand, 0.02));
+      if (!others(here).length || (drawn.length && !others(drawn).length)) return null;
       return {
         key: `hand ${scaleLabel(hand)} / says ${p.said.text}`, keep: `Keep ${scaleLabel(hand)}`,
         say: `${app.doc.scale.pages[i] ? 'This page is' : 'Every page is'} set to ${scaleLabel(hand)} but the title block says ${saidHere(p).replace(/,$/, '')}. Measurements use ${scaleLabel(hand)}.`,
-        use: other.slice(0, 2).map(r => ({ label: `Use ${ratioText(r)}`, go: () => setHand(r * MPP_PER_RATIO, false) })),
+        use: [...others(drawn).slice(0, 2), ...others(here).slice(0, 2)].map(r => ({ label: `Use ${ratioText(r)}`, go: () => setHand(r * MPP_PER_RATIO, false) })),
       };
     }
     const plotted = plottedAt(d);
@@ -468,7 +481,7 @@ export function initScales(app) {
     return {
       key: `${p.said.text} / ${plotted}`, keep: d.length > 2 ? 'Keep the drawing\'s scales' : `Keep ${plotted}`,
       say: `${who(p)} says ${saidHere(p)} but ${many ? 'the views on this sheet are' : 'this sheet is'} plotted at ${plotted}. ${many ? 'Measurements use the scale of the view they are in.' : `Measurements use ${plotted}.`}`,
-      use: ratiosHere(p.said, p.paper).slice(0, 2).map(r => ({ label: `Use ${ratioText(r)}`, go: () => setHand(r * MPP_PER_RATIO, false) })),
+      use: toUse(p).map(r => ({ label: `Use ${ratioText(r)}`, go: () => setHand(r * MPP_PER_RATIO, false) })),
     };
   }
   const settled = (i, c) => { const a = (app.doc.scale.settled || {})[i]; return !!a && (a.key || a) === c.key; };
@@ -594,10 +607,11 @@ export function initScales(app) {
 
   /** No scale in the drawing: offer what is printed on the sheet, if anything is. */
   async function offer(i, p) {
-    const doc = app.doc, here = ratiosHere(p.said, p.paper).slice(0, 2);
+    const doc = app.doc, here = toUse(p), drawn = asDrawn(p.said, p.paper).slice(0, 2);
     if (!here.length) return open({ box: true });
     const odd = !p.paper && p.said.list.some(s => s.paper);
     const say = odd ? `${who(p)} says ${p.said.text}, but this page is ${sizeText(p.info)}, so that may be wrong here. Measuring something you know is safer.`
+      : drawn.length ? `${who(p)} says ${p.said.text}, but this sheet is ${p.paper}. If it was drawn on ${p.paper}, that is ${andList(drawn.map(ratioText))}. If it was enlarged, it is ${andList(here.slice(drawn.length).map(ratioText))}. Measuring something you know is safer.`
       : !asPrinted(p) ? `${who(p)} says ${p.said.text}. This sheet is ${p.paper}, so that is ${andList(here.map(ratioText))} here. Use it?`
         : `${who(p)} says ${p.said.text}. Use ${here.length > 1 ? 'one of them' : 'it'}?`;
     const pick = await app.ui.choose('Set the scale', say, [...here.map(r => `Use ${ratioText(r)}`), 'Choose another', 'Measure something known']);
@@ -641,9 +655,9 @@ export function initScales(app) {
     const row = (name, ...what) => h('div', { class: 'sc-row' }, h('span', { class: 'muted' }, name), h('div', {}, what));
     const use = (text, go) => h('button', { class: 'btn slim', onclick: () => { app.ui.closeSheet({ soft: true }); go(); } }, text);
     const now = hand || d.length ? (label(i)) : 'Not set';
-    const here = p ? ratiosHere(p.said, p.paper) : [], same = p && p.said && p.said.title ? agrees(p.said, p.paper, views(i)) : null;
+    const here = p ? ratiosHere(p.said, p.paper) : [], drawn = p ? asDrawn(p.said, p.paper) : [], same = p && p.said && p.said.title ? agrees(p.said, p.paper, views(i)) : null;
     const printedNote = !p || !p.said || p.said.kind !== 'scale' ? '' : [
-      !asPrinted(p) ? `This sheet is ${p.paper}, so that is ${andList(here.map(ratioText))} here.` : !p.paper && p.said.list.some(s => s.paper) ? `This page is ${sizeText(p.info)}, so that may be wrong here.` : '',
+      drawn.length ? `This sheet is ${p.paper}: ${andList(drawn.map(ratioText))} if it was drawn on ${p.paper}, ${andList(here.map(ratioText))} if it was enlarged.` : !asPrinted(p) ? `This sheet is ${p.paper}, so that is ${andList(here.map(ratioText))} here.` : !p.paper && p.said.list.some(s => s.paper) ? `This page is ${sizeText(p.info)}, so that may be wrong here.` : '',
       same ? 'Matches the drawing.' : same === false ? 'Differs from the drawing.' : '',
     ].filter(Boolean).join(' ');
     return [
@@ -771,7 +785,7 @@ export function initScales(app) {
         const p = await printedOf(i);
         if (!going()) return;
         const r = rows[i], c = conflict(i), v = verdict(i, p), converted = p.said && p.said.kind === 'scale' && !asPrinted(p);
-        r.says.textContent = !p.said || !p.said.title ? 'None' : converted ? `${p.said.text}, ${andList(ratiosHere(p.said, p.paper).map(ratioText))} on ${p.paper}` : p.said.text;
+        r.says.textContent = !p.said || !p.said.title ? 'None' : converted && asDrawn(p.said, p.paper).length ? `${p.said.text}, on ${p.paper}` : converted ? `${p.said.text}, ${andList(ratiosHere(p.said, p.paper).map(ratioText))} on ${p.paper}` : p.said.text;
         const about = byHand(i) ? `Set by hand: ${label(i)}` : c && settled(i, c) ? 'Kept as plotted' : '';
         r.note.textContent = about; r.note.hidden = !about;
         r.result.className = `sc-res ${v}`;

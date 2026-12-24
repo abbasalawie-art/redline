@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import * as PDFLib from '../app/vendor/pdf-lib/pdf-lib.esm.min.js';
 import { makeFont } from '../app/js/text.js';
 import { exportPdf, importPdf } from '../app/js/pdf-export.js';
-import { readScales, scalesFrom, snapRatio, unitMetres, viewAt, distinct, paperOf, ratiosIn, findPrinted, ratiosHere, agrees, shxItems } from '../app/js/scales.js';
+import { readScales, scalesFrom, snapRatio, unitMetres, viewAt, distinct, paperOf, ratiosIn, findPrinted, ratiosHere, asDrawn, agrees, shxItems } from '../app/js/scales.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const { PDFDocument, PDFName, PDFString, PDFHexString } = PDFLib;
@@ -179,6 +179,10 @@ await test('what is printed, on this paper', () => {
   const v = (...rs) => rs.map(r => ({ box, ratio: r, mpp: r * MPP }));
   assert.equal(agrees(p([100, 'A1']), 'A1', v(100, 20)), true); assert.equal(agrees(p([100, 'A1']), 'A1', v(50)), false); assert.equal(agrees(p([100, 'A1']), 'A3', v(200)), true);
   assert.equal(agrees(p([100]), 'A1', v(101.5)), true); assert.equal(agrees(p([100]), 'A1', v(103)), false, 'printed to fit');
+  // A sheet larger than the title block names: as it stands, or enlarged. A smaller one is a reduced print and nothing else.
+  assert.deepEqual(asDrawn(p([100, 'A1']), 'A0'), [100]); assert.deepEqual(asDrawn(p([100, 'A1'], [200, 'A3']), 'A0'), [100]); assert.deepEqual(asDrawn(p([100, 'A1'], [20, 'A1']), 'A0'), [100, 20]);
+  for (const [says, paper] of [[p([100, 'A1']), 'A1'], [p([100, 'A1']), 'A3'], [p([100, 'A1'], [200, 'A3']), 'A1'], [p([100]), 'A0'], [p([100, 'A1']), null], [null, 'A0'], [{ kind: 'nts' }, 'A0']]) assert.deepEqual(asDrawn(says, paper), []);
+  assert.equal(agrees(p([100, 'A1']), 'A0', v(100)), true); assert.equal(agrees(p([100, 'A1']), 'A0', v(70.7)), true); assert.equal(agrees(p([100, 'A1']), 'A0', v(50)), false);
   assert.equal(agrees(p([100]), 'A1', []), null); assert.equal(agrees(null, 'A1', v(100)), null); assert.equal(agrees({ kind: 'shown' }, 'A1', v(100)), null);
 });
 await test('AutoCAD SHX lettering', () => {
