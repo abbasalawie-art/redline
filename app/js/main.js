@@ -106,6 +106,7 @@ app.annotsOf = (i, pdf = app.doc && app.doc.pdf) => {
   if (!pages.has(i)) pages.set(i, pdf.getPage(i + 1).then(p => p.getAnnotations({ intent: 'display' })).catch(e => { console.warn('annotations not read', e && e.message); return []; }));
   return pages.get(i);
 };
+app.hasFields = async (pdf, i) => (await app.annotsOf(i, pdf)).some(a => a.subtype === 'Widget');
 
 app.savePrefs = () => store.savePrefs(app.prefs);
 {
@@ -804,6 +805,7 @@ app.removeStored = async id => {
   await store.removeDoc(id);
   if (app.doc && app.doc.id === id) {
     clearTimeout(saveTimer);
+    app.viewer.setDocument(null);
     closePdf(app.doc.pdf);
     app.doc = null; app.markups = []; app.sel = null; app.undoStack = []; app.redoStack = [];
     app.prefs.lastDoc = null; store.savePrefs(app.prefs);
@@ -900,6 +902,7 @@ async function start() {
   app.viewer = createViewer(app.el, view => { app.renderSelection(); if (app.editing) app.editorReposition(); app.emit('view', view); }, {
     options: pdf => ({ ...app.layers.renderOptions(pdf), ...app.revu.renderOptions(pdf) }),
     prepare: (pdf, i) => app.revu.prepare(pdf, i),
+    hasFields: app.hasFields,
     PATH: pdfjs.OPS.constructPath,
   });
   initUI(app);

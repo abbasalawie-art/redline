@@ -203,7 +203,11 @@ export function initLayers(app) {
         used = true; looking = false;
         return paint();
       }
-      if (t === 1) paint();
+      if (t === 1) {
+        paint();
+        // Nothing is kept of it and nothing is on its way (a drawing of it was broken off): have it drawn again.
+        if (page._intentStates && ![...page._intentStates.values()].some(s => s.operatorList)) app.viewer.refresh();
+      }
       if (t === 20) { looking = false; paint(); }       // still drawing: list every layer meanwhile
       await wait(150);
     }
