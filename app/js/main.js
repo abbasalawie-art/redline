@@ -244,11 +244,16 @@ const stepNow = () => JSON.stringify({ markups: app.markups, def: app.doc.scale.
 /** The markups in a step, whether or not it has a scale with it. */
 app.stepMarkups = s => { const was = JSON.parse(s); return Array.isArray(was) ? was : was.markups; };
 let undone = [];          // what could be redone before the last step was put down
-app.pushUndo = () => {
-  app.undoStack.push(stepNow());
+/** A step that is about an overlay alone (`act` in overlay.js says what is in it): the markups are not touched, and it is no change to the drawing. */
+const overStep = over => JSON.stringify({ over, markups: [] });
+/** Put a step down: the drawing as it is now, or what takes back something done to an overlay. Gives the step. */
+app.pushUndo = over => {
+  const step = over ? overStep(over) : stepNow();
+  app.undoStack.push(step);
   // A drawing with hundreds of markups makes long steps: keep the last hundred, or fewer if they take up too much room.
   if (app.undoStack.length > 100 || (app.undoStack.length > 10 && app.undoStack.length * app.undoStack[app.undoStack.length - 1].length > 4e7)) app.undoStack.shift();
   undone = app.redoStack.splice(0);
+  return step;
 };
 /** The step just put down was for nothing: nothing has changed since. */
 app.dropUndo = () => { app.undoStack.pop(); if (!app.redoStack.length) app.redoStack.push(...undone); undone = []; };
@@ -258,8 +263,9 @@ function timeTravel(from, to) {
   app.tools.cancelPending();
   app.tools.abort();
   if (!from.length) return;
-  to.push(stepNow());
   const step = from.pop(), was = JSON.parse(step);
+  if (was.over) { to.push(overStep(app.overlay.step(was.over))); return app.ui.refresh(); }
+  to.push(stepNow());
   app.markups = app.stepMarkups(step);
   const sc = app.doc.scale, old = sc.pages, scaled = was.pages && JSON.stringify([sc.def, old]) !== JSON.stringify([was.def, was.pages]);
   let on = app.doc.pageIndex, many = false;          // the one sheet with another scale, or that there are several
@@ -275,8 +281,9 @@ function timeTravel(from, to) {
   if (many && !(sc.def && !Object.keys(sc.pages).length)) app.ui.toast('The scale of every page is as it was before');
   else if (scaled) app.ui.toast(`Scale ${app.scales.label(on)} on ${many ? 'every page' : on === app.doc.pageIndex ? 'this page' : app.sheets.nameOf(on)}`);
 }
-app.undo = () => { if (!app.tools.takeBack()) timeTravel(app.undoStack, app.redoStack); };         // half-way through a shape: its last point
-app.redo = () => timeTravel(app.redoStack, app.undoStack);
+// While an overlay is lined up by hand, Undo is about that. Half-way through a shape it takes back its last point.
+app.undo = () => { if (app.overlay && app.overlay.hand.now) app.overlay.hand.undo(); else if (!app.tools.takeBack()) timeTravel(app.undoStack, app.redoStack); };
+app.redo = () => { if (!(app.overlay && app.overlay.hand.now)) timeTravel(app.redoStack, app.undoStack); };
 
 /** A markup and everything grouped with it. */
 const withGroup = m => (m.group ? app.markups.filter(x => x.group === m.group && x.page === m.page) : [m]);
@@ -722,9 +729,13 @@ function lighten() {
 /** What was put aside of a drawing is not wanted any more. */
 function forget(id) { const r = aside.get(id); aside.delete(id); if (r) { app.viewer.dropLeft(r.at); closeAside(r); } }
 
-/** A hand on the drawing, a note being typed, a line half tapped out: finished as it stands, the way it is when a sheet is turned. */
+/** Every drawing that is open, the one in view first: { doc, undo, redo }. */
+app.drawings = () => [...(app.doc ? [{ doc: app.doc, undo: app.undoStack, redo: app.redoStack }] : []), ...aside.values()];
+
+/** A hand on the drawing, a note being typed, a line half tapped out, an overlay being lined up: finished as it stands, the way it is when a sheet is turned. */
 function letGo() {
   if (app.editing) app.commitEdit();
+  if (app.overlay && app.overlay.hand.now) app.overlay.hand.stop(true);
   app.tools.abort();
   app.tools.cancelPending();
 }
@@ -860,7 +871,7 @@ app.openBytes = (name, bytes, { handle = null, modified = 0, behind = false, qui
     }
     if (moved) { here = await store.listDocs().catch(() => []); app.ui.busy(says); }
     const named = [...only, ...here.filter(d => !only.some(o => o.id === d.id))].filter(d => d.name === name);
-    let replaces = null;
+    let replaces = null, before = null;          // the copy whose place it takes, and the one it comes after: that may stay as well
     if (named.length) {
       pdf = await loadPdfjs(bytes, probe);
       const fp = (pdf.fingerprints || [])[0] || null;
@@ -880,6 +891,7 @@ app.openBytes = (name, bytes, { handle = null, modified = 0, behind = false, qui
           app.ui.busy(says);
         } else if (modified && old.changedAt && modified < old.changedAt) keep = true;
         else replaces = old;
+        if (!keep) before = old;
       }
       if (keep) {
         closePdf(pdf);
@@ -908,6 +920,9 @@ app.openBytes = (name, bytes, { handle = null, modified = 0, behind = false, qui
       const moved = answers.some(([i], k) => i !== to[k]) && await samePages(replaces, pdf).catch(() => false);
       meta.scale = { ...meta.scale, settled: Object.fromEntries(answers.map(([i, a], k) => [moved ? to[k] : i, a])) };
     }
+    // What lay over the copy that was here lies over this one: in the same place where the sheet is the same, to be lined up again where it is not.
+    const laid = before && before.over ? await app.overlay.along(before.over, () => pagesOf(before.id), imp.baseBytes, { passwords: [before.password || probe.password, probe.password] }) : null;
+    if (laid) meta.over = laid.over;
     meta.vps = imp.vps;
     meta.lost = imp.lost;
     // Markups made in Revu (or anywhere else): editable here, and left exactly as they are in the file until changed.
@@ -922,12 +937,13 @@ app.openBytes = (name, bytes, { handle = null, modified = 0, behind = false, qui
     if (changed) { closePdf(pdf); pdf = null; }
     const word = !imp.writable ? ['View only', 'Redline can show this PDF but cannot write markups into it. Re-save it from Revu, or print it to a new PDF, to mark it up.']
       : imp.secured ? ['This PDF is locked by its author', 'Whoever made it set it to block changes. Redline can still add your markups, but the copy you export will not carry that lock. Only go ahead if you are allowed to mark up this drawing.'] : null;
-    if (behind) await putBehind({ ...meta, fileTime: handle ? modified : null }, imp.baseBytes, pdf, { instead, word });
+    if (behind) await putBehind({ ...meta, fileTime: handle ? modified : null }, imp.baseBytes, pdf, { instead, word, laid });
     else { await showDoc(meta, imp.baseBytes, pdf, { instead }); saveNow(); }
     if (instead && !aside.has(instead)) { await store.removeDoc(instead).catch(() => {}); assets.sweep(); }
     if (behind) return;
-    if (word) app.ui.alert(...word);
-    else if (replaces) app.ui.toast('Opened the newer copy of this drawing');
+    const over = app.overlay.tell(laid);
+    if (word) app.ui.alert(...(over ? [word[0], `${word[1]} ${over.text}`] : word));
+    else if (replaces || over) app.ui.toast([replaces ? 'Opened the newer copy of this drawing' : '', over ? over.text : ''].filter(Boolean).join('. '), over && over.act);
     else if (imp.markups.length || theirs.length) {
       const n = theirs.length, mine = imp.markups.length;
       app.ui.toast(!n ? `${mine} Redline ${mine === 1 ? 'markup is' : 'markups are'} editable again` : !mine ? `${n} ${n === 1 ? 'markup' : 'markups'} from Revu can be edited here` : `${mine + n} markups can be edited, ${n} of them from Revu`);
@@ -939,12 +955,14 @@ app.openBytes = (name, bytes, { handle = null, modified = 0, behind = false, qui
   } finally { app.ui.busy(null); }
 });
 
-/** A new drawing that is not to be shown now: it is stored, and waits behind the one in view. `word`: what is to be said about it when it is first looked at. */
-async function putBehind(meta, bytes, pdf, { instead, word }) {
+/** The pages of a drawing that is here, as they are stored, or in memory if there was no room for them. */
+async function pagesOf(id) { const { doc } = app.drawings().find(r => r.doc.id === id) || {}; return (doc && doc.loose && doc.bytes) || store.loadFile(id); }
+/** A new drawing that is not to be shown now: it is stored, and waits behind the one in view. `word`, `laid`: what is to be said about it when it is first looked at. */
+async function putBehind(meta, bytes, pdf, { instead, word, laid }) {
   const doc = docFrom(meta, bytes), p = pdf || await loadPdfjs(bytes, doc);          // its pages may not be those of the file: the photo pages of an export are left off
   doc.pageCount = p.numPages;
   closePdf(p);
-  const r = { doc, markups: meta.markups || [], undo: [], redo: [], undone: [], at: null, kept: false, saved: null, word };
+  const r = { doc, markups: meta.markups || [], undo: [], redo: [], undone: [], at: null, kept: false, saved: null, word, laid };
   if (instead) { app.tabs.swap(instead, doc.id); forget(instead); }
   aside.set(doc.id, r);
   if (!(await keepAside(r))) warnNotKept();
@@ -988,7 +1006,9 @@ async function bringBack(r, handle) {
   await assets.load(assets.idsOf(r.markups));
   if (handle) doc.handle = handle;
   await takeUp(r);
+  const over = app.overlay.tell(r.laid);
   if (r.word) app.ui.alert(...r.word);
+  else if (over) app.ui.toast(over.text, over.act);
   return true;
 }
 
@@ -1055,6 +1075,7 @@ app.dropAside = id => inTurn(async () => {
   const r = aside.get(id);
   if (r && !(await r.saved) && !r.kept) return false;
   forget(id);
+  if (r && r.doc.over) app.overlay.sweep().catch(() => {});          // what Undo might have brought back is not wanted any more
   return true;
 });
 /** Put the drawing in view away and show none. It stays on the device. False if it could not be stored: then it stays in view. */
@@ -1078,7 +1099,10 @@ app.handOver = async id => {
     if (app.doc && app.doc.id === id) {
       const { doc } = app;
       await finish();
-      const there = await store.getDoc(id).catch(() => null), newer = !!there && there.updated !== doc.stamp && there.changedAt > (doc.changedAt || 0);
+      const there = await store.getDoc(id).catch(() => null), other = !!there && there.updated !== doc.stamp, newer = other && there.changedAt > (doc.changedAt || 0);
+      // What lies over it is no change to it, and is looked at by itself.
+      const over = other ? app.overlay.merge(there.over, doc.over) : doc.over;
+      if (newer && over) await store.saveDoc({ ...there, over, updated: there.updated + 1 }).catch(() => {}); else doc.over = over;
       if (id !== held && !newer && !(await write(app))) return warnNotKept();
       putDown();
       app.ui.showHome(true);

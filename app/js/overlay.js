@@ -4,9 +4,11 @@
 //
 // Which PDF lies how on which sheet is kept with the drawing, in app.doc.over: { v: 1, pale, off, mode, cur, layers: [{ id, name, key, color,
 // fade, on, under, mpps, pages: { sheet: place } }] }, the first on top. A place is { page, w, h, turn, s, dx, dy } or { page, w, h, m }, with
-// `sure`, `by` and `votes` for the words beside it. The PDFs themselves are in the files store under "over.<sum>"; the key 'self' is
-// another sheet of the same set. The pictures are made in overlay-draw.js, the maths is in overlay-fit.js, lining up by hand in
-// overlay-hand.js, the page in an exported PDF in overlay-pdf.js.
+// `sure`, `by` and `votes` for the words beside it, and `check` once it has to be lined up again: the sheet has changed since. What was being lined up
+// when another sheet or drawing came into view is in the layer's `next` ({ sheet: page }) and goes on there by itself; `left`: every sheet it lay on has
+// gone. `out` are the layers that were taken off, `at` is when any of it last changed. The PDFs themselves are in the files store under "over.<sum>"; the
+// key 'self' is another sheet of the same set. The pictures are made in overlay-draw.js, the maths is in overlay-fit.js, lining up by hand in
+// overlay-hand.js, the page in an exported PDF in overlay-pdf.js; what becomes of it all when the drawing gets other pages in overlay-keep.js.
 import { icon } from './icons.js';
 import { COLORS } from './tooldefs.js';
 import { wordsFrom, wordsInCommon } from './carry.js';
@@ -14,6 +16,7 @@ import { FORMS_ON_TOP } from './viewer.js';
 import { lineUpPages, pictureOf, matrixOf, times, invert, settleIn } from './overlay-fit.js';
 import { createPictures } from './overlay-draw.js';
 import { createHand } from './overlay-hand.js';
+import { follow, doubt, merge, plain, keysOf } from './overlay-keep.js';
 import { readScales } from './scales.js';
 import { newId } from './tools.js';
 import * as store from './store.js';
@@ -25,9 +28,10 @@ const BIG = 60e6;            // a file larger than this is not read a second tim
 export function initOverlay(app) {
   const { h } = app.ui, bar = document.getElementById('overbar'), stage = app.el.stage;
   const pdfs = new Map(), locks = new Map();          // key of a file → promise of its pdf.js document; what opened it
-  const coming = new Set();                            // files that are on their way in, or that Undo may still want back
-  const reads = new WeakMap();
-  let mine = null, busy = 0;
+  const coming = new Set();                            // files that are on their way in
+  const waiting = new Map();                           // id of a drawing → { key, run }: what goes on when it is in view again
+  const reads = new WeakMap(), runs = new WeakMap();   // what is known of the pages of a PDF; a layer → the lining up that counts, an older one gives way
+  let mine = null, busy = 0, just = null;              // `just`: the layer that was taken off a moment ago, as long as the message about it can be pressed
 
   const state = () => { const o = app.doc && app.doc.over; return o && Array.isArray(o.layers) ? o : null; };
   const layers = () => (state() ? state().layers : []);
@@ -41,7 +45,7 @@ export function initOverlay(app) {
   const matrix = at => matrixOf(at, at.w, at.h);
 
   // ---- files ------------------------------------------------------------------------
-  const open = async (key, bytes) => { const lock = {}, pdf = await app.loadPdfjs(bytes, lock); if (lock.password) locks.set(key, lock.password); return pdf; };
+  const open = async (key, bytes) => { const lock = { password: locks.get(key) }, pdf = await app.loadPdfjs(bytes, lock); if (lock.password) locks.set(key, lock.password); return pdf; };
   function pdfOf(l) {
     if (l.key === 'self') return Promise.resolve(app.doc.pdf);
     if (!pdfs.has(l.key)) {
@@ -56,16 +60,52 @@ export function initOverlay(app) {
     const used = new Set(layers().map(l => l.key));
     for (const [key, p] of [...pdfs]) if (!used.has(key) && !coming.has(key)) { pdfs.delete(key); p.then(app.closePdf, () => {}); }
   }
+  /** What a step of Undo does to an overlay, if it is one of those (`act`). */
+  const opIn = step => (step.startsWith('{"over":') ? JSON.parse(step).over : null);
+  /** Every file that this window still needs: of what lies over the drawings that are open, what Undo may bring back, what is on its way in. */
+  function needed() {
+    const all = new Set([...coming, ...[...waiting.values()].map(w => w.key)]);
+    for (const { doc, undo, redo } of app.drawings()) {
+      for (const key of keysOf(doc.over)) all.add(key);
+      for (const step of [...undo, ...redo]) { const op = opIn(step); if (op && op.put) all.add(op.put.key); }
+    }
+    all.delete('self');
+    return all;
+  }
+  // Another window of the browser clears up as well, and sees only what is stored. So each file that is needed here is held with a lock, and only one that nobody holds is removed.
+  const held = new Map(), lockOf = key => `redline overlay ${key}`;
+  /** Hold what is needed and let go of the rest. Over when all of that is so. */
+  function tend() {
+    const need = needed(), gone = [];
+    for (const [key, one] of [...held]) if (!need.has(key)) { held.delete(key); one.free(); gone.push(one.gone); }
+    if (navigator.locks) for (const key of need) if (!held.has(key)) {
+      const one = { free: () => { one.done = true; } };
+      one.got = new Promise(got => { one.gone = navigator.locks.request(lockOf(key), { mode: 'shared' }, () => { got(); return new Promise(free => { if (one.done) free(); else one.free = free; }); }).catch(got); });
+      held.set(key, one);
+    }
+    return Promise.all([...[...held.values()].map(one => one.got), ...gone]);
+  }
   /** Files under "over." that no drawing uses any more. */
   async function sweep() {
-    const docs = await store.listDocs(), used = new Set([...docs.flatMap(d => ((d.over && d.over.layers) || []).map(l => l.key)), ...layers().map(l => l.key), ...coming]);
-    for (const key of await store.fileKeys()) if (String(key).startsWith('over.') && !used.has(key)) await store.removeDoc(key);
+    const keys = (await store.fileKeys()).filter(key => String(key).startsWith('over.'));
+    if (!keys.length) return;
+    await tend();
+    const used = new Set((await store.listDocs()).flatMap(d => keysOf(d.over)));
+    const drop = key => (needed().has(key) ? null : store.dropFile(key, d => keysOf(d.over).includes(key)));
+    for (const key of keys) if (!used.has(key) && !needed().has(key)) await (navigator.locks ? navigator.locks.request(lockOf(key), { ifAvailable: true }, lock => lock && drop(key)) : drop(key));
   }
-  /** It has come, or it will not: if no layer has it, it goes again. */
+  /** It has come, or it will not: if nothing has it, it goes again. */
   function settled(key) {
     coming.delete(key);
-    closeOthers();
-    if (!layers().some(l => l.key === key)) app.saveNow().then(sweep).catch(() => {});
+    closeOthers(); tend();
+    if (!needed().has(key)) app.saveNow().then(sweep).catch(() => {});
+  }
+  /** Another drawing came into view in the middle of something: `run` goes on with it when the one with this id is back. */
+  function wait(id, key, run) { waiting.set(id, { key, run }); tend(); app.whenFree().then(goOn); }
+  /** The drawing in view: what was not finished on it goes on. */
+  function goOn() {
+    const id = app.doc && app.doc.id, had = id && !app.opening() && waiting.get(id);
+    if (had) { waiting.delete(id); Promise.resolve(had.run()).catch(e => console.warn('overlay', e)); } else resume();
   }
   /** What lining up needs to know about a page. */
   async function read(pdf, i) {
@@ -85,13 +125,17 @@ export function initOverlay(app) {
   const NOTE = 'redline.overlay';
   let died = null;
   try { died = localStorage.getItem(NOTE); localStorage.removeItem(NOTE); } catch { /* private mode */ }
-  function working(is) { try { if (is && app.doc && !document.hidden) localStorage.setItem(NOTE, app.doc.id); else localStorage.removeItem(NOTE); } catch { /* private mode */ } }
-  for (const e of ['pagehide', 'visibilitychange']) (e === 'pagehide' ? window : document).addEventListener(e, () => working(false));
+  let drawing = false;
+  /** Lining up counts as well: that goes on by itself when the drawing is opened again. */
+  function note(is = drawing || busy > 0) { try { if (is && app.doc && !document.hidden) localStorage.setItem(NOTE, app.doc.id); else localStorage.removeItem(NOTE); } catch { /* private mode */ } }
+  function working(is) { drawing = is; note(); }
+  window.addEventListener('pagehide', () => note(false));
+  document.addEventListener('visibilitychange', () => note());
   function putAway() {
     if (!died || !app.doc || app.doc.id !== died) return;
     died = null;
     if (!layers().length || off()) return;
-    state().off = true; app.saveSoon();
+    state().off = true; kept();
     app.ui.toast('The overlay is hidden. Redline stopped while drawing it.', { label: 'Show', run: toggleAll });
   }
   /** Its picture could not be drawn: the bar says why. */
@@ -100,9 +144,9 @@ export function initOverlay(app) {
   // ---- a new layer ----------------------------------------------------------------------
   const pick = h('input', { type: 'file', id: 'over-file', accept: 'application/pdf,.pdf', hidden: true });
   document.body.append(pick);
-  let wanted = {};          // for the file that is being chosen: { mode, instead }
-  const choose = how => { wanted = how; pick.click(); };
-  pick.addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (f && app.doc) await add(f.name, new Uint8Array(await f.arrayBuffer()), wanted); });
+  let wanted = {};          // for the file that is being chosen: { doc, mode, instead }
+  const choose = how => { wanted = { ...how, doc: app.doc }; pick.click(); };
+  pick.addEventListener('change', async e => { const f = e.target.files[0], how = wanted; e.target.value = ''; if (f && (how.doc || app.doc)) await add(f.name, new Uint8Array(await f.arrayBuffer()), how); });
 
   /** The list to choose from: what has a tab, another sheet of this set, what is on this device, any file. In `mode` 'changes' it is a comparison. */
   async function start({ mode = 'overlay' } = {}) {
@@ -113,7 +157,7 @@ export function initOverlay(app) {
     if (layers().length >= MOST) return app.ui.toast('Four overlays are the most at once');
     const doc = app.doc, tabs = app.tabs.list.filter(t => !t.current), ids = new Set([doc.id, ...tabs.map(t => t.id)]), box = h('div', { class: 'over-list' });
     const row = (title, text, onclick) => h('button', { class: 'choice', onclick }, h('b', {}, title), text ? h('span', {}, text) : null), of = d => (d && d.pageCount ? `${d.pageCount} ${d.pageCount === 1 ? 'page' : 'pages'}` : '');
-    const fetch = (id, name) => async () => { const b = await store.loadFile(id).catch(() => null); if (b) return add(name, new Uint8Array(b), { mode }); app.ui.toast('That drawing is no longer on this device'); };
+    const fetch = (id, name) => async () => { const b = await store.loadFile(id).catch(() => null); if (b) return add(name, new Uint8Array(b), { mode, doc }); app.ui.toast('That drawing is no longer on this device'); };
     const list = d => row(d.name, of(d), fetch(d.id, d.name));
     const fill = docs => {
       const rest = docs.filter(d => !ids.has(d.id)), about = new Map(docs.map(d => [d.id, d])), more = rest.slice(8), every = h('div', {}, rest.slice(0, 8).map(list));
@@ -146,30 +190,31 @@ export function initOverlay(app) {
   /** One page that stands out needs no question. */
   const clear = best => !!best.length && best[0].n >= 5 && !(best[1] && best[1].n > best[0].n * 0.7);
 
-  /** Another PDF, from its bytes. `instead`: a layer whose own PDF has gone gets this one. */
-  async function add(name, bytes, { mode = 'overlay', instead = null } = {}) {
-    app.ui.closeSheet();
-    const doc = app.doc, key = `over.${app.sumOf(bytes)}`, still = () => app.doc === doc;
-    app.ui.busy('Opening the overlay…');
+  /** Another PDF, from its bytes, over `doc`. `instead`: a layer whose own PDF has gone gets this one. */
+  async function add(name, bytes, { mode = 'overlay', instead = null, doc = app.doc } = {}) {
+    const { id } = doc, key = `over.${app.sumOf(bytes)}`, still = () => !!app.doc && app.doc.id === id;
+    /** Another drawing is in view by now. The file is kept, and it goes on from here when this one is back: nothing may land on the other. */
+    const later = () => { app.ui.toast(`The overlay waits on ${doc.name}`); wait(id, key, async () => { const buf = await store.loadFile(key); if (buf) await add(name, new Uint8Array(buf), { mode, instead: instead && layers().find(l => l.id === instead.id) }); }); };
+    if (still()) { app.ui.closeSheet(); app.ui.busy('Opening the overlay…'); }
     coming.add(key);
     let asks = false;          // the pages are up to choose from
     try {
       const pdf = await open(key, bytes);
-      if (!still()) return app.closePdf(pdf);
       if (pdfs.has(key)) app.closePdf(pdf); else pdfs.set(key, Promise.resolve(pdf));
+      await tend();
       if (!(await store.fileKeys()).includes(key)) await store.saveFile(key, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
       const src = { name, key, pdf: await pdfs.get(key), mpps: await scalesOf(bytes, locks.get(key)), mode };
-      if (!still()) return;
+      if (!still()) return later();
       if (instead) {
         Object.assign(instead, { name, key, mpps: src.mpps }); delete instead.lost;
-        changed(); await pics.draw(instead);
+        app.ui.busy(null); changed(); await pics.draw(instead);
         return;
       }
       let page = 0;
       if (src.pdf.numPages > 1) {
         await quiet();
         const best = await likeliest(src.pdf);
-        if (!still()) return;
+        if (!still()) return later();
         if (!clear(best)) { app.ui.busy(null); asks = true; return choosePage(src, best.map(b => b.i)); }
         page = best[0].i;
       }
@@ -180,7 +225,7 @@ export function initOverlay(app) {
       if (/quota/i.test(`${e && e.name}`)) app.ui.alert('There is no room left on this device', 'Remove drawings you no longer need from Files and try again.');
       else if (/Password|destroyed/i.test(`${e && e.name} ${e && e.message}`)) app.ui.toast('It was not opened');
       else app.ui.alert('That file would not open', 'It may not be a PDF, or it may be damaged.');
-    } finally { app.ui.busy(null); if (!asks) settled(key); }
+    } finally { if (still()) app.ui.busy(null); if (!asks) settled(key); }
   }
   /** Metres a point on each of its pages, as the PDF says: the largest view. That gives the size at once. */
   async function scalesOf(bytes, password) {
@@ -192,7 +237,7 @@ export function initOverlay(app) {
   /** Small pictures of the pages, the likeliest first. */
   function choosePage(src, order = null, then = i => put(src, i)) {
     const all = Array.from({ length: src.pdf.numPages }, (_, i) => i).filter(i => !(src.key === 'self' && i === app.doc.pageIndex)), top = order ? order.slice(0, 3) : [], list = [...top, ...all.filter(i => !top.includes(i))];
-    const grid = h('div', { class: 'page-grid' }), queue = [];
+    const doc = app.doc, grid = h('div', { class: 'page-grid' }), queue = [];
     let open = true, going = false, took = false, task = null;
     const pump = async () => {
       if (going) return;
@@ -209,17 +254,23 @@ export function initOverlay(app) {
       going = false;
     };
     const io = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); queue.push({ i: Number(e.target.dataset.i), c: e.target }); } pump(); }, { rootMargin: '200px' });
-    list.forEach((i, n) => { const c = h('canvas', { width: 4, height: 3, 'data-i': i }); grid.append(h('button', { class: 'page-tile', onclick: async () => { took = true; app.ui.closeSheet(); await then(i); if (coming.has(src.key)) settled(src.key); } }, c, h('span', {}, src.key === 'self' ? app.sheets.nameOf(i) : `Page ${i + 1}`, n < top.length ? h('span', { class: 'badge' }, '  · likely') : null))); io.observe(c); });
-    app.ui.openSheet(src.key === 'self' ? 'Which sheet of this set?' : `Which page of ${short(src.name)}?`, h('div', {}, order ? h('p', { class: 'muted' }, top.length ? 'No single page fits this sheet clearly. The most likely ones come first.' : 'No page of it fits this sheet clearly.') : null, grid), { wide: true, onClose: () => { open = false; io.disconnect(); if (task) task.cancel(); if (!took && coming.has(src.key)) settled(src.key); } });
+    list.forEach((i, n) => { const c = h('canvas', { width: 4, height: 3, 'data-i': i }); grid.append(h('button', { class: 'page-tile', onclick: async () => { took = true; app.ui.closeSheet(); if (app.doc === doc) await then(i); if (coming.has(src.key)) settled(src.key); } }, c, h('span', {}, src.key === 'self' ? app.sheets.nameOf(i) : `Page ${i + 1}`, n < top.length ? h('span', { class: 'badge' }, '  · likely') : null))); io.observe(c); });
+    app.ui.openSheet(src.key === 'self' ? 'Which sheet of this set?' : `Which page of ${short(src.name)}?`, h('div', {}, order ? h('p', { class: 'muted' }, top.length ? 'No single page fits this sheet clearly. The most likely ones come first.' : 'No page of it fits this sheet clearly.') : null, grid), { wide: true, onClose: () => {
+      open = false; io.disconnect(); if (task) task.cancel();
+      if (took) return;
+      if (app.opening()) wait(doc.id, src.key, async () => choosePage(src.key === 'self' ? { ...src, pdf: app.doc.pdf } : src, order, then));          // not called off: another drawing is coming into view
+      if (coming.has(src.key)) settled(src.key);
+    } });
   }
 
   async function put(src, page) {
     const doc = app.doc, st = state() || (doc.over = { v: 1, pale: 1, layers: [] }), used = new Set(st.layers.map(l => l.color));
     const l = { id: newId(), name: src.key === 'self' ? app.sheets.nameOf(page) : src.name, key: src.key, color: INKS.find(c => !used.has(c)) || INKS[0], ...NEW, mpps: src.mpps || null, pages: {} };
+    app.pushUndo({ take: l.id }); app.ui.refresh();
     st.layers.unshift(l);
     st.cur = l.id; st.off = false; st.mode = src.mode === 'changes' ? 'changes' : null;
     if (app.compare.on) app.compare.stop();
-    await fitOn(l, page);
+    await fitOn(l, page, { step: false });
   }
 
   // ---- lining up --------------------------------------------------------------------------
@@ -227,16 +278,26 @@ export function initOverlay(app) {
   const asShown = pdf => ({ annotationMode: FORMS_ON_TOP, ...app.viewer.options(pdf) });
   const mainMpp = () => app.scaleOf(app.doc.pageIndex);
   const mppOf = (l, page) => (l.key === 'self' ? app.scaleOf(page) : (l.mpps || [])[page] || null);
-  /** Lay page `page` of a layer on the sheet in view: at once in the middle, then where words and lines say. */
-  async function fitOn(l, page) {
-    const doc = app.doc, at = doc.pageIndex, still = () => app.doc === doc && doc.pageIndex === at && layers().includes(l) && !hand.now;
-    const say = text => { l.busy = text; status(); };
-    busy++; l.busy = 'Opening…'; delete l.lost; changed();
+  const pending = (l, page = app.doc.pageIndex) => !!l.next && l.next[page] !== undefined;
+  const drop = (l, page) => { if (l.next) { delete l.next[page]; if (!Object.keys(l.next).length) delete l.next; } };
+  /** No lining up of this one counts any more. */
+  const halt = l => { runs.delete(l); delete l.busy; delete l.fitting; };
+  /**
+   * Lay page `page` of a layer on the sheet in view: at once in the middle, then where words and lines say. It is noted in `next` until it is done: with another
+   * sheet or drawing in view it stops, and `resume` starts it again. `step`: Undo puts it back where it lay.
+   */
+  async function fitOn(l, page, { step = true } = {}) {
+    const doc = app.doc, at = doc.pageIndex, me = {}, there = l.pages[at], had = there && (there.sure || there.by) && there.page === page ? there : null;
+    const still = () => runs.get(l) === me && app.doc === doc && doc.pageIndex === at && layers().includes(l) && !hand.now;
+    const say = text => { if (still()) { l.busy = text; status(); } };
+    const undo = step ? app.pushUndo({ lie: l.id, sheet: at, place: there ? { ...there } : null }) : null;
+    runs.set(l, me); l.next = { ...l.next, [at]: page };
+    busy++; l.busy = 'Opening…'; delete l.lost; note(); app.ui.refresh(); changed();
     try {
       const pdf = await pdfOf(l), o = await read(pdf, page), m = await read(doc.pdf, at);
       if (!still()) return;
-      const had = l.pages[at], a = mppOf(l, page), b = mainMpp(), s = a && b ? a / b : Math.max(m.w, m.h) / Math.max(o.w, o.h), size = { page, w: o.w, h: o.h, W: m.w, H: m.h };
-      if (!had || had.page !== page) l.pages[at] = { ...size, turn: 0, s, dx: (m.w - o.w * s) / 2, dy: (m.h - o.h * s) / 2, sure: 0, by: '' };
+      const a = mppOf(l, page), b = mainMpp(), s = a && b ? a / b : Math.max(m.w, m.h) / Math.max(o.w, o.h), size = { page, w: o.w, h: o.h, W: m.w, H: m.h };
+      if (!had) { l.pages[at] = { ...size, turn: 0, s, dx: (m.w - o.w * s) / 2, dy: (m.h - o.h * s) / 2, sure: 0, by: '' }; delete l.left; }
       l.fitting = true; compareNow(); pics.dress();
       say('Lining up…');
       await quiet();
@@ -248,14 +309,26 @@ export function initOverlay(app) {
       if (mine.canvas !== app.el.base) mine.canvas.width = mine.canvas.height = 0;
       if (!f || !still()) return;
       app.overlay.lastFit = f;
-      if (f.sure || !had || had.page !== page) l.pages[at] = { ...size, turn: f.turn, s: f.s, dx: f.dx, dy: f.dy, sure: f.sure, by: f.by, votes: f.votes };
-      else app.ui.toast('It could not be lined up by itself. It stays where it was.');
+      drop(l, at);
+      if (f.sure || !had) l.pages[at] = { ...size, turn: f.turn, s: f.s, dx: f.dx, dy: f.dy, sure: f.sure, by: f.by, votes: f.votes };
+      else { app.ui.toast('It could not be lined up by itself. It stays where it was.'); unstep(undo); }
       pics.moved(l, { glide: true });
-      app.saveSoon();
+      kept();
     } catch (e) {
       if (still()) lost(l, e);
-    } finally { busy--; delete l.busy; delete l.fitting; app.viewer.letGo((await read(doc.pdf, at).catch(() => ({}))).page); if (app.doc === doc) changed(); }
-    if (still()) await pics.draw(l);
+    } finally {
+      busy--; note();
+      if (runs.get(l) === me) halt(l);
+      app.viewer.letGo((await read(doc.pdf, at).catch(() => ({}))).page);
+      if (app.doc === doc) changed(); else resume();
+    }
+    if (app.doc === doc && doc.pageIndex === at && layers().includes(l)) await pics.draw(l);
+  }
+  /** What was being lined up on this sheet when the person went elsewhere: it starts again. One after the other. */
+  function resume() {
+    if (!app.doc || off() || hand.now || busy || app.opening()) return;
+    const at = app.doc.pageIndex, l = layers().find(x => x.on && !x.lost && pending(x, at));
+    if (l) fitOn(l, l.next[at], { step: false });
   }
   /** Which sheet of the overlay belongs on the one in view, and where. */
   async function nextPage(l) {
@@ -271,10 +344,12 @@ export function initOverlay(app) {
   }
   const hand = createHand(app, pics, {
     placeOf, paint: () => paint(),
-    placeAt: ({ l, page, was }, m) => { l.pages[page] = { page: was.page, w: was.w, h: was.h, W: was.W, H: was.H, m: m.slice(), sure: 2, by: 'hand' }; app.saveSoon(); },
+    placeAt: ({ l, page, was }, m) => { l.pages[page] = { page: was.page, w: was.w, h: was.h, W: was.W, H: was.H, m: m.slice(), sure: 2, by: 'hand' }; kept(); },
     begin(l) { const st = state(); st.cur = l.id; st.off = false; l.on = true; changed(); if (!pics.ready(l)) pics.draw(l); },
     end({ l, doc, page, was, back }, keep) {
       if (!keep && back.length) l.pages[page] = was;
+      if (keep && !back.length && was.check) { const { check, ...at } = l.pages[page]; l.pages[page] = { ...at, sure: 2, by: 'hand' }; }          // looked at, and it is right as it lies
+      if (keep && JSON.stringify(l.pages[page]) !== JSON.stringify(was)) { drop(l, page); if (app.doc === doc) { app.pushUndo({ lie: l.id, sheet: page, place: was }); app.ui.refresh(); } }
       if (app.doc !== doc) return;
       pics.moved(l); changed(); pics.draw(l);
     },
@@ -303,8 +378,10 @@ export function initOverlay(app) {
   }
   function setMode(mode) { const st = state(); if (!st) return; if (hand.now) hand.stop(true); st.mode = mode === 'changes' ? mode : null; if (mode === 'changes') cur().on = true; changed(); if (mode !== 'changes') pics.draw(); }
 
+  /** It is stored, with the time: of two copies of it the newer one counts (`merge`). */
+  function kept() { const st = state(); if (st) st.at = Date.now(); if (app.doc) app.saveSoon(); }
   /** Something about the overlays is different: what is on the sheet, the bar and the button in the strip follow, and it is kept. */
-  function changed() { if (app.doc) app.saveSoon(); compareNow(); pics.dress(); paint(); app.emit('overlay'); }
+  function changed() { kept(); tend(); compareNow(); pics.dress(); paint(); app.emit('overlay'); resume(); }
   function toggleAll() {
     const st = state();
     if (!app.doc) return;
@@ -316,9 +393,10 @@ export function initOverlay(app) {
   }
 
   // ---- the bar --------------------------------------------------------------------------------------
+  const CHECK = { sheet: 'This sheet has changed. Line it up again.', over: 'The sheet laid over it has changed. Line it up again.', maybe: 'This sheet may have changed. Check its place.' };
   const verdict = l => {
     const at = placeOf(l);
-    return l.busy ? ['', l.busy] : l.lost === 'gone' ? ['bad', 'Its PDF is no longer on this device'] : l.lost === 'page' ? ['bad', 'That page is no longer in its PDF'] : l.lost ? ['bad', 'Its PDF would not open'] : !at ? ['', 'Not on this sheet'] : at.by === 'hand' ? ['', 'Placed by hand']
+    return l.busy ? ['', l.busy] : !l.lost && pending(l) ? ['', 'Not lined up yet'] : l.lost === 'gone' ? ['bad', 'Its PDF is no longer on this device'] : l.lost === 'page' ? ['bad', 'That page is no longer in its PDF'] : l.lost ? ['bad', 'Its PDF would not open'] : !at ? ['', l.left ? 'The sheet it was on has gone' : 'Not on this sheet'] : at.check ? ['warn', CHECK[at.check] || CHECK.maybe] : at.by === 'hand' ? ['', 'Placed by hand']
       : at.sure === 2 ? ['good', 'Lined up by itself'] : at.sure === 1 ? ['warn', `${app.look.phone ? 'By' : 'Lined up by'} ${at.votes} words only. Check it.`] : ['bad', 'Could not line this up'];
   };
   const btn = (name, label, onclick, extra = {}) => h('button', { class: 'tb', 'data-key': label, title: label, 'aria-label': label, html: `${icon(name)}<span class="lbl">${label}</span>`, onclick, ...extra });
@@ -352,7 +430,7 @@ export function initOverlay(app) {
     const who = h('div', { class: 'over-who' }, h('b', { title: name }, name), h('span', { class: `over-said ${kind}`, role: 'status' }, h('i', { class: 'dot' }), h('span', {}, text)));
     const fade = h('input', { type: 'range', 'data-key': 'Fade', min: 0, max: 100, step: 1, value: Math.round(l.fade * 100), 'aria-label': 'How strong the overlay is' });
     const fill = () => { fade.style.setProperty('--n', fade.value / 100); fade.setAttribute('aria-valuetext', `${fade.value} percent`); };
-    fade.addEventListener('input', () => { l.fade = fade.value / 100; fill(); pics.fade(l); app.saveSoon(); });
+    fade.addEventListener('input', () => { l.fade = fade.value / 100; fill(); pics.fade(l); kept(); });
     fill();
     const how = changes ? h('div', { class: 'over-key' }, h('span', {}, sw('var(--here)'), 'Only in this drawing'), h('span', {}, sw('var(--there)'), 'Only in the overlay'))
       : h('label', { class: 'over-fade', style: `--c:${l.color || 'var(--ink-2)'}` }, h('span', { class: 'lbl' }, 'Fade'), fade);
@@ -362,7 +440,7 @@ export function initOverlay(app) {
       : !at ? btn('points', 'Lay it on this sheet', () => nextPage(l)) : btn('points', 'Line up', e => lineUpPop(l, e.currentTarget), { 'aria-haspopup': 'true' });
     first.classList.add('over-first');
     if (l.busy) first.disabled = true;
-    else if (l.lost || !at || (!at.sure && at.by !== 'hand')) first.classList.add('primary');
+    else if (l.lost || !at || at.check || (!at.sure && at.by !== 'hand')) first.classList.add('primary');
     const needs = !at || !!l.lost;
     bar.classList.toggle('needs', needs);
     return [chips, needs ? null : eye, chips ? null : colour, who, needs ? null : how, needs ? null : seg, h('span', { class: 'over-gap' }), first, only('more', 'Overlay options', e => options(l, e.currentTarget), { 'aria-haspopup': 'true' }), only('close', 'Take the overlay off', () => remove(l))].filter(Boolean);
@@ -398,7 +476,7 @@ export function initOverlay(app) {
   function options(l, a) {
     const st = state(), list = st.layers, again = () => { app.ui.closePop(); changed(); }, row = (t, ...k) => h('div', { class: 'over-row' }, h('span', {}, t), ...k);
     const pale = h('input', { type: 'range', min: 10, max: 100, step: 1, value: Math.round((st.pale ?? 1) * 100), 'aria-label': 'How strong this drawing is' }), fill = () => pale.style.setProperty('--n', (pale.value - 10) / 90);
-    pale.addEventListener('input', () => { st.pale = pale.value / 100; fill(); pics.dress(); app.saveSoon(); });
+    pale.addEventListener('input', () => { st.pale = pale.value / 100; fill(); pics.dress(); kept(); });
     fill();
     const line = (t, f, extra = {}) => h('button', { class: 'over-line', onclick: () => { app.ui.closePop(); f(); }, ...extra }, t);
     app.ui.openPop(a, h('div', { class: 'over-pop' },
@@ -412,26 +490,63 @@ export function initOverlay(app) {
         line('Export with the overlay', exportWith))));
   }
 
-  function remove(l) {
-    const doc = app.doc, st = state(), i = st.layers.indexOf(l), was = { cur: st.cur, mode: st.mode };
-    if (hand.now) hand.stop(true);
-    st.layers.splice(i, 1);
-    if (st.cur === l.id) st.cur = st.layers.length ? st.layers[Math.min(i, st.layers.length - 1)].id : null;
-    if (!st.layers.length) Object.assign(st, { off: false, mode: null });          // what is left says that there was one: a backup does not bring it back
-    changed();
-    coming.add(l.key);
-    app.ui.toast(`${nameOf(l)} is off the drawing`, { label: 'Undo', run: () => {
-      if (app.doc !== doc) return;
-      const now = state() || (doc.over = st);
-      now.layers.splice(Math.min(i, now.layers.length), 0, l);
-      Object.assign(now, was);
+  // ---- Undo -----------------------------------------------------------------------------------------
+  // Laying one on, taking it off and giving it another place are steps, in the same row as the markups. How it looks (fade, colour, hidden, on top) is
+  // no step, as zooming is none: an overlay that comes back looks as it did when it went. A step holds only what it is about, never all overlays as they were.
+  /**
+   * Do what a step says: { put: a layer, at, cur, mode }, { take: id }, { lie: id, sheet, place }. Gives the step that takes it back, and in words what is
+   * so now (null if there was nothing to do). `as`: the layer itself, if it is still at hand.
+   */
+  function act(op, as = null) {
+    const st = state() || (app.doc.over = { v: 1, pale: 1, layers: [] }), id = op.put ? op.put.id : op.take || op.lie, i = st.layers.findIndex(l => l.id === id), l = st.layers[i];
+    if (hand.now) hand.stop(false);
+    if (op.put) {
+      if (l) return [{ take: id }, null];
+      const back = as || plain(op.put);
+      st.layers.splice(Math.min(op.at, st.layers.length), 0, back);
+      st.out = (st.out || []).filter(x => x !== id);
+      Object.assign(st, { cur: op.cur, mode: op.mode, off: false });
       changed(); pics.draw();
-    }, gone: () => settled(l.key) });
+      return [{ take: id }, `${nameOf(back)} is back on the drawing`];
+    }
+    if (!l) return [op, null];
+    if (op.take) {
+      const back = { put: plain(l), at: i, cur: st.cur, mode: st.mode }, name = nameOf(l);
+      halt(l);
+      st.layers.splice(i, 1);
+      if (st.cur === id) st.cur = st.layers.length ? st.layers[Math.min(i, st.layers.length - 1)].id : null;
+      if (!st.layers.length) Object.assign(st, { off: false, mode: null });
+      st.out = [...(st.out || []), id].slice(-60);          // what is left says that there was one: a backup does not bring it back
+      changed();
+      return [back, `${name} is off the drawing`];
+    }
+    const { sheet, place } = op, back = { lie: id, sheet, place: l.pages[sheet] ? { ...l.pages[sheet] } : null }, where = sheet === app.doc.pageIndex ? '' : ` on ${app.sheets.nameOf(sheet)}`;
+    halt(l); drop(l, sheet);
+    if (place) l.pages[sheet] = { ...place }; else delete l.pages[sheet];
+    pics.moved(l); changed(); pics.draw(l);
+    return [back, place ? `${nameOf(l)} lies where it did before${where}` : `${nameOf(l)} is off ${where ? where.slice(4) : 'this sheet'}`];
+  }
+  /** A step that came to nothing. */
+  function unstep(step) {
+    const s = app.undoStack, i = step ? s.lastIndexOf(step) : -1;
+    if (i < 0) return;
+    if (i === s.length - 1) app.dropUndo(); else s.splice(i, 1);
+    app.ui.refresh();
+  }
+  function remove(l) {
+    const { doc } = app;
+    if (hand.now) hand.stop(true);
+    const [back, text] = act({ take: l.id }), step = app.pushUndo(back);
+    app.ui.refresh(); just = l; tend();
+    app.ui.toast(text, { label: 'Undo', run: () => {
+      if (app.doc !== doc) return app.ui.toast(`Go back to ${doc.name} and press Undo there`);
+      unstep(step); act({ ...back, put: l }, l);
+    }, gone: () => { just = null; tend(); } });
   }
 
   // ---- in the PDF --------------------------------------------------------------------------------------
   /** The sheets that have something laid over them, for the export: { index, layers }, the lowest first. */
-  const laid = () => Array.from({ length: app.doc ? app.doc.pageCount : 0 }, (_, index) => ({ index, layers: layers().filter(l => l.on && !l.lost && placeOf(l, index)).reverse() })).filter(s => s.layers.length);
+  const laid = () => Array.from({ length: app.doc ? app.doc.pageCount : 0 }, (_, index) => ({ index, layers: layers().filter(l => l.on && !l.lost && placeOf(l, index) && !pending(l, index)).reverse() })).filter(s => s.layers.length);
   /** The drawing with its markups, and behind each sheet that has overlays the same sheet with them. */
   async function build() {
     const { addOverlayPages } = await import('./overlay-pdf.js'), L = app.PDFLib, pdf = await loadDoc(L, await app.buildPdf({ flatten: false })), srcs = new Map(), sheets = laid();
@@ -445,11 +560,11 @@ export function initOverlay(app) {
   }
   async function exportWith() {
     if (!app.doc.writable) return app.ui.exportSheet();
-    const n = laid().length;
+    const n = laid().length, loose = laid().filter(s => s.layers.some(l => { const at = placeOf(l, s.index); return at.check || (!at.sure && at.by !== 'hand'); })).map(s => app.sheets.nameOf(s.index));
     app.ui.busy('Building PDF…');
     try {
       const { bytes } = await build();
-      app.ui.deliver(bytes, app.exportName('with overlay'), 'application/pdf', `${n === 1 ? 'The sheet with its overlay is the page after it.' : `Each of the ${n} sheets with an overlay has it on the page after it.`} Every overlay is a layer that Revu can switch off.`);
+      app.ui.deliver(bytes, app.exportName('with overlay'), 'application/pdf', `${n === 1 ? 'The sheet with its overlay is the page after it.' : `Each of the ${n} sheets with an overlay has it on the page after it.`} Every overlay is a layer that Revu can switch off.${loose.length ? ` ${loose.length > 3 ? `On ${loose.length} sheets` : `On ${listed(loose)}`} it is not lined up.` : ''}`);
     } catch (e) { console.error(e); app.ui.alert('Export did not work', String((e && e.message) || e)); } finally { app.ui.busy(null); }
   }
   app.ui.addExport({ order: 5, build: () => (laid().length ? h('p', { class: 'muted over-out' }, 'The overlay is not in the file.') : null) });
@@ -458,10 +573,13 @@ export function initOverlay(app) {
   // ---- drawings and sheets come and go ------------------------------------------------------------------------------
   /** Sheets have been moved, taken out or turned: the overlays go with them. */
   app.on('pages', ({ map, turned }) => {
+    if (!app.doc) return;
     /** A page of w × h turned clockwise: the points as they were → as they are. */
     const spin = (w, hh) => { let m = [1, 0, 0, 1, 0, 0]; for (let q = 0; q < ((turned.quarters % 4) + 4) % 4; q++, [w, hh] = [hh, w]) m = times([0, 1, -1, 0, hh, 0], m); return m; }, across = turned && turned.quarters % 2;
-    for (const l of layers()) {
-      const pages = {};
+    for (const l of [...layers(), ...(just && !layers().includes(just) ? [just] : [])]) {
+      const pages = {}, next = {}, had = Object.keys(l.pages || {}).length;
+      halt(l);          // it was worked out for the sheet as it was: it starts again
+      for (const [i, page] of Object.entries(l.next || {})) { const to = map(Number(i)), from = l.key === 'self' ? map(page) : page; if (to >= 0 && from >= 0) next[to] = from; }
       for (const [i, at] of Object.entries(l.pages || {})) {
         const to = map(Number(i)), page = l.key === 'self' ? map(at.page) : at.page;
         if (to < 0 || page < 0) continue;
@@ -471,9 +589,35 @@ export function initOverlay(app) {
         else pages[to] = { ...at, page };
       }
       l.pages = pages;
+      if (Object.keys(next).length) l.next = next; else delete l.next;
+      if (had && !Object.keys(pages).length) l.left = true;
     }
+    if (layers().length) kept();
     pics.forget('self');
   });
+  /**
+   * The overlays of a drawing (`over`) for other pages than they were laid on: those of a newer copy, a new revision, a backup. `was` gives the old pages, `now` are
+   * the new ones. Null if there are none; else { over, changed, gone } (overlay-keep.js), with `unsure` if the sheets could not be compared.
+   */
+  async function along(over, was, now, { passwords = [], hints = null } = {}) {
+    if (!over || !Array.isArray(over.layers)) return null;
+    if (!over.layers.length) return { over: { ...over }, changed: [], gone: 0 };
+    try {
+      const L = app.PDFLib, old = new Uint8Array(await was()), alike = old.length === now.length && old.every((v, i) => v === now[i]);
+      if (alike && !hints) return { over: { ...over, layers: over.layers.map(plain) }, changed: [], gone: 0 };
+      return await follow(L, over, await loadDoc(L, old, passwords[0]), await loadDoc(L, now, passwords[1]), { hints, pause: () => new Promise(r => setTimeout(r)) });
+    } catch (e) { console.warn('the sheets could not be compared', e); return { over: doubt(over), changed: [], gone: 0, unsure: true }; }
+  }
+  const listed = names => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
+  /** What `along` has found, for the message about the drawing that is in view now: { text, act }, or null if all lies as it did. */
+  function tell(got) {
+    if (!got) return null;
+    const { changed: list, gone, unsure } = got, n = list.length, text = [
+      unsure ? 'Its sheets could not be compared: check the places of its overlays.' : '',
+      n ? `${n > 3 ? `${n} sheets` : listed(list.map(app.sheets.nameOf))} ${n === 1 ? 'has' : 'have'} changed: line up the overlay there again.` : '',
+      gone ? `${gone === 1 ? 'A sheet' : `${gone} sheets`} with an overlay ${gone === 1 ? 'is' : 'are'} not in it any more.` : ''].filter(Boolean).join(' ');
+    return text ? { text, act: n && !(n === 1 && list[0] === app.doc.pageIndex) ? { label: 'Show', run: () => app.goPage(list[0]) } : null } : null;
+  }
   let doc = null;
   function renew(other = false) {
     if (hand.now) hand.stop(true);
@@ -484,9 +628,9 @@ export function initOverlay(app) {
     compareNow(); pics.dress(); paint();
     app.emit('overlay');
   }
-  app.on('doc', d => { const other = d !== doc; doc = d; putAway(); renew(other); });
-  app.on('page', () => { if (hand.now && hand.now.page !== app.doc.pageIndex) hand.stop(true); for (const l of layers()) if (l.lost === 'page') delete l.lost; compareNow(); pics.dress(); paint(); });
-  app.on('close', () => { if (hand.now) hand.stop(true); doc = null; mine = null; pics.forget(); closeOthers(); paint(); app.emit('overlay'); });
+  app.on('doc', d => { const other = d !== doc; doc = d; putAway(); renew(other); tend(); app.whenFree().then(goOn); });
+  app.on('page', () => { if (hand.now && hand.now.page !== app.doc.pageIndex) hand.stop(true); for (const l of layers()) if (l.lost === 'page') delete l.lost; compareNow(); pics.dress(); paint(); resume(); });
+  app.on('close', () => { if (hand.now) hand.stop(true); doc = null; mine = null; pics.forget(); closeOthers(); paint(); app.emit('overlay'); sweep().catch(() => {}); });
   app.on('look', () => { pics.look(); paint(); });
   for (const e of ['tool', 'state']) app.on(e, () => { if (app.look.phone && bar.hidden !== (!cur() || off() || inTheWay())) paint(); });
 
@@ -502,7 +646,12 @@ export function initOverlay(app) {
   app.overlay = {
     toggleAll, start, drawn: pics.drawn, sweep,
     /** app.doc.over is another one than before (a backup has come in). */
-    renew() { renew(true); pics.draw(); },
+    renew() { renew(true); tend(); pics.draw(); resume(); },
+    /** Undo or Redo has come to one of the steps put down here: done. Gives the step that takes it back. */
+    step(op) { const [back, text] = act(op); if (text) app.ui.toast(text); return back; },
+    along, tell, merge,
+    /** These files are on their way into the store with something that names them: nobody clears them up until what this gives is called. */
+    async expect(keys) { for (const key of keys) coming.add(key); await tend(); return () => { for (const key of keys) coming.delete(key); tend(); }; },
     get on() { return !off() && layers().some(l => l.on); },
     // For the tests, and for the backup.
     add, put, fitOn, setMode, remove, build, hand, pics, layers, placeOf, matrixOf: l => matrix(placeOf(l)), pdfOf, state,

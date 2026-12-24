@@ -3,6 +3,7 @@
 import * as store from './store.js';
 import { zipParts, unzip } from './office.js';
 import { newId } from './tools.js';
+import { keysOf, merge } from './overlay-keep.js';
 
 /** When a drawing was last changed. `updated` moves on when it is only looked at. */
 const stateOf = d => d.changedAt || d.updated || 0;
@@ -11,7 +12,10 @@ const withState = (d, ...more) => [...new Set([...(d.synced || []), ...more])].s
 const holds = (d, state) => stateOf(d) === state || ((d.synced || []).includes(state) && !(d.apart || []).includes(state));
 
 /** The PDFs that lie over drawings (overlay.js), each once. */
-const oversOf = docs => new Set(docs.flatMap(d => ((d.over && d.over.layers) || []).map(l => l.key)).filter(k => String(k).startsWith('over.')));
+const oversOf = docs => new Set(docs.flatMap(d => keysOf(d.over)));
+
+/** What lies over a drawing, without when that was last touched. */
+const plainly = over => (over ? { ...over, at: 0, layers: over.layers } : null);
 
 export function initBackup(app) {
   const { h } = app.ui;
@@ -82,8 +86,13 @@ export function initBackup(app) {
     return bare(have, d) ? 'update' : blank(have) && bare(d, have) ? 'keep' : 'both';
   }
 
-  /** What lies over a drawing is no change to it. A copy here that is up to date and never had anything over it gets what the backup has. */
-  async function bringOver(have, over) {
+  /**
+   * What lies over a drawing is no change to it, so nothing else tells which of the two is newer. A copy here that is up to date and has the same sheets gets what
+   * the backup has and is not here, unless it was taken off here; of what both have the newer one counts.
+   */
+  async function bringOver(have, theirs) {
+    const over = merge((app.doc && app.doc.id === have.id ? app.doc : have).over, theirs);
+    if (JSON.stringify(plainly(over)) === JSON.stringify(plainly(have.over))) return;
     if (!app.doc || app.doc.id !== have.id) return store.saveDoc({ ...have, over, updated: have.updated + 1 });          // the date tells one that waits behind its tab to be read again
     app.doc.over = over;
     app.overlay.renew();
@@ -92,6 +101,7 @@ export function initBackup(app) {
 
   /** Bring a backup in. It only adds and updates: nothing on this device is deleted. */
   async function restore(file) {
+    let settled = () => {};
     app.ui.busy('Reading the backup…');
     try {
       if (app.editing) app.commitEdit();
@@ -110,11 +120,12 @@ export function initBackup(app) {
 
       for (const d of await store.listDocs()) if ((meta.docs || []).some(x => x.id === d.id)) await app.windows.own(d.id);          // open in another window it would be stored over again from there
       app.ui.busy('Reading the backup…');
+      settled = await app.overlay.expect(oversOf(meta.docs || []));          // no drawing that is stored names them yet: another window that clears up leaves them
       const haveFiles = new Set(await store.fileKeys());
       for (const key of oversOf(meta.docs || [])) { const bytes = entries.get(`overlays/${key}.pdf`); if (bytes && !haveFiles.has(key)) await store.saveFile(key, bytes.slice().buffer); }
 
       const mine = new Map((await store.listDocs()).map(d => [d.id, d]));
-      let added = 0, updated = 0, kept = 0, reopen = null;
+      let added = 0, updated = 0, kept = 0, again = 0, reopen = null;
       const both = [];
       // What came in as a second copy is not in the drawing itself. Once no drawing has it any more, here or in the backup, it is not up to date.
       const all = [...(meta.docs || []), ...mine.values()], gone = (x, state) => (x.apart || []).includes(state) && !all.some(y => y.id !== x.id && holds(y, state));
@@ -125,7 +136,7 @@ export function initBackup(app) {
         // What is known here and still here does not come a second time, whatever is missing in the one that comes in.
         const known = have && (have.synced || []).includes(stateOf(d));
         const what = !have ? 'add' : gone(have, stateOf(d)) || (!known && gone(d, stateOf(have))) ? 'both' : await compare(have, d, samePages), synced = withState(d, stateOf(d));
-        if (what === 'keep') { if (!have.over && d.over && await samePages()) await bringOver(have, d.over); kept++; continue; }
+        if (what === 'keep') { if (d.over && await samePages()) await bringOver(have, d.over); kept++; continue; }
         if (what === 'both') {
           const taken = new Set((await store.listDocs()).map(x => x.name)), named = n => d.name.replace(/(\.pdf)?$/i, ` (from the backup)${n > 1 ? ` ${n}` : ''}.pdf`);
           let n = 1;
@@ -143,7 +154,10 @@ export function initBackup(app) {
         // What the one that comes in does not hold is noted: what was only a second copy here, and all from here if it came in as such over there.
         const states = have ? withState(d, ...(have.synced || []), stateOf(d)) : synced, other = have && (d.apart || []).includes(stateOf(have));
         const apart = have ? states.filter(s => !holds(d, s) && (other || !holds(have, s))) : d.apart;
-        const over = d.over || (have && have.over && await samePages() ? have.over : undefined);
+        // What was laid over it here stays, on the sheets as they come in. Both may have been worked on: neither is dropped for the other.
+        const here = have && have.over && (await samePages() ? { over: have.over, changed: [], gone: 0 } : await app.overlay.along(have.over, () => store.loadFile(d.id), pdf));
+        if (here && (here.changed.length || here.gone || here.unsure)) again++;
+        const over = here ? merge(here.over, d.over) : d.over;
         await store.saveBoth({ ...d, job, over, synced: states, apart, ...(have && have.handle ? { handle: have.handle, fileTime: have.fileTime, srcSize: have.srcSize, srcSum: have.srcSum, dirty: true } : {}) }, pdf.slice().buffer);
         if (have) updated++; else added++;
         if (have && app.doc && app.doc.id === d.id) reopen = d.id;
@@ -172,12 +186,13 @@ export function initBackup(app) {
       if (newLib.length) bits.push(`${newLib.length} tray symbols added`);
       const two = !both.length ? '' : both.length === 1 ? ` ${both[0]} was changed here and in the backup, so you now have both: the one that came in has "(from the backup)" in its name.`
         : ` ${both.length} drawings were changed here and in the backup, so you now have both: the ones that came in have "(from the backup)" in their names.`;
-      app.ui.alert('Backup restored', `${bits.join(', ')}.${two} Nothing on this device was removed.`);
+      const lined = again ? ` On ${again === 1 ? 'one of them' : `${again} of them`} a sheet with an overlay has changed: line that up again.` : '';
+      app.ui.alert('Backup restored', `${bits.join(', ')}.${two}${lined} Nothing on this device was removed.`);
     } catch (e) {
       console.error(e);
       app.ui.busy(null);
       app.ui.alert('That backup would not open', 'Choose a "Redline backup … .zip" file made by this app. If iOS unpacked it into a folder, pick the original zip instead.');
-    } finally { app.holdSave(null); app.overlay.sweep().catch(() => {}); }
+    } finally { app.holdSave(null); settled(); app.overlay.sweep().catch(() => {}); }
   }
   pick.addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) { app.ui.closeSheet({ soft: true }); restore(f); } });
 

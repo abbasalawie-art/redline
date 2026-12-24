@@ -7,6 +7,7 @@
 // Each sheet with its overlays is a page more, behind that sheet, and marked: when the file comes back to Redline these pages
 // are taken off again (takeOff), because the overlay itself is kept with the drawing.
 import { times, invert } from './overlay-fit.js';
+import { shownBox } from './foreign.js';
 
 const OVER_KEY = 'RedlineOver', LABELS_KEY = 'RedlineLabels';        // on a page and a layer added here; the page labels as they were
 
@@ -212,10 +213,12 @@ export class Tinter {
 }
 
 const fix = m => m.map(v => Math.round(v * 1e6) / 1e6);
-/** What pdf.js calls the viewport's transform at scale 1: PDF space → the page as displayed (top left, y down). */
+/** So many points on the screen is one of the page: a very large sheet can have a unit of its own. */
+export function unitOf(page) { for (const [k, v] of page.node.entries()) if (String(k) === '/UserUnit') { const u = page.doc.context.lookup(v); return (u && u.asNumber && u.asNumber() > 0 && u.asNumber()) || 1; } return 1; }
+/** What pdf.js calls the viewport's transform at scale 1: PDF space → the page as displayed (top left, y down), its crop box as far as that lies on the paper. */
 export function viewOf(page) {
-  const b = page.getCropBox(), t = ((page.getRotation().angle % 360) + 360) % 360, x1 = b.x + b.width, y1 = b.y + b.height;
-  return t === 90 ? [0, 1, 1, 0, -b.y, -b.x] : t === 180 ? [-1, 0, 0, 1, x1, -b.y] : t === 270 ? [0, -1, -1, 0, y1, x1] : [1, 0, 0, -1, -b.x, y1];
+  const b = shownBox(page), t = ((page.getRotation().angle % 360) + 360) % 360, x1 = b.x + b.width, y1 = b.y + b.height, k = unitOf(page);
+  return (t === 90 ? [0, 1, 1, 0, -b.y, -b.x] : t === 180 ? [-1, 0, 0, 1, x1, -b.y] : t === 270 ? [0, -1, -1, 0, y1, x1] : [1, 0, 0, -1, -b.x, y1]).map(v => v * k);
 }
 
 /** All of a page's drawing as one form in `pdf`, with the pictures of its markups. Keeps to its own coordinates. */

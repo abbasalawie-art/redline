@@ -53,6 +53,17 @@ export const removeDoc = id => run(['docs', 'files'], 'readwrite', t => {
   t.objectStore('files').delete(id);
 });
 
+/** Remove a file that is not a drawing, unless a drawing `uses` it: looked up and removed in one go, so that none can be stored in between. */
+export const dropFile = async (key, uses) => {
+  const d = await db();
+  return new Promise((resolve, reject) => {
+    const t = d.transaction(['docs', 'files'], 'readwrite');
+    t.objectStore('docs').getAll().onsuccess = e => { if (!e.target.result.some(uses)) t.objectStore('files').delete(key); };
+    t.oncomplete = () => resolve();
+    t.onerror = t.onabort = () => reject(t.error);
+  });
+};
+
 // ---- pictures, symbols and the tray ---------------------------------------
 export const getAsset = id => run(['assets'], 'readonly', t => t.objectStore('assets').get(id));
 export const putAsset = a => run(['assets'], 'readwrite', t => { t.objectStore('assets').put(a); });
