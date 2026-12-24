@@ -191,7 +191,7 @@ const metaOf = ({ doc, markups } = app) => ({
   dirty: !!doc.dirty, handle: doc.handle || undefined, fileTime: doc.fileTime || undefined,
   fp: doc.fp || undefined, changedAt: doc.changedAt || undefined,
   vps: doc.vps || undefined, layers: doc.layers || undefined, lost: doc.lost || undefined, revu: doc.revu || undefined, carried: doc.carried || undefined,
-  synced: doc.synced || undefined, apart: doc.apart || undefined, over: doc.over || undefined,
+  synced: doc.synced || undefined, apart: doc.apart || undefined, over: doc.over || undefined, overIn: doc.overIn || undefined,
 });
 let held = null;          // a drawing whose stored copy is newer than what is on screen (a backup is coming in): not to be written over
 app.holdSave = id => { held = id; };
@@ -687,7 +687,7 @@ async function loadPdfjs(bytes, doc) {
   let known = doc.password, asked = false;          // `known`: it was put away with its tab and is read again
   task.onPassword = give => {
     if (known) { const pw = known; known = null; return give(pw); }
-    const pw = window.prompt(asked ? 'That password did not work. Try again:' : 'This PDF needs a password:');
+    const pw = window.prompt(asked ? 'That password did not work. Try again:' : `${doc.of || 'This PDF'} needs a password:`);
     if (pw == null) { task.destroy(); return; }
     asked = true;
     doc.password = pw;
@@ -695,7 +695,7 @@ async function loadPdfjs(bytes, doc) {
   };
   return task.promise;
 }
-app.loadPdfjs = (bytes, lock = { password: app.doc && app.doc.password }) => loadPdfjs(bytes, lock);          // `lock` is given the password that opened it
+app.loadPdfjs = (bytes, lock = { password: app.doc && app.doc.password }) => loadPdfjs(bytes, lock);          // `lock` is given the password that opened it; `of`: what asks for it
 app.closePdf = closePdf;
 
 // ---- several drawings open ------------------------------------------------------
@@ -770,6 +770,7 @@ const docFrom = (meta, bytes) => ({
   synced: meta.synced || null,    // the states of this drawing that have been in a backup (backup.js)
   apart: meta.apart || null,      // those of them that came in as a second copy
   over: meta.over || null,        // PDFs laid over this one (overlay.js)
+  overIn: meta.overIn || null,    // overlays that its file has and this device has not, by name: Save would take them out of the file
   loose: !!meta.loose,            // its pages are not stored yet
   stamp: null,                    // `updated` of what is stored, if that was written here
 });
@@ -875,16 +876,18 @@ app.openBytes = (name, bytes, { handle = null, modified = 0, behind = false, qui
     }
     if (moved) { here = await store.listDocs().catch(() => []); app.ui.busy(says); }
     const named = [...only, ...here.filter(d => !only.some(o => o.id === d.id))].filter(d => d.name === name);
-    let replaces = null, before = null;          // the copy whose place it takes, and the one it comes after: that may stay as well
+    let replaces = null, before = null, again = false;          // the copy whose place it takes, and the one it comes after: that may stay as well
     if (named.length) {
       pdf = await loadPdfjs(bytes, probe);
       const fp = (pdf.fingerprints || [])[0] || null;
       const mine = named.filter(d => (d.fp ? d.fp === fp : d.srcSize === bytes.length));
       const twin = mine.find(d => (d.srcSum ? d.srcSum === sum : d.srcSize === bytes.length));
+      again = !!twin && !(twin.dirty ?? (twin.markups || []).length > 0) && await app.overlay.lacks(twin);          // the file has an overlay that is not here, and nothing is lost by reading it once more
       let old = twin;          // one whose pages could not be stored has nothing to carry on with, unless this is the very same file
       for (const d of mine) if (!old && (only.includes(d) || await store.hasFile(d.id))) old = d;
-      let keep = !!twin;
-      if (old && !twin) {
+      let keep = !!twin && !again;
+      if (again) replaces = before = old;
+      else if (old && !twin) {
         if (old.dirty ?? (old.markups || []).length > 0) {
           app.ui.busy(null);
           const pick = await app.ui.choose('This drawing is already on this device',
@@ -927,10 +930,14 @@ app.openBytes = (name, bytes, { handle = null, modified = 0, behind = false, qui
     // What lay over the copy that was here lies over this one: in the same place where the sheet is the same, to be lined up again where it is not.
     let laid = before && before.over ? await app.overlay.along(before.over, () => pagesOf(before.id), imp.baseBytes, { passwords: [before.password || probe.password, probe.password] }) : null;
     // A file with the overlay in it: it is one here too, not a page of the drawing.
-    came = imp.over ? await app.overlay.fromFile(imp.over, laid && laid.over).catch(e => { console.warn('the overlay in the file', e); return null; }) : null;
-    const short = imp.over && !came ? 'There was no room on this device for the overlay in it: that is only in the file.' : '';
+    came = imp.over ? await app.overlay.fromFile(imp.over, laid && laid.over).catch(e => {
+      console.warn('the overlay in the file', e);
+      return { over: null, missing: imp.over.over.layers.map(l => l.name), said: 'The overlay in it would not open here: that is only in the file.', done() {} };
+    }) : null;
+    const short = came ? came.said : '';
+    if (came && came.missing.length) meta.overIn = came.missing;
     if (laid) { meta.over = laid.over; delete meta.over.filed; }
-    if (came) { meta.over = came.over; laid = { over: came.over, changed: [...new Set([...(laid ? laid.changed : []), ...came.changed])].sort((a, b) => a - b), gone: (laid ? laid.gone : 0) + came.gone, unsure: !!laid && laid.unsure }; }
+    if (came && came.over) { meta.over = came.over; laid = { over: came.over, changed: [...new Set([...(laid ? laid.changed : []), ...came.changed])].sort((a, b) => a - b), gone: (laid ? laid.gone : 0) + came.gone, unsure: !!laid && laid.unsure }; }
     meta.vps = imp.vps;
     meta.lost = imp.lost;
     // Markups made in Revu (or anywhere else): editable here, and left exactly as they are in the file until changed.
@@ -951,7 +958,8 @@ app.openBytes = (name, bytes, { handle = null, modified = 0, behind = false, qui
     if (behind) return;
     const said = app.overlay.tell(laid), over = short ? { text: [short, said && said.text].filter(Boolean).join(' '), act: said && said.act } : said;
     if (word) app.ui.alert(...(over ? [word[0], `${word[1]} ${over.text}`] : word));
-    else if (replaces || over) app.ui.toast([replaces ? 'Opened the newer copy of this drawing' : '', over ? over.text : ''].filter(Boolean).join('. '), (over && over.act) || undefined);
+    else if (again && !over) app.ui.toast('Opened again, with the overlay that was missing here');
+    else if ((replaces && !again) || over) app.ui.toast([replaces && !again ? 'Opened the newer copy of this drawing' : '', over ? over.text : ''].filter(Boolean).join('. '), (over && over.act) || undefined);
     else if (imp.markups.length || theirs.length) {
       const n = theirs.length, mine = imp.markups.length;
       app.ui.toast(!n ? `${mine} Redline ${mine === 1 ? 'markup is' : 'markups are'} editable again` : !mine ? `${n} ${n === 1 ? 'markup' : 'markups'} from Revu can be edited here` : `${mine + n} markups can be edited, ${n} of them from Revu`);

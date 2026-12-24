@@ -74,6 +74,11 @@ export function initFiles(app) {
     `${handle.name} was changed somewhere else, perhaps on another device. Saving now replaces that version with yours.`,
     ['Save over it', 'Save as a new file', 'Cancel']);
 
+  const askWithout = (handle, names) => app.ui.choose(`Saving takes ${names.length === 1 ? 'an overlay' : 'overlays'} out of this file`,
+    `${handle.name} has ${names.join(' and ')} over it, and Redline cannot get at ${names.length === 1 ? 'that' : 'those'} on this device. Once it is saved, ${names.length === 1 ? 'the overlay is' : 'they are'} gone for everyone who opens the file.`,
+    ['Save as a new file', 'Save without the overlay', 'Cancel']);
+  const isSame = async (a, b) => !!b && (a === b || (!!a.isSameEntry && await a.isSameEntry(b).catch(() => false)));
+
   /**
    * Has another drawing come into view since Save was asked for? It should not: Save and what brings one in wait for each other. If it has,
    * whatever is built is made of its sheets: they must never go into this file.
@@ -111,10 +116,21 @@ export function initFiles(app) {
       if ((!handle || pick === 1) && !(handle = await askWhere(doc))) return;
       if (left(doc)) return;
       app.ui.busy('Saving…');
-      const was = doc.changedAt, bytes = await app.overlay.toFile();
+      const was = doc.changedAt, built = await app.overlay.forSave().catch(e => { console.error(e); return null; });
       if (left(doc)) return;
+      if (!built) { app.ui.busy(null); return void app.ui.alert('That did not save', 'Redline could not put the PDF together, so the file is as it was. Close other drawings and try again.'); }
+      const { bytes, without } = built;
+      // Overlays that the file has and that are not to be had here: they would be gone for everybody who opens it.
+      while (without.length && await isSame(handle, doc.handle)) {
+        app.ui.busy(null);
+        const n = await askWithout(handle, without);
+        if (n !== 0 && n !== 1) return;
+        if (n === 0 && !(handle = await askWhere(doc))) return;
+        app.ui.busy('Saving…');
+        if (n === 1) break;
+      }
       // A large drawing takes seconds to build. Revu, or a colleague, may have saved the file in them.
-      const then = pick === 0 && now && await handle.getFile().catch(() => null);
+      const then = pick === 0 && now && handle === doc.handle && await handle.getFile().catch(() => null);
       if (then && (then.lastModified !== now.lastModified || then.size !== now.size)) {
         app.ui.busy(null);
         pick = await askOver(handle);
@@ -126,11 +142,12 @@ export function initFiles(app) {
       await w.close();
       doc.handle = handle;
       doc.name = handle.name;
+      built.done();
       const written = await handle.getFile().catch(() => null);
       Object.assign(doc, { fileTime: written ? written.lastModified : Date.now(), srcSize: bytes.length, srcSum: app.sumOf(bytes) });
       if (app.doc === doc) app.markSaved(bytes);          // else it waits behind another by now, and what was half done on it was added after this
       if (app.doc === doc && doc.changedAt !== was) app.touch();          // changed while it was written: that is not in the file
-      app.ui.toast(`Saved to ${handle.name}`);
+      app.ui.toast(`Saved to ${handle.name}${without.length ? `. ${without.length === 1 ? 'The overlay is' : 'Overlays are'} not in it: ${without.join(', ')}` : ''}`);
       return true;
     } catch (e) {
       console.error(e);

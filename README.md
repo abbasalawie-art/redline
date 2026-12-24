@@ -258,7 +258,7 @@ This cuts each row of a legend sheet (a vector PDF plotted from CAD) into a symb
 - **Fade** and the colour are in the bar, the eye hides it, x takes it off, and Undo brings it back. "…" has the rest: its own colours, on top of your lines or under them, another page.
 - **What changed** in the bar shows two revisions against each other: what both have is grey, what is only in this drawing blue, what is only in the overlay orange. It compares how dark lines and words are, not their colours: a line that only went from red to blue can stay grey. ⋯ › **Compare with another revision** starts there.
 - When you open a newer copy of the drawing, the overlay stays where the sheet is the same. Where it has changed, the bar asks you to line it up again.
-- A normal export leaves the overlay out and says so. **With the overlay** in the Export box puts it on a page of its own behind each sheet, as a layer that Revu can switch off. Redline opens such a file as a drawing with its overlay again, and Save keeps it in.
+- A normal export leaves the overlay out and says so. **With the overlay** in the Export box puts it on a page of its own behind each sheet, as a layer that Revu can switch off. Redline opens such a file as a drawing with its overlay again, and Save keeps it in. If the overlay is not on this device, Save asks before it takes it out of the file.
 
 Snaps catch the lines of your drawing, not those of the overlay. A scan can be laid over too, but it often has to be lined up by hand.
 

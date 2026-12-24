@@ -47,11 +47,11 @@ export function initOverlay(app) {
   const matrix = at => matrixOf(at, at.w, at.h);
 
   // ---- files ------------------------------------------------------------------------
-  const open = async (key, bytes) => { const lock = { password: locks.get(key) }, pdf = await app.loadPdfjs(bytes, lock); if (lock.password) locks.set(key, lock.password); return pdf; };
+  const open = async (key, bytes, name) => { const lock = { password: locks.get(key), of: name && short(name) }, pdf = await app.loadPdfjs(bytes, lock); if (lock.password) locks.set(key, lock.password); return pdf; };
   function pdfOf(l) {
     if (l.key === 'self') return Promise.resolve(app.doc.pdf);
     if (!pdfs.has(l.key)) {
-      const p = store.loadFile(l.key).then(buf => { if (!buf) throw new Error('gone'); return open(l.key, new Uint8Array(buf)); });
+      const p = store.loadFile(l.key).then(buf => { if (!buf) throw new Error('gone'); return open(l.key, new Uint8Array(buf), l.name); });
       pdfs.set(l.key, p);
       p.catch(() => { if (pdfs.get(l.key) === p) pdfs.delete(l.key); });
     }
@@ -201,7 +201,7 @@ export function initOverlay(app) {
     coming.add(key);
     let asks = false;          // the pages are up to choose from
     try {
-      const pdf = await open(key, bytes);
+      const pdf = await open(key, bytes, name);
       if (pdfs.has(key)) app.closePdf(pdf); else pdfs.set(key, Promise.resolve(pdf));
       await tend();
       if (!(await store.fileKeys()).includes(key)) await store.saveFile(key, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
@@ -581,30 +581,43 @@ export function initOverlay(app) {
   }
 
   // ---- in the PDF --------------------------------------------------------------------------------------
-  /** The sheets that have something laid over them, for the export: { index, layers }, the lowest first. `every`: what is hidden now as well, and what is just being lined up once more, where it lies. */
-  const laid = (every = false) => Array.from({ length: app.doc ? app.doc.pageCount : 0 }, (_, index) => ({ index, layers: layers().filter(l => (l.on || every) && !l.lost && placeOf(l, index) && (!pending(l, index) || (every && placeOf(l, index).by))).reverse() })).filter(s => s.layers.length);
-  /** The drawing with its markups, and behind each sheet that has overlays the same sheet with them. */
+  /** The sheets that have something laid over them, for the export: { index, layers }, the lowest first. `every`: what is hidden now as well, what could not be shown, and what is just being lined up once more, where it lies. */
+  const laid = (every = false) => Array.from({ length: app.doc ? app.doc.pageCount : 0 }, (_, index) => ({ index, layers: layers().filter(l => (every || (l.on && !l.lost)) && placeOf(l, index) && (!pending(l, index) || (every && placeOf(l, index).by))).reverse() })).filter(s => s.layers.length);
+  /** The pages of an overlay as they go into a file. None if its PDF is gone, or will not open: one with a password asks for it, as on the screen. */
+  async function pagesOf(l) {
+    try {
+      const buf = await store.loadFile(l.key), read = async () => (await loadDoc(app.PDFLib, new Uint8Array(buf), locks.get(l.key))).getPages();
+      return buf ? await read().catch(e => { if (l.unfiled) throw e; return pdfOf(l).then(read); }) : [];          // one that the file has not got anyway is not asked for with every Save
+    } catch (e) { console.warn('the overlay for the file', e); return []; }
+  }
+  /** The drawing with its markups, and behind each sheet that has overlays the same sheet with them. `without`: the overlays of these sheets that could not be put in. */
   async function build(sheets = laid()) {
-    const { addOverlayPages } = await import('./overlay-pdf.js'), L = app.PDFLib, { doc } = app, over = JSON.parse(JSON.stringify(state())), pdf = await loadDoc(L, await app.buildPdf({ flatten: false })), srcs = new Map();
-    for (const l of new Set(sheets.flatMap(s => s.layers))) if (!srcs.has(l.key)) {
-      const buf = l.key === 'self' ? null : await store.loadFile(l.key);
-      srcs.set(l.key, l.key === 'self' ? pdf.getPages() : buf ? (await loadDoc(L, new Uint8Array(buf), locks.get(l.key))).getPages() : []);
-    }
+    const { addOverlayPages } = await import('./overlay-pdf.js'), L = app.PDFLib, { doc } = app, over = JSON.parse(JSON.stringify(state())), pdf = await loadDoc(L, await app.buildPdf({ flatten: false })), srcs = new Map([['self', pdf.getPages()]]);
+    for (const l of new Set(sheets.flatMap(s => s.layers))) if (!srcs.has(l.key)) srcs.set(l.key, await pagesOf(l));
+    const without = [...new Set(sheets.flatMap(({ index, layers: on }) => on.filter(l => !srcs.get(l.key)[placeOf(l, index).page])))];
     const { left, to } = addOverlayPages(L, pdf, forFile(L, pdf, over, sheets, { pagesOf: key => srcs.get(key), name: l => `Overlay: ${short(l.name)}` }));
     if (app.doc === doc) await app.sheets.carryLabels(pdf, to);          // a sheet keeps its number
-    return { bytes: await pdf.save(), left };
-  }
-  /** What Save writes. A file that came with the overlays in it keeps them: they would be gone for everybody else who opens it. */
-  async function toFile() {
-    const sheets = state() && state().filed ? laid(true) : [];
-    return sheets.length ? (await build(sheets)).bytes : app.buildPdf({});
+    return { bytes: await pdf.save(), left, without };
   }
   /**
+   * What Save writes. A file that came with the overlays in it keeps them: they would be gone for everybody else who opens it. Gives { bytes, without, done }:
+   * without: the names of those that its file has and that cannot be put in again, so that Save asks before it takes them out; done(): it is written.
+   */
+  async function forSave() {
+    const { doc } = app, sheets = state() && state().filed ? laid(true) : [], own = new Set(sheets.flatMap(s => s.layers)), { bytes, without: not } = sheets.length ? await build(sheets) : { bytes: await app.buildPdf({}), without: [] };
+    return { bytes, without: [...(doc.overIn || []), ...not.filter(l => !l.unfiled).map(l => l.name)].map(short), done() { doc.overIn = null; for (const l of own) if (not.includes(l)) l.unfiled = true; else delete l.unfiled; } };
+  }
+  const toFile = async () => (await forSave()).bytes;
+  /** Has the file of this drawing (as it is stored) an overlay that is not on this device? */
+  const lacks = async d => !!(d.overIn || []).length || (!!(d.over && d.over.filed) && (await Promise.all(keysOf(d.over).map(k => k === 'self' || store.hasFile(k)))).includes(false));
+  /**
    * The overlays that a file had in it (`over` of importPdf), for the drawing it becomes; `had`: what lies over that already. Where this device has the PDF of
-   * one it is laid on from that; else from what was in the file. Gives { over, changed, gone, done }: done once the drawing is stored.
+   * one it is laid on from that; else from what was in the file. Gives { over, changed, gone, missing, said, done }: missing: the names of those that could not be
+   * kept here, with what is to be said about them; over: null if there are no others; done once the drawing is stored.
    */
   async function fromFile({ over: came, files, changed, gone }, had = null) {
-    const done = [], end = () => done.forEach(f => f());
+    const done = [], end = () => done.forEach(f => f()), not = [];
+    let full = false;
     for (const l of came.layers) try {
       if (l.key === 'self') continue;
       done.push(await expect([l.key]));
@@ -614,20 +627,23 @@ export function initOverlay(app) {
       if (!(await store.hasFile(key))) await store.saveFile(key, b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
       for (const at of Object.values(l.pages)) at.page = pages.indexOf(at.page);
       Object.assign(l, { key, was, color: null, mpps });
-    } catch (e) { end(); throw e; }
+    } catch (e) { console.warn('the overlay in the file', e); not.push(l); full ||= /quota/i.test(`${e && e.name}`); }
+    const one = not.length === 1, missing = not.map(l => l.name), said = !not.length ? '' : `${full ? `There was no room on this device for the ${one ? 'overlay' : 'overlays'} in it` : `The ${one ? 'overlay' : 'overlays'} in it would not open here`}: ${one ? 'that is' : 'they are'} only in the file.`;
+    came.layers = came.layers.filter(l => !not.includes(l));
+    if (not.length && !came.layers.length) return { over: null, missing, said, done: end };
     const over = merge(had, came), odd = new Set(over.layers.flatMap(l => Object.entries(l.pages).filter(([, at]) => at.check).map(([i]) => Number(i))));
-    return { over: { ...over, filed: true }, changed: changed.filter(i => odd.has(i)), gone, done: end };
+    return { over: { ...over, filed: true }, changed: changed.filter(i => odd.has(i)), gone, missing, said, done: end };
   }
   async function exportWith() {
     if (!app.doc.writable) return app.ui.exportSheet();
     const n = laid().length, loose = laid().filter(s => s.layers.some(l => { const at = placeOf(l, s.index); return at.check || at.met === false || (!at.sure && at.by !== 'hand'); })).map(s => app.sheets.nameOf(s.index));
     app.ui.busy('Building PDF…');
     try {
-      const { bytes } = await build();
-      app.ui.deliver(bytes, app.exportName('with overlay'), 'application/pdf', `${n === 1 ? 'The sheet with its overlay is the page after it.' : `Each of the ${n} sheets with an overlay has it on the page after it.`} Every overlay is a layer that Revu can switch off.${loose.length ? ` ${loose.length > 3 ? `On ${loose.length} sheets` : `On ${listed(loose)}`} it is not lined up.` : ''}`);
+      const { bytes, without } = await build();
+      app.ui.deliver(bytes, app.exportName('with overlay'), 'application/pdf', `${n === 1 ? 'The sheet with its overlay is the page after it.' : `Each of the ${n} sheets with an overlay has it on the page after it.`} Every overlay is a layer that Revu can switch off.${loose.length ? ` ${loose.length > 3 ? `On ${loose.length} sheets` : `On ${listed(loose)}`} it is not lined up.` : ''}${without.length ? ` ${listed(without.map(nameOf))} would not open and ${without.length === 1 ? 'is' : 'are'} not in it.` : ''}`);
     } catch (e) { console.error(e); app.ui.alert('Export did not work', String((e && e.message) || e)); } finally { app.ui.busy(null); }
   }
-  app.ui.addExport({ order: 5, build: () => (laid().length ? h('p', { class: 'muted over-out' }, 'The overlay is not in the file.') : null) });
+  app.ui.addExport({ order: 5, build: () => (laid().length || (app.doc && (app.doc.overIn || layers().some(l => l.on && l.lost))) ? h('p', { class: 'muted over-out' }, 'The overlay is not in the file.') : null) });
   app.ui.addExport({ order: 25, build: () => (laid().length ? h('button', { class: 'choice', onclick: exportWith }, h('b', {}, 'With the overlay'), h('span', {}, 'A page more behind each sheet that has one, as a layer to switch on and off.')) : null) });
 
   // ---- drawings and sheets come and go ------------------------------------------------------------------------------
@@ -713,7 +729,7 @@ export function initOverlay(app) {
     step(op) { const [back, text] = act(op); if (text) app.ui.toast(text); return back; },
     along, tell, merge,
     /** These files are on their way into the store with something that names them: nobody clears them up until what this gives is called. */
-    expect, toFile, fromFile,
+    expect, forSave, toFile, fromFile, lacks,
     get on() { return !off() && layers().some(l => l.on); },
     // For the tests, and for the backup.
     add, put, fitOn, setMode, remove, build, hand, pics, layers, placeOf, matrixOf: l => matrix(placeOf(l)), pdfOf, state,
