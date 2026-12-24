@@ -31,12 +31,15 @@ export function initUI(app) {
   for (const s of document.querySelectorAll('[data-icon]')) s.outerHTML = icon(s.dataset.icon);
 
   // ---- messages -----------------------------------------------------------
-  let toastTimer = 0;
-  function toast(msg) {
-    const t = $('toast');
+  let toastTimer = 0, over = null;          // `over`: told once that the message has gone
+  /** `act`: a button in it, { label, run }, and `gone()` for when it can no longer be pressed. The stage under it gets nothing of the press. */
+  function toast(msg, act = null) {
+    const t = $('toast'), away = () => { t.hidden = true; const f = over; over = null; if (f) f(); };
+    away();
     t.textContent = msg; t.hidden = false;
+    if (act) { t.append(h('button', { onpointerdown: e => e.stopPropagation(), onclick: () => { act.run(); away(); } }, act.label)); over = act.gone || null; }
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { t.hidden = true; }, 2600);
+    toastTimer = setTimeout(away, act ? 7000 : 2600);
   }
 
   // The prompt: the next step, never the last one. With nothing to say it is the first step of the tool in hand.
@@ -458,10 +461,6 @@ export function initUI(app) {
   addMore('drawing', {
     order: 30, icon: 'scale', title: 'Drawing scale', text: () => `For measuring. This page: ${app.scales.label(app.doc.pageIndex)}.`, onclick: () => app.ui.scaleSheet(),
     menu: 'measure', part: 2, menuOrder: 10,
-  });
-  addMore('revisions', {
-    order: 10, icon: 'copy', title: 'Compare with another revision', text: 'Lay an older or newer PDF of this drawing over it to see what changed.', onclick: () => app.compare.start(),
-    menu: 'document', menuTitle: 'What changed', part: 3, menuOrder: 20,
   });
   addMore('files', {
     order: 10, icon: 'doc', title: 'Text to Word', text: 'Copy the words out of this PDF into a Word file. Layout and pictures are not kept.', onclick: () => app.search.textToWord(),

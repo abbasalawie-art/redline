@@ -747,7 +747,7 @@ export function initCarry(app) {
       bar.append(
         h('div', { class: 'carry-step' }, b('prev', 'Previous', () => step(-1)), b('next', 'Next', () => step(1))),
         h('div', { class: 'carry-say', role: 'status' }, h('b', {}, `${num} of ${total} from ${from}`),
-          under ? h('span', {}, key('#2563eb', 'new'), key('#dc2626', 'old'), rec && rec.flat === false ? 'Cannot be laid under this sheet' : null) : h('span', { class: note ? 'warn' : null }, say)),
+          under ? h('span', {}, key('var(--here)', 'new'), key('var(--there)', 'old'), rec && rec.flat === false ? 'Cannot be laid under this sheet' : null) : h('span', { class: note ? 'warn' : null }, say)),
         h('div', { class: 'carry-do' }, sheet,
           h('button', { class: 'tb carry-del', html: `${icon('trash')}<span>Delete</span>`, 'aria-label': 'Delete', onclick: () => remove() }),
           h('button', { class: 'tb primary carry-keep', html: `${icon('check')}<span>Keep</span>`, onclick: () => inLine(keep) })),
@@ -908,7 +908,7 @@ export function initCarry(app) {
     app.compare.stop();         // one overlay at a time
     under = true;
     drawn = layKey();
-    app.viewer.setCompare(old, layFor);
+    app.viewer.setCompare(old, layFor, () => { under = false; paint(); });
     paint();
   }
   function dropOld() {

@@ -10,6 +10,9 @@ const withState = (d, ...more) => [...new Set([...(d.synced || []), ...more])].s
 /** Is this state in the drawing as it is now? One that only came in as a second copy ("apart") is known to it, but not in it. */
 const holds = (d, state) => stateOf(d) === state || ((d.synced || []).includes(state) && !(d.apart || []).includes(state));
 
+/** The PDFs that lie over drawings (overlay.js), each once. */
+const oversOf = docs => new Set(docs.flatMap(d => ((d.over && d.over.layers) || []).map(l => l.key)).filter(k => String(k).startsWith('over.')));
+
 export function initBackup(app) {
   const { h } = app.ui;
   const pick = h('input', { type: 'file', hidden: true });
@@ -33,6 +36,7 @@ export function initBackup(app) {
         meta.docs.push(plain);
         files.push({ name: `drawings/${d.id}.pdf`, data: new Uint8Array(buf) });
       }
+      for (const key of oversOf(meta.docs)) { const buf = await store.loadFile(key); if (buf) files.push({ name: `overlays/${key}.pdf`, data: new Uint8Array(buf) }); }
       let pictures = 0;
       for (const id of await store.assetKeys()) {
         const a = await store.getAsset(id);
@@ -78,6 +82,14 @@ export function initBackup(app) {
     return bare(have, d) ? 'update' : blank(have) && bare(d, have) ? 'keep' : 'both';
   }
 
+  /** What lies over a drawing is no change to it. A copy here that is up to date and never had anything over it gets what the backup has. */
+  async function bringOver(have, over) {
+    if (!app.doc || app.doc.id !== have.id) return store.saveDoc({ ...have, over, updated: have.updated + 1 });          // the date tells one that waits behind its tab to be read again
+    app.doc.over = over;
+    app.overlay.renew();
+    await app.saveNow();
+  }
+
   /** Bring a backup in. It only adds and updates: nothing on this device is deleted. */
   async function restore(file) {
     app.ui.busy('Reading the backup…');
@@ -98,6 +110,9 @@ export function initBackup(app) {
 
       for (const d of await store.listDocs()) if ((meta.docs || []).some(x => x.id === d.id)) await app.windows.own(d.id);          // open in another window it would be stored over again from there
       app.ui.busy('Reading the backup…');
+      const haveFiles = new Set(await store.fileKeys());
+      for (const key of oversOf(meta.docs || [])) { const bytes = entries.get(`overlays/${key}.pdf`); if (bytes && !haveFiles.has(key)) await store.saveFile(key, bytes.slice().buffer); }
+
       const mine = new Map((await store.listDocs()).map(d => [d.id, d]));
       let added = 0, updated = 0, kept = 0, reopen = null;
       const both = [];
@@ -110,7 +125,7 @@ export function initBackup(app) {
         // What is known here and still here does not come a second time, whatever is missing in the one that comes in.
         const known = have && (have.synced || []).includes(stateOf(d));
         const what = !have ? 'add' : gone(have, stateOf(d)) || (!known && gone(d, stateOf(have))) ? 'both' : await compare(have, d, samePages), synced = withState(d, stateOf(d));
-        if (what === 'keep') { kept++; continue; }
+        if (what === 'keep') { if (!have.over && d.over && await samePages()) await bringOver(have, d.over); kept++; continue; }
         if (what === 'both') {
           const taken = new Set((await store.listDocs()).map(x => x.name)), named = n => d.name.replace(/(\.pdf)?$/i, ` (from the backup)${n > 1 ? ` ${n}` : ''}.pdf`);
           let n = 1;
@@ -128,7 +143,8 @@ export function initBackup(app) {
         // What the one that comes in does not hold is noted: what was only a second copy here, and all from here if it came in as such over there.
         const states = have ? withState(d, ...(have.synced || []), stateOf(d)) : synced, other = have && (d.apart || []).includes(stateOf(have));
         const apart = have ? states.filter(s => !holds(d, s) && (other || !holds(have, s))) : d.apart;
-        await store.saveBoth({ ...d, job, synced: states, apart, ...(have && have.handle ? { handle: have.handle, fileTime: have.fileTime, srcSize: have.srcSize, srcSum: have.srcSum, dirty: true } : {}) }, pdf.slice().buffer);
+        const over = d.over || (have && have.over && await samePages() ? have.over : undefined);
+        await store.saveBoth({ ...d, job, over, synced: states, apart, ...(have && have.handle ? { handle: have.handle, fileTime: have.fileTime, srcSize: have.srcSize, srcSum: have.srcSum, dirty: true } : {}) }, pdf.slice().buffer);
         if (have) updated++; else added++;
         if (have && app.doc && app.doc.id === d.id) reopen = d.id;
       }
@@ -161,7 +177,7 @@ export function initBackup(app) {
       console.error(e);
       app.ui.busy(null);
       app.ui.alert('That backup would not open', 'Choose a "Redline backup … .zip" file made by this app. If iOS unpacked it into a folder, pick the original zip instead.');
-    } finally { app.holdSave(null); }
+    } finally { app.holdSave(null); app.overlay.sweep().catch(() => {}); }
   }
   pick.addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) { app.ui.closeSheet({ soft: true }); restore(f); } });
 

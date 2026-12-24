@@ -18,7 +18,7 @@ export function initCompare(app) {
     const key = (c, t) => h('span', { class: 'cmp-key' }, h('span', { class: 'sw', style: `--c:${c}` }), t);
     bar.append(
       h('span', { class: 'cmp-name' }, `Compared with ${other.name}`),
-      key('#2563eb', 'only in this drawing'), key('#dc2626', 'only in the other'),
+      key('var(--here)', 'only in this drawing'), key('var(--there)', 'only in the other'),
       h('button', { class: 'tb icon', 'aria-label': 'Stop comparing', html: icon('close'), onclick: stop }));
   }
 
@@ -30,6 +30,8 @@ export function initCompare(app) {
     app.closePdf(pdf);
     paint();
   }
+  /** Something else is laid over the drawing now (carry.js, overlay.js). */
+  function taken() { const { pdf } = other; other = null; paint(); setTimeout(() => app.closePdf(pdf), 0); }
 
   async function begin(file) {
     app.ui.busy('Opening the other revision…');
@@ -37,7 +39,7 @@ export function initCompare(app) {
       const pdf = await app.loadPdfjs(new Uint8Array(await file.arrayBuffer()));
       if (other) app.closePdf(other.pdf);
       other = { pdf, name: file.name };
-      app.viewer.setCompare(pdf);
+      app.viewer.setCompare(pdf, null, taken);
       paint();
       const mine = app.doc.pageCount, theirs = pdf.numPages;
       app.ui.toast(theirs === 1 || theirs === mine ? 'Grey is the same in both. Colour is what changed.' : `The other PDF has ${theirs} pages and this one has ${mine}: pages are matched by number.`);

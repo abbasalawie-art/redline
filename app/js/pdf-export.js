@@ -8,6 +8,7 @@ import { nativeParts } from './native-measure.js';
 import { readForeign, reader, refOf, refId, geoOf, shownBox } from './foreign.js';
 import { keepOriginals, pdfDateOf } from './foreign-write.js';
 import { readScales } from './scales.js';
+import { takeOff, unmark } from './overlay-pdf.js';
 
 const DATA_KEY = 'RedlineData';     // on the main markup: the full Redline record (JSON)
 const PART_KEY = 'RedlinePart';     // on a companion markup (the cloud of a cloud + text)
@@ -282,7 +283,7 @@ export async function exportPdf(PDFLib, baseBytes, markups, opts = {}) {
   const ctx = doc.context;
   if (docId && /^[0-9a-f]{8,}$/i.test(docId) && !ctx.trailerInfo.ID) ctx.trailerInfo.ID = ctx.obj([PDFHexString.of(docId), PDFHexString.of(docId)]);
   const pages = doc.getPages();
-  for (const p of pages) p.node.delete(PDFName.of(PAGE_KEY));       // a photo page that is still in here is a page like any other
+  for (const p of pages) { p.node.delete(PDFName.of(PAGE_KEY)); unmark(PDFLib, p); }       // a photo page or one with an overlay that is still in here is a page like any other
   const helv = ctx.register(ctx.obj({ Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica', Encoding: 'WinAnsiEncoding' }));
   let helvBold = null;              // only in files that use it
   const gsRefs = new Map();
@@ -646,6 +647,8 @@ export async function importPdf(PDFLib, bytes, password, have = null) {
     return { baseBytes: bytes, markups: [], assets: [], writable: false, error: String((e && e.message) || e) };
   }
   const ctx = doc.context;
+  let off = false;                  // sheets with an overlay that Redline put in are out again
+  try { off = takeOff(PDFLib, doc); } catch (e) { console.warn('the pages with an overlay stay in', e && e.message); }
   const pages = doc.getPages();
   const found = [], ids = new Set(), owner = new Map(), store = doc.catalog.lookupMaybe(PDFName.of(ASSETS_KEY), PDFDict);
   const known = m => assetIds(m).every(id => (store && store.has(PDFName.of(id))) || (have && have.has(id)));
@@ -779,7 +782,7 @@ export async function importPdf(PDFLib, bytes, password, have = null) {
   const scale = scaleIn(PDFLib, doc, kept);
   let lost = null;
   try { lost = lostLayers(PDFLib, doc); } catch (e) { console.warn('layers not looked for', e && e.message); }
-  if (!found.length && !store && !extra) return { baseBytes: bytes, markups: [], assets: [], foreign, vps: scales(), scale, lost, writable: true, secured };
+  if (!found.length && !store && !extra && !off) return { baseBytes: bytes, markups: [], assets: [], foreign, vps: scales(), scale, lost, writable: true, secured };
 
   const doomed = new Set();         // objects only Redline's markups used
   const doom = ref => { if (ref instanceof PDFRef) doomed.add(ref); };

@@ -1,4 +1,150 @@
 /* A drawing laid over this one (js/overlay.js): its pictures are in #over, between the sheet and the markups; its bar is #overbar. */
 #over { position: absolute; inset: 0; pointer-events: none; }
 #over:empty { display: none; }
-#overbar { background: var(--paper); border-top: 1px solid var(--rule); }
+.over-veil { position: absolute; inset: 0; background: #fff; }
+.lay { position: absolute; inset: 0; }
+.lay canvas { position: absolute; }
+.lay .det { display: none; }
+/* Under the lines of this drawing: ink on ink, so black stays black. */
+.lay.under { mix-blend-mode: multiply; }
+.lay.glide canvas { transition: transform .4s cubic-bezier(.2, .7, .2, 1); }
+@media (prefers-reduced-motion: reduce) { .lay.glide canvas { transition: none; } }
+
+/* ---- the dark sheet (js/dark.js) ---- */
+:root[data-sheet="dark"] :is(#stage, .stage-still) { background: var(--ground); }
+:root[data-sheet="dark"] :is(#layer, .stage-still canvas) { background: var(--ground); box-shadow: 0 0 0 1px rgba(255, 255, 255, .2); }
+:root[data-sheet="dark"] .page-tile canvas { background: var(--ground); }
+:root[data-sheet="dark"] .over-veil { background: var(--ground); }
+/* Light on dark: what took from the white of the paper adds to the dark. */
+:root[data-sheet="dark"] :is(.found, .lay.under) { mix-blend-mode: screen; }
+:root[data-sheet="dark"] .fld-box { fill: rgba(115, 143, 255, .16); stroke: rgba(139, 163, 255, .8); }
+:root[data-sheet="dark"] :is(.fld-mark, .fld-text) { fill: #f4f6f5; }
+:root[data-sheet="dark"] .fld-tick { stroke: #f4f6f5; }
+:root[data-sheet="dark"] :is(.fld-caret, .sel-box, .handle:not(.turn)) { stroke: #7d9bff; }
+:root[data-sheet="dark"] #editor { caret-color: #7d9bff; }
+
+/* ---- the bar ---- */
+#overbar { --h: 60px; display: flex; align-items: center; min-width: 0; min-height: var(--h); padding: 0 6px 0 2px; overflow: hidden; background: var(--paper); border-top: 1px solid var(--rule); }
+[data-look="pc"] #overbar { --h: 44px; padding: 0 6px 0 4px; }
+#overbar > * { flex: none; }
+.over-colour .sw { width: 26px; height: 26px; }
+[data-look="pc"] .over-colour .sw { width: 22px; height: 22px; }
+.over-who { display: flex; flex-direction: column; min-width: 0; padding: 0 14px 0 6px; white-space: nowrap; }
+[data-look="pc"] .over-who { flex-direction: row; align-items: center; gap: 12px; }
+.over-who > b { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.over-said { display: flex; align-items: center; gap: 7px; color: var(--ink-2); font-size: 13px; line-height: 17px; }
+.over-said .dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--off); }
+.over-said.good .dot { background: #16a34a; }
+.over-said.warn .dot { background: #e0900c; }
+.over-said.bad .dot { background: var(--danger); }
+.over-said:is(.warn, .bad) { color: var(--ink); }
+.over-gap { flex: 1 1 0 !important; }
+
+/* The slider wears the colour of the overlay. */
+.over-fade { flex: 1 1 120px !important; display: flex; align-items: center; gap: 12px; min-width: 184px; max-width: 250px; height: var(--least); padding: 0 14px; color: var(--ink-2); }
+.over-fade input { --knob: 26px; flex: 1; min-width: 0; height: 100%; margin: 0; background: transparent; appearance: none; -webkit-appearance: none; cursor: pointer; border-radius: var(--r); }
+[data-look="pc"] .over-fade input { --knob: 18px; }
+/* The knob does not go over the ends, so where its middle is has to be worked out. */
+.over-fade input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--c) calc(var(--knob) / 2 + (100% - var(--knob)) * var(--n, .8)), var(--rule) 0); }
+.over-fade input::-webkit-slider-thumb { -webkit-appearance: none; width: var(--knob); height: var(--knob); margin-top: calc(2px - var(--knob) / 2); border: 2px solid var(--ink); border-radius: 50%; background: var(--paper); }
+.over-fade input::-moz-range-track { height: 4px; border-radius: 2px; background: var(--rule); }
+.over-fade input::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--c); }
+.over-fade input::-moz-range-thumb { box-sizing: border-box; width: var(--knob); height: var(--knob); border: 2px solid var(--ink); border-radius: 50%; background: var(--paper); }
+
+.over-key { display: flex; gap: 18px; padding: 0 14px; white-space: nowrap; }
+.over-key span { display: flex; align-items: center; gap: 8px; }
+.over-key .sw { width: 18px; height: 18px; border-radius: 3px; box-shadow: none; }
+#overbar .tb { white-space: nowrap; }
+#overbar > .tb[aria-pressed="true"] { background: transparent; color: inherit; }          /* the eye: open or crossed out says it */
+#overbar > .seg { margin-left: 6px; }
+
+/* Two or more: which one the rest of the bar is about. */
+.over-chips { display: flex; gap: 4px; padding: 0 6px 0 8px; }
+.over-chip { display: flex; align-items: center; gap: 8px; height: var(--least); min-width: var(--least); padding: 0 10px; border: 0; border-radius: var(--r); background: transparent; }
+.over-chip .sw { width: 18px; height: 18px; border-radius: 3px; }
+.over-chip b { max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+.over-chip[aria-pressed="true"] { background: var(--lit); color: var(--lit-ink); }
+.over-chip.dim > * { opacity: .45; }
+@media (hover: hover) { .over-chip:hover:not([aria-pressed="true"]) { background: var(--rule-2); } }
+/* Its name is in the chip, its colour too. */
+#overbar:has(.over-chips) .over-who > b { display: none; }
+
+/* Being placed by hand. */
+.over-say { flex: 1 1 200px !important; display: flex; flex-direction: column; min-width: 0; padding: 0 12px; }
+.over-say span { color: var(--ink-2); font-size: 13px; line-height: 17px; }
+[data-look="pc"] .over-say { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 12px; }
+.over-do { display: flex; align-items: center; gap: 2px; margin-left: 8px; }
+
+/* Too little room for one row (js: tighten). */
+#overbar:is([data-tight="1"], [data-tight="2"], [data-tight="3"], [data-tight="4"]) .over-fade .lbl { display: none; }
+#overbar:is([data-tight="1"], [data-tight="2"], [data-tight="3"], [data-tight="4"]) .over-fade { min-width: 112px; padding: 0 8px; }
+#overbar:is([data-tight="2"], [data-tight="3"], [data-tight="4"]) :is(.over-first:not(.primary), .over-do) > .lbl, #overbar:is([data-tight="2"], [data-tight="3"], [data-tight="4"]) .over-do > .tb > .lbl { display: none; }
+#overbar:is([data-tight="2"], [data-tight="3"], [data-tight="4"]) .over-chip[aria-pressed="false"] b { display: none; }
+#overbar:is([data-tight="3"], [data-tight="4"]) .over-who > b { max-width: 120px; }
+#overbar[data-tight="4"], [data-look="phone"] #overbar { flex-wrap: wrap; }
+/* The first row: what it is, and what is done with it. The second: how it looks. */
+:is(#overbar[data-tight="4"], [data-look="phone"] #overbar) { padding-bottom: 6px; }
+:is(#overbar[data-tight="4"], [data-look="phone"] #overbar) > .over-gap { order: 1; flex: 0 0 100% !important; height: 0; }
+:is(#overbar[data-tight="4"], [data-look="phone"] #overbar) > :is(.over-fade, .over-key, .seg) { order: 2; }
+:is(#overbar[data-tight="4"], [data-look="phone"] #overbar) > .over-who { flex: 1 1 0; }
+:is(#overbar[data-tight="4"], [data-look="phone"] #overbar) .over-who > b { max-width: none; }
+:is(#overbar[data-tight="4"], [data-look="phone"] #overbar) > :is(.over-fade, .over-key) { flex: 1 1 0 !important; max-width: none; }
+:is(#overbar[data-tight="4"], [data-look="phone"] #overbar) > .over-say { flex: 1 0 100% !important; padding-top: 8px; }
+:is(#overbar[data-tight="4"], [data-look="phone"] #overbar) > .over-do { order: 3; margin-left: auto; }
+
+[data-look="phone"] #overbar { --h: 48px; padding: 0 2px 5px; row-gap: 0; }
+[data-look="phone"] #overbar > * { min-height: 44px; }
+[data-look="phone"] #overbar > .over-gap { min-height: 0; }
+[data-look="phone"] #overbar > .tb.icon, [data-look="phone"] #overbar > .over-first { width: 44px; height: 48px; padding: 0; justify-content: center; }
+[data-look="phone"] .over-first > .lbl { display: none; }
+[data-look="phone"] .over-who { justify-content: center; padding: 0 4px 0 6px; }
+[data-look="phone"] .over-said { line-height: 16px; white-space: normal; gap: 6px; }
+[data-look="phone"] #overbar > .seg { margin: 0 6px 0 0; }
+[data-look="phone"] .over-fade { padding: 0 14px; }
+[data-look="phone"] .over-fade .lbl { display: none; }
+[data-look="phone"] .over-key { flex-direction: column; justify-content: center; gap: 2px; padding: 0 8px 0 12px; font-size: 13px; line-height: 18px; }
+[data-look="phone"] .over-key .sw { width: 13px; height: 13px; }
+[data-look="phone"] #overbar .seg button { padding: 0 10px; }
+/* Several: a row of their own, and it scrolls. */
+[data-look="phone"] #overbar > .over-chips { flex: 1 0 100%; padding: 4px 4px 0; overflow-x: auto; scrollbar-width: none; }
+[data-look="phone"] .over-chip { flex: none; }
+/* Nothing of it lies here yet: one large button in the place of the second row. */
+[data-look="phone"] #overbar > .over-first.primary { width: auto; padding: 0 12px; }
+[data-look="phone"] #overbar.needs > .over-first { order: 2; flex: 1 1 100%; height: 44px; margin: 0 6px; }
+[data-look="phone"] #overbar.needs .over-first > .lbl { display: inline; }
+[data-look="phone"] .over-say { padding: 8px 12px 4px; }
+[data-look="phone"] .over-do { margin-right: 6px; }
+[data-look="phone"] #overbar > .seg:has(+ .over-do) { margin-left: 6px; }
+[data-look="phone"] .over-do > .tb:first-child { width: 44px; padding: 0; justify-content: center; }
+[data-look="phone"] .over-do > .tb:first-child > .lbl { display: none; }
+
+/* ---- what its buttons open ---- */
+.over-pop { width: 340px; max-width: 100%; }
+.over-pop h3 { margin: 4px 4px 6px; font-size: var(--small); font-weight: 600; color: var(--ink-2); }
+.over-pop .pop-grid { margin-bottom: 8px; }
+.over-pop .choice { margin-bottom: 0; border-color: transparent; }
+.over-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: calc(var(--least) + 6px); padding: 0 4px; }
+.over-row > span { white-space: nowrap; }
+.over-row .over-fade { max-width: 190px; padding: 0 4px; }
+.over-lines { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--rule); }
+.over-line { display: block; width: 100%; min-height: var(--least); padding: 0 10px; border: 0; border-radius: var(--r); background: transparent; text-align: left; }
+@media (hover: hover) { .over-line:hover:not(:disabled) { background: var(--bar); } }
+.over-line:active:not(:disabled) { background: var(--rule-2); }
+.over-list .over-pick { width: 100%; margin-top: 8px; }
+.over-list .over-all { margin-bottom: 8px; }
+
+/* ---- lining up by hand ---- */
+#over-glass { position: absolute; inset: 0; z-index: 4; touch-action: none; cursor: move; }
+#over-glass:has(.over-mark), #stage.pointing #over-glass { cursor: crosshair; }
+#over-marks { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.over-mark { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; border: 2px solid var(--c); box-shadow: 0 0 0 1.5px #fff, inset 0 0 0 1.5px #fff; }
+.over-mark::before, .over-mark::after { content: ""; position: absolute; left: 50%; top: 50%; background: var(--c); }
+.over-mark::before { width: 1.5px; height: 40px; margin: -20px 0 0 -.75px; }
+.over-mark::after { height: 1.5px; width: 40px; margin: -.75px 0 0 -20px; }
+.over-mark { font: 600 13px/18px var(--num); color: transparent; }
+#over-loupe { position: absolute; width: 148px; height: 148px; border-radius: 50%; pointer-events: none; box-shadow: 0 0 0 2.5px #14201c, 0 0 0 3.5px rgba(255, 255, 255, .55), 0 6px 18px rgba(10, 20, 16, .32); }
+
+/* A message with something to press in it. */
+#toast button { margin: -4px -8px -4px 10px; padding: 4px 8px; min-height: 28px; border: 0; border-radius: 4px; background: transparent; color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; pointer-events: auto; }
+:root:not([data-look="pc"]) #toast:has(button) { padding: 0 6px 0 14px; }
+:root:not([data-look="pc"]) #toast button { min-height: 44px; margin: 0 0 0 6px; padding: 0 12px; }
