@@ -28,7 +28,7 @@ export function initMenu(app) {
     return out;
   }
   function makeList(rows, name) {
-    const ticks = rows.some(r => r !== '-' && r.checked !== undefined);
+    const ticks = rows.some(r => r !== '-' && r.checked !== undefined), pics = rows.some(r => r !== '-' && r.icon);          // no room for what no row has
     const el = h('div', { class: ticks ? 'menu-rows ticks' : 'menu-rows', role: 'menu', tabindex: '-1', 'aria-label': name });
     el.addEventListener('pointerenter', () => clearTimeout(soon));
     for (const r of rows) {
@@ -38,7 +38,7 @@ export function initMenu(app) {
         class: 'menu-row', type: 'button', tabindex: '-1', role: on === null ? 'menuitem' : 'menuitemcheckbox', 'aria-checked': on === null ? null : String(on),
         'aria-disabled': off ? 'true' : null, 'aria-haspopup': r.sub ? 'menu' : null, 'aria-expanded': r.sub ? 'false' : null, title: r.tip || null, onclick: () => take(b, r, off),
       }, ticks ? h('span', { class: 'menu-tick', html: on ? icon('check', 16) : '' }) : null,
-      h('span', { class: 'menu-pic', html: r.icon ? icon(r.icon, 16) : '' }), h('span', { class: 'menu-title' }, value(r.title)),
+      pics ? h('span', { class: 'menu-pic', html: r.icon ? icon(r.icon, 16) : '' }) : null, h('span', { class: 'menu-title' }, value(r.title)),
       r.key ? h('span', { class: 'menu-key' }, r.key) : null, r.sub ? h('span', { class: 'menu-more', html: icon('next', 14) }) : null);
       // With a mouse the row under it is the one the keys go on from, and its own list opens by itself.
       b.addEventListener('pointerenter', e => {
