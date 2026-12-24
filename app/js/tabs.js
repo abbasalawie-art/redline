@@ -4,7 +4,7 @@
 //   app.tabs.list: [{ id, name, when, into, dirty, current }]    show(id)    close(id)    closeOthers(id)    next(1 | -1)    event 'tabs'
 //     when    'opened 14:05', only for two that are open under the same name; else empty        into    see intoOf
 //   lacking()    those of them whose file does not have the last markups        save(ids)    puts them into their files; true if all are
-// show, close and closeOthers are over when it is done; what is not open is left alone. For main.js, which opens drawings: add(doc), swap(old, now), gone(id).
+// show, close and closeOthers are over when it is done; what is not open is left alone. For main.js, which opens drawings: add(doc), swap(old, now), gone(id), link(doc).
 import { icon } from './icons.js';
 import { getDoc } from './store.js';
 
@@ -57,6 +57,10 @@ export function initTabs(app) {
     if (!quiet) paint();
   }
   /** A newer copy of a drawing takes the place of the one before it. The event comes with the drawing itself. */
+  // The links to the files, as they were given: one to a file under AppData (a PDF opened from a mail) does not work any more once it comes back from the store.
+  const links = new Map();
+  /** The link to the file of a stored drawing: the one it had in view since Redline was started, else the one stored with it, if that leads anywhere. */
+  const link = async d => (d.handle && (links.get(d.id) || (await app.files.answers(d.handle) && d.handle))) || null;
   function swap(old, now) { const i = at(old); if (i >= 0 && at(now) < 0) open[i] = { id: now, name: null, dirty: false, into: 'new', since: 0 }; else if (i >= 0) open.splice(i, 1); }
   function gone(id) { open = open.filter(t => t.id !== id); paint(); }
 
@@ -69,7 +73,7 @@ export function initTabs(app) {
   })).then(async links => {
     paint();
     // A link to a file that leads nowhere any more is let go of when the drawing opens (main.js): there is nothing to save into.
-    await Promise.all(links.filter(Boolean).map(async ({ t, d }) => { if (!(await app.files.answers(d.handle)) && nowId() !== t.id) t.into = 'new'; }));
+    await Promise.all(links.filter(Boolean).map(async ({ t, d }) => { if (!(await link(d)) && nowId() !== t.id) t.into = 'new'; }));
     paint();
   });
 
@@ -85,6 +89,7 @@ export function initTabs(app) {
   }
   let told = '[]', kept = null, inView = null;
   function paint() {
+    if (app.doc) links.set(app.doc.id, app.doc.handle);
     if (app.doc && at(app.doc.id) >= 0) add(app.doc, true);
     const tabs = list(), what = JSON.stringify(tabs), since = Object.fromEntries(open.map(t => [t.id, t.since])), ids = JSON.stringify([open.map(t => t.id), since]);
     if (ids !== kept) { kept = ids; if (ids !== JSON.stringify([app.prefs.tabs || [], app.prefs.tabsSince || {}])) { [app.prefs.tabs, app.prefs.tabsSince] = JSON.parse(ids); app.savePrefs(); } }
@@ -175,16 +180,16 @@ export function initTabs(app) {
   /**
    * Put drawings into the files they came from, whether they are open or not. Only the one in view can be built, and what Save may have to ask is
    * about what one sees. So each comes into view, is saved like any other, and goes back to where it was: closed, or behind. One that is not saved
-   * stays in view with what was said about it, and the rest is left as it is. True if all are saved. `back: false`: the program closes after it.
+   * stays in view with what was said about it, and the rest is left as it is. True if all are saved. `back: false`: the program closes after it. `go`: asked before each whether it is still to be saved.
    */
-  async function save(ids, { back = true } = {}) {
+  async function save(ids, { back = true, go = () => true } = {}) {
     // The browser asks for leave to write only right after a press.
-    const all = await Promise.all(ids.map(async id => { const d = await getDoc(id).catch(() => null); return { id, d, may: !d || !d.handle || await app.files.allowed(d.handle).catch(() => false) }; }));
+    const all = await Promise.all(ids.map(async id => { const d = await getDoc(id).catch(() => null), l = d && await link(d); return { id, d, may: !l || await app.files.allowed(l).catch(() => false) }; }));
     const was = nowId(), start = !$('home').hidden, no = all.filter(x => !x.may), done = [], shut = ids.filter(id => at(id) < 0), away = async () => { for (const id of done) if (shut.includes(id)) await close(id, { quiet: true, to: was }); };
     for (const { id } of all.filter(x => x.may)) {
       await app.whenFree();
-      if (nowId() !== id) await app.openStored(id, { stay: true });
-      if (nowId() !== id || !(await app.files.save()) || nowId() !== id) { if (back) await away(); return false; }
+      if (go() && nowId() !== id) await app.openStored(id, { stay: true });
+      if (!go() || nowId() !== id || !(await app.files.save()) || nowId() !== id) { if (back) await away(); return false; }
       done.push(id);
     }
     if (back && done.length) {
@@ -265,5 +270,5 @@ export function initTabs(app) {
     if (p) p.go.focus();
   });
 
-  app.tabs = { get list() { return list(); }, show, close, closeOthers, next, save, add, swap, gone, lacking: async () => { await read; paint(); return list().filter(lacks); } };
+  app.tabs = { get list() { return list(); }, show, close, closeOthers, next, save, add, swap, gone, link, lacking: async () => { await read; paint(); return list().filter(lacks); } };
 }

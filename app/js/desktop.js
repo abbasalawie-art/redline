@@ -22,14 +22,54 @@ export function initDesktop(app) {
     if (bad.length) app.ui.alert(bad.length === 1 ? 'That file would not open' : `${bad.length} files would not open`, `${bad.map(b => `${b.name} (${b.why})`).join(', ')}.`);
   }
 
-  /** Put away what is being worked on, as opening another drawing does. False if it could not be kept. */
-  async function keepAll() {
+  /** Put away what is being worked on, as opening another drawing does. False if it could not be kept. `staying`: the person may still go back, so a panel beside the drawing stays. */
+  async function keepAll(staying = false) {
     if (app.editing) app.commitEdit();
-    app.ui.closeSheet();
+    if (staying && document.activeElement) document.activeElement.blur();          // what is being typed in that panel counts all the same
+    app.ui.closeSheet({ soft: staying });
     app.tools.cancelPending();
     await app.files.idle();
     await app.pins.kept();
     return (await app.saveNow()) !== false;
+  }
+
+  // ---- closing ----
+  // The person closes the window while files lack the last markups of open drawings: that is asked once, for all of them. Only if the program says that it
+  // can wait for the answer (`ask`, since 0.7.1): `asking` stops its clock. An older one gives the page eight seconds and then says that the last change could
+  // not be saved, so it is answered at once, as ever. So is whoever cannot wait for a person: Windows shutting down, or a setup that brings an update.
+  let latest = 0, asking = null;          // asking: { id, off } while the question is up or its answer is being carried out; off: nobody waits for it any more
+  function callOff() { if (!asking) return; asking.off = true; asking = null; app.ui.closeSheet({ soft: true }); }
+
+  /** Save, close without, or stay? True if the program may close. */
+  async function question(q, list) {
+    const n = list.length, names = list.slice(0, 8).map(t => (t.when ? `${t.name} (${t.when})` : t.name)), shown = `${names.join(', ')}${n > 8 ? ` and ${n - 8} more` : ''}`, was = app.doc ? app.doc.id : null;
+    await app.whenFree();                      // a message under the veil of long work cannot be answered
+    if (q.off) return false;
+    document.getElementById('toast').hidden = true;          // it would lie over the answers
+    const pick = await app.ui.choose('Save before closing?', n > 1 ? `These PDFs do not have the last markups yet: ${shown}. Redline keeps them either way.` : `${shown} does not have the last markups yet. Redline keeps them either way.`,
+      [n > 1 ? 'Save all' : 'Save', 'Close without saving', 'Go back']);
+    if (pick === 1) return true;
+    if (pick !== 0 || q.off) return false;
+    if (!(await app.tabs.save([...list].sort((a, b) => b.current - a.current).map(t => t.id), { back: false, go: () => !q.off }))) return false;          // the one in view first. One that is not saved says why
+    app.prefs.lastDoc = was;                   // it is in view again at the next start, not the one that was saved last
+    app.savePrefs();
+    return true;
+  }
+  async function onClosing({ id, ask = false }) {
+    latest = id;
+    if (asking && ask) { asking.id = id; return say({ type: 'asking', id, working: !app.ui.boxOpen() }); }          // the cross once more: there is nothing to answer while a file is being written
+    callOff();
+    const kept = staying => keepAll(staying).catch(err => { console.error(err); return false; });
+    const from = performance.now(), ok = await kept(ask), late = performance.now() - from > 7000;          // a large file was being saved: the program has asked by itself by now
+    const list = ok && ask && !late ? await app.tabs.lacking() : [];
+    if (id !== latest) return;                 // asked again in the meantime: that is answered
+    if (!list.length) return say({ type: 'kept', id, ok: ok && (!ask || await kept()) });
+    const q = asking = { id, off: false };
+    say({ type: 'asking', id });
+    const close = await question(q, list).catch(err => { console.error(err); return false; });
+    if (q.off) return;
+    asking = null;
+    say(close ? { type: 'kept', id: q.id, ok: await kept() } : { type: 'stay', id: q.id });
   }
 
   // Finished files, by the address of what is in them: Windows asks where one goes, and it counts as handed over only once it is written.
@@ -50,10 +90,10 @@ export function initDesktop(app) {
     app.ui.toast(`Saved to ${name}`);
   }
 
-  host.addEventListener('message', async e => {
+  host.addEventListener('message', e => {
     const m = e.data || {};
-    if (m.type === 'open') onOpen([...(e.additionalObjects || [])], m.refused);
-    else if (m.type === 'closing') say({ type: 'kept', id: m.id, ok: await keepAll().catch(err => { console.error(err); return false; }) });
+    if (m.type === 'open') { callOff(); onOpen([...(e.additionalObjects || [])], m.refused); }          // files are to be opened: the window stays
+    else if (m.type === 'closing') onClosing(m);
     else if (m.type === 'saved' || m.type === 'unsaved') written(m);
     else if (m.type === 'say') app.ui.toast(m.text);
   });

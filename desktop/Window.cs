@@ -4,6 +4,8 @@
 //   { type: 'ready', version }                        the app is up and can be given files
 //   { type: 'theme', choice, dark, back }             light or dark, and the colour of its background
 //   { type: 'kept', id, ok }                          the answer to 'closing'
+//   { type: 'asking', id, working }                   it is still to come: the person is being asked, for as long as it takes; working: a file is being saved
+//   { type: 'stay', id }                              the answer to 'closing': the person would rather stay, and knows why
 //   { type: 'offline' }                               the offline copy of the app has been made
 //   { type: 'broken' }                                a script failed before the app was up
 //   { type: 'behind' }                                the offline copy is older than this program, and the address does not answer
@@ -12,7 +14,8 @@
 //   { type: 'open', refused: [{ name, why }] } with handles   open these PDFs, and say which could not be
 //   { type: 'picked', id, failed } with handles       what the person chose; no handles: called off
 //   { type: 'renew' }                                 make the offline copy anew: the files beside the program answer now
-//   { type: 'closing', id }                           put away what is being worked on, and say when that is done
+//   { type: 'closing', id, ask }                      put away what is being worked on, and say when that is done; ask: the person may be asked first about
+//                                                     PDFs that do not have the last markups. Without it nobody can wait: Windows is shutting down, a setup goes on
 //   { type: 'saved' | 'unsaved', uri, name, failed }  what became of a file the app handed over
 //   { type: 'say', text }                             a short line at the bottom
 using System;
@@ -584,10 +587,9 @@ namespace Redline
                     Look.Say(Word(m, "choice"), m.TryGetValue("dark", out dark) && dark is bool && (bool)dark, Word(m, "back"));
                     ShowLook();
                     break;
-                case "kept":
-                    object id, ok;
-                    if (answer != null && m.TryGetValue("id", out id) && id is int && (int)id == asked) answer.TrySetResult(m.TryGetValue("ok", out ok) && ok is bool && (bool)ok);
-                    break;
+                case "kept": if (Asked(m)) answer.TrySetResult(True(m, "ok") ? Said.Kept : Said.NotKept); break;
+                case "stay": if (Asked(m)) answer.TrySetResult(Said.Stay); break;
+                case "asking": if (Asked(m) && mayAsk) { working = True(m, "working"); pause.TrySetResult(true); } break;
             }
         }
 
@@ -600,6 +602,9 @@ namespace Redline
         }
 
         static string Word(Dictionary<string, object> m, string key) { object v; return m.TryGetValue(key, out v) ? v as string : null; }
+        static bool True(Dictionary<string, object> m, string key) { object v; return m.TryGetValue(key, out v) && v is bool && (bool)v; }
+        /// <summary>Is this about the last time the page was asked to put everything away? An answer to an earlier one counts no more.</summary>
+        bool Asked(Dictionary<string, object> m) { object id; return answer != null && m.TryGetValue("id", out id) && id is int && (int)id == asked; }
 
         // ---- files --------------------------------------------------------------------
 
@@ -656,8 +661,9 @@ namespace Redline
         {
             return (bool)Invoke(new Func<bool>(delegate
             {
-                if (closing) return false;
+                if (closing && !person) return false;
                 ToFront();
+                if (closing && files.Count > 0) answer.TrySetResult(Said.Stay);          // while the person is being asked: there is more to do, so the window stays
                 Bring(files);
                 return true;
             }));
@@ -674,23 +680,59 @@ namespace Redline
         // ---- closing --------------------------------------------------------------------
 
         bool closing, leaving;                       // on its way out; nothing in the way any more
+        bool hurry;                                  // whoever closes it cannot wait for a person: Windows, or a setup
+        bool ending;                                 // Windows is shutting down, and has not said yet whether it does
+        bool mayAsk;                                 // the page was told that it may ask the person
+        bool person, working;                        // it is asking; it is saving a file, so there is nothing to answer
+        bool still;                                  // the question whether to wait for that file is up
         int asked;
-        TaskCompletionSource<bool> answer;
+        enum Said { Kept, NotKept, Stay, Working, Again }          // Again: the page is to be asked once more, by now on other terms
+        TaskCompletionSource<Said> answer;
+        TaskCompletionSource<bool> pause;            // the page has said that its answer takes as long as the person does
+        Task<Said> keeping;
         readonly List<TaskCompletionSource<bool>> quitters = new List<TaskCompletionSource<bool>>();
 
-        /// <summary>Have the page keep what is being worked on. False if it could not, or did not say so in time.</summary>
-        async Task<bool> KeepAll()
+        /// <summary>
+        /// Have the page keep what is being worked on. Unless there is a hurry it may ask the person about files that lack the last markups, and then there
+        /// is no clock. Never `Again`; `NotKept` if it could not keep everything, or did not say so in time.
+        /// </summary>
+        async Task<Said> KeepAll()
         {
-            if (web == null || !ready) return true;                                    // the app is not up: there is nothing in it yet
-            answer = new TaskCompletionSource<bool>();
-            asked++;
-            try { Send(new Dictionary<string, object> { { "type", "closing" }, { "id", asked } }); }
-            catch (Exception e) { Log.Error("asking the page to keep all", e); return false; }
-            await Task.WhenAny(answer.Task, Task.Delay(KeepTime));
-            await Task.Yield();                                                        // out of the event that brought the answer: a question may follow
-            bool ok = answer.Task.IsCompleted && answer.Task.Result;
-            Log.Write(ok ? "everything is kept" : answer.Task.IsCompleted ? "the page could not keep the last change" : "the page did not say in time that everything is kept");
-            return ok;
+            while (true)
+            {
+                if (web == null || !ready) return Said.Kept;                           // the app is not up: there is nothing in it yet
+                TaskCompletionSource<Said> mine = answer = new TaskCompletionSource<Said>();
+                pause = new TaskCompletionSource<bool>();
+                asked++;
+                Dictionary<string, object> m = new Dictionary<string, object> { { "type", "closing" }, { "id", asked } };
+                mayAsk = !hurry;
+                if (mayAsk) m["ask"] = true;
+                try { Send(m); }
+                catch (Exception e) { Log.Error("asking the page to keep all", e); return Said.NotKept; }
+                await Task.WhenAny(mine.Task, pause.Task, Task.Delay(KeepTime));
+                if (!mine.Task.IsCompleted && pause.Task.IsCompleted)
+                {
+                    if (working) { await Task.Yield(); return Said.Working; }
+                    Log.Write("the person is asked about PDFs that do not have everything");
+                    person = true;
+                    ToFront();                                                         // closed from the taskbar it may be out of sight
+                    await mine.Task;
+                    person = false;
+                }
+                await Task.Yield();                                                    // out of the event that brought the answer: a question may follow
+                Said said = mine.Task.IsCompleted ? mine.Task.Result : Said.NotKept;
+                if (said == Said.Again) continue;
+                Log.Write(said == Said.Kept ? "everything is kept" : said == Said.Stay ? "the person stays" : mine.Task.IsCompleted ? "the page could not keep the last change" : "the page did not say in time that everything is kept");
+                return said;
+            }
+        }
+
+        /// <summary>Somebody closes it who cannot wait for a person. If one is being asked, the page is told so, and puts the question away.</summary>
+        void Hurry()
+        {
+            hurry = true;
+            if (mayAsk && answer != null) answer.TrySetResult(Said.Again);
+            if (still) Ask.Withdraw();
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
@@ -699,6 +741,7 @@ namespace Redline
             if (leaving) return;
             e.Cancel = true;
             if (!closing) GoAway();
+            else if (person) answer.TrySetResult(Said.Again);                          // the cross once more: is the page still there, and what is it doing?
         }
 
         async void GoAway()
@@ -715,19 +758,22 @@ namespace Redline
         /// <summary>Keep everything and put the page away. False if the person would rather stay.</summary>
         async Task<bool> MayLeave()
         {
-            bool stay = !await KeepAll() && Ask.Pick(this, "Redline could not save your last change", "If you close it now, what you did last may be lost.", new[] { "Close anyway", "Go back" }, 1, 1) == 1;
+            Said said = await (keeping = KeepAll());
+            while (said == Said.Working && !ending)
+            {
+                still = true;
+                int pick = Ask.Pick(this, "A file is still being written", "If you close Redline now, that file will be missing or stay as it was.", new[] { "Close anyway", "Go back" }, 1, 1);
+                still = false;
+                said = hurry ? await (keeping = KeepAll()) : pick == 1 ? Said.Stay : Said.Kept;
+            }
+            if (ending) return false;                                                  // WM_ENDSESSION says how it goes on
+            bool stay = said == Said.Stay || said == Said.NotKept && Ask.Pick(this, "Redline could not save your last change", "If you close it now, what you did last may be lost.", new[] { "Close anyway", "Go back" }, 1, 1) == 1;
             if (!stay && writing > 0)
             {
                 await Task.WhenAny(written.Task, Task.Delay(KeepTime));
                 stay = writing > 0 && Ask.Pick(this, "A file is still being written", "If you close Redline now, that file will be missing or stay as it was.", new[] { "Close anyway", "Go back" }, 1, 1) == 1;
             }
-            if (stay)
-            {
-                foreach (TaskCompletionSource<bool> q in quitters) q.TrySetResult(false);
-                quitters.Clear();
-                GoBack();
-                return false;
-            }
+            if (stay) { GoBack(); return false; }
             RememberPlace();
             leaving = true;
             Hide();
@@ -738,7 +784,9 @@ namespace Redline
         /// <summary>Not closing after all. A page that died meanwhile is started again.</summary>
         void GoBack()
         {
-            closing = false;
+            foreach (TaskCompletionSource<bool> q in quitters) q.TrySetResult(false);
+            quitters.Clear();
+            closing = hurry = ending = false;
             if (dead) { dead = false; StartAgain(web == null); } else HandFiles();
         }
 
@@ -756,7 +804,7 @@ namespace Redline
         bool IAnswers.Quit()
         {
             TaskCompletionSource<bool> done = new TaskCompletionSource<bool>();
-            BeginInvoke(new Action(delegate { quitters.Add(done); if (!closing) GoAway(); }));
+            BeginInvoke(new Action(delegate { quitters.Add(done); Hurry(); if (!closing) GoAway(); }));
             return done.Task.Result;
         }
 
@@ -779,11 +827,13 @@ namespace Redline
         void ShutDown()
         {
             if (leaving) return;
-            closing = true;
+            closing = ending = true;
             ShutdownBlockReasonCreate(Handle, "Redline is keeping your last change");
-            Task<bool> t = KeepAll();
+            Hurry();
+            Task<Said> t = keeping != null && !keeping.IsCompleted ? keeping : (keeping = KeepAll());
             Stopwatch s = Stopwatch.StartNew();
             while ((!t.IsCompleted || writing > 0) && s.ElapsedMilliseconds < KeepTime + 500) { Application.DoEvents(); Thread.Sleep(10); }
+            Application.DoEvents();                                                    // whoever was closing it before sees that Windows is
             RememberPlace();
             ShutdownBlockReasonDestroy(Handle);
         }
@@ -806,7 +856,7 @@ namespace Redline
             {
                 dead = true;
                 if (k == CoreWebView2ProcessFailedKind.BrowserProcessExited) web = null;
-                if (answer != null) answer.TrySetResult(false);
+                if (answer != null) answer.TrySetResult(person ? Said.Stay : Said.NotKept);          // before the person was asked everything was kept: the page comes back with it
                 return;
             }
             Later(delegate { StartAgain(k == CoreWebView2ProcessFailedKind.BrowserProcessExited); });

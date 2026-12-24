@@ -31,7 +31,7 @@ namespace Redline
                 return i >= 0 ? i : closed;
             }
             Test.Note(line);
-            using (Ask w = new Ask(owner, heading, text, null, answers, enter, closed)) { w.ShowDialog(owner); return w.pick; }
+            using (Ask w = new Ask(owner, heading, text, null, answers, enter, closed)) { shown = w; try { w.ShowDialog(owner); } finally { shown = null; } return w.pick; }
         }
 
         /// <summary>Ask for a line of text; `secret`: show dots for what is typed. Null if it was called off.</summary>
@@ -46,6 +46,10 @@ namespace Redline
             Test.Note(line);
             using (Ask w = new Ask(owner, null, text, start ?? "", new[] { "OK", "Cancel" }, 0, 1)) { w.field.UseSystemPasswordChar = secret; w.ShowDialog(owner); return w.pick == 0 ? w.field.Text : null; }
         }
+
+        static Ask shown;
+        /// <summary>Take the question away that is up, if there is one: it counts as closed.</summary>
+        public static void Withdraw() { if (shown != null) shown.Close(); }
 
         /// <summary>Just say it.</summary>
         public static void Tell(IWin32Window owner, string heading, string text) { Pick(owner, heading, text, new[] { "OK" }, 0, 0); }

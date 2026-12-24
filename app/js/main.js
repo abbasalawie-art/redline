@@ -1022,7 +1022,7 @@ async function openStoredNow(id, handle = null, { replaced = false, pages = null
     if (!meta || (!buf && !pages)) throw new Error('missing');
     if (!buf) meta.loose = true;          // there was no room for its pages; the file it came from has them
     if (handle) meta.handle = handle;
-    else if (meta.handle && !(await app.files.answers(meta.handle))) meta.handle = null;        // Save then asks where
+    else meta.handle = await app.tabs.link(meta);        // if there is none, Save asks where
     await showDoc(meta, buf ? new Uint8Array(buf) : await pages());
     if (handle || !buf) saveNow();
   } catch (e) {

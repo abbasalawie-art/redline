@@ -123,6 +123,21 @@ await part('not allowed', async () => {
 });
 
 // ---- the dot, and its words ------------------------------------------------------------------------------------------
+await part('a PDF from a mail', async () => {
+  // The browser gives no link back that has been stored if the file lies under AppData, as one opened from a mail does: it never answers. As long as Redline is
+  // open it still has the link it was given. Played here: only that one answers.
+  const q = proto.queryPermission, [ha, hb] = [await put('E351 Mail.pdf', await made('Mail')), await put('E352 Mail.pdf', await made('Other'))]; await wipe();
+  proto.queryPermission = function (o) { return this === ha || this === hb ? q.call(this, o) : new Promise(() => {}); };
+  try {
+    await app.files.openHandle(ha); await ready(); await draw(150); await app.files.openHandle(hb); await ready(); await draw(150);
+    await close('E351 Mail.pdf'); ok(offer(), `closed: its PDF lacks the markup (${toast()})`); await press(offer()); await until(async () => await inFile(ha) === 1, 5000); await idle();
+    ok(await inFile(ha) === 1 && !sheet() && current() === 'E352 Mail.pdf' && names() === 'E352 Mail.pdf', `Save saves it into that file (${await inFile(ha)}; ${sheet()}; ${current()})`);
+    ok((await app.tabs.lacking()).map(t => t.name).join() === 'E352 Mail.pdf' && await app.tabs.save([idOf('E352 Mail.pdf')], { back: false }) && await inFile(hb) === 1, `and so does saving the one in view (${await inFile(hb)})`);
+    await app.ui.showHome(true); await T.wait(80); await press([...$('home').querySelectorAll('.doc-open')].find(b => b.textContent.includes('E351'))); await until(() => current() === 'E351 Mail.pdf'); await ready(); await draw(300); await app.files.save();
+    ok(await inFile(ha) === 2, `opened again from the list, Save still knows the file (${await inFile(ha)})`);
+  } finally { proto.queryPermission = q; }
+});
+
 const FILE = 'Changes that are not in the file yet', NONE = 'Changes that are not in a PDF yet', ONLY = 'This PDF cannot be changed: the markups are only in Redline';
 await part('what the dot says', async () => {
   await two(); if (!phone) ok(words('E201 Power.pdf') === `${FILE} | E201 Power.pdf, with changes that are not in the file yet`, `with a file (${words('E201 Power.pdf')})`);

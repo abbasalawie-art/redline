@@ -151,7 +151,9 @@ Tapping the tool that is already on turns it off and goes back to Select. A butt
 
 ### Several drawings open
 
-Each PDF you open gets a tab, on the PC and the iPad. On the phone, **Files** lists them under *Open now*. A tab keeps its drawing as you left it: the place, the markups, Undo. Closing one asks nothing, because the drawing stays under **Files** with its markups. After a restart the tabs are there again.
+Each PDF you open gets a tab, on the PC and the iPad. On the phone, **Files** lists them under *Open now*. A tab keeps its drawing as you left it: the place, the markups, Undo. Closing one asks nothing, because the drawing stays under **Files** with its markups. If its PDF does not have the last markups yet, a message says so, with a **Save** button. After a restart the tabs are there again.
+
+If you close the Windows program while open PDFs do not have the last markups, it names them and asks once: **Save all**, **Close without saving** or **Go back**. Redline keeps the markups either way.
 
 In a browser a drawing is open in one window at a time. Opened in a second one, the first stores it and puts it down.
 
