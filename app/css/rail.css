@@ -50,6 +50,8 @@
 .all-tools { display: grid; grid-template-columns: repeat(6, 1fr); row-gap: 4px; }
 .all-tools .tool { height: 58px; font-size: 12px; }
 .sheet-card:has(.all-tools) .sheet-body { padding: 0 4px 8px; }
+.sheet-card:has(.all-tools) h2 { flex: none; padding-left: 4px; }
+.all-tools-note { flex: 1; min-width: 0; margin-left: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--small); color: var(--ink-2); }
 /* The row stays in view under it, with All tools lit. */
 [data-look="phone"] #sheet:has(.all-tools) { bottom: calc(var(--safe-b) + var(--h-dock)); }
 [data-look="phone"]:not([data-tall]) #sheet:has(.all-tools) {
