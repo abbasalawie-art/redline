@@ -12,6 +12,8 @@ export function initTabs(app) {
   const { h } = app.ui, $ = id => document.getElementById(id), row = $('tablist');
   const slot = document.querySelector('[data-slot="tab"]');          // layout.js puts the name (#doc-name) into it
   row.replaceChildren(slot);
+  row.setAttribute('role', 'tablist');
+  row.setAttribute('aria-label', 'Open drawings');
   const every = h('button', { class: 'tb icon', id: 'btn-tabs', hidden: true, 'aria-label': 'All open drawings', title: 'All open drawings', 'aria-haspopup': 'menu', html: icon('down'), onclick: () => app.menu.open(list().map(t => ({ title: t.name, checked: t.current, onclick: () => show(t.id) })), every) });
   row.after(every, h('button', { class: 'tb icon', id: 'btn-open', 'aria-label': 'Open a PDF', title: 'Open a PDF   Ctrl+O', html: icon('plus'), onclick: () => app.files.openPicker() }));
 

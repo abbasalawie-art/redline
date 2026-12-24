@@ -46,7 +46,7 @@ await part('three open', async () => {
     const r = row(), at = r.map(t => t.getBoundingClientRect());
     ok(r.length === 3 && [A, B, C].every((n, i) => r[i].textContent.includes(n)) && at[0].right <= at[1].left + 1 && at[1].right <= at[2].left + 1, 'side by side on the screen, in the order they came');
     const tabs = r.map(t => t.querySelector('[role="tab"]')), on = tabs.map(t => t.getAttribute('aria-selected')).join();
-    ok(on === 'false,false,true' && tabs[2].contains($('doc-name')) && $('doc-name').textContent === C, `the one in view is marked, and its name is #doc-name (${on})`);
+    ok(on === 'false,false,true' && $('tablist').getAttribute('role') === 'tablist' && $('tablist').getAttribute('aria-label') === 'Open drawings' && tabs[2].contains($('doc-name')) && $('doc-name').textContent === C, `the one in view is marked, and its name is #doc-name (${on})`);
     ok(at.every(b => Math.abs(b.height - (pc ? 34 : 48)) < 1), `each ${pc ? 34 : 48} high (${at.map(b => b.height)})`);
     const x = r.map(t => cross(t).getBoundingClientRect()), least = pc ? 24 : 44;
     ok(r.every((t, i) => cross(t).getAttribute('aria-label') === `Close ${[A, B, C][i]}` && x[i].width >= least && x[i].height >= least && x[i].right <= at[i].right + 0.5), `each has a cross to close it, ${least} at the least (${x.map(b => `${b.width} x ${b.height}`)})`);
