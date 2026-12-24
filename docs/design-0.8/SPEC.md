@@ -63,7 +63,7 @@ A drawing has a job number and a site (as today) and now a revision. A job is re
 - Wherever number and site are asked (Report details, Lists for the trades, review stamp): above the fields **Recent jobs**, the last four as buttons: "2411 · 45 Example Street". One {tap} fills both. Typing a number that is known fills an empty site.
 - Firms belong to the job, trade by trade: **Firm, Contact, Email, Phone**. A drawing with neither number nor site keeps them for itself until it gets one; then they go to the job, without replacing what is there.
 - 40 jobs are kept; the one not used for longest goes first.
-- Backups carry them. A PDF carries the job, the site, the revision and the **names** of the firms, and never a contact, an e-mail or a phone number.
+- Backups carry them. The PDF of the drawing carries the job, the site, the revision and the **names** of the firms, and never a contact, an e-mail or a phone number. The list for a trade names that trade's own firm and contact, and no other.
 
 ### 2.3 Dates
 
