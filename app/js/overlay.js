@@ -33,7 +33,7 @@ export function initOverlay(app) {
   const coming = new Set();                            // files that are on their way in
   const waiting = new Map();                           // id of a drawing → { key, run }: what goes on when it is in view again
   const reads = new WeakMap(), runs = new WeakMap();   // what is known of the pages of a PDF; a layer → the lining up that counts, an older one gives way
-  let mine = null, busy = 0, just = null;              // `just`: the layer that was taken off a moment ago, as long as the message about it can be pressed
+  let mine = null, told = false, busy = 0, just = null;              // `told`: the sheet on the screen is in the two colours of What changed; `just`: the layer that was taken off a moment ago, as long as the message about it can be pressed
 
   const state = () => { const o = app.doc && app.doc.over; return o && Array.isArray(o.layers) ? o : null; };
   const layers = () => (state() ? state().layers : []);
@@ -401,9 +401,15 @@ export function initOverlay(app) {
     let pdf;
     try { pdf = await pdfOf(l); } catch (e) { return lost(l, e); }
     if (app.doc !== doc || cur() !== l || !inChanges() || mine === what) return;
-    mine = what;
-    app.viewer.setCompare(pdf, i => { const at = placeOf(l, i); return at && at.page < pdf.numPages ? { page: at.page, m: matrix(at), ...pics.forCompare(l, at) } : null; }, taken);
+    mine = what; told = false; paint();
+    app.viewer.setCompare(pdf, i => { const at = placeOf(l, i); return at && at.page < pdf.numPages ? { page: at.page, m: matrix(at), ...pics.forCompare(l, at), failed: e => lost(l, e) } : null; }, taken);
     pics.dress();
+  }
+  /** The viewer has put up a sheet, or a part of it. Until it is in the two colours the bar does not say what these are: the plain drawing would read as "nothing has changed". */
+  function drawn(what, area) {
+    pics.drawn(what, area);
+    const is = what === 'base' ? !!mine && app.viewer.comparing : what === 'page' ? false : told;
+    if (is !== told) { told = is; if (inChanges()) paint(); }
   }
   function setMode(mode) { const st = state(); if (!st) return; if (hand.now) hand.stop(true); st.mode = mode === 'changes' ? mode : null; if (mode === 'changes') cur().on = true; changed(); if (mode !== 'changes') pics.draw(); }
 
@@ -462,7 +468,7 @@ export function initOverlay(app) {
     const fill = () => { fade.style.setProperty('--n', fade.value / 100); fade.setAttribute('aria-valuetext', `${fade.value} percent`); };
     fade.addEventListener('input', () => { l.fade = fade.value / 100; fill(); pics.fade(l); kept(); });
     fill();
-    const how = changes ? h('div', { class: 'over-key' }, h('span', {}, sw('var(--here)'), 'Only in this drawing'), h('span', {}, sw('var(--there)'), 'Only in the overlay'))
+    const how = changes ? h('div', { class: told ? 'over-key' : 'over-key waits' }, h('b', { role: 'status' }, told ? '' : 'Comparing…'), h('span', {}, sw('var(--here)'), 'Only in this drawing'), h('span', {}, sw('var(--there)'), 'Only in the overlay'))
       : h('label', { class: 'over-fade', style: `--c:${l.color || 'var(--ink-2)'}` }, h('span', { class: 'lbl' }, 'Fade'), fade);
     const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Show' }, [[false, 'Overlay'], [true, 'What changed']].map(([v, t]) => h('button', { 'data-key': t, 'aria-pressed': String(v === changes), onclick: () => { if (v !== changes) setMode(v ? 'changes' : null); } }, t)));
     // What to do next stands where Line up stands: nothing can be lined up that is not there.
@@ -700,7 +706,7 @@ export function initOverlay(app) {
   phoneLine(); app.on('look', phoneLine);
 
   app.overlay = {
-    toggleAll, start, drawn: pics.drawn, sweep,
+    toggleAll, start, drawn, sweep,
     /** app.doc.over is another one than before (a backup has come in). */
     renew() { renew(true); tend(); pics.draw(); resume(); },
     /** Undo or Redo has come to one of the steps put down here: done. Gives the step that takes it back. */

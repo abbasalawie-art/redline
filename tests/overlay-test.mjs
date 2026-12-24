@@ -56,6 +56,16 @@ await test('what changed: grey, blue and orange, and no more than a point of sla
   // Pale on both is the same on both, not a change of each.
   const p = new Uint8Array(9).fill(22); changesOf(p, p.slice(), 3, 3, d => assert.ok(d[0] === d[2], 'pale stays grey'));
 });
+await test('what changed: new on a grey floor too, and a wall drawn thinner or half a dot out is no change', () => {
+  const w = 90, h = 60, floor = 27;
+  /** A floor, ruled lines; `out` by part of a dot. `more`: a box, a stroke. */
+  const sheet = ({ out = 0, more = false, wall = 255, thick = 1 } = {}) => { const o = new Uint8Array(w * h).fill(floor); for (let y = 0; y < h; y++) { for (const x of [10, 30, 50, 70]) for (let t = 0; t <= thick; t++) o[y * w + x + t - (thick >> 1)] = floor + Math.round((wall - floor) * (thick === 1 ? (t ? out : 1 - out) : t && t < thick ? 1 : 0.5)); if (more && y > 20 && y < 40) for (let x = 36; x < 46; x++) o[y * w + x] = 255; if (more && y > 10 && y < 50) o[y * w + 60] = 200; } return o; };
+  const colours = (a, b) => { const n = [0, 0]; changesOf(a, b, w, h, d => { for (let i = 0; i < d.length; i += 4) { const v = d[i + 2] - d[i]; if (v >= 40) n[0]++; else if (v <= -40) n[1]++; } }); return n; };
+  assert.deepEqual(colours(sheet({ more: true }), sheet()), [190 + 39, 0], 'all of the box and the stroke are blue'); assert.deepEqual(colours(sheet(), sheet({ more: true })), [0, 190 + 39], 'and orange the other way round');
+  for (const out of [0.2, 0.5, 0.8]) assert.deepEqual(colours(sheet({ out }), sheet()), [0, 0], `out by ${out} of a dot is no change`);
+  assert.deepEqual(colours(sheet({ thick: 5 }), sheet({ thick: 2, wall: 120 })).map(n => n <= 4 * h), [true, true], 'black and thick here, thin and grey there: at most one edge of it');
+  const [n, back] = colours(sheet({ more: true, out: 0.5 }), sheet()); assert.ok(n > 150 && !back, `the box is seen as well when the sheets are half a dot out (${n}, ${back})`);
+});
 await test('only the colours of a content stream change', () => {
   const src = Buffer.from('q 1 0 0 RG 0.5 g (a \\) 1 1 0 rg) 0 0 1 rg <4142> Tj /P1 gs % 1 0 0 rg\nBI /W 2 ID xx1 0 0 rgxx EI 0 0 0 1 k f Q'), seen = [];
   const put = rewrite(new Uint8Array(src), (op, a) => { seen.push(op); return op === 'RG' ? '9 9 9 RG' : null; });

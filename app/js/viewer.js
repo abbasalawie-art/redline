@@ -15,7 +15,7 @@ const invert = ([a, b, c, d, e, f]) => {
 };
 
 // ---- what changed ----------------------------------------------------------------
-const PALE = 20, STRIP = 256;          // from how dark on a point counts as ink (0 to 255); rows at a time
+const PALE = 20, STRIP = 256, REACH = 2, TILE = 64;          // from how dark on a point counts as ink (0 to 255); rows at a time; how far round a dot its surroundings go
 const taken = hex => [1, 3, 5].map(i => 1 - parseInt(hex.slice(i, i + 2), 16) / 255);          // what the colour takes from the white of the paper
 /** How dark each point of a picture is, 0 to 255. In strips: a second copy of a large picture is more than an iPad may have to spare. */
 export function inkOf(ctx, w, h) {
@@ -27,30 +27,93 @@ export function inkOf(ctx, w, h) {
   return out;
 }
 /**
- * Two sheets as one picture: grey for what both have, a colour each for what only one has. A line counts as the same if the other
- * sheet has ink within a point of it: another line width, or a fit that is out by a hair, is no change. `mine` and `other` are from
- * inkOf; `put(rgba, y, rows)` is given the picture strip by strip.
+ * Two sheets as one picture: grey for what both have, a colour each for what only one has. `mine` and `other` are from inkOf; `put(rgba, y, rows)`
+ * is given the picture strip by strip.
+ *
+ * What counts is how much darker one of them is, never whether the other has any ink at all: a new board on a grey floor is new. But two sheets hardly
+ * ever lie on each other to the dot, and half a dot takes half of a thin line away. So a dot that is darker on one sheet is new only if it still is with
+ * the other pushed by a dot, the way its surroundings fit best (`gone`, on softened pictures, where half a dot is a quarter of a line). That is blind to a
+ * 10 A that became 16 A: a stroke of a small figure is no more than a dot. Where the lines of both sheets do lie on each other to a hair and are as dark
+ * (`slack`, most issues of one drawing do and are), the plain difference counts as well.
  */
-export function changesOf(mine, other, w, h, put) {
-  const near = (a, j, x, y) => {          // the darkest within a point
-    let m = a[j];
-    const l = x > 0, r = x < w - 1;
-    if (l && a[j - 1] > m) m = a[j - 1];
-    if (r && a[j + 1] > m) m = a[j + 1];
-    for (let k = y > 0 ? j - w : j + w, end = y < h - 1 ? j + w : j - w; k <= end; k += 2 * w) { if (a[k] > m) m = a[k]; if (l && a[k - 1] > m) m = a[k - 1]; if (r && a[k + 1] > m) m = a[k + 1]; }
-    return m;
-  };
-  const alone = (v, a, j, x, y) => v >= PALE && near(a, j, x, y) < Math.min(24, v * 0.6), H = taken(CHANGED.here), T = taken(CHANGED.there);
+export function changesOf(mine, other, w, h, put) { for (const step of changesIn(mine, other, w, h, put)) void step; }
+/** The same in steps, one for each strip, so that the browser can get on with other things between them. */
+function* changesIn(mine, other, w, h, put) {
+  const H = taken(CHANGED.here), T = taken(CHANGED.there), slack = slackOf(mine, other, w, h), pad = REACH + 2, wide = w + 2 * pad, strong = Uint8Array.from({ length: 256 }, (_, v) => Math.round(255 * (v / 255) ** 0.65));          // a pale line that is new is to be seen as well
+  yield;
+  // The softened pictures of a strip have a margin of white all round, so that nobody has to ask where the picture ends.
+  const room = wide * (Math.min(STRIP, h) + 2 * pad), row = new Uint16Array(w), M = new Uint8Array(room), O = new Uint8Array(room), side = 2 * REACH + 1, dots = side * side, ways = [-1, 0, 1].flatMap(y => [-1, 0, 1].map(x => y * wide + x));
+  let last = 0;                           // how far `other` had to be pushed where it last fitted, as steps in the row of dots: it is much the same all over the sheet
   for (let y0 = 0; y0 < h; y0 += STRIP) {
-    const rows = Math.min(STRIP, h - y0), d = new Uint8ClampedArray(w * rows * 4).fill(255);
+    const rows = Math.min(STRIP, h - y0), d = new Uint8ClampedArray(w * rows * 4).fill(255), from = y0 - pad, to = y0 + rows + pad;
+    let soft = false;                     // made only for a strip that needs it
+    /** Is what A has here gone from B, however B is pushed? `way`: 1 if A is this drawing, -1 if it is the other one. */
+    const gone = (A, B, x, y, way) => {
+      if (!soft) { soften(mine, w, h, from, to, row, M, pad); soften(other, w, h, from, to, row, O, pad); soft = true; }
+      const j = y * wide + x + pad, first = j - REACH * wide - REACH;
+      let top = 0, low = 255, best = 0, by = last * way;
+      for (let v = 0, k = first; v < side; v++, k += wide - side) for (let u = 0; u < side; u++, k++) { const a = A[k], b = B[k], e = a - B[k + by]; if (a < low) low = a; if (b < low) low = b; best += e < 0 ? -e : e; }
+      for (let v = j - wide; v <= j + wide; v += wide) for (let u = v - 1; u <= v + 1; u++) if (A[u] > top) top = A[u];
+      const much = Math.max(8, (top - low) * 0.42);
+      if (A[j] - B[j + by] <= much && best < (top - low) * dots * 0.12) return false;
+      for (const to of ways) {
+        let sum = 0;
+        for (let v = 0, k = first; v < side && sum < best; v++, k += wide - side) for (let u = 0; u < side; u++, k++) { const e = A[k] - B[k + to]; sum += e < 0 ? -e : e; }
+        if (sum < best) { best = sum; by = to; }
+      }
+      if (A[j] - B[j + by] <= much) { last = by * way; return false; }
+      // The same wall may be black and thick on one sheet, thin and grey on the other. So a line of its own that B has here will do; a grey floor is none.
+      let peak = 0, floor = 255;
+      for (let v = j + by - wide; v <= j + by + wide; v += wide) for (let u = v - 1; u <= v + 1; u++) if (B[u] > peak) peak = B[u];
+      for (let v = 0, k = first + by; v < side; v++, k += wide - side) for (let u = 0; u < side; u++, k++) if (B[k] < floor) floor = B[k];
+      return peak - floor < Math.max(16, (top - low) * 0.15) || B[j + by] - floor < (peak - floor) * 0.6;
+    };
     for (let y = y0, j = y0 * w, i = 0; y < y0 + rows; y++) for (let x = 0; x < w; x++, j++, i += 4) {
       const p = mine[j], q = other[j];
       if (p < PALE && q < PALE) continue;
-      const added = alone(p, other, j, x, y) ? p : 0, gone = alone(q, mine, j, x, y) ? q : 0, grey = added || gone ? 0 : (p > q ? p : q) * 0.5;
-      for (let k = 0; k < 3; k++) d[i + k] = 255 - grey - added * H[k] - gone * T[k];
+      const by = p > q ? p - q : q - p, most = p > q ? p : q;
+      let part = 0;                       // how much of it is new
+      if (by > PALE) { if (by > slack(x, y)) part = Math.min(1, (2.5 * by) / most); if (part < 1 && (p > q ? gone(M, O, x, y - from, 1) : gone(O, M, x, y - from, -1))) part = 1; }
+      const grey = most * 0.5 * (1 - part), hue = strong[most] * part, C = p > q ? H : T;
+      d[i] = 255 - grey - hue * C[0]; d[i + 1] = 255 - grey - hue * C[1]; d[i + 2] = 255 - grey - hue * C[2];
     }
     put(d, y0, rows);
+    yield;
   }
+}
+/** Rows `from` to `to` of a picture from inkOf, each dot with a little of those beside it (1 2 1 both ways), and `pad` dots of white on both sides. */
+function soften(ink, w, h, from, to, row, out, pad) {
+  for (let y = from, o = pad; y < to; y++, o += 2 * pad) {
+    if (y < 0 || y >= h) { out.fill(0, o - pad, o + w + pad); o += w; continue; }
+    const j = y * w, up = y ? j - w : j, down = y < h - 1 ? j + w : j;
+    for (let x = 0; x < w; x++) row[x] = ink[up + x] + 2 * ink[j + x] + ink[down + x];
+    for (let x = 0; x < w; x++, o++) out[o] = ((x ? row[x - 1] : row[x]) + 2 * row[x] + (x < w - 1 ? row[x + 1] : row[x])) >> 4;
+  }
+}
+/**
+ * How much darker a dot may be on one sheet before the plain difference says that something is new: (x, y) → 0 to 255. Read off the edges that both have
+ * in the same place, by squares of TILE dots with those around them, those of upright lines (a push to the side shows on them) apart from those of level
+ * ones: on two sheets that lie on each other to a hair at least 17 of 20 of them are as dark, whatever else has changed.
+ */
+function slackOf(mine, other, w, h) {
+  const tw = Math.ceil(w / TILE), th = Math.ceil(h / TILE), all = new Uint32Array(64), near = new Uint32Array(64), each = new Uint32Array(tw * th * 64), out = new Uint8Array(tw * th);
+  for (let y = 1; y < h - 1; y++) for (let x = 1, j = y * w + 1, t = Math.floor(y / TILE) * tw * 64; x < w - 1; x++, j++) {
+    const p = mine[j], q = other[j];
+    if (p < PALE && q < PALE) continue;
+    const u = Math.abs(mine[j + 1] - mine[j - 1]), v = Math.abs(mine[j + w] - mine[j - w]);
+    if (u + v < 40 || Math.abs(other[j + 1] - other[j - 1]) + Math.abs(other[j + w] - other[j - w]) < 40) continue;
+    const k = ((p > q ? p - q : q - p) >> 3) + (u < v ? 32 : 0);
+    all[k]++; each[t + Math.floor(x / TILE) * 64 + k]++;
+  }
+  /** By how much 17 of 20 differ at most, of upright lines (`o` 0) or level ones (32). -1: too few to tell. */
+  const most = (n, o) => { let sum = 0, k = o; for (let i = o; i < o + 32; i++) sum += n[i]; if (sum < 24) return -1; for (let s = n[o]; s < sum * 0.85; s += n[++k]); return k > o ? (k - o) * 8 + 4 : 0; }, worst = two => (Math.max(...two) < 0 ? 255 : Math.max(...two)), whole = [most(all, 0), most(all, 32)];
+  for (let ty = 0; ty < th; ty++) for (let tx = 0; tx < tw; tx++) {
+    near.fill(0);
+    for (let v = Math.max(0, ty - 1); v <= Math.min(th - 1, ty + 1); v++) for (let u = Math.max(0, tx - 1); u <= Math.min(tw - 1, tx + 1); u++) for (let k = 0, t = (v * tw + u) * 64; k < 64; k++) near[k] += each[t + k];
+    const by = Math.min(worst(whole), worst([0, 1].map(o => { const n = most(near, o * 32); return n < 0 ? whole[o] : n; })));
+    out[ty * tw + tx] = by > 24 ? 255 : PALE + by * 1.5;
+  }
+  return (x, y) => out[Math.floor(y / TILE) * tw + Math.floor(x / TILE)];
 }
 
 /**
@@ -357,7 +420,7 @@ export function createViewer(els, onView, hooks = {}) {
 
   /** Comparing: draw the other PDF's page the same way and mix the two (changesOf). */
   async function overlay(ctx, canvas, at, which) {
-    const cmp = other, { width: w, height: h } = canvas;
+    const cmp = other, my = gen, { width: w, height: h } = canvas;
     // Which of its pages goes over this one, and how far its drawing has to move to line up.
     const to = cmp.map ? cmp.map(pageIdx) : { page: cmp.pdf.numPages === 1 ? 0 : pageIdx };
     if (!to || to.page < 0 || to.page >= cmp.pdf.numPages) return;
@@ -380,8 +443,17 @@ export function createViewer(els, onView, hooks = {}) {
       if (other !== cmp) return;
       there = inkOf(octx, w, h);
       if (to.done) to.done(op);
+    } catch (e) {
+      if (!to.failed || other !== cmp || (e && e.name === 'RenderingCancelledException')) throw e;
+      return to.failed(e);                 // this drawing can be seen all the same
     } finally { drop(off); }
-    changesOf(inkOf(ctx, w, h), there, w, h, (d, y, rows) => ctx.putImageData(new ImageData(d, w, rows), 0, y));
+    let since = performance.now();
+    for (const step of changesIn(inkOf(ctx, w, h), there, w, h, (d, y, rows) => ctx.putImageData(new ImageData(d, w, rows), 0, y))) {
+      if (performance.now() - since < 40) continue;
+      await new Promise(go => setTimeout(go));
+      if (other !== cmp || my !== gen) return;
+      since = performance.now();
+    }
   }
 
   /** Draw the page again as it stands now. What is on screen stays until the new picture is ready. `anew`: other markups of the PDF are hidden than before. */
@@ -402,7 +474,7 @@ export function createViewer(els, onView, hooks = {}) {
   /**
    * Lay another PDF over this one (or pass null to stop), and redraw. `map(pageIndex)` can say which of its pages
    * belongs there and by how many points to shift it: { page, dx, dy }, or with a matrix { page, m }, or null for none. `more(page, part)`
-   * may add settings for drawing that page (all of it, or a part), `done(page)` hears that it is drawn. Only one can lie there: when
+   * may add settings for drawing that page (all of it, or a part), `done(page)` hears that it is drawn, `failed(error)` that it could not be. Only one can lie there: when
    * somebody else lays another, `taken()` says so to the one before.
    */
   function setCompare(pdfOrNull, map = null, taken = null) {
