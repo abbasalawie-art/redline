@@ -111,11 +111,20 @@ export function initRevu(app) {
   app.on('change', () => sync());
 
   /** Extra settings for drawing a page of this PDF. */
-  const renderOptions = pdf => (hidden.size && app.doc && pdf === app.doc.pdf ? { annotationMode: FROM_STORAGE } : {});
+  const mine = pdf => !!app.doc && pdf === app.doc.pdf;
+  const quiet = new WeakSet();         // PDFs with a reply that pdf.js would draw
+  const renderOptions = pdf => ((hidden.size && mine(pdf)) || quiet.has(pdf) ? { annotationMode: FROM_STORAGE } : {});
+  /**
+   * A reply is read with its markup, never seen on the sheet: Revu does not draw it, and does not mark it as hidden in the
+   * file either, so pdf.js would put its yellow note there. (In a group it is one of the markups, and is drawn.)
+   */
+  const isReply = a => a.subtype === 'Text' && !!a.inReplyTo && a.replyType !== 'Group' && !((a.annotationFlags || 0) & (2 | 32));
   /** In that mode pdf.js would draw the form fields too: Redline draws those itself, so they are hidden with the rest. */
   async function prepare(pdf, i) {
-    if (!hidden.size || !app.doc || pdf !== app.doc.pdf) return;
-    for (const a of await app.annotsOf(i, pdf)) if (a.subtype === 'Widget') pdf.annotationStorage.setValue(a.id, NO_VIEW);
+    const annots = await app.annotsOf(i, pdf);
+    for (const a of annots) if (isReply(a)) { quiet.add(pdf); pdf.annotationStorage.setValue(a.id, NO_VIEW); }
+    if (!mine(pdf) || !(hidden.size || quiet.has(pdf))) return;
+    for (const a of annots) if (a.subtype === 'Widget') pdf.annotationStorage.setValue(a.id, NO_VIEW);
   }
 
   /**
