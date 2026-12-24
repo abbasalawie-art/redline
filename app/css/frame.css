@@ -111,8 +111,8 @@ body[data-doc="0"] :is(#rail, #props, #status, #side, #tabs), body[data-doc="0"]
 
 /* ---- what lies on the drawing on a phone --------------------------------------- */
 /* The two buttons to go back and on, the one that shows the whole sheet, and the prompt. In the other looks they are part of
-   the status bar. */
-[data-look="phone"] #stage > .slot > .tb { position: absolute; bottom: 10px; z-index: 4; width: 46px; height: 46px; border-radius: 7px; background: var(--bar); box-shadow: 0 0 0 1px var(--rule); }
+   the status bar. They stand above the glass that lies on the sheet while an overlay is lined up by hand (overlay.css). */
+[data-look="phone"] #stage > .slot > .tb { position: absolute; bottom: 10px; z-index: 5; width: 46px; height: 46px; border-radius: 7px; background: var(--bar); box-shadow: 0 0 0 1px var(--rule); }
 [data-look="phone"] #stage #btn-prev { left: 10px; border-radius: 7px 0 0 7px; }
 [data-look="phone"] #stage #btn-next { left: 57px; border-radius: 0 7px 7px 0; }
 [data-look="phone"] #stage #btn-fit { right: 10px; }

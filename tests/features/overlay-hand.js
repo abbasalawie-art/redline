@@ -43,6 +43,7 @@ await part('a point is caught, on the overlay first', async () => {
   // Only the kinds that are on.
   const was = app.snap.kinds.filter(k => k.on).map(k => k.id); for (const k of was) if (k !== 'mid') app.snap.setKind(k, false); await zoomTo(...P.go(M(), ...where('askew', C0)), phone ? 1.4 : 1); await poke(...T.c(...P.go(M(), ...where('askew', C0)).map(v => v + 1)));
   ok(!ov.hand.now.half.on && /Nothing was caught/.test(more()) && !!document.querySelector('.over-mark.loose'), `with the ends switched off none is caught, and it says so: ${more()}`); await shot(`${tag}-loose`); for (const k of was) app.snap.setKind(k, true); await press(on('Undo'));
+  if (phone) { await zoomTo(...C0, 1.4); await hand.tap($('btn-fit')); await T.wait(200); ok(!ov.hand.now.half && Math.abs(app.viewer.view.scale / app.viewer.fitScale - 1) < 0.01, `the button that shows the whole sheet does that, and sets no point (${app.viewer.view.scale.toFixed(2)})`); if (ov.hand.now.half) await press(on('Undo')); await zoomTo(...P.go(M(), ...where('askew', C0)), 1.4); }
   T.snaps(false); await poke(...T.c(...p)); ok(/Snaps are off/.test(more()), `with the snaps off: ${more()}`); T.snaps(true); await press(on('Cancel')); ok(!app.snap.matching && $('snaptip').hidden && !document.querySelector('.over-mark') && app.snap.state === 'on', 'Cancel leaves nothing of it');
 });
 
