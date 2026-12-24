@@ -114,7 +114,7 @@ export function initSnap(app) {
       const index = await makeIndex(await tidy(found, rest), rest);
       if (stale()) throw STOPPED;
       index.picture = found.picture;
-      api.took = { wait: t1 - t0, ms: performance.now() - t1, longest: rest.longest, stat: found.stat };
+      api.took = { wait: t1 - t0, ms: performance.now() - t1, longest: rest.longest, pauses: rest.pauses, stat: found.stat };
       kept.unshift({ pdf, page, layers, index });
       while (kept.length > 1 && (kept.length > app.viewer.room.pages + 1 || weigh() > MB_KEPT)) kept.pop();
       use(kept[0]);

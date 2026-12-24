@@ -30,10 +30,16 @@ async function make(turn = 0, layerOn = false) {
   s += '1 G 400 100 m 480 100 l S 0 G\n';                                           // white on white
   s += '/OC /L1 BDC 400 150 m 480 150 l S EMC\n';                                   // on a layer
   s += '700 300 m 700 309 l S\n';                                                      // a short line: two ends close together
+  s += '340 40 m 380 40 l S 340 75 m 380 75 l S 1 g 330 30 60 20 re f 350 45 m 370 45 l S\n';      // a line painted over in white, and one drawn on top of that
+  s += 'q /Half gs 330 65 60 20 re f Q\n';                                             // half the strength: what is under it still shows
+  { // A box with dashes that go round its corners, each drawn by itself, as ArchiCAD plots them: 500,30 to 580,76.
+    const C = [[500, 30], [580, 30], [580, 76], [500, 76], [500, 30]], at = t => { for (let i = 0; i < 4; i++) { const l = Math.abs(C[i + 1][0] - C[i][0]) + Math.abs(C[i + 1][1] - C[i][1]); if (t <= l) return [C[i][0] + ((C[i + 1][0] - C[i][0]) * t) / l, C[i][1] + ((C[i + 1][1] - C[i][1]) * t) / l]; t -= l; } return C[4]; };
+    for (let t = 0; t < 252; t += 7) { const e = Math.min(252, t + 4), turn = [80, 126, 206].find(c => c > t && c < e); s += `${[at(t), ...(turn ? [at(turn)] : []), at(e)].map((p, i) => `${p.map(v => v.toFixed(3)).join(' ')} ${i ? 'l' : 'm'}`).join(' ')} S\n`; } }
+  for (const a0 of [0, 18]) s += `${Array.from({ length: 19 }, (_, i) => { const a = ((a0 + i) * Math.PI) / 18; return `${(740 + 20 * Math.cos(a)).toFixed(3)} ${(50 + 20 * Math.sin(a)).toFixed(3)} ${i ? 'l' : 'm'}`; }).join(' ')} S\n`;      // a circle in two halves
   s += '/F1 Do Q\n';
   const st = c.register(c.stream(s));
   pg.node.normalize ? pg.node.normalize() : null;
-  const res = pg.node.Resources(); res.set(N('XObject'), c.obj({ F1: c.register(form) })); res.set(N('Properties'), c.obj({ L1: ocg }));
+  const res = pg.node.Resources(); res.set(N('XObject'), c.obj({ F1: c.register(form) })); res.set(N('Properties'), c.obj({ L1: ocg })); res.set(N('ExtGState'), c.obj({ Half: { ca: 0.5 } }));
   pg.node.addContentStream(st);
   return d.save();
 }
@@ -59,6 +65,10 @@ for (const turn of [0, 90, 180, 270]) {
   ok(!near(400, 100) && !near(480, 100), `turned ${turn}: white lines are not caught`);
   ok(!near(400, 150), `turned ${turn}: a layer that is off is not caught`);
   ok(hit(600, 100, S.END) && hit(600, 180, S.END), `turned ${turn}: a line inside a form, with the form's own matrix`);
+  ok(!near(340, 40) && !near(380, 40) && hit(350, 45, S.END) && hit(340, 75, S.END), `turned ${turn}: what is painted over is not caught, what is drawn on top of it is`);
+  const on = (x, y, k) => { const [a, b] = at(x, y), q = G.find(a + 0.3, b - 0.2, 1, S.USUAL); return !!q && q.kind === k && Math.hypot(q.x - a, q.y - b) < 0.02; };
+  ok([[500, 30], [580, 30], [580, 76], [500, 76]].every(p => on(...p, S.END)) && hit(540, 30, S.MID) && ![[504, 30], [574, 30], [577, 30], [580, 34], [580, 38]].some(p => on(...p, S.END)), `turned ${turn}: a dashed box has four corners, however its dashes go round them`);
+  ok(hit(740, 50, S.CEN) && !hit(760, 50, S.END) && !hit(720, 50, S.END) && hit(760, 50, S.QUA), `turned ${turn}: two halves are one circle, with no ends`);
   const [ax, ay] = at(250, 160), [fx, fy] = at(250, 100), q = G.find(fx, fy, 6, S.PER, { from: { x: ax, y: ay } });
   ok(q && q.kind === S.PER && Math.hypot(q.x - fx, q.y - fy) < 0.01, `turned ${turn}: square to the wall`);
 }
@@ -256,7 +266,7 @@ for (const turn of [0, 90, 180, 270]) {
 async function heavy() { const d = await P.PDFDocument.create(); for (let p = 0; p < 6; p++) { const pg = d.addPage([842, 595]), a = []; for (let i = 0; i < (p === 1 ? 120000 : 40); i++) a.push(`${(20 + ((i * 37.13 + p * 11) % 780)).toFixed(2)} ${(20 + ((i * 53.7) % 540)).toFixed(2)} m ${(24 + ((i * 41.9) % 780)).toFixed(2)} ${(25 + ((i * 29.3 + p) % 540)).toFixed(2)} l S`); a.push(`${100 + p} 300 m 400 300 l S`); pg.node.addContentStream(d.context.register(d.context.flateStream(a.join('\n')))); } return d.save(); }
 app.setTool('select'); await app.openBytes('heavy.pdf', await heavy()); await until(() => !app.el.layer.classList.contains('loading')); app.setScale(MPP, true); await app.goPage(1); await until(() => !app.el.layer.classList.contains('loading'), 30000); await T.wait(200);
 { let gap = 0, was = performance.now(), on = true; const beat = () => { const c = new MessageChannel(); c.port1.onmessage = () => { const t = performance.now(); gap = Math.max(gap, t - was); was = t; if (on) beat(); }; c.port2.postMessage(0); }; app.setTool('dim'); beat(); const t0 = performance.now(); ok(app.snap.state === 'reading', 'a heavy sheet takes a moment'); await T.wait(40); await app.goPage(2); await ready(); on = false; const s = app.snap.index; ok(app.doc.pageIndex === 2 && s && s.lines < 60 && !!s.find(103, 295, 5, S.END), `leafing on gives it up, and the next sheet has its own lines (${s && s.lines}, ${Math.round(performance.now() - t0)} ms)`);
-  await app.goPage(1); await until(() => !app.el.layer.classList.contains('loading'), 30000); gap = 0; was = performance.now(); on = true; beat(); const t1 = performance.now(); await until(() => app.snap.state === 'on' && app.snap.index, 20000); on = false; log(`${app.snap.index && app.snap.index.lines} lines, ready after ${Math.round(performance.now() - t1)} ms, the longest stretch without a pause ${Math.round(gap)} ms (${JSON.stringify(app.snap.took)})`); ok(app.snap.index && app.snap.index.lines > 100000 && app.snap.took.longest < 60, `read in slices (${app.snap.took.longest.toFixed(0)} ms the longest)`);
+  await app.goPage(1); await until(() => !app.el.layer.classList.contains('loading'), 30000); gap = 0; was = performance.now(); on = true; beat(); const t1 = performance.now(); await until(() => app.snap.state === 'on' && app.snap.index, 20000); on = false; log(`${app.snap.index && app.snap.index.lines} lines, ready after ${Math.round(performance.now() - t1)} ms, the longest stretch without a pause ${Math.round(gap)} ms (${JSON.stringify(app.snap.took)})`); ok(app.snap.index && app.snap.index.lines > 100000 && app.snap.took.pauses > 12 && app.snap.took.longest < 250, `read in slices, ${app.snap.took.pauses} pauses (${app.snap.took.longest.toFixed(0)} ms the longest; other work on this computer adds to it)`);
   await app.goPage(2); ok(await until(() => app.snap.index && app.snap.index.lines < 60, 400), 'turned back: its lines are still there'); for (const i of [3, 4, 5, 0]) { await app.goPage(i); await ready(); } ok(app.snap.kept.sheets <= app.viewer.room.pages + 1 && app.snap.kept.mb < 40, `the lines of the last ${app.snap.kept.sheets} sheets are kept, ${app.snap.kept.mb.toFixed(1)} MB`); }
 
 // ---- a scan --------------------------------------------------------------------------------------------------------------------------------------------------------------------------

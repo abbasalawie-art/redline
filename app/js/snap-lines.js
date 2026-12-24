@@ -58,8 +58,9 @@ export class Lines {
     this.clip = [0, 0, W, H];
     this.minLen = 0.05;
     this.dash = null; this.hat = null;
-    this.stat = { lines: 0, dashes: 0, chords: 0, bezier: 0, hair: 0, clipped: 0, text: 0, glyph: 0, double: 0, hatch: 0, dropped: 0, white: 0, off: 0 };
+    this.stat = { lines: 0, dashes: 0, chords: 0, bezier: 0, hair: 0, clipped: 0, text: 0, glyph: 0, double: 0, hatch: 0, dropped: 0, white: 0, off: 0, covered: 0 };
     this.words = null;
+    this.covers = [];
     this.picture = 0;
   }
   get count() { return this.seg.n / 4; }
@@ -109,15 +110,71 @@ export class Lines {
     while (this.seg.n / 4 > this.cap * 0.7 && this.minLen < 50) {
       this.minLen = this.minLen < 0.5 ? 0.5 : this.minLen * 1.5;
       const q = this.minLen * this.minLen;
-      let k = 0;
+      let k = 0, c = 0;
       for (let i = 0, n = this.seg.n / 4; i < n; i++) {
+        while (c < this.covers.length && this.covers[c].seg <= i) this.covers[c++].seg = k;
         const j = i * 4, dx = a[j + 2] - a[j], dy = a[j + 3] - a[j + 1];
         if (dx * dx + dy * dy < q) { this.stat.dropped++; continue; }
         if (k !== i) { a.copyWithin(k * 4, j, j + 4); fl[k] = fl[i]; }
         k++;
       }
+      while (c < this.covers.length) this.covers[c++].seg = k;
       this.seg.n = k * 4; this.flag.n = k;
     }
+  }
+
+  // ---- what lies under a filled area ----
+  // AutoCAD's Wipeout, a white box behind a note, Revu's Erase Content: lines painted over cannot be seen, so they are not caught.
+  /** A filled area with nothing showing through it. `P`, `Q`: its corners. */
+  cover(P, Q) {
+    const c = this.clip, x0 = Math.max(c[0], Math.min(...P)), y0 = Math.max(c[1], Math.min(...Q)), x1 = Math.min(c[2], Math.max(...P)), y1 = Math.min(c[3], Math.max(...Q));
+    if (x1 - x0 < 4 || y1 - y0 < 4 || this.covers.length >= 40000) return;
+    this.end();
+    if (!this.seg.n && !this.arc.n) return;
+    const box = P.length === 4 && P.every((x, i) => Math.abs(x - P[(i + 1) % 4]) < 0.01 || Math.abs(Q[i] - Q[(i + 1) % 4]) < 0.01);
+    this.covers.push({ x0, y0, x1, y1, P: box ? null : P, Q, seg: this.seg.n / 4, arc: this.arc.n / 5 });
+  }
+  /** Is this point under it, and not just at its edge? */
+  static under(c, x, y) {
+    const m = 0.3;
+    if (x < c.x0 + m || x > c.x1 - m || y < c.y0 + m || y > c.y1 - m) return false;
+    if (!c.P) return true;
+    const { P, Q } = c, n = P.length;
+    let inside = false;
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      if ((Q[i] > y) !== (Q[j] > y) && x < ((P[j] - P[i]) * (y - Q[i])) / (Q[j] - Q[i]) + P[i]) inside = !inside;
+      const dx = P[i] - P[j], dy = Q[i] - Q[j], l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - P[j]) * dx + (y - Q[j]) * dy) / l2));
+      if (Math.hypot(P[j] + t * dx - x, Q[j] + t * dy - y) < m) return false;
+    }
+    return inside;
+  }
+  /** Take out what has been painted over since it was drawn. The end of a line that goes under is no end to be seen. */
+  async uncover(rest = null) {
+    const { covers, W, H } = this;
+    if (!covers.length) return;
+    const C = 32, nx = Math.ceil(W / C) + 1, grid = new Map(), { under } = Lines;
+    for (const c of covers) for (let j = Math.floor(Math.max(0, c.y0) / C); j <= Math.floor(Math.min(H, c.y1) / C); j++) for (let i = Math.floor(Math.max(0, c.x0) / C); i <= Math.floor(Math.min(W, c.x1) / C); i++) { const k = j * nx + i; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(c); }
+    const over = (x, y) => grid.get(Math.floor(y / C) * nx + Math.floor(x / C)), a = this.seg.a, fl = this.flag.a, r = this.arc.a;
+    let k = 0;
+    for (let i = 0, n = this.count; i < n; i++) {
+      if (rest && (i & 4095) === 4095) await rest();
+      const j = i * 4, x1 = a[j], y1 = a[j + 1], x2 = a[j + 2], y2 = a[j + 3], p = over(x1, y1), q = over(x2, y2);
+      let f = fl[i], gone = false;
+      if (p) for (const c of p) if (c.seg > i && under(c, x1, y1)) { if (under(c, x2, y2) && (!c.P || under(c, (x1 + x2) / 2, (y1 + y2) / 2))) { gone = true; break; } f &= ~A_END; }
+      if (!gone && q) for (const c of q) if (c.seg > i && f & B_END && under(c, x2, y2)) f &= ~B_END;
+      if (gone) { this.stat.covered++; continue; }
+      if (k !== i) a.copyWithin(k * 4, j, j + 4);
+      fl[k++] = f;
+    }
+    this.seg.n = k * 4; this.flag.n = k; k = 0;
+    for (let i = 0, n = this.arcs; i < n; i++) {
+      const j = i * 5, x = r[j], y = r[j + 1], d = r[j + 2] * 0.98, p = over(x, y);
+      if (p && p.some(c => c.arc > i && [[d, 0], [0, d], [-d, 0], [0, -d]].every(([u, v]) => under(c, x + u, y + v)))) { this.stat.covered++; continue; }
+      if (k !== i) r.copyWithin(k * 5, j, j + 5);
+      k++;
+    }
+    this.arc.n = k * 5;
+    this.covers = [];
   }
   /** An arc from angle a0 over `sweep` (may be negative on the way in). */
   putArc(cx, cy, r, a0, sweep) {
@@ -128,8 +185,16 @@ export class Lines {
     if (sweep > TAU - 0.02) { sweep = TAU; a0 = 0; }
     a0 = ((a0 % TAU) + TAU) % TAU;
     if (cx + r < c[0] || cx - r > c[2] || cy + r < c[1] || cy - r > c[3]) { this.stat.clipped++; return; }
-    // An arc cut by the edge of a view keeps its centre as long as part of it shows.
     const s = this.arc; s.room(5);
+    // On from the last one, on the same circle: one arc. A circle often comes in two halves, and they have no ends.
+    if (s.n && sweep < TAU) {
+      const b = s.a, j = s.n - 5, tol = Math.max(0.05, r * 0.01), meet = (p, q) => Math.abs(Math.sin((p - q) / 2)) < 0.02;
+      if (b[j + 4] < TAU && Math.abs(b[j] - cx) < tol && Math.abs(b[j + 1] - cy) < tol && Math.abs(b[j + 2] - r) < tol) {
+        const on = meet(b[j + 3] + b[j + 4], a0), back = meet(a0 + sweep, b[j + 3]), all = b[j + 4] + sweep;
+        if ((on || back) && all < TAU + 0.05) { if (!on) b[j + 3] = a0; b[j + 4] = all; if (on && back) { b[j + 3] = 0; b[j + 4] = TAU; } return; }
+      }
+    }
+    // An arc cut by the edge of a view keeps its centre as long as part of it shows.
     const a = s.a; let n = s.n;
     a[n++] = cx; a[n++] = cy; a[n++] = r; a[n++] = a0; a[n++] = sweep; s.n = n;
   }
@@ -146,6 +211,8 @@ export class Lines {
     if (n < 2) { px.length = py.length = 0; return; }
     if (n === 2) this.single(px[0], py[0], px[1], py[1]);
     else {
+      // A dash that goes round a corner: up to the corner it is the last of its line, after it the first of the next.
+      const open = n <= 5 && (Math.abs(px[0] - px[n - 1]) > 0.15 || Math.abs(py[0] - py[n - 1]) > 0.15), from = open && this.dash && this.dash.gap && this.goesOn(this.dash, px[0], py[0], px[1], py[1], true) ? 1 : 0;
       this.endDash();
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       for (let i = 0; i < n; i++) { const x = px[i], y = py[i]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
@@ -155,9 +222,10 @@ export class Lines {
         const c = circleOf(px, py, 0, n - 2);
         if (c && this.fits(c, 0, n - 1, px, py, 0.1)) { this.putArc(c.x, c.y, c.r, 0, TAU); this.stat.chords += n - 1; px.length = py.length = 0; return; }
       }
-      let i = 0;
+      let i = from;
       this.plain = 0;
       while (i < n - 1) {
+        if (open && i === n - 2) { const a = px[i], b = py[i], c = px[i + 1], d = py[i + 1]; this.dash = { gap: 0, longest: Math.hypot(c - a, d - b), low: small, p: [a, b, c, d] }; break; }
         const j = n - i > 5 ? this.bend(i, n) : i;
         if (j - i >= 5) {
           const c = circleOf(px, py, i, j);
@@ -201,16 +269,21 @@ export class Lines {
     const L = Math.hypot(x2 - x1, y2 - y1), d = this.dash;
     if (L < 1e-6 && !d) return;
     if (d) {
-      const p = d.p, n = p.length, ex = p[n - 2], ey = p[n - 1], gx = x1 - ex, gy = y1 - ey, gap = Math.hypot(gx, gy);
-      if (gap > 0.05 && gap < 22 && gap < 6 * Math.max(d.longest, 0.5) && (!d.gap || (gap < d.gap * 1.8 + 0.1 && gap > d.gap * 0.5 - 0.1)) && n < 4000) {
-        // On in about the same direction: the gap against the way the last piece went, the new piece against the gap.
-        const lx = ex - p[n - 4], ly = ey - p[n - 3], ll = Math.hypot(lx, ly), on = ll < 0.4 || lx * gx + ly * gy > 0.8 * ll * gap, on2 = L < 0.4 || gx * (x2 - x1) + gy * (y2 - y1) > 0.8 * gap * L;
-        if (on && on2) { d.gap = Math.max(d.gap, gap); d.longest = Math.max(d.longest, L); p.push(x1, y1, x2, y2); return; }
-      }
+      if (this.goesOn(d, x1, y1, x2, y2)) return;
       this.endDash();
       if (L < 1e-6) return;
     }
-    this.dash = { gap: 0, longest: L, p: [x1, y1, x2, y2] };
+    this.dash = { gap: 0, longest: L, low: 0, p: [x1, y1, x2, y2] };
+  }
+  /** Take a piece as the next dash of `d`, if it is one. `alike`: only if it is no longer than the others. */
+  goesOn(d, x1, y1, x2, y2, alike = false) {
+    const p = d.p, n = p.length, ex = p[n - 2], ey = p[n - 1], gx = x1 - ex, gy = y1 - ey, gap = Math.hypot(gx, gy), L = Math.hypot(x2 - x1, y2 - y1);
+    if (!(gap > 0.05 && gap < 22 && gap < 6 * Math.max(d.longest, 0.5) && (!d.gap || (gap < d.gap * 1.8 + 0.1 && gap > d.gap * 0.5 - 0.1)) && n < 4000) || (alike && L > d.longest * 1.2 + 0.1)) return false;
+    // On in about the same direction: the gap against the way the last piece went, the new piece against the gap.
+    const lx = ex - p[n - 4], ly = ey - p[n - 3], ll = Math.hypot(lx, ly), on = ll < 0.4 || lx * gx + ly * gy > 0.8 * ll * gap, on2 = L < 0.4 || gx * (x2 - x1) + gy * (y2 - y1) > 0.8 * gap * L;
+    if (!on || !on2) return false;
+    d.gap = Math.max(d.gap, gap); d.longest = Math.max(d.longest, L); p.push(x1, y1, x2, y2);
+    return true;
   }
   endDash() {
     const d = this.dash;
@@ -225,7 +298,7 @@ export class Lines {
         if (c && c.r < 3000 && this.fits(c, 0, px.length - 1, px, py, 0.14)) { this.arcFrom(c, px, py, 0, px.length - 1); this.stat.dashes += n; return; }
       }
     }
-    this.pieces(p, 0, n - 1);
+    this.pieces(p, 0, n - 1, d.low);
   }
   /** The dash of i..j whose ends lie farthest from the straight line from the first start to the last end. */
   off(p, i, j) {
@@ -234,16 +307,21 @@ export class Lines {
     for (let k = i; k <= j; k++) for (let q = 0; q < 4; q += 2) { const e = Math.abs((p[k * 4 + q] - x) * dy - (p[k * 4 + q + 1] - y) * dx) / l; if (e > far) { far = e; at = k; } }
     return [far, at];
   }
-  pieces(p, i, j) {
+  /** Three pieces are three lines more often than one with dashes: they have to look it. The first and last may be cut short. */
+  three(p, k) {
+    const l = o => Math.hypot(p[k + o + 2] - p[k + o], p[k + o + 3] - p[k + o + 1]), len = l(4), g1 = l(2), g2 = l(6);
+    return len < 9 && Math.max(l(0), l(8)) < len + 0.2 && Math.abs(g1 - g2) < 0.2 && g1 < len * 1.3 && this.off(p, k / 4, k / 4 + 2)[0] < 0.16;
+  }
+  pieces(p, i, j, low = 0) {
     const n = j - i + 1, f = A_END | B_END | HAS_MID;
-    if (n >= 4) {
+    if (n >= 4 || (n === 3 && this.three(p, i * 4))) {
       const [far, at] = this.off(p, i, j);
       if (far < 0.16) { this.put(p[i * 4], p[i * 4 + 1], p[j * 4 + 2], p[j * 4 + 3], f); this.stat.dashes += n; return; }
       const cut = Math.min(j - 1, Math.max(i, at));
-      this.pieces(p, i, cut); this.pieces(p, cut + 1, j);
+      this.pieces(p, i, cut, low); this.pieces(p, cut + 1, j);
       return;
     }
-    for (let k = i * 4; k < j * 4 + 4; k += 4) this.put(p[k], p[k + 1], p[k + 2], p[k + 3], f | (Math.max(Math.abs(p[k + 2] - p[k]), Math.abs(p[k + 3] - p[k + 1])) < SMALL_PT / 2 ? SMALL : 0));
+    for (let k = i * 4; k < j * 4 + 4; k += 4) this.put(p[k], p[k + 1], p[k + 2], p[k + 3], f | (k === i * 4 ? low : 0) | (Math.max(Math.abs(p[k + 2] - p[k]), Math.abs(p[k + 3] - p[k + 1])) < SMALL_PT / 2 ? SMALL : 0));
     this.stat.lines += n;
   }
   arcFrom(c, px, py, i, j) {
@@ -365,7 +443,7 @@ function addPath(out, d, m, stroke, close) {
 export const STOPPED = new Error('given up');
 /**
  * A pause whenever `ms` of work have gone by, so that the screen stays alive. `stop` is asked after each: true gives the work
- * up (STOPPED is thrown). `longest` is the longest stretch so far, `spent` all of them together, in ms.
+ * up (STOPPED is thrown). `longest` is the longest stretch so far in ms, `pauses` how many there were.
  */
 export function rests(ms = 8, stop = null) {
   let t0 = performance.now();
@@ -373,12 +451,12 @@ export function rests(ms = 8, stop = null) {
     const t = performance.now() - t0;
     if (t <= ms) return;
     if (t > r.longest) r.longest = t;
-    r.spent += t;
+    r.pauses++;
     await tick();
     if (stop && stop()) throw STOPPED;
     t0 = performance.now();
   };
-  r.longest = r.spent = 0;
+  r.longest = r.pauses = 0;
   return r;
 }
 const tick = () => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = () => r(); c.port2.postMessage(0); });
@@ -411,9 +489,31 @@ export async function readLines({ steps, OPS, vp, shows = () => true, words = nu
   const STROKE = new Set([OPS.stroke, OPS.closeStroke, OPS.fillStroke, OPS.eoFillStroke, OPS.closeFillStroke, OPS.closeEOFillStroke]);
   const CLOSES = new Set([OPS.closeStroke, OPS.closeFillStroke, OPS.closeEOFillStroke]);
   const FILL = new Set([OPS.fill, OPS.eoFill]);
-  const save = () => { stack.push([m, clip, white, clear, fillWhite]); };
-  const restore = () => { const s = stack.pop(); if (s) { const c = clip; [m, clip, white, clear, fillWhite] = s; if (c !== clip) { out.end(); out.clip = clip; } } };
+  const FILLS = new Set([OPS.fillStroke, OPS.eoFillStroke, OPS.closeFillStroke, OPS.closeEOFillStroke]);
+  const save = () => { stack.push([m, clip, white, clear, fillWhite, solid, thin, blend, odd]); };
+  const restore = () => { const s = stack.pop(); if (s) { const c = clip; [m, clip, white, clear, fillWhite, solid, thin, blend, odd] = s; if (c !== clip) { out.end(); out.clip = clip; } } };
   let fillWhite = false;
+  // Does a fill hide what is under it? `solid`: a plain colour. `thin`: let through by its strength, `blend`: or by how it is
+  // mixed, its own or that of the group it is in. `odd`: cut to a shape that is no box.
+  let solid = true, thin = false, blend = false, odd = false;
+  const corners = d => {                     // of a path that is one figure of straight lines, or null
+    const P = [], Q = [];
+    for (let i = 0; i < d.length;) {
+      const op = d[i++];
+      if (op === 4) { if (i < d.length) return null; break; }
+      if (op > 1 || (op === 0 && P.length) || P.length > 64) return null;
+      const u = d[i++], v = d[i++]; P.push(m[0] * u + m[2] * v + m[4]); Q.push(m[1] * u + m[3] * v + m[5]);
+    }
+    const n = P.length;
+    if (n > 1 && Math.abs(P[0] - P[n - 1]) < 1e-3 && Math.abs(Q[0] - Q[n - 1]) < 1e-3) { P.pop(); Q.pop(); }
+    return P.length > 2 ? [P, Q] : null;
+  };
+  const paint = (d, box) => {
+    if (!solid || thin || blend || odd || !box) return;
+    const w = Math.abs(m[0] * (box[2] - box[0])) + Math.abs(m[2] * (box[3] - box[1])), h = Math.abs(m[1] * (box[2] - box[0])) + Math.abs(m[3] * (box[3] - box[1])), c = w >= 4 && h >= 4 && corners(d);
+    if (c) out.cover(...c);
+  };
+  const isBox = d => { const c = corners(d); return !!c && c[0].length === 4 && c[0].every((x, i) => Math.abs(x - c[0][(i + 1) % 4]) < 0.01 || Math.abs(c[1][i] - c[1][(i + 1) % 4]) < 0.01); };
   const cut = box => {                       // box: 4 numbers in the current coordinates
     const X = [], Y = [];
     for (const [u, v] of [[box[0], box[1]], [box[2], box[1]], [box[0], box[3]], [box[2], box[3]]]) { X.push(m[0] * u + m[2] * v + m[4]); Y.push(m[1] * u + m[3] * v + m[5]); }
@@ -430,22 +530,23 @@ export async function readLines({ steps, OPS, vp, shows = () => true, words = nu
       case OPS.constructPath: {
         const how = g[0], d = g[1] && g[1][0];
         if (d && !hidden && !mask) {
+          if (FILL.has(how) || FILLS.has(how)) paint(d, g[2]);
           if (STROKE.has(how)) { if (white || clear) out.stat.white++; else addPath(out, d, m, true, CLOSES.has(how)); }
           else if (FILL.has(how)) { if (fillWhite) out.stat.white++; else addPath(out, d, m, false, true); }
         } else if (hidden) out.stat.off++;
-        if (pend) { pend = false; if (g[2]) cut(g[2]); }
+        if (pend) { pend = false; if (g[2]) cut(g[2]); if (d && !odd) odd = !isBox(d); }
         break;
       }
       case OPS.clip: case OPS.eoClip: pend = true; break;
       case OPS.save: save(); break;
       case OPS.restore: restore(); break;
       case OPS.transform: m = mul(m, g); break;
-      case OPS.setGState: for (const [k, v] of g[0]) if (k === 'CA') clear = v < 0.05; break;
+      case OPS.setGState: for (const [k, v] of g[0]) { if (k === 'CA') clear = v < 0.05; else if (k === 'ca') thin = v < 0.95; else if (k === 'BM') blend = v !== 'source-over'; else if (k === 'SMask' && v) blend = true; } break;
       case OPS.setStrokeRGBColor: white = isWhite(g); break;
       case OPS.setStrokeColorN: case OPS.setStrokeTransparent: white = f === OPS.setStrokeTransparent; break;
-      case OPS.setFillRGBColor: fillWhite = isWhite(g); break;
-      case OPS.setFillColorN: fillWhite = false; break;
-      case OPS.setFillTransparent: fillWhite = true; break;
+      case OPS.setFillRGBColor: fillWhite = isWhite(g); solid = true; break;
+      case OPS.setFillColorN: fillWhite = solid = false; break;
+      case OPS.setFillTransparent: fillWhite = true; solid = false; break;
       case OPS.paintFormXObjectBegin: save(); if (g[0]) m = mul(m, g[0]); if (g[1]) cut(g[1]); break;
       case OPS.paintFormXObjectEnd: restore(); break;
       case OPS.beginGroup: save(); if (g[0] && g[0].bbox) { const keep = m; if (g[0].matrix) m = mul(m, g[0].matrix); cut(g[0].bbox); m = keep; } seen.push(!!(g[0] && g[0].smask)); if (g[0] && g[0].smask) mask++; break;
@@ -459,6 +560,7 @@ export async function readLines({ steps, OPS, vp, shows = () => true, words = nu
     }
   }
   out.end();
+  await out.uncover(rest);
   return out;
 }
 
