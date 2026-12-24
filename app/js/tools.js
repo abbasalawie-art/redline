@@ -64,6 +64,7 @@ export function initTools(app) {
   const pointers = new Map();       // pointerId → { x, y, type }
   let g = null;                     // the gesture in progress
   let pendingNote = null;           // id of a cloud waiting for its note position
+  let pointed = null;               // a callout made by one click, whose note has not been given a place
   // A shape being set down point by point: { tool, m, pts, on, closed, two }. `on` is the kind of snap each point stands on.
   // `two`: done with the second point. `late`: its first point was set before the lines of the drawing had been read.
   let poly = null;
@@ -393,9 +394,7 @@ export function initTools(app) {
       m.rect = { ...m.rect, x: al.p.x - m.rect.w / 2, y: al.p.y - m.rect.h / 2 };
       g.guides = al.guides;
     } else if (m.type === 'callout') {
-      const dx = p.x - m.tip.x, dy = p.y - m.tip.y;
-      m.box.ax = p.x; m.box.ay = p.y;
-      m.box.align = Math.abs(dx) < Math.abs(dy) * 0.4 ? 'c' : dx < 0 ? 'r' : 'l';
+      noteAt(m, p);
     } else if (m.type === 'text') {
       m.box.ax = p.x; m.box.ay = p.y;
     } else {
@@ -451,6 +450,7 @@ export function initTools(app) {
     if (tool === 'callout' && dragPx < 14) {
       // Just a tap: put the note up and to the right of the point.
       m.box = { ax: m.tip.x + 45 * m.k, ay: m.tip.y - 40 * m.k, align: 'l', w: null };
+      pointed = m.id;
     }
     if (g.free) {
       // A loop drawn by hand becomes a cloud that follows it.
@@ -476,6 +476,27 @@ export function initTools(app) {
     if (TEXT_TYPES.has(m.type)) { app.select(m.id); app.startEdit(m, true); }
     else if (m.type === 'pin') { if (app.tool === 'select') app.select(m.id); app.pins.open(m, true); }
     else if (app.tool === 'select') app.select(m.id);
+  }
+
+  /** The note of a callout at p, with its line on the side of what it points at. */
+  function noteAt(m, p) {
+    const dx = p.x - m.tip.x, dy = p.y - m.tip.y;
+    m.box.ax = p.x; m.box.ay = p.y;
+    m.box.align = Math.abs(dx) < Math.abs(dy) * 0.4 ? 'c' : dx < 0 ? 'r' : 'l';
+  }
+  /**
+   * In Revu the first click of a callout says what it is about and the second where the note goes. True if this press was that second click:
+   * nothing is typed yet, so it is not there to end the typing, and what is typed next would take tools.
+   */
+  function notePlaced(e) {
+    const m = e.pointerType === 'mouse' && e.button === 0 && pointed === app.editing && app.getMarkup(pointed);
+    if (!m || m.text) { pointed = null; return false; }
+    const p = onPage(pagePt(e));
+    if (Math.hypot(p.x - m.tip.x, p.y - m.tip.y) * view().scale < 14) return true;          // a double click: the note stays beside the point
+    pointed = null;
+    noteAt(m, p);
+    app.renderOne(m); app.renderSelection(); app.editorReposition();
+    return true;
   }
 
   function placeNote(e) {
@@ -646,7 +667,8 @@ export function initTools(app) {
     }
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
 
-    if (app.editing) { app.commitEdit(); g = { kind: 'none' }; return; }
+    if (app.editing) { if (!notePlaced(e)) app.commitEdit(); g = { kind: 'none' }; return; }
+    pointed = null;
     if (touches().length >= 2) { abortGesture(); startPinch(); return; }
     if (pointers.size > 1 || g) return;
 

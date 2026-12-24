@@ -78,6 +78,8 @@ export function initEditor(app) {
       return;
     }
     m.text = app.font.clean(ta.value).replace(/\s+$/, '');
+    const lost = app.font.lost(ta.value);
+    if (lost) app.ui.toast(`There is now a question mark for ${lost}: a PDF note cannot show it`);
     let removed = false;
     if (!m.text) {
       if (m.type === 'cloudplus') { m.type = 'cloud'; delete m.box; delete m.text; }
