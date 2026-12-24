@@ -118,6 +118,7 @@ export function initKeys(app) {
     ['Tools', ['1', '2', '3', '4', '5', '6', '7', '8', '9'], 'Saved tool 1 to 9', null, { say: '1 … 9' }],
     ['Tools', ['Enter'], 'Finish a shape drawn point by point', null],
     ['Tools', ['Alt'], 'Held down: no snap while drawing', null],
+    ['Tools', ['Shift'], 'Held down: a line goes level, upright or at 45 degrees', null],
     ['Tools', ['Esc'], 'One step back: a menu or box closed, a half-drawn shape dropped, the tool put down', null],
 
     ['Edit', ['Ctrl+Z'], 'Undo', () => app.undo()],

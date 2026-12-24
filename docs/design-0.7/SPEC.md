@@ -484,6 +484,7 @@ All keys in `keys.js` stay as they are. Changed or new:
 | Tab | while drawing with snaps: the next snap. Otherwise next markup as today, **but only when nothing in the bars has the focus**: today Tab on a button is taken as well, so the bars cannot be reached by keyboard |
 | Enter | presses the button that has the focus, as the space bar does. With a shape half drawn it ends the shape, as today |
 | Alt (held) | no snap while drawing |
+| Shift (held) | the line being drawn goes level, upright or at 45 degrees; nothing is snapped to |
 | Alt+L, Alt+U | markups table (phone: the sheet) |
 | Alt+T, Alt+X, Ctrl+F | Sheets, Symbols, Find panel; again closes it. Ctrl+F with Find open and the cursor elsewhere puts the cursor in its field, with the old word marked; only from there does it close it |
 | Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+W | next drawing, the one before, close the drawing; in a browser tab these stay with the browser |

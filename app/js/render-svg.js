@@ -103,8 +103,11 @@ export function drawPicked(g, boxes, px) {
   }));
 }
 
-/** Selection outline and drag handles. `px` = page units per screen pixel. */
-export function drawSelection(g, shapes, px, { editing = false } = {}) {
+/**
+ * Selection outline and drag handles. `px` = page units per screen pixel. `fine`: it is a mouse, which hits what it aims at, so a handle takes
+ * little more than itself: a press beside the end of a length is the start of the next one. A finger needs the wide ring.
+ */
+export function drawSelection(g, shapes, px, { editing = false, fine = false } = {}) {
   g.textContent = '';
   if (!shapes) return;
   const b = shapes.bbox, pad = 4 * px;
@@ -148,7 +151,7 @@ export function drawSelection(g, shapes, px, { editing = false } = {}) {
     }
     // The point it moves, which is not always where it is shown or where the finger lands: a drag allows for that, so nothing jumps.
     const hg = el('g', { 'data-handle': h.id, 'data-x': h0.x, 'data-y': h0.y });
-    hg.appendChild(el('circle', { cx: r2(h.x), cy: r2(h.y), r: r2((rot ? 13 : 20) * px), class: 'handle-hit' }));
+    hg.appendChild(el('circle', { cx: r2(h.x), cy: r2(h.y), r: r2((fine ? 10 : rot ? 13 : 20) * px), class: 'handle-hit' }));
     hg.appendChild(el('circle', { cx: r2(h.x), cy: r2(h.y), r: r2(7 * px), class: h.id === 'rot' ? 'handle turn' : 'handle', 'stroke-width': r2(2 * px) }));
     g.appendChild(hg);
   }

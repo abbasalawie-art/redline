@@ -97,13 +97,21 @@ export function initTools(app) {
     return b;
   }
 
+  /** With Shift held, as in Revu: from a the nearest of level, upright and 45 degrees, whatever is drawn nearby. */
+  function straight(a, b) {
+    const dx = b.x - a.x, dy = b.y - a.y, way = Math.abs(Math.round(Math.atan2(dy, dx) / (Math.PI / 4))) % 4, d = r3((Math.abs(dx) + Math.abs(dy)) / 2);
+    return way === 0 ? { x: b.x, y: a.y } : way === 2 ? { x: a.x, y: b.y } : { x: a.x + Math.sign(dx) * d, y: a.y + Math.sign(dy) * d };
+  }
+
   // ---- the point in hand --------------------------------------------------
   /**
    * Where the point being placed goes: onto the drawing if something is near (snap.js), otherwise level or upright from
    * `from` if it is nearly so. `p`: where the pointer has it, if that is not simply under it. `skip`: the markup whose end it
    * is. Gives { x, y, q, kind }: the snap it stands on and its kind, or null. A thousandth of a point is kept, 0.04 mm at 1:100.
+   * Shift held means straight, and nothing is snapped to.
    */
   function aim(e, { p = onPage(pagePt(e)), from = null, level = true, skip = null, extra = null } = {}) {
+    if (e.shiftKey && from) { app.snap.find(p, { pointerType: e.pointerType, altKey: true }, { from, skip }); return { ...straight(from, p), q: null, kind: null }; }
     if (!skip && !app.snap.takes(app.tool)) return { ...(from && level ? snapLine(from, p) : p), q: null, kind: null };
     const q = app.snap.find(p, e, { from, skip, extra });
     if (q) return { x: r3(q.x), y: r3(q.y), q, kind: q.id };
@@ -111,7 +119,7 @@ export function initTools(app) {
   }
   /** The last move of the pointer, to go over it again when something else changes what it means: a key, the zoom, the lines being ready. */
   let seen = null;
-  const copyOf = e => ({ pointerType: e.pointerType, pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY, buttons: e.buttons || 0, altKey: false, target: e.target || stage });
+  const copyOf = e => ({ pointerType: e.pointerType, pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY, buttons: e.buttons || 0, altKey: false, shiftKey: !!e.shiftKey, target: e.target || stage });
   function again() {
     if (seen && app.doc && (!g || g.aiming || g.kind === 'draw' || g.kind === 'handle')) move(seen);
   }
@@ -909,6 +917,12 @@ export function initTools(app) {
     g = null;
   }
 
+  // Is it a mouse? The handles take less room then (render-svg.js). Under a finger that comes down nothing is drawn anew: the press would be lost.
+  let ring = false;                 // the handles were drawn for a mouse, and a finger has come
+  app.mouse = app.look.pc;
+  stage.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !e.buttons && !app.mouse) { app.mouse = true; app.renderSelection(); } }, true);
+  stage.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' && app.mouse) { app.mouse = false; ring = true; } }, true);
+  stage.addEventListener('pointerup', () => { if (ring) { ring = false; Promise.resolve().then(() => app.renderSelection()); } }, true);
   stage.addEventListener('pointerdown', down);
   stage.addEventListener('pointermove', move);
   stage.addEventListener('pointerup', up);

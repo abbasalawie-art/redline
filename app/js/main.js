@@ -169,7 +169,7 @@ app.renderSelection = () => {
   // Several at once, or anything picked with the lasso: outlines only, no handles.
   if (ms.length && (picks.length > 1 || app.tool === 'lasso')) return drawPicked(app.el.sel, ms.map(m => app.shapesOf(m).bbox), px);
   const m = ms[0];
-  drawSelection(app.el.sel, m ? app.shapesOf(m) : null, px, { editing: !!m && app.editing === m.id });
+  drawSelection(app.el.sel, m ? app.shapesOf(m) : null, px, { editing: !!m && app.editing === m.id, fine: app.mouse });
 };
 app.renderDraft = (m, { bare = false } = {}) => drawMarkup(app.el.draft, app.shapesOf(m, { bare }), { hit: false });
 /** Several things at once in the draft layer: a row of symbols, or a symbol and its guide lines. */
