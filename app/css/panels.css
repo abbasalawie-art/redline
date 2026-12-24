@@ -88,13 +88,13 @@
 /* A long name goes on over a second line: the end of it is often what tells two revisions apart. */
 .doc-name { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 .doc-meta { display: flex; flex-wrap: wrap; column-gap: 12px; }
-.doc-name .doc-dot { display: inline-block; width: 7px; height: 7px; margin: 0 7px 1px 0; border-radius: 50%; background: var(--ink); }
+.doc-name .doc-dot.doc-dot { display: inline-block; width: 7px; height: 7px; margin: 0 7px 1px 0; }          /* the sign its tab has */
 @media (hover: hover) { .files-panel .doc:not([aria-current="true"]):hover { background: var(--bar); } .doc-del:hover { color: var(--danger); } }
 .home .doc-list + h2 { margin-top: 18px; }
 
 /* ---- Symbols ----------------------------------------------------------------------- */
 .kit { container: kit / inline-size; --tile: 84px; }
-[data-look="pc"] .kit { --tile: 66px; }
+[data-look="pc"] .kit { --tile: 70px; }
 .kit-find { position: sticky; top: 0; z-index: 3; margin: 0 calc(-1 * var(--body-x)); padding: 0 var(--body-x) 8px; background: var(--paper); }
 :is(#sheet[data-dock="side"], #waiting) .kit-find { top: -10px; margin-top: -10px; padding-top: 10px; }
 [data-look="pc"] :is(#sheet[data-dock="side"], #waiting) .kit-find { top: -8px; margin-top: -8px; padding-top: 8px; padding-bottom: 6px; }
@@ -124,16 +124,17 @@
 .kit-part[hidden], .sym[hidden] { display: none; }
 .kit .sym-grid { grid-template-columns: repeat(auto-fill, minmax(var(--tile), 1fr)); gap: 2px; margin: 0 -6px; }
 .kit .sym[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--hand); }
-.kit .sym { min-height: 88px; padding: 5px 0; gap: 4px; border-color: transparent; scroll-margin: calc(var(--least) + 44px) 0 8px; }
+.kit .sym { min-height: 88px; padding: 6px 0; gap: 4px; border: 0; scroll-margin: calc(var(--least) + 44px) 0 8px; }
 .kit .sym-pic { width: min(100%, 60px); height: 48px; }
 [data-look="pc"] .kit .sym { min-height: 78px; }
+[data-look="pc"] .kit .sym-name { font-size: 11.5px; }
 [data-look="pc"] .kit .sym-pic { width: min(100%, 56px); height: 44px; }
 .kit .sym-pic :is(svg, img) { max-width: 100%; max-height: 100%; }
 .kit .sym-pic:is(.fav, .add) { background: var(--bar); color: var(--ink-2); }
 .kit .sym-pic.fav { background: #fff; box-shadow: inset 0 0 0 1px var(--rule-2); }
 .kit .sym-pic span { display: grid; }
 [data-theme="dark"] .kit .sym-pic:not(.add) { box-shadow: none; }
-.kit .sym-name { font-size: var(--small); line-height: 1.22; -webkit-line-clamp: 3; overflow-wrap: break-word; hyphens: auto; max-width: 100%; }
+.kit .sym-name { font-size: var(--small); line-height: 1.22; -webkit-line-clamp: 4; overflow-wrap: break-word; hyphens: auto; max-width: 100%; }
 .kit .ts-tool { top: 4px; left: 3px; width: 17px; height: 17px; border-radius: 4px; }
 .sym-key { position: absolute; top: 4px; left: 4px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 3px; background: var(--bar-2); color: var(--ink-2); font-size: 10.5px; line-height: 15px; }
 :is([data-look="pad"], [data-look="phone"]) .sym-key { display: none; }

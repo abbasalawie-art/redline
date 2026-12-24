@@ -28,7 +28,7 @@ export function initHome(app) {
       const tab = tabs.get(d.id), inView = !!app.doc && app.doc.id === d.id, n = marked(inView ? app.markups : d.markups);
       return h('div', { class: 'doc', 'data-doc': d.id, 'aria-current': inView ? 'true' : null },
         h('button', { class: 'doc-open', title: d.name, onclick: () => (inView ? here(d.id) : tab ? app.tabs.show(d.id) : app.openStored(d.id)) },
-          h('span', { class: 'doc-name' }, tab && tab.dirty ? h('i', { class: 'doc-dot', role: 'img', 'aria-label': 'Not saved in the file yet', title: 'Changes that are not in the file yet' }) : null, d.name),
+          h('span', { class: 'doc-name' }, tab && tab.dirty ? h('i', { class: 'tab-dot doc-dot', role: 'img', 'aria-label': 'Not saved in the file yet', title: 'Changes that are not in the file yet' }) : null, d.name),
           h('span', { class: 'doc-meta' }, h('span', {}, d.pageCount ? count(d.pageCount, 'page') : 'Not opened yet'), h('span', { class: 'doc-marks' }, count(n, 'markup')),
             d.srcSize ? h('span', {}, sizeOf(d.srcSize)) : null, h('span', {}, ago(d.updated)))),
         h('button', {
