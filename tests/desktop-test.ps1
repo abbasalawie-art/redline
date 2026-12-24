@@ -946,6 +946,26 @@ $checks['behind'] = {
   } finally { Stop-Live }
 }
 
+$checks['release day'] = {
+  # The setup brings a new app while the address still has the one before it; an hour later it has the new one.
+  New-Data 'day'
+  $f = Join-Path $Work 'live-day'; New-Item -ItemType Directory $f | Out-Null
+  Push-Location $root; try { & git archive --format=zip -o "$f\app.zip" 5475024 app } finally { Pop-Location }
+  Expand-Archive "$f\app.zip" $f
+  $a = New-Pdf 'day\E503.pdf'
+  try {
+    Start-Live "$f\app"
+    [void](Start-Redline @($a))
+    [void](Invoke-Page ($js + "ok(await opened('E503.pdf') && app.version !== redlineProgram.version, 'the first start shows what the address has (' + app.version + ' in a program of ' + redlineProgram.version + ')'); await cloud(); await until(() => navigator.serviceWorker.controller); ok(await app.saveNow() !== false, 'and can be worked with'); await shot('day-before');"))
+    [void](Quit-Redline)
+    Remove-Tree "$f\app"; Copy-Item "$home_\app" "$f\app" -Recurse                    # the release is out
+    [void](Start-Redline)
+    Check ([bool](Wait-For { (Invoke-Page 'log("version " + (window.redline ? window.redline.version : "-"));' -Bare) -match ('version ' + [regex]::Escape((Get-Item $exe).VersionInfo.ProductVersion)) } 25000)) 'the next start after the release moves on to it by itself'
+    [void](Invoke-Page ($js + "ok(await opened('E503.pdf') && app.markups.length === 1 && app.version === app.desktop.version, 'with the drawing and its cloud (' + app.version + ')'); const c = await caches.open((await caches.keys())[0]); ok((await caches.keys()).length === 1 && await c.match('./js/tabs.js'), 'the offline copy is the new one'); await shot('day-after');"))
+    Check ((Quit-Redline) -eq 0 -and (Get-Asked) -notmatch '(?m)^ask') 'and nobody was asked anything'
+  } finally { Stop-Live }
+}
+
 $checks['slow'] = {
   # A PC so busy that the app needs 11 seconds
   New-Data 'slow'
