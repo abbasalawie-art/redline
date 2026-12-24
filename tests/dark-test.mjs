@@ -112,7 +112,8 @@ await test('words on a strong fill keep their own colour, and can be read', asyn
     assert.ok(k(61, 55) >= least, `${name}: ${k(61, 55)}`); { const d = c.dot(61, 55), n = I.indexOf(Math.max(...I)); assert.ok(name.startsWith('grey') || d.every((v, i) => i === n || v * 3 < d[n]), `${name}: still that colour, ${d}`); }
     assert.ok(k(61, 85) >= (fill === '#ffff80' ? 3 : 4.5), `black on ${fill}: ${k(61, 85)}`); assert.ok(k(61, 115) > 1.5, `thin black words on ${fill}: ${k(61, 115)}`); assert.ok(k(105, 100) > 1.2, `half a dot of ${name}: ${k(105, 100)}`);
     for (const [x, y] of [[40, 90], [41, 90], [100, 41], [239, 60]]) assert.deepEqual(c.dot(x, y), [255, 255, 255], `the frame at ${x}, ${y}`);
-    for (const x of [205, 230, 250, 290]) assert.deepEqual(c.dot(x, 90), look(I), `the line that goes on over the edge, at ${x}`); assert.deepEqual(c.dot(10, 10), rgb(GROUND));
+    // A line that goes on over the edge is seen on both sides of it, its own colour on the fill.
+    for (const x of [250, 290]) assert.deepEqual(c.dot(x, 90), look(I), `the line beyond the edge, at ${x}`); for (const x of [205, 230]) assert.deepEqual(c.dot(x, 90), c.dot(61, 55), `and before it, at ${x}`); assert.deepEqual(c.dot(10, 10), rgb(GROUND));
   }
   // Words close to the frame, the note at any height: a small note 100 x 36, five dots of yellow round one line of letters.
   for (let dy = 0; dy < 16; dy++) {
@@ -122,6 +123,32 @@ await test('words on a strong fill keep their own colour, and can be read', asyn
   // Over the seam of two strips, and at the rim of the picture, where the note goes on out of sight.
   const F = [255, 255, 0], I = [255, 0, 0], c = canvasOf(300, 600, (x, y) => (x < 200 && y > 200 && y < 330 ? (y > 240 && y < 300 && x % 20 < 5 ? I : F) : [255, 255, 255])); await darken(c);
   for (const [x, y] of [[21, 250], [21, 256], [22, 290], [1, 270]]) { const d = c.dot(x, y); assert.ok(d[0] < 190 && d[1] < 30, `${x}, ${y}: ${d}`); }
+  // Words under a highlighter that ends in the middle of one, all their letters in touch: dark on it, light beside it. And a table: rules through the words.
+  const pen = canvasOf(300, 80, (x, y) => { const fill = x > 50 && x < 200 ? [255, 234, 50] : [255, 255, 255]; return y > 30 && y < 40 && x > 20 && x < 260 && (y < 32 || x % 6 < 2) ? [20, 20, 20] : fill; }); await darken(pen); const bar = look([255, 234, 50]);
+  for (const x of [60, 90, 150, 186]) { const d = pen.dot(x, 35); assert.deepEqual(pen.dot(x + 3, 35), bar); assert.ok(contrast(hex(d), hex(bar)) > 4 && Math.max(...d) < 40, `under the highlighter at ${x}: ${d}`); } for (const x of [30, 48, 210, 252]) assert.ok(Math.min(...pen.dot(x, 35)) > 220, `beside it at ${x}`);
+  // A highlighter no higher than the words, which run into one another along their bars, with a line close under them; upright and turned.
+  const tight = (x, y) => { const u = x % 7; return x >= 60 && x < 200 && y >= 40 && y < 47 && (u < 2 || y === 43 || y === 44) ? [10, 10, 10] : x >= 60 && x < 200 && (y === 47 || y === 48) ? [128, 128, 128] : x > 40 && x < 220 && y >= 40 && y < 47 ? [255, 255, 0] : [255, 255, 255]; };
+  for (const [turned, at] of [[false, tight], [true, (x, y) => tight(y, x)]]) { const c = canvasOf(260, 260, at), d = (x, y) => (turned ? c.dot(y, x) : c.dot(x, y)); await darken(c); for (const x of [84, 100, 119, 120, 150]) for (const y of [43, 44]) assert.ok(Math.max(...d(x, y)) < 60, `the bar of small letters at ${x}, ${y}: ${d(x, y)}`); assert.ok(Math.min(...d(100, 48)) > 120, 'the line under them'); }
+  // Two letters that run into one another, wider together than high, in a highlighter just as high: the fill shows through them, so they are no wall.
+  const pairs = canvasOf(300, 100, (x, y) => { const u = (x - 60) % 14; return y < 40 || y > 46 || x < 40 || x > 260 ? [255, 255, 255] : x >= 60 && x < 200 && (y > 44 ? u < 9 : [0, 1, 4, 7, 8].includes(u)) ? [10, 10, 10] : [255, 255, 0]; }); await darken(pairs); for (const [x, y] of [[92, 45], [92, 41], [90, 46], [96, 45]]) assert.ok(Math.max(...pairs.dot(x, y)) < 60, `letters in touch at ${x}, ${y}: ${pairs.dot(x, y)}`);
+  const cell = canvasOf(300, 120, (x, y) => (x === 20 || x === 280 || y === 10 || y === 110 ? [110, 110, 110] : y % 25 === 0 && x > 20 && x < 280 ? [180, 150, 40] : x > 100 && x < 160 && y > 45 && y < 56 && x % 5 < 2 ? [0, 0, 0] : x > 20 && x < 280 && y > 10 && y < 110 ? [255, 192, 0] : [255, 255, 255])); await darken(cell); assert.deepEqual(cell.dot(20, 60), look([110, 110, 110]), 'the rule round it');
+  for (const [x, y] of [[105, 48], [105, 52], [150, 54]]) assert.ok(Math.max(...cell.dot(x, y)) < 60, `a word with a rule through it, ${x}, ${y}: ${cell.dot(x, y)}`);
+  // Where two lines cross on a fill there is no light dot, and they are seen beyond it.
+  const cross = canvasOf(300, 200, (x, y) => ((x > 148 && x < 152) || (y > 98 && y < 101) ? [0, 0, 0] : x > 50 && x < 250 && y > 40 && y < 160 ? [0, 255, 255] : [255, 255, 255])); await darken(cross); for (const [x, y] of [[150, 100], [149, 99], [150, 60], [80, 100]]) assert.ok(Math.max(...cross.dot(x, y)) < 30, `crossing lines at ${x}, ${y}: ${cross.dot(x, y)}`); assert.deepEqual(cross.dot(150, 20), [255, 255, 255]);
+  // Over a line in a strong colour, four dots wide, a black one goes on without a gap.
+  const pipes = canvasOf(300, 200, (x, y) => (x === 150 || y === 101 ? [0, 0, 0] : (y > 58 && y < 63) || (x > 78 && x < 83) ? [0, 255, 255] : x > 200 && y > 120 ? [0, 255, 255] : [255, 255, 255])); await darken(pipes); for (const [x, y] of [[150, 59], [150, 61], [79, 101], [81, 101], [150, 30]]) assert.deepEqual(pipes.dot(x, y), [255, 255, 255], `a black line over a cyan one at ${x}, ${y}`);
+  // A line from one fill to the next lies on the paper between them, however short the gap; so does the frame of a low cell between two high ones. Both ways round.
+  for (const gap of [3, 8, 20, 40, 60]) for (const turned of [false, true]) for (const through of [false, true]) {
+    const at = (x, y) => { const far = x < 100 || x >= 100 + gap; return (y === 60 || y === 61) && (through || !far) ? [0, 0, 0] : far && y > 40 && y < 90 ? [0, 255, 255] : [255, 255, 255]; }, c = canvasOf(260, 260, turned ? (x, y) => at(y, x) : at), d = (x, y) => (turned ? c.dot(y, x) : c.dot(x, y)); await darken(c);
+    for (let x = 100; x < 100 + gap; x++) assert.deepEqual(d(x, 60), [255, 255, 255], `a line over a gap of ${gap}, at ${x}${turned ? ', upright' : ''}`); if (through) assert.ok(Math.max(...d(80, 60)) < 30, 'and on the fill before it');
+  }
+  for (const turned of [false, true]) { const at = (x, y) => (x > 99 && x < 140 && y === 60 ? [0, 0, 0] : x > 60 && x < 180 && y > (x > 99 && x < 140 ? 60 : 30) && y < 90 ? [0, 255, 255] : [255, 255, 255]), c = canvasOf(260, 260, turned ? (x, y) => at(y, x) : at); await darken(c); assert.deepEqual(turned ? c.dot(60, 120) : c.dot(120, 60), [255, 255, 255], 'the frame of a low cell'); }
+  // A wall seen close by, between two ducts that stand nearer to one another than it is thick.
+  const wall = canvasOf(300, 200, (x, y) => ((x > 60 && x < 100) || (x > 130 && x < 170) ? [0, 255, 255] : y > 80 && y < 122 ? [0, 0, 0] : [255, 255, 255])); await darken(wall); assert.deepEqual(wall.dot(115, 100), [255, 255, 255], 'the wall between the ducts');
+  // A solid arrow on a note is of one colour from the point to the end.
+  const arrow = canvasOf(200, 200, (x, y) => (y > 60 && y < 122 && Math.abs(x - 90) * 2 < y - 60 ? [0, 0, 0] : x > 20 && x < 170 && y > 20 && y < 170 ? [255, 255, 0] : [255, 255, 255])); await darken(arrow); for (const [x, y] of [[90, 64], [90, 90], [90, 120], [62, 120], [118, 120]]) assert.ok(Math.max(...arrow.dot(x, y)) < 30, `the arrow at ${x}, ${y}: ${arrow.dot(x, y)}`);
+  // Seen closer nothing changes colour: the same with only a part of it in view.
+  const all = note(F, I), whole = canvasOf(320, 200, all), part = canvasOf(150, 90, (x, y) => all(x + 60, y + 45)); await darken(whole); await darken(part); for (let y = 0; y < 90; y++) for (let x = 0; x < 150; x++) assert.deepEqual(part.dot(x, y), whole.dot(x + 60, y + 45), `${x}, ${y} in view`);
   // A line under the note that lets a hair of it through does not tie its words to the frame.
   const thin = canvasOf(320, 200, (x, y) => { const v = note(F, I)(x, y); return String(v) === String(F) && y > 55 && y < 60 ? [250, 250, 4] : v; }); await darken(thin); assert.ok(thin.dot(61, 57)[0] < 190, `${thin.dot(61, 57)}`);
   // Letters as Windows draws them, their edges in colours: some of those dots are nearly white.
@@ -134,6 +161,13 @@ await test('words on a strong fill keep their own colour, and can be read', asyn
 await test('what lies on paper, on a pale fill or beside a strong one stays as the table has it', async () => {
   const at = (x, y) => (x > 20 && x < 120 && y > 20 && y < 80 ? (x % 9 < 2 && y > 30 && y < 70 ? [200, 0, 0] : [255, 255, 200]) : x > 160 && x < 260 && y > 20 && y < 80 ? (x > 200 && x < 215 ? [255, 255, 255] : x > 190 && x < 225 ? [0, 0, 160] : [0, 255, 255]) : y > 100 && y < 104 ? [0, 255, 255] : x === 50 ? [0, 0, 0] : [255, 255, 255]), c = canvasOf(300, 140, at); await darken(c);
   for (let y = 0; y < 140; y++) for (let x = 0; x < 300; x++) assert.deepEqual(c.dot(x, y), look(at(x, y)), `${x}, ${y}`);
+});
+
+await test('what is lighter than the fill goes with the paper: white words on cyan, the pale dots between half dots of red', async () => {
+  for (const [fill, light] of [['#00ffff', '#ffffff'], ['#ff7f7f', '#ffffff'], ['#00ffff', '#c0ffff'], ['#ffff00', '#ffffff']]) {
+    const F = rgb(fill), W = rgb(light), at = (x, y) => (x > 20 && x < 120 && y > 20 && y < 80 ? (x % 12 === 5 ? W : x % 12 === 4 || x % 12 === 6 ? mix(F, W, 0.5) : F) : [255, 255, 255]), c = canvasOf(140, 100, at); await darken(c);
+    for (let x = 30; x < 110; x++) assert.deepEqual(c.dot(x, 50), look(at(x, 50)), `${light} on ${fill}, at ${x}`);
+  }
 });
 
 await test('the colour of a markup: its own if it can be seen', () => {

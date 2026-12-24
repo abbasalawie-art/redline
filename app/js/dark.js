@@ -80,7 +80,7 @@ export function onDark(colour, ground = GROUND) {
 }
 
 const breath = () => new Promise(go => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); go(); }; c.port2.postMessage(0); });
-const grounds = new Map(), BAND = 16, INK = 0, PALE = 1, FILL = 2, idx = p => ((p >>> 6) & 0x3f000) | ((p >>> 4) & 0xfc0) | ((p >>> 2) & 63);
+const grounds = new Map(), INK = 0, PALE = 1, FILL = 2, REACH = 64, CROSS = 10, BAR = 4, WIDE = 6, THICK = 24, END = 1, PAPER = 2, HALF = 1, BARE = 2, LONG = 63, idx = p => ((p >>> 6) & 0x3f000) | ((p >>> 4) & 0xfc0) | ((p >>> 2) & 63);
 /** What each colour of the table is to what lies on it: PALE, paper or a pale fill; FILL, one so strong and light that dark words were read on it; else INK. */
 function kindsOf(ground) {
   if (grounds.has(ground)) return grounds.get(ground);
@@ -98,88 +98,91 @@ export function layer(ground = GROUND) {
   return (px, from, end) => { let last = 0, to = 0; for (let i = from; i < end; i++) { const p = px[i]; if (p !== last) { last = p; to = t[idx(p)]; } px[i] = to; } };
 }
 /**
- * What lies on a strong light fill: the red words of a yellow note, a black number on a cyan duct. On the fill's dark colour red or blue would
- * be as light as the fill itself and be gone, so here everything keeps its own colour and only gets darker with the fill, as if less light fell on it.
- * On a fill is what has nothing but the fill all round it. A piece of ink that reaches the paper anywhere, such as the frame of the note or a line
- * that goes on over its edge, is of the paper as a whole, so no line and no letter changes colour half way.
+ * What lies on a strong light fill: the red words of a yellow note, black ones under a highlighter, a number on a cyan duct. On the fill's dark
+ * colour red or blue would be as light as the fill itself and be gone, so here everything keeps its own colour and only gets darker with the
+ * fill, as if less light fell on it.
+ * A dot of ink lies on a fill if it has the fill on both sides of it, across or up and down, not further apart than REACH; or, where two lines
+ * cross, in all four corners. So the frame of a note, which has paper on one side, is of the paper, and a line that goes on over the edge is seen
+ * on both. Two things stay as they are on paper: a line that leads from one fill to the next, with paper along it, and one that crosses another
+ * line in a strong colour, which is no fill, not being WIDE enough. It goes by what is round a dot, not by what happens to be in view.
  * Null if there is none, false if it was given up; else a function that colours some rows, and has `lay` do what is not on a fill. Rows from the top on.
  */
 export async function onFills(ctx, w, h, ground, late) {
-  const t = table(ground), kind = kindsOf(ground), seen = new Map(), bands = Math.ceil(h / BAND), x0 = new Int32Array(bands).fill(w), x1 = new Int32Array(bands), strips = async fn => { for (let y = 0; y < h; y += 256) { await breath(); if (late && late()) return false; const rows = Math.min(256, h - y); fn(new Uint32Array(ctx.getImageData(0, y, w, rows).data.buffer), y, rows); } return true; };
-  // The colours that lie there as a surface: five dots in a row and more, with the same above and below.
-  if (!await strips((px, y, rows) => {
+  const t = table(ground), kind = kindsOf(ground), seen = new Map(), cols = Math.ceil(w / REACH), lines = Math.ceil(h / REACH), has = new Uint8Array(cols * lines);
+  // The colours that lie there as a surface: five dots in a row and more, in three rows; and in which blocks of REACH by REACH.
+  for (let y = 0; y < h; y += 256) {
+    await breath(); if (late && late()) return false;
+    const rows = Math.min(256, h - y), px = new Uint32Array(ctx.getImageData(0, y, w, rows).data.buffer);
     for (let r = 1; r < rows - 1; r += 3) {
       const at = r * w; let last = px[at], from = 0;
       for (let x = 1; x <= w; x++) {
         const p = x < w ? px[at + x] : -1; if (p === last) continue;
-        if (x - from > 4 && kind[idx(last)] === FILL) { const mid = at + ((x + from) >> 1); if (px[mid - w] === last && px[mid + w] === last) { seen.set(last, (seen.get(last) || 0) + x - from); const b = Math.floor((y + r) / BAND); if (from < x0[b]) x0[b] = from; if (x > x1[b]) x1[b] = x; } }
+        if (x - from > 4 && kind[idx(last)] === FILL) { const mid = at + ((x + from) >> 1); if (px[mid - w] === last ? px[mid + w] === last || px[mid - 2 * w] === last : px[mid + w] === last && px[mid + 2 * w] === last) { seen.set(last, (seen.get(last) || 0) + x - from); has.fill(1, Math.floor((y + r) / REACH) * cols + Math.floor(from / REACH), Math.floor((y + r) / REACH) * cols + Math.ceil(x / REACH)); } }
         last = p; from = x;
       }
     }
-  })) return false;
+  }
   const fills = [...seen].filter(([, n]) => n > 40).sort((a, b) => b[1] - a[1]).slice(0, 40).map(([p]) => p); if (!fills.length) return null;
-  // For every band of rows between which columns to look: as far as there is a fill in it or in the two above and below, a little on, and to the rim if it is near: a letter may be cut by it.
-  const span = b => { let l = w, r = 0; for (let n = Math.max(0, b - 2); n <= Math.min(bands - 1, b + 2); n++) if (x1[n]) { l = Math.min(l, x0[n] - 24); r = Math.max(r, x1[n] + 24); } return r > l ? [l < 200 ? 0 : l, r > w - 200 ? w : r] : [0, 0]; }, ink = pieces(w, h, span, kind, fills);
-  if (!await strips(ink.read)) return false;
   // How each fill dims its own light, part by part: at the fill's own colour just what the table has for it.
-  const l = Float64Array.from({ length: 256 }, (_, i) => lin(i)), parts = p => [p & 255, (p >> 8) & 255, (p >> 16) & 255], dims = fills.map(p => { const c = parts(p), to = parts(t[idx(p)]), k = lum(to.map(v => l[v])) / lum(c.map(v => l[v])); return c.map((v, i) => { const off = l[to[i]] - k * l[v]; return Uint8Array.from({ length: 256 }, (_, j) => enc(Math.max(0, Math.min(1, k * l[j] + off)))); }); });
-  const { runs, m, on } = ink.done(); let next = 0;
+  const l = Float64Array.from({ length: 256 }, (_, i) => lin(i)), parts = p => [p & 255, (p >> 8) & 255, (p >> 16) & 255], shine = (r, g, b) => 0.2126 * l[r] + 0.7152 * l[g] + 0.0722 * l[b], most = fills.map(p => shine(...parts(p)));
+  const dims = fills.map(p => { const c = parts(p), to = parts(t[idx(p)]), k = lum(to.map(v => l[v])) / lum(c.map(v => l[v])); return c.map((v, i) => { const off = l[to[i]] - k * l[v]; return Uint8Array.from({ length: 256 }, (_, j) => enc(Math.max(0, Math.min(1, k * l[j] + off)))); }); });
+  // What a dot is: ink, 0; the end of the picture, which says nothing; paper; a fill, or what differs from one by a hair, such as a line under a note that lets a little of it through.
+  const HAIR = 3, code = kind.map(k => (k === PALE ? PAPER : 0)), on = (a, b) => (a === PAPER || b === PAPER ? 0 : a > PAPER ? a : b > PAPER ? b : 0);
+  fills.forEach((p, n) => { const [r, g, b] = parts(p).map(v => v >> 2); for (let z = Math.max(0, b - HAIR); z <= Math.min(63, b + HAIR); z++) for (let y = Math.max(0, g - HAIR); y <= Math.min(63, g + HAIR); y++) for (let x = Math.max(0, r - HAIR); x <= Math.min(63, r + HAIR); x++) { const i = (z << 12) | (y << 6) | x; if (kind[i] === FILL && !code[i]) code[i] = 3 + n; } });
+  /** From where to where the blocks go on, in line `b` of them, that have a surface no more than `n` blocks away. */
+  const close = (b, n) => { const out = []; for (let c = 0; c < cols; c++) { let on = false; for (let q = Math.max(0, b - n); !on && q <= Math.min(lines - 1, b + n); q++) for (let k = Math.max(0, c - n); !on && k <= Math.min(cols - 1, c + n); k++) on = !!has[q * cols + k]; if (!on) continue; const a = c * REACH, e = Math.min(w, a + REACH), last = out[out.length - 1]; if (last && last[1] === a) last[1] = e; else out.push([a, e]); } return out; };
+  const S = w + 2, one = Array.from({ length: lines }, (_, b) => close(b, 1)), two = Array.from({ length: lines }, (_, b) => close(b, 2)), line = y => Math.floor(y / REACH); let what = new Uint8Array(0), H, V, done = 0;
   return (px, y, rows, lay) => {
-    let i = 0; const base = y * w, end = base + rows * w;
-    for (; next < m && runs[next * 3] < end; next++) {
-      const f = on(runs[next * 3 + 2]); if (f < 0) continue;
-      const from = runs[next * 3] - base, to = from + runs[next * 3 + 1], [R, G, B] = dims[f]; lay(px, i, from); i = to;
-      for (let j = from; j < to; j++) { const p = px[j]; px[j] = ((255 << 24) | (B[(p >> 16) & 255] << 16) | (G[(p >> 8) & 255] << 8) | R[p & 255]) >>> 0; }
-    }
-    lay(px, i, px.length);
-  };
-}
-/**
- * The pieces of ink that hang together, found row by row, in each band of rows between the columns `span` gives for it. `read` takes the rows from the top on; `done` gives the runs of ink, three numbers each (where, how long, of which piece), and
- * `on`, on which fill a piece lies, or -1.
- */
-function pieces(w, h, span, kind, fills) {
-  const PAPER = -1, END = -99, OUT = -98, more = (a, n) => { const b = new Int32Array(Math.max(n, a.length * 2)); b.set(a); return b; };          // END: the end of the picture says nothing. OUT: what goes on to the side, where there is no fill, is not on one
-  // -2 and less: a fill, or what differs from one by a hair, such as a line under a note that lets a little of it through. Else 0, ink.
-  const code = new Map(), codeOf = p => { let c = code.get(p); if (c === undefined) { const i = fills.findIndex(f => Math.abs((f & 255) - (p & 255)) < 14 && Math.abs(((f >> 8) & 255) - ((p >> 8) & 255)) < 14 && Math.abs(((f >> 16) & 255) - ((p >> 16) & 255)) < 14); code.set(p, c = i < 0 ? 0 : -2 - i); } return c; };
-  let above = new Int32Array(w).fill(END), row = new Int32Array(w), n = 1, m = 0, x0 = 0, x1 = w;
-  let of = new Int32Array(4096), paper = new Int32Array(4096), fill = new Int32Array(4096), which = new Int32Array(4096), rim = new Int32Array(4096), runs = new Int32Array(12288);
-  const root = i => { while (of[i] !== i) i = of[i] = of[of[i]]; return i; };
-  const read = (px, y, rows) => {
-    for (let r = 0; r < rows; r++) {
-      if ((y + r) % BAND === 0) { const [l, e] = span((y + r) / BAND); if (y + r) { above.fill(0, l, Math.min(e, Math.max(l, x0))); above.fill(0, Math.max(l, Math.min(e, x1)), e); } x0 = l; x1 = e; }          // what lies over the new columns is not known: 0
-      if (x1 <= x0) continue;
-      const W = x1 - x0;
-      if (n + W >= of.length) { of = more(of, n + W + 1); paper = more(paper, n + W + 1); fill = more(fill, n + W + 1); which = more(which, n + W + 1); rim = more(rim, n + W + 1); }
-      if ((m + W) * 3 >= runs.length) runs = more(runs, (m + W) * 3 + 3);
-      const A = above, R = row, O = of, P = paper, F = fill, C = which, E = rim, Q = runs, at = r * w; let last = -1, what = PAPER, left = x0 ? OUT : END, start = 0, id = n, k = m;
-      const up = i => { while (O[i] !== i) i = O[i] = O[O[i]]; return i; };
-      for (let x = x0; x < x1; x++) {
-        const p = px[at + x]; let a = A[x];
-        if (p !== last) { last = p; const c = kind[idx(p)]; what = c === FILL ? codeOf(p) : c === PALE && ((p & 0xf0f0f0) === 0xf0f0f0 || px[at + x + 1] === p) ? PAPER : 0; }          // a pale dot by itself is the edge of a letter, drawn in three colours
-        if (what) {          // paper or a fill
-          if (left > 0) { if (what === PAPER) P[left]++; else { F[left]++; C[left] = -2 - what; } Q[k * 3] = at + x + y * w - (x - start); Q[k * 3 + 1] = x - start; Q[k * 3 + 2] = left; k++; }
-          if (a > 0) { a = up(a); if (what === PAPER) P[a]++; else { F[a]++; C[a] = -2 - what; } }
-          left = R[x] = what; continue;
-        }
-        if (a > 0) a = up(a);
-        if (left > 0) {
-          if (a > 0 && a !== left && (left = up(left)) !== a) { const b = a < left ? left : a; left = a < left ? a : left; O[b] = left; P[left] += P[b]; F[left] += F[b]; E[left] += E[b]; if (F[b]) C[left] = C[b]; }
-        } else {
-          const before = left; start = x; if (a > 0) left = a; else { left = id++; O[left] = left; }
-          if (before === PAPER) P[left]++; else if (before === END) E[left]++; else if (before === OUT) P[left] += 1e5; else { F[left]++; C[left] = -2 - before; }
-        }
-        if (a === PAPER) P[left]++; else if (a === END) E[left]++; else if (a < 0) { F[left]++; C[left] = -2 - a; }
-        R[x] = left;
+    const top = line(y), end = line(y + rows - 1), some = lists => { for (let b = Math.max(0, top - 1); b <= Math.min(lines - 1, end + 1); b++) if (lists[b].length) return true; return false; };
+    if (!some(two)) { done = 0; return lay(px, 0, px.length); }
+    const size = S * (rows + 2 * REACH), more = Math.min(REACH, h - y - rows), had = done; if (what.length < size) { what = new Uint8Array(size); H = new Uint16Array(size); V = new Uint16Array(size); }
+    const mark = (from, r0, r1, to) => {
+      for (let r = r0; r < r1; r++) {
+        const at = r * w, row = (REACH + to + r) * S + 1; what[row - 1] = what[row + w] = END; what.fill(PAPER, row, row + w);          // far from any fill it comes to the same
+        for (const [x0, x1] of two[line(y + to + r)]) for (let x = x0, last = -1, c = 0; x < x1; x++) { const p = from[at + x]; if (p !== last) { last = p; c = code[idx(p)]; if (c === PAPER && (p & 0xf0f0f0) !== 0xf0f0f0 && from[at + x + 1] !== p) c = 0; } what[row + x] = c; }          // a pale dot by itself is the edge of a letter, drawn in three colours
       }
-      if (left > 0) { if (x1 < w) P[left] += 1e5; else E[left]++; Q[k * 3] = at + start + y * w; Q[k * 3 + 1] = x1 - start; Q[k * 3 + 2] = left; k++; }
-      n = id; m = k; above = R; row = A;
+    };
+    // The last rows of the strip before and the first of this one are known from there.
+    if (had) what.copyWithin(0, had * S, (had + 2 * REACH) * S); else what.fill(y ? PAPER : END, 0, REACH * S);
+    mark(px, had ? Math.min(rows, REACH) : 0, rows, 0); if (more) mark(new Uint32Array(ctx.getImageData(0, y + rows, w, more).data.buffer), 0, more, rows); what.fill(END, (REACH + rows + more) * S, size); done = rows;
+    if (!some(one)) return lay(px, 0, px.length);
+    const reach = (i, step) => { let n = 1; for (let a = i - step; n < WIDE && what[a] !== PAPER; a -= step) n = what[a] === END ? WIDE : n + 1; for (let b = i + step; n < WIDE && what[b] !== PAPER; b += step) n = what[b] === END ? WIDE : n + 1; return n >= WIDE; }, wide = i => what[i] > PAPER && reach(i, 1) && reach(i, S);
+    /**
+     * What is on both sides of a dot, `step` by `step`, and how far apart that is, in one number: a fill as in `what`; 0 for nothing in particular;
+     * HALF with paper on one side, BARE with paper on both; LONG if the ink goes on for more than `most`.
+     */
+    const across = (i, step, most) => { let a = i - step, b = i + step, n = 1; while (n <= most && !what[a]) { a -= step; n++; } while (n <= most && !what[b]) { b += step; n++; } if (n > most) return LONG; const p = what[a], q = what[b], g = on(p, q); return (g ? (wide(a) || wide(b) ? g : 0) : p === PAPER && q === PAPER ? BARE : p === PAPER || q === PAPER ? HALF : 0) | (n << 6); };
+    const fill = v => ((v &= 63) > BARE && v < LONG ? v : 0), near = v => ((v >> 6) <= THICK ? fill(v) : 0), thin = v => (v & 63) === BARE && (v >> 6) <= BAR;          // a thin line on paper: most of the ink there is
+    /** Whether there is some of a fill close by on both sides, in the rows (`step`) of the ink round a dot that is `n` high: it is a letter, or letters that run into one another. */
+    const holes = (i, step, to, n) => { while (!what[i - step]) i -= step; const near = way => { for (let k = 1; k <= Math.max(BAR, n / 3); k++) for (let r = 0, j = i + way * k; r < n; r++, j += step) if (what[j] > PAPER) return true; return false; }; return near(-to) && near(to); };
+    /** Whether ink with the fill at its ends lies along the paper all the same: a line or a wall from one fill to the next, with paper on both sides, or the frame of a fill, a thin line with paper on one. `step` and `to`: the ways across it and along it. */
+    const along = (i, ends, sides, step, to) => { const long = ends >> 6, thick = sides >> 6; return (sides & 63) === BARE ? (thick <= BAR + 1 ? thick < long : thick > THICK || !holes(i, step, to, thick - 1)) : (sides & 63) === HALF && long > THICK && thick * 4 < long; };
+    /** Small letters run into one another along their bars. Such a bar is on the fill if the letters above and below it are: `side` is the way there. */
+    const between = (i, side, to) => { let up = 0, under = 0; for (let k = 1, j = i - side; k <= BAR && !up && !what[j]; k++, j -= side) up = near(to[j]); if (up) for (let k = 1, j = i + side; k <= BAR && !under && !what[j]; k++, j += side) under = near(to[j]); return under; };
+    // Once for all the ink that hangs together in a row or a column.
+    for (let r = -Math.min(BAR, y); r < rows + Math.min(BAR, more); r++) {
+      const row = (REACH + r) * S + 1, first = r === -Math.min(BAR, y) || (y + r) % REACH === 0; H.fill(0, row, row + w); V.fill(0, row, row + w);
+      for (const [x0, x1] of one[line(y + r)]) {
+        for (let i = row + x0, e = row + x1; i < e;) {
+          if (what[i]) { i++; continue; }
+          const f = across(i, 1, REACH); for (; i < e && !what[i]; i++) { H[i] = f; V[i] = first || what[i - S] ? across(i, S, REACH) : V[i - S]; }
+        }
+      }
+    }
+    for (let r = 0; r < rows; r++) {
+      const at = r * w, row = (REACH + r) * S + 1; let from = at;
+      for (const [x0, x1] of one[line(y + r)]) for (let x = x0; x < x1; x++) {
+        const i = row + x; if (what[i]) continue;
+        const f = H[i], v = V[i]; let g = fill(f) && !along(i, f, v, S, 1) ? fill(f) : fill(v) && !along(i, v, f, 1, S) ? fill(v) : 0;
+        if (!g && !thin(f) && !thin(v)) { g = fill(across(i, S + 1, CROSS)) && fill(across(i, S - 1, CROSS)); if (!g && v !== LONG) g = between(i, S, H); if (!g && f !== LONG) g = between(i, 1, V); }
+        if (!g) continue;
+        const p = px[at + x], R = p & 255, G = (p >> 8) & 255, B = (p >> 16) & 255; if (shine(R, G, B) >= most[g - 3]) continue;          // what is lighter than the fill is the edge of something white
+        if (from < at + x) lay(px, from, at + x);
+        const d = dims[g - 3]; px[at + x] = ((255 << 24) | (d[2][B] << 16) | (d[1][G] << 8) | d[0][R]) >>> 0; from = at + x + 1;
+      }
+      lay(px, from, at + w);
     }
   };
-  // It lies on a fill if nothing of it is at the paper. A hair is let by: half a dot at the corner of a letter. What is cut by the end of the
-  // picture more than it touches a fill is a ground itself, say a grey room with a note in it, seen close by.
-  const done = () => ({ runs, m, on: i => { i = root(i); return fill[i] && paper[i] <= fill[i] * 0.03 && rim[i] <= fill[i] ? which[i] : -1; } });
-  return { read, done };
 }
 /** Between which columns a shape without dents lies in row `y`: `pts` are its corners in turn. */
 function rowOf(pts, y) {
