@@ -1075,21 +1075,24 @@ app.leaveDoc = () => inTurn(async () => {
  * Another window opens a drawing that is open here (windows.js): it is stored and put down, and only its tab stays. Not if there was no room to
  * store it. Long work that goes on here is waited for before this takes its turn: it may open a drawing itself, which would wait for this one.
  * This window may have been asleep, or busy, for longer than the other one waits. What was drawn there since is newer than what is here, and stays.
+ * `wanted`: does the other one still want it? If not, it stays open here.
  */
-app.handOver = async id => {
+app.handOver = async (id, wanted = () => true) => {
   await app.whenFree();
   await inTurn(async () => {
+    if (!wanted()) return;
     if (app.doc && app.doc.id === id) {
       const { doc } = app;
       await finish();
       const there = await store.getDoc(id).catch(() => null), newer = !!there && there.updated !== doc.stamp && there.changedAt > (doc.changedAt || 0);
       if (id !== held && !newer && !(await write(app))) return warnNotKept();
+      if (!wanted()) return;
       putDown();
       app.ui.showHome(true);
       app.ui.toast(`${doc.name} is open in the other window now`);
     } else {
       const r = aside.get(id);
-      if (r && ((await r.saved) || r.kept)) forget(id);
+      if (r && ((await r.saved) || r.kept) && wanted()) forget(id);
     }
   });
 };
