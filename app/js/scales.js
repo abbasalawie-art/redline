@@ -1,6 +1,6 @@
 // The scale of a drawing: read from the PDF's own views where it has them, or set by hand, and checked against the
 // title block, which is wrong often enough to matter (a wrong scale means wrong quantities).
-import { MEASURE_TYPES, fitSketch, scalePoints, measureOf, fmtLength, fmtArea } from './shapes.js';
+import { MEASURE_TYPES, fitSketch, scalePoints } from './shapes.js';
 import { loadDoc } from './pdf-export.js';
 import { onceAFrame } from './panel-parts.js';
 
@@ -668,16 +668,16 @@ export function initScales(app) {
 
   /** What has been measured and counted on a sheet, added up by kind. Pressing a line picks what is in it. */
   function totals(i) {
-    const g = app.report.gather(m => m.page === i), of = type => g.measures.filter(m => m.type === type), sum = (list, key) => list.reduce((n, m) => n + (measureOf(m)[key] || 0), 0);
+    const g = app.report.gather(m => m.page === i), of = type => g.measures.filter(m => m.type === type);
     const row = (name, n, value, list) => h('button', { class: 'ms-row', title: 'Pick them on the drawing', onclick: () => { app.ui.closeSheet({ soft: true }); app.selectMany(list.map(m => m.id)); } },
-      h('span', { class: 'ms-name' }, name, n ? h('small', {}, `${n}`) : null), h('span', { class: 'num' }, value));
-    const rows = [['path', 'Runs', 'length'], ['dim', 'Lengths', 'length'], ['area', 'Areas', 'area'], ['sketch', 'Drawn to scale', 'area']].flatMap(([type, name, key]) => {
+      h('span', { class: 'ms-name' }, name, n ? h('small', {}, n) : null), h('span', { class: 'num' }, value));
+    const rows = [['path', 'Runs'], ['dim', 'Lengths'], ['area', 'Areas'], ['sketch', 'Drawn to scale']].flatMap(([type, name]) => {
       const list = of(type);
       if (!list.length) return [];
-      const known = list.every(m => m.mpp);
-      return [row(name, list.length, known ? (key === 'area' ? fmtArea : fmtLength)(sum(list, key)) : 'no scale', list)];
+      const { figure, note } = app.report.sumOf(list);
+      return [row(name, [list.length, note].filter(Boolean).join(', '), figure, list)];
     });
-    const counts = g.counts.map(c => row(c.name, 0, String(c.total), c.of)), few = 8, cut = !allCounts && counts.length > few + 1;
+    const counts = g.counts.map(c => row(c.name, '', String(c.total), c.of)), few = 8, cut = !allCounts && counts.length > few + 1;
     rows.push(...(cut ? counts.slice(0, few) : counts));
     return [
       h('h3', { class: 'sheet-group' }, 'On this sheet'),

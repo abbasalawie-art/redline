@@ -172,8 +172,12 @@ await T.fresh('/tests/test-features.pdf', 'Level 1 power.pdf'); await ready(); a
 
 // ---- totals ------------------------------------------------------------------------------------------------------------------------
 { const sum = () => [...table.querySelectorAll('.tl-sum')].filter(seen).map(e => e.textContent.trim()).join(); const long = app.report.measureRow(app.getMarkup('path'))[1], both = ((24.4882 + 200) * mpp).toFixed(2);
-  ok(sum().includes(`Length ${both} m`) && /Area [\d.]+ m²/.test(sum()) && /Counted 4/.test(sum()), `what is listed is added up (${sum()}; the run alone ${long})`);
-  app.selectMany(['dim', 'count']); await painted(); await painted(); ok(/2 picked/.test(sum()) && /864 mm/.test(sum()) && /4/.test(sum()) && !/Area/.test(sum()), `and what is picked, if it is several (${sum()})`); app.select(null); await painted(); }
+  ok(sum().includes(`Length ${both} m`) && /Area [\d.]+ m²/.test(sum()) && /Downlight 4/.test(sum()) && !/scale/.test(sum()), `what is listed is added up (${sum()}; the run alone ${long})`);
+  app.selectMany(['dim', 'count']); await painted(); await painted(); ok(/2 picked/.test(sum()) && /864 mm/.test(sum()) && /4/.test(sum()) && !/Area/.test(sum()), `and what is picked, if it is several (${sum()})`); app.select(null); await painted();
+  // One without a scale is not in the sum, and that is said; things of two names are never one figure.
+  const all = EVERY(); await show([...all, mk('lost', 0, { type: 'dim', p1: { x: 200, y: 740 }, p2: { x: 400, y: 740 }, mpp: null }), mk('power', 0, { type: 'count', label: 'Power outlet', size: 1, pts: [[600, 850], [650, 850], [700, 850]] })]);
+  ok(sum().includes(`Length ${both} m, 1 without scale`) && /Downlight 4 +Power outlet 3$/.test(sum()) && !/\b7(?!\.)/.test(sum()), `a length without a scale is not in it, and is said to be missing; each thing counted has its own figure (${sum()})`); await shot(`${tag}-totals`);
+  app.selectMany(['lost', 'count']); await painted(); await painted(); ok(/2 picked/.test(sum()) && /Length no scale/.test(sum()) && says(rows().find(r => r.getAttribute('aria-selected') === 'true' && says(r, 'subject') === 'Length'), 'measured') === 'no scale', `nothing with a scale: no figure at all (${sum()})`); app.select(null); await show(EVERY()); }
 
 // ---- picking -----------------------------------------------------------------------------------------------------------------------
 { await usual(); grid().scrollTop = 0; await painted(); await painted(); const row = name => rows().find(r => says(r, 'subject') === name);

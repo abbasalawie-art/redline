@@ -4,7 +4,6 @@
 // It has no words of its own: they come from app.report, the status from app.statusFor and app.setStatus. Whether it is open,
 // how high it is and which columns there are is kept in app.prefs.table: { open, height, cols }.
 import { icon } from './icons.js';
-import { measureOf, fmtLength, fmtArea } from './shapes.js';
 import { TOOLS } from './tooldefs.js';
 
 // Heights: a row, the bar and the heads, and how many rows there are at first. As in table.css.
@@ -254,15 +253,9 @@ export function initTable(app) {
   let fitted = '';
   function addUp() {
     const several = marked.size > 1 ? list.filter(m => marked.has(m.id)) : [], of = several.length > 1 ? several : list;
-    const sum = { dim: 0, area: 0, count: 0 }, has = {};
-    for (const m of of) {
-      const kind = { dim: 'dim', path: 'dim', area: 'area', count: 'count' }[m.type], q = kind && kind !== 'count' ? measureOf(m) : null, v = !kind ? NaN : kind === 'count' ? m.pts.length : kind === 'area' ? q.area : q.length;
-      if (Number.isFinite(v)) { sum[kind] += v; has[kind] = true; }
-    }
-    const parts = [has.dim && ['Length', fmtLength(sum.dim)], has.area && ['Area', fmtArea(sum.area)], has.count && ['Counted', String(sum.count)]].filter(Boolean);
-    const text = `${of === several ? `${several.length} picked` : parts.length ? 'Total' : ''}|${parts.join('|')}`;
+    const parts = report.totalsOf(of), text = `${of === several ? `${several.length} picked` : parts.length ? 'Total' : ''}|${parts.map(t => `${t.name} ${t.text}`).join('|')}`;
     if (sums[0].dataset.text !== text) {
-      for (const s of sums) { s.dataset.text = text; s.replaceChildren(of === several ? h('span', {}, `${several.length} picked `) : '', ...parts.flatMap(([name, v]) => [h('span', {}, `${name} `), h('span', { class: 'num' }, v), ' '])); }
+      for (const s of sums) { s.dataset.text = text; s.replaceChildren(of === several ? h('span', {}, `${several.length} picked `) : '', ...parts.flatMap(t => [h('span', {}, `${t.name} `), h('span', { class: 'num' }, t.text), ' '])); }
     }
     const now = `${text} ${bar.clientWidth}`;
     if (fitted !== now) { fitted = now; el.toggleAttribute('data-foot', sums[0].scrollWidth > sums[0].clientWidth); }
