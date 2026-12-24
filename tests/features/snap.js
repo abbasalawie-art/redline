@@ -192,6 +192,35 @@ clear(); app.setTool('dim'); click(100, y(100)); over(520, y(103), 0, 0); await 
 await key('F8'); ok(!app.snap.level, 'F8 switches level and upright'); app.setTool('dim'); click(100, y(100)); T.tap(520, y(103)); ok(kind('dim')[0] && Math.abs(kind('dim')[0].p2.y - y(103)) < 0.5, 'off: as it was put'); await key('F8'); ok(app.snap.level, 'and on again'); clear();
 zoomTo(100, y(215), 2); app.setTool('dim'); click(40, y(215)); over(100, y(215), 4, 2); await T.wait(30); { const t = tip(); click(100, y(215), 4, 2); const d = kind('dim')[0]; ok(t === 'Perpendicular' && d && d.p1.y === d.p2.y && d.p2.x === 100, `level, as far as the wall and square to it: "${t}"`); } app.viewer.fit(); clear();
 
+// ---- the keys with a real mouse and real keys, as F1 says them -----------------------------------------------------------------------------------
+// The tool is clicked first, as one does: then its button has the cursor of the keyboard, and the mouse goes on to the drawing.
+if (look === 'pc') {
+  const send = (...what) => new Promise(res => { const k = Math.random().toString(36).slice(2); window.__shots[k] = res; window.__say(JSON.stringify({ send: what, key: k })); });
+  const go = async (x, q, dx = 0, dy = 0, modifiers = 0) => { const [a, b] = T.c(x, q); await send(['Input.dispatchMouseEvent', { type: 'mouseMoved', x: a + dx, y: b + dy, modifiers }]); await T.wait(40); };
+  const alt = (type, modifiers) => send(['Input.dispatchKeyEvent', { type, key: 'Alt', code: 'AltLeft', windowsVirtualKeyCode: 18, modifiers }]);
+  const tool = l => [...document.querySelectorAll('#rail button')].find(b => b.getClientRects().length && [b.getAttribute('aria-label'), b.textContent.trim()].includes(l)), where = () => { const g = document.querySelector('#snapmark g'); return g && g.getAttribute('transform'); };
+  const said = async k => { app.keys.help(); await T.wait(30); const r = [...$('sheet').querySelectorAll('table.keys tr')].find(t => [...t.querySelectorAll('kbd')].some(b => b.textContent === k)); app.ui.closeSheet(); return r ? r.cells[0].textContent : null; };
+  for (const step of ['the first point', 'the second point']) {
+    clear(); app.viewer.fit(); zoomTo(700, y(300), 0.8); await T.wait(80); await hand.click(tool('Length')); await T.wait(40); const el = document.activeElement;
+    if (step === 'the second point') { const [a, b] = T.c(640, y(330)); await hand.click(a, b); await T.wait(40); }
+    const free = () => app.tool === 'dim' && (step === 'the first point' ? !app.tools.tapping : app.tools.tapping);
+    await go(700, y(300), 1, -1); const A = where(); await key('Tab'); const B = where(); ok(A && B && A !== B && free(), `Tab, "${await said('Tab')}": at ${step} it goes from one snap to the other (${A} to ${B}, ${app.tool}, the cursor on ${document.activeElement === document.body ? 'nothing' : document.activeElement.getAttribute('aria-label')})`);
+    // One snap and no other near: Tab does not put the tool down for that.
+    await go(620, y(230)); await key('Tab'); ok(free(), `with no other near it leaves the tool in hand at ${step} (${app.tool})`);
+    await go(700, y(300), 1, -1); await key('F3'); const off = !app.snap.on && !mark(); await key('F3'); ok(off && app.snap.on && !!mark() && free(), `F3, "${await said('F3')}": off and on again at ${step}`);
+    const lv = app.snap.level; await key('F8'); const other = app.snap.level !== lv; await key('F8'); ok(other && app.snap.level === lv && free(), `F8, "${await said('F8')}": off and on again at ${step}`);
+    await go(700, y(300), 1, -1); const had = mark(); await alt('rawKeyDown', 1); await T.wait(40); const none = !mark(); await go(700, y(300), 2, -1, 1); const still = !mark(); await alt('keyUp', 0); await go(700, y(300), 1, -1); ok(had && none && still && !!mark() && free(), `Alt, "${await said('Alt')}": no snap while it is held at ${step}, and it is back after`);
+  }
+  // Level and upright does something to the line in hand, and Alt lets it go too.
+  { clear(); app.viewer.fit(); await T.wait(60); app.setTool('dim'); click(100, y(200)); const end = () => { const d = app.el.draft.querySelector('path').getAttribute('d'), n = d.match(/-?[\d.]+/g).map(Number); return Math.round((n[3] - n[1]) * 10) / 10; }; await go(520, y(203)); const flat = end(); await key('F8'); const as = end(); await key('F8'); ok(flat === 0 && as !== 0 && end() === 0, `a line that is nearly level is made so, and F8 shows it at once (${flat}, ${as}, ${end()})`); app.tools.cancelPending({ discard: true }); }
+  // Matches of Find to go through: F3 is for them, but never in the middle of a shape, which would be thrown away.
+  { clear(); await app.search.open(); await until(() => document.activeElement.type === 'search'); const f = document.activeElement; f.value = 'words'; f.dispatchEvent(new Event('input', { bubbles: true })); ok(await until(() => app.search.found > 0), 'a word is found'); let n = 0; const real = app.search.step; app.search.step = d => { n++; return real(d); };
+    app.setTool('polyline'); T.tap(300, y(330)); T.tap(360, y(330)); const on = app.snap.on; await key('F3'); ok(app.tools.tapping && !n && app.snap.on !== on, 'F3 with a shape half drawn is the snaps, and the shape stays'); app.snap.toggle(on); app.tools.cancelPending({ discard: true }); app.setTool('select'); await key('F3'); ok(n === 1 && app.snap.on === on, 'with nothing half drawn it is the next match'); app.search.step = real; if (app.ui.panel) await app.ui.togglePanel(app.ui.panel); }
+  // What the tools say first.
+  { const want = { dim: 'Click the first point, or drag.', line: 'Click the first point, or drag.', arrow: 'Click the first point, or drag.', rect: 'Click the first point, or drag.', ellipse: 'Click the first point, or drag.', select: 'Click a markup to change it.' }, bad = []; clear(); app.setScale(MPP, true); for (const [t, w] of Object.entries(want)) { app.setTool(t); await T.wait(40); if (hint() !== w) bad.push(`${t}: "${hint()}"`); } ok(!bad.length, `the first words of Length, Line, Arrow, Box, Ellipse and Select${bad.length ? `; not ${bad.join(', ')}` : ''}`); }
+  clear(); app.viewer.fit();
+}
+
 // ---- the settings ------------------------------------------------------------------------------------------------------------------------------------
 await app.ui.settingsSheet(); { const sheet = $('sheet'), boxes = app.snap.kinds.map(k => $(`set-snap-${k.id}`)); ok($('set-snap') && boxes.every(Boolean) && boxes.map(b => b.checked).join() === 'true,true,true,true,false,true,false', 'Settings has the seven snaps, beside Level and upright');
   boxes[6].click(); ok(app.snap.kinds[6].on, 'a tick switches one on'); boxes[6].click(); ok(!app.snap.kinds[6].on, 'and off'); ok(['Endpoint', 'Midpoint', 'Intersection', 'Centre', 'Quadrant', 'Perpendicular', 'Nearest'].every(n => sheet.textContent.includes(n)), 'by name'); $('set-snap-on').click(); ok(!app.snap.on && boxes.every(b => b.closest('label').matches('.off')), 'all of them off with one'); $('set-snap-on').click(); $('set-snap-end').scrollIntoView({ block: 'center' }); await T.wait(80); await shot(`snap-settings-${tag}`); app.ui.closeSheet(); }

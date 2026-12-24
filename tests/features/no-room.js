@@ -23,7 +23,7 @@ ok(await says('Your changes are not being kept'), 'no room for the pages: it is 
 ok(sheet.textContent.includes(app.files.canPick ? 'Ctrl+S' : 'Export it'), `with what helps here: ${sheet.innerText.replace(/\s+/g, ' ')}`);
 await shot(`${tag}-said`);
 app.ui.closeSheet();
-ok(await cloud(500, 500), 'it can be marked up all the same');
+const whole = app.doc.pageCount; ok(await cloud(500, 500), 'it can be marked up all the same');
 ok(await app.saveNow() === false, 'saveNow says that it is not kept');
 await T.wait(1600); ok(sheet.hidden, 'the message does not come back with every change');
 ok(!(await store.listDocs()).length, 'and there is no entry under Files that could not be opened');
@@ -36,8 +36,15 @@ ok(await says('Your changes are not being kept'), 'no room once more: it is said
 
 // What earlier versions left behind: markups without pages
 await open('E102.pdf', await file('test-2page.pdf'));
-const raw = await new Promise((y, n) => { const r = indexedDB.open('redline'); r.onsuccess = () => y(r.result); r.onerror = n; });
-await new Promise((y, n) => { const t = raw.transaction('files', 'readwrite'); t.objectStore('files').delete(id); t.oncomplete = y; t.onerror = n; }); raw.close();
+const lose = async id => { const raw = await new Promise((y, n) => { const r = indexedDB.open('redline'); r.onsuccess = () => y(r.result); r.onerror = n; });
+  await new Promise((y, n) => { const t = raw.transaction('files', 'readwrite'); t.objectStore('files').delete(id); t.oncomplete = y; t.onerror = n; }); raw.close(); };
+await lose(id); ok(!(await store.hasFile(id)) && (await store.getDoc(id)).markups.length === 3, 'its pages are gone from the device, its markups are there');
+// While its tab is open it is whole in memory, and that is where it comes from: pages and markups, and it is stored again.
+await app.openStored(id); await until(() => app.doc.id === id && app.doc.pageInfo && $('busy').hidden);
+ok(app.doc.id === id && app.doc.pageCount === whole && app.markups.length === 3 && sheet.hidden, `its tab still open: it is back as it was, and nothing is said (${app.doc.name}, ${app.doc.pageCount} of ${whole} pages, ${app.markups.length} markups ${sheet.innerText})`);
+ok(await until(() => store.hasFile(id)) && new Uint8Array(await store.loadFile(id)).length === bytes.length, 'and its pages are stored again');
+// With its tab closed nothing but the markups is left.
+await app.tabs.close(id); ok(app.doc.name === 'E102.pdf' && !app.tabs.list.some(t => t.id === id), 'its tab is closed'); await lose(id);
 const err = console.error; console.error = () => {};          // it goes to the console as well, as it should
 await app.openStored(id); console.error = err;
 ok(await says('Open the PDF it came from'), `opened from the list it says what helps: ${sheet.innerText.replace(/\s+/g, ' ')}`); app.ui.closeSheet();

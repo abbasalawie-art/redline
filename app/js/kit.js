@@ -361,6 +361,16 @@ export function initKit(app) {
   }
 
   // ---- saved tools --------------------------------------------------------
+  /** The colours and sizes of a markup, as its tool keeps them: what draws one more like it. The star in the bar and "Save as my own tool" both take it from here. */
+  const PLAIN = { fill: null, border: false, opacity: 1, tag: true, dash: 'solid', bold: false, talign: 'left' };
+  function styleOf(m) {
+    const kind = m.type === 'arrow' && m.head === 'none' ? 'line' : m.type, out = {};
+    for (const k of new Set([...Object.keys(app.prefs.tools[kind] || {}), ...Object.keys(PLAIN).filter(k => m[k] != null)])) {
+      const v = k === 'shape' && kind === 'cloud' ? (m.pts ? 'poly' : 'box') : app.valueOf(m, k) ?? PLAIN[k];
+      if (v !== undefined) out[k] = v && typeof v === 'object' ? { ...v } : v;
+    }
+    return out;
+  }
   /** A tool with its colours and sizes, under a name of its own. `like`: those of a markup, where they are other than the tool's now. */
   function addFavourite(tool, like = {}) {
     const style = { ...app.prefs.tools[tool], ...like };
@@ -571,5 +581,5 @@ export function initKit(app) {
     if (body.isConnected) redraw();
   }
   app.ui.registerPanel('symbols', { title: 'Symbols', icon: 'kit', open });
-  app.kit = { reload, favourite, picture, open, newStamp, newSignature, signaturePad, snip, currentButton, canTint, currentCanTint, currentTint, markupTint, rememberColour, modeSwitch, addFavourite, importFile, putSet, entries: () => lib, ready };
+  app.kit = { reload, favourite, picture, open, newStamp, newSignature, signaturePad, snip, currentButton, canTint, currentCanTint, currentTint, markupTint, rememberColour, modeSwitch, addFavourite, styleOf, importFile, putSet, entries: () => lib, ready };
 }

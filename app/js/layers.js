@@ -171,7 +171,8 @@ export function initLayers(app) {
 
   // ---- reading ------------------------------------------------------------------
   function read() {
-    const doc = app.doc, pdf = doc.pdf;
+    const doc = app.doc, pdf = doc && doc.pdf;
+    if (!pdf) return;
     all = null; groups = []; used = false;
     paintChip();
     learn();

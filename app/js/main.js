@@ -130,6 +130,19 @@ app.getMarkup = id => app.markups.find(m => m.id === id);
 app.selected = () => (app.sel ? app.getMarkup(app.sel) || null : null);
 /** Everything that is picked: one markup, several, or none. */
 app.picked = () => picks.map(app.getMarkup).filter(Boolean);
+/** The table goes through every sheet, so what is picked can lie on several. Is it all on one? */
+app.onOneSheet = () => new Set(app.picked().map(m => m.page)).size < 2;
+/** Why what is picked cannot be moved, lined up or put in order, in one line: nobody would see what happens on another sheet. '' if it can. */
+app.notHere = (to, them = to) => {
+  const ms = app.picked(), n = new Set(ms.map(m => m.page)).size;
+  return n > 1 ? `These are on ${n} sheets. Pick on one sheet to ${them}.` : n && app.doc.pageIndex !== ms[0].page ? `Go to ${ms.length > 1 ? 'their' : 'its'} sheet to ${ms.length > 1 ? them : to}.` : '';
+};
+const refused = why => { if (why) app.ui.toast(why); return !!why; };
+/** Do something to a markup where it is seen: on its own sheet, which comes up first if another is in view. */
+app.atMarkup = async (m, fn) => {
+  if (m.page !== app.doc.pageIndex) { const { id } = m; await app.reveal(m); m = app.doc && app.getMarkup(id); if (!m || m.page !== app.doc.pageIndex) return; }
+  fn(m);
+};
 app.shapesOf = (m, how) => buildShapes(m, app.font, assets, how);
 const unionBox = (a, b) => { const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y); return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y }; };
 
@@ -153,7 +166,7 @@ app.renderSelection = () => {
   const px = 1 / app.viewer.view.scale;
   const ms = app.doc ? app.picked().filter(m => m.page === app.doc.pageIndex) : [];
   // Several at once, or anything picked with the lasso: outlines only, no handles.
-  if (ms.length > 1 || (ms.length === 1 && app.tool === 'lasso')) return drawPicked(app.el.sel, ms.map(m => app.shapesOf(m).bbox), px);
+  if (ms.length && (picks.length > 1 || app.tool === 'lasso')) return drawPicked(app.el.sel, ms.map(m => app.shapesOf(m).bbox), px);
   const m = ms[0];
   drawSelection(app.el.sel, m ? app.shapesOf(m) : null, px, { editing: !!m && app.editing === m.id });
 };
@@ -393,7 +406,7 @@ app.nudge = (dx, dy) => {
   if (!picks.length) return;
   if (app.editing) app.commitEdit();
   const ms = app.picked();
-  if (!ms.length) return;
+  if (!ms.length || refused(app.notHere('move it', 'move them'))) return;
   // One press after another is one move, and one step back.
   const sel = picks.join(), now = Date.now(), more = now - nudged.at < 1000 && nudged.sel === sel && nudged.step === app.undoStack[app.undoStack.length - 1] && !app.redoStack.length;
   if (!more) app.pushUndo();
@@ -405,7 +418,7 @@ app.nudge = (dx, dy) => {
 /** Move what is picked in front of or behind the other markups on its page: 'up', 'down', 'front' or 'back'. */
 app.reorder = where => {
   const ms = app.picked();
-  if (!ms.length) return;
+  if (!ms.length || refused(app.notHere('change its order', 'change their order'))) return;
   const page = ms[0].page, set = new Set(ms), was = app.markups.filter(x => x.page === page);
   let peers = was.slice();
   if (where === 'front') peers = [...peers.filter(x => !set.has(x)), ...peers.filter(x => set.has(x))];
@@ -423,7 +436,7 @@ app.reorder = where => {
 app.group = () => {
   if (app.editing) app.commitEdit();
   const ms = app.picked();
-  if (ms.length < 2) return;
+  if (ms.length < 2 || refused(!app.onOneSheet() && app.notHere('group them'))) return;
   app.pushUndo();
   const id = newId();
   for (const m of ms) m.group = id;
@@ -449,6 +462,7 @@ function pieces() {
 /** Line up what is picked: to the 'left', 'centre', 'right', 'top', 'middle' or 'bottom' of the space it takes up. */
 app.align = how => {
   if (app.editing) app.commitEdit();
+  if (refused(app.notHere('line them up'))) return;
   const ps = pieces();
   if (ps.length < 2) return;
   const all = ps.map(p => p.box).reduce(unionBox);
@@ -464,6 +478,7 @@ app.align = how => {
 /** Space what is picked evenly between the two outermost: 'across' or 'down'. */
 app.spread = dir => {
   if (app.editing) app.commitEdit();
+  if (refused(app.notHere('space them evenly'))) return;
   const ax = dir === 'across' ? 'x' : 'y', sz = dir === 'across' ? 'w' : 'h';
   const mid = p => p.box[ax] + p.box[sz] / 2;
   const ps = pieces().sort((a, b) => mid(a) - mid(b));
@@ -531,17 +546,9 @@ function setShared(ms, key, value) {
   }
   app.changed();
 }
-app.propValue = key => {
-  if (key === 'sketchShape') key = 'shape';
-  if (picks.length > 1) {
-    // Several picked: the value they all share, or null when they differ.
-    const vals = app.picked().map(m => sharedValue(m, key)).filter(v => v !== undefined);
-    return vals.length && vals.every(v => v === vals[0]) ? vals[0] : null;
-  }
-  const m = app.selected();
-  if (key === 'dash') return (m ? m.dash : app.optionsOf(app.tool).dash) || 'solid';
-  if (!m && app.tool === 'stamp' && key === 'markColor') return app.kit.currentTint() || app.prefs.tools.stamp.markColor;
-  if (!m) return app.optionsOf(app.tool)[key] ?? null;
+/** One markup's value for an option, as the option is set: picked or not. */
+app.valueOf = (m, key) => {
+  if (key === 'dash') return m.dash || 'solid';
   if (key === 'width') return Math.round((m.width / m.k) * 100) / 100;
   if (key === 'fillOpacity') return m.fillOpacity ?? (m.type === 'area' ? 0.15 : 1);
   if (key === 'scale') return m.nw ? Math.round((m.rect.w / m.nw) * 100) / 100 : 1;
@@ -552,6 +559,19 @@ app.propValue = key => {
   if (key === 'size') return m.size ?? 1;
   if (key === 'tag') return m.tag !== false;
   return m[key] ?? null;
+};
+app.propValue = key => {
+  if (key === 'sketchShape') key = 'shape';
+  if (picks.length > 1) {
+    // Several picked: the value they all share, or null when they differ.
+    const vals = app.picked().map(m => sharedValue(m, key)).filter(v => v !== undefined);
+    return vals.length && vals.every(v => v === vals[0]) ? vals[0] : null;
+  }
+  const m = app.selected();
+  if (m) return app.valueOf(m, key);
+  if (key === 'dash') return app.optionsOf(app.tool).dash || 'solid';
+  if (app.tool === 'stamp' && key === 'markColor') return app.kit.currentTint() || app.prefs.tools.stamp.markColor;
+  return app.optionsOf(app.tool)[key] ?? null;
 };
 app.setProp = (key, value) => {
   if (key === 'sketchShape') key = 'shape';
@@ -800,6 +820,8 @@ const inTurn = fn => { queued++; const p = opening.then(fn, fn).finally(() => { 
  * work opens drawings itself with openStored and openBytes, so those do not wait for it.
  */
 app.whenFree = async () => { while (queued || !$('busy').hidden) await wait(30); };
+/** Another drawing comes into view, or this one goes: page work that began while that waited its turn is done first, in the drawing it belongs to. */
+const workDone = async () => { while (!$('busy').hidden) await wait(30); };
 
 /**
  * Open a PDF. `handle` (PC only) is the file it came from, so Save can write back into it; `modified` is when
@@ -993,7 +1015,7 @@ async function openStoredNow(id, handle = null, { replaced = false, pages = null
   } finally { app.viewer.uncover(); app.ui.busy(null); $('busy').classList.remove('soon'); }
 }
 /** Open a drawing kept on this device. `replaced`: what is stored is newer than what is on screen (a backup was brought in). */
-app.openStored = (id, how) => inTurn(() => openStoredNow(id, null, how));
+app.openStored = (id, how = {}) => inTurn(async () => { if (how.stay) await workDone(); return openStoredNow(id, null, how); });
 
 /** With no drawing in view: the start page is what is left. */
 function putDown() {
@@ -1024,6 +1046,7 @@ app.dropAside = id => inTurn(async () => {
 });
 /** Put the drawing in view away and show none. It stays on the device. False if it could not be stored: then it stays in view. */
 app.leaveDoc = () => inTurn(async () => {
+  await workDone();
   if (!app.doc) return true;
   await finish();
   if (app.doc.id !== held && !(await write(app))) { warnNotKept(); return false; }
@@ -1031,28 +1054,35 @@ app.leaveDoc = () => inTurn(async () => {
   return true;
 });
 
+/** For good, with its markups. What is going on with it (a page being added) is done first: it would be stored again. */
 app.removeStored = async id => {
-  if (app.doc && app.doc.id === id) clearTimeout(saveTimer);
-  forget(id);
-  await store.removeDoc(id);
-  app.tabs.gone(id);
-  if (app.doc && app.doc.id === id) putDown();
-  assets.sweep();
+  await app.whenFree();
+  await inTurn(async () => {
+    if (app.doc && app.doc.id === id) clearTimeout(saveTimer);
+    forget(id);
+    await store.removeDoc(id);
+    app.tabs.gone(id);
+    if (app.doc && app.doc.id === id) putDown();
+    assets.sweep();
+  });
 };
 
 /**
  * Swap the open drawing's pages for an edited set (pages turned, added, removed, moved).
  * The markups given are already on their new pages; undo history does not survive this. `map` says where each page went
- * (its new number, or -1) and `turned` which one was turned, for whoever keeps something else by page.
+ * (its new number, or -1) and `turned` which one was turned, for whoever keeps something else by page. All of it changes at
+ * once, when the new pages have been read; if they cannot be, or the drawing has gone meanwhile, nothing does.
  */
 app.replaceBytes = async (bytes, markups, pageIndex, { vps = null, revu = null, lost = null, map = null, turned = null } = {}) => {
-  const doc = app.doc, old = doc.pdf;
+  const doc = app.doc;
+  if (!doc) return;
   if (app.editing) app.commitEdit();
   app.tools.cancelPending({ discard: true });
-  doc.bytes = bytes;
+  const pdf = await loadPdfjs(bytes, doc), old = doc.pdf;
+  if (app.doc !== doc) return closePdf(pdf);
+  doc.bytes = bytes; doc.pdf = pdf;
   touched();
-  doc.pdf = await loadPdfjs(bytes, doc);
-  doc.pageCount = doc.pdf.numPages;
+  doc.pageCount = pdf.numPages;
   doc.vps = vps; doc.revu = revu; doc.lost = lost;
   app.markups = markups;
   app.sel = null; app.undoStack = []; app.redoStack = [];
@@ -1063,10 +1093,11 @@ app.replaceBytes = async (bytes, markups, pageIndex, { vps = null, revu = null, 
   if (map) app.emit('pages', { map, turned });
   app.emit('doc', doc);
   clearTimeout(saveTimer);
-  await store.saveBoth(metaOf(), bufferOf(bytes)).then(() => { doc.loose = false; }, err => { console.warn('could not keep the new pages', err); doc.loose = true; });
-  await app.goPage(clamp(pageIndex, 0, doc.pageCount - 1));
-  saveNow();
+  await store.saveBoth(metaOf({ doc, markups }), bufferOf(bytes)).then(() => { doc.loose = false; }, err => { console.warn('could not keep the new pages', err); doc.loose = true; });
   closePdf(old);
+  if (app.doc !== doc) return;
+  await app.goPage(doc.pageIndex);
+  saveNow();
 };
 
 let goes = 0, going = null;
@@ -1145,6 +1176,8 @@ async function start() {
   initPins(app);
   initForms(app);
   initPages(app);
+  // The pages of a drawing are changed when no other is on its way into view: read from the one, they would be stored as the other's.
+  for (const k of ['turn', 'blank', 'extract', 'remove']) { const now = app.pagesTool[k]; app.pagesTool[k] = async (...how) => { await app.whenFree(); return app.doc ? now(...how) : undefined; }; }
   initSearch(app);
   initReport(app);
   initFiles(app);

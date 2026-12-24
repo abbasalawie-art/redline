@@ -247,10 +247,10 @@ export function initTools(app) {
     g = { kind: 'pan', sx: e.clientX, sy: e.clientY, held: pagePt(e), moved: false, ...tap };
   }
 
-  /** Start dragging everything that is picked. `m` is the one under the finger. */
+  /** Start dragging everything that is picked on this sheet. `m` is the one under the finger. */
   function startMove(e, m, role, wasSel) {
-    const list = app.picked();
-    g = { kind: 'move', m, list, origs: list.map(clone), role, start: pagePt(e), sx: e.clientX, sy: e.clientY, moved: false, wasSel };
+    const picked = app.picked(), list = picked.filter(x => x.page === app.doc.pageIndex);
+    g = { kind: 'move', m, list, many: picked.length > 1, origs: list.map(clone), role, start: pagePt(e), sx: e.clientX, sy: e.clientY, moved: false, wasSel };
   }
 
   // ---- lasso --------------------------------------------------------------
@@ -716,7 +716,7 @@ export function initTools(app) {
       case 'move': {
         if (!g.moved && Math.hypot(dxs, dys) < 6) return;
         if (!g.moved) { g.moved = true; app.pushUndo(); }
-        const q = pagePt(e), one = g.list.length === 1;
+        const q = pagePt(e), one = !g.many;
         g.list.forEach((m, i) => { Object.assign(m, clone(g.origs[i])); translate(m, q.x - g.start.x, q.y - g.start.y, one && g.role === 'box' ? 'box' : null); });
         if (one && (g.m.type === 'stamp' || g.m.type === 'pin')) {
           // Click into line with the other symbols on the page.
@@ -822,7 +822,7 @@ export function initTools(app) {
         app.clearDraft();
         if (done.moved) { app.rescale(done.list); app.changed(); }              // it may now sit in a view at another scale
         else if (app.tool === 'lasso') app.toggleSelect(done.m.id);            // a tap with the lasso takes it out again
-        else if (done.list.length > 1) app.select(done.m.id);                  // a tap on one of several picks just that one
+        else if (done.many) app.select(done.m.id);                       // a tap on one of several picks just that one
         else if (done.wasSel && TEXT_TYPES.has(done.m.type) && done.role === 'box') app.startEdit(done.m);
         else if (done.wasSel && done.m.type === 'pin') app.pins.open(done.m);
         break;

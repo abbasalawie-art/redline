@@ -420,6 +420,8 @@ export function initSnap(app) {
       app.tools.again();
       return true;
     },
+    /** The mouse, or a finger held down, is over the drawing with a tool in hand that takes snaps: a point is being set. */
+    get aiming() { return !!tried && TOOLS.has(app.tool); },
     takes: t => TOOLS.has(t), takesEnd, find, show, clear, free,
     /** A point has been set down: the next one begins afresh. */
     placed() { held = last = null; },
