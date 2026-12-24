@@ -31,7 +31,7 @@ Do not promise what is not there: no split view, no typed command line, no layer
 
 ## 2. Tokens
 
-Put these at the top of `app.css`. **Light or dark is the person's choice**: Same as this device (as today, and what everybody starts with), Light, Dark. The dark values therefore hang on `:root[data-theme="dark"]`, not on a media query, everywhere in the CSS (also `--carry-warn`, `--rv-good` and what other files have), with `color-scheme: light` or `dark` to match, so that fields and scroll bars go along. The sheet stays white in dark, and nothing that is exported, printed, cut out as a symbol or put into a report depends on it.
+Put these at the top of `app.css`. **Light or dark is the person's choice**: Same as this device (as today, and what everybody starts with), Light, Dark. The dark values therefore hang on `:root[data-theme="dark"]`, not on a media query, everywhere in the CSS (also `--carry-warn`, `--rv-good` and what other files have), with `color-scheme: light` or `dark` to match, so that fields and scroll bars go along. The sheet stays white in dark unless Dark drawing is on (5.6), and nothing that is exported, printed, cut out as a symbol or put into a report depends on it.
 
 Where it is chosen: PC menu View, row "Dark mode" with a check mark; the same line in `#btn-more` for iPad and phone; and in Settings a row "Appearance" with the three choices as a segment. The menu row turns to the other one of light and dark and keeps it; "Same as this device" is only in Settings. It changes at once, without a reload and without redrawing the sheet, and is there before the first picture at the next start: no flash of the other colours.
 
@@ -286,6 +286,31 @@ Two or more: chips with colour and short name come before the name, the current 
 
 On the phone `#btn-fit` floats (46, bottom right), and so do `#btn-prev` and `#btn-next` (46 each, a pair, bottom left; not when there is one sheet; not drawn in the pictures). `#polybar`, `#carrybar`, `#comparebar`, `#findbar`, `#linkback`, `#layerchip` keep id, content and place, and take the new colours. They sit above `#overbar`, `#table` and the dock without extra work, because those are regions and not laid over the stage.
 
+### 5.6 Dark drawing (`dark.js`)
+
+Asked for on 24 December: the sheet itself dark, light lines on a dark ground as in AutoCAD. It is a switch of its own, **Dark drawing**, apart from light or dark of the app (section 2): PC menu View, `#btn-more` on iPad and phone, and Settings under "Appearance". Off at first. Kept on the device as `prefs.darkSheet`; a restored backup leaves it as it is. It is only a way of looking: exports, prints, reports, cut stickers and saved files are the same with it on or off.
+
+**The sheet.** Tried on real sheets: a plain negative washes red out to pink, and turning lightness (r + 255 - max - min) keeps red red but turns black words white on boxes that stay bright yellow. Built is a table of colours that goes by contrast, the measure of whether something can be read: what stood out from white paper stands out as much from the dark ground `#1e2228`. The rule is `map()` in `trials/dark-map.mjs`; take it as it is:
+
+- the contrast a colour has on white (1 to 21) sets the contrast it gets on the ground (1 to 16), the middle lifted a little (`.3 · sin`), because light on dark looks weaker than dark on light
+- hue is kept; how strong the colour is does not touch the contrast, so pale fills are made stronger to stay recognisable; greys lean to the ground
+
+| On white | #ffffff | #000000 | #ff0000 | #0000ff | #ffff00 | #cccccc | #808080 | #009900 |
+|---|---|---|---|---|---|---|---|---|
+| On dark | 30,34,40 | 255,255,255 | 255,71,71 | 188,188,255 | 42,42,0 | 71,73,76 | 139,139,140 | 0,158,0 |
+
+Of 20,000 pairs of colours with a contrast of 4.5 or more, none came out under 3.0; of those with 7 or more none under 5.0.
+
+64 steps for each of the three parts in one `Uint32Array` (262,144 entries, made in about 6 ms when first needed). Laid over the finished picture in strips of 256 rows with a pause for the browser between strips: about 70 ms for 8 million pixels on the PC, no strip over 50. It is the last step of `renderInto`, after What changed has been mixed, on the hidden canvas, so that no white sheet flashes up. The stage behind the sheet and the sheet while it loads take the ground colour too.
+
+**Photos stay photos.** `page.render({ recordImages: true })` says where the pictures on a page are (`page.imageCoordinates`: for each picture three corners as x, y in parts of the canvas from 0 to 1, y down; tried with this pdf.js. The page remembers them from its first full drawing until `cleanup()`, so they are read after the whole-sheet picture, not after a sharp one). Pictures that touch each other count as one (drivers cut photos into bands). One that covers at least 1.5 % of the sheet and in which, on the whole-sheet picture, fewer than 15 of 100 pixels are paper white is a photo, and its place is left out of the table. A scan or a plan put in as a picture is mostly white and goes dark with the rest. It is settled once per sheet from the whole-sheet picture and used for the sharp one as well, so that nothing changes colour when zooming.
+
+**Markups** keep their own colour if it can be seen. For every part of a markup the ground is its own fill if that is solid (opacity .6 or more) and not white, else the dark sheet. If its contrast to that ground is under 3 to 1, the colour comes from the table instead. So red stays the red that was picked, black lines and words turn white, a yellow note with black words stays as it is, and a white fill (Retype, cover) becomes the dark ground. The picker, the options and what is stored still have the true colour. The highlighter and the marks of Find are laid on with `screen` instead of `multiply`. Symbols in Design go through the brightness-turning filter (an SVG filter as `tintFilter` has it); photos and coloured symbols do not.
+
+**Overlay.** Its canvas goes through the same table on pure black and is laid on with `screen` instead of `multiply`. The two colours of What changed go through the table with the sheet.
+
+**Small pictures** in Sheets go dark with the sheet, so that `copySmall` can go on using what is there. The magnifier shows what is on the stage. Turning the switch goes over the picture that is there at once (to dark) and draws the sheet anew behind it; kept pictures are dropped. It does not read the sheet again.
+
 ---
 
 ## 6. Panels and boxes
@@ -397,6 +422,7 @@ Cloud+ here takes the tool and shows its prompt; the cloud itself has to be draw
 | Back up or restore | File; Files panel | Files, menu | menu |
 | Keyboard shortcuts | Help (F1) | menu | menu |
 | *new* Dark mode | View, with a check mark; Settings | menu; Settings | menu; Settings |
+| *new* Dark drawing (5.6) | View, with a check mark; Settings | menu; Settings | menu; Settings |
 | Settings | strip, bottom (Ctrl+K); File | strip | menu |
 
 The rest of the PC menus: **File** Open, Save, Save as, Export, Flatten into a copy, Text to Word, Back up or restore, Settings. **Edit** Undo, Redo, Cut, Copy, Paste, Paste in place, Duplicate, Delete, Select all, Line up ›, Group, Ungroup, Order ›. **View** Fit page, Fit width, Actual size, Zoom in, Zoom out | each panel, Markups table | Overlay, Links on this sheet, Snaps ›, Level and upright. **Document** Next, Previous, First, Last sheet | Turn, Blank page, Add a PDF, Pull out, Delete page | Overlay another PDF, What changed, Bring markups, Go on checking. **Markup** the tools of groups 1 to 3 with their keys, Signature, Symbols, Markups table, Add legend, Excel, Site report. **Measure** Length, Run, Area, Count, To scale | Drawing scale, Measure something known, Check every sheet | Snaps ›. **Help** Keyboard shortcuts, version.
