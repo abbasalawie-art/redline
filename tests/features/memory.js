@@ -189,5 +189,31 @@ app.closePdf(other);
   await app.removeStored(app.doc.id); await T.wait(200);
   ok(!app.doc && app.el.base.width <= 1 && ![...last._intentStates.values()].some(s => s.operatorList), 'a drawing that is removed is let go of at once');
 }
+// Two dense drawings, a tab each, and to and fro between them: what is kept must stay level. Besides the one in view a few PDFs may stay open (one on an
+// iPad), with a picture of the sheet each; on a PC the steps of that sheet too, if they are light.
+{
+  const L = app.PDFLib, probe = await app.loadPdfjs(await made(5)), proto = Object.getPrototypeOf(probe); app.closePdf(probe);
+  const destroy = proto.destroy, live = new Set(), get = proto.getPage; proto.getPage = function (...a) { live.add(this); return get.apply(this, a); }; proto.destroy = function (...a) { live.delete(this); return destroy.apply(this, a); };
+  const steps = async () => { let n = 0; for (const p of live) for (let i = 1; i <= p.numPages; i++) if ([...(await get.call(p, i))._intentStates.values()].some(s => s.operatorList)) n++; return n; };
+  for (const d of await store.listDocs()) await app.removeStored(d.id); live.clear();
+  const aside = app.look.pc ? 2 : 1, dense = await made(6000); const from = side.length;
+  document.createElement = (tag, ...a) => { const x = real(tag, ...a); if (tag === 'canvas') side.push(x); return x; };
+  const big = () => { const px = side.slice(from).filter(x => !x.isConnected).reduce((n, x) => n + x.width * x.height, 0), one = app.el.base.width * app.el.base.height; return Math.round(px / one * 10) / 10; };          // in pictures of a whole sheet
+  for (const n of ['one', 'two', 'three', 'four']) { const d = await L.PDFDocument.load(dense); d.setTitle(n); await app.openBytes(`${n}.pdf`, await d.save()); await drawn(); await app.goPage(2); await drawn(); await T.wait(150); }
+  ok(live.size <= aside + 1, `four drawings open: ${live.size} PDFs are kept, the one in view and ${aside} at most`);
+  const id = n => app.tabs.list.find(t => t.name === `${n}.pdf`).id, now = [], to = async n => { await app.tabs.show(id(n)); await drawn(); await T.wait(350); };
+  await to('one'); await to('two');
+  for (let i = 0; i < 5; i++) { await to('one'); await to('two'); now.push([live.size, await steps(), big()].join('/')); }
+  const [pdfs, kept, pics] = now.at(-1).split('/').map(Number), least = now[0].split('/').map(Number);
+  ok(pdfs <= aside + 1 && kept <= room.pages + 1 + (app.look.pc ? aside : 0) && pics <= room.pictures + (app.look.pc ? aside : 0) + 1, `five times to and fro: open PDFs / sheets with their steps / pictures of a sheet on the side: ${now.join('  ')}`);
+  ok(pdfs <= least[0] && kept <= least[1] && pics <= least[2], 'and it does not grow');
+  // Undo of a drawing with very many markups is long. Of those that wait it takes no more room together than that of one drawing may.
+  const long = async n => { await to(n); app.setTool('rect'); T.drag(200, 200, 300, 300); app.setTool('select'); const s = app.undoStack.pop() + ' '.repeat(1e6); app.undoStack.push(...Array.from({ length: 30 }, (_, i) => `${s}${' '.repeat(i)}`)); };
+  for (const n of ['one', 'two', 'three', 'four']) await long(n);
+  const steps2 = []; for (const n of ['one', 'two', 'three', 'four']) { await to(n); steps2.push(app.undoStack.length); if (n === 'one') { app.undo(); ok(app.markups.length === 0, 'the last step is there all the same'); app.redo(); } }
+  ok(steps2.every(s => s >= 10) && steps2.slice(0, 3).reduce((a, b) => a + b) <= 41, `Undo of four drawings with 30 long steps each: ${steps2} are left`); app.undoStack.length = 0;
+  await app.tabs.closeOthers(id('one')); await T.wait(200); ok(live.size === 1, `the others closed: ${live.size} PDF is left`);
+  proto.getPage = get; proto.destroy = destroy;
+}
 document.createElement = real;
 ok(!window.__errs.length, `nothing went wrong on the way ${window.__errs.join(' | ')}`);

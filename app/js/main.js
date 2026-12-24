@@ -169,13 +169,14 @@ app.clearDraft = () => { app.el.draft.textContent = ''; };
 let saveTimer = 0;
 /** A short sum of a file: two versions of a drawing often have the very same number of bytes. */
 function sumOf(b) { let x = 0x811c9dc5, y = b.length | 0; for (let i = 0; i < b.length; i++) { x = Math.imul(x ^ b[i], 16777619); y = (Math.imul(y, 31) + b[i]) | 0; } return `${b.length}.${x >>> 0}.${y >>> 0}`; }
-const metaOf = () => ({
-  id: app.doc.id, name: app.doc.name, updated: Date.now(), pageCount: app.doc.pageCount, pageIndex: app.doc.pageIndex,
-  markups: app.markups, writable: app.doc.writable, srcSize: app.doc.srcSize, srcSum: app.doc.srcSum, form: app.doc.form, scale: app.doc.scale, job: app.doc.job,
-  dirty: !!app.doc.dirty, handle: app.doc.handle || undefined, fileTime: app.doc.fileTime || undefined,
-  fp: app.doc.fp || undefined, changedAt: app.doc.changedAt || undefined,
-  vps: app.doc.vps || undefined, layers: app.doc.layers || undefined, lost: app.doc.lost || undefined, revu: app.doc.revu || undefined, carried: app.doc.carried || undefined,
-  synced: app.doc.synced || undefined, apart: app.doc.apart || undefined, over: app.doc.over || undefined,
+/** What is stored of a drawing: the one in view, or one that is put aside ({ doc, markups }). */
+const metaOf = ({ doc, markups } = app) => ({
+  id: doc.id, name: doc.name, updated: Date.now(), pageCount: doc.pageCount, pageIndex: doc.pageIndex,
+  markups, writable: doc.writable, srcSize: doc.srcSize, srcSum: doc.srcSum, form: doc.form, scale: doc.scale, job: doc.job,
+  dirty: !!doc.dirty, handle: doc.handle || undefined, fileTime: doc.fileTime || undefined,
+  fp: doc.fp || undefined, changedAt: doc.changedAt || undefined,
+  vps: doc.vps || undefined, layers: doc.layers || undefined, lost: doc.lost || undefined, revu: doc.revu || undefined, carried: doc.carried || undefined,
+  synced: doc.synced || undefined, apart: doc.apart || undefined, over: doc.over || undefined,
 });
 let held = null;          // a drawing whose stored copy is newer than what is on screen (a backup is coming in): not to be written over
 app.holdSave = id => { held = id; };
@@ -193,15 +194,21 @@ function warnNotKept() {
   setTimeout(say, 1000, true);
 }
 /**
- * Keep the drawing as it stands, and its pages with it if they are not stored yet (`loose`): without them it could not be opened again.
+ * Write a drawing as it stands, and its pages with it if they are not stored yet (`loose`): without them it could not be opened again.
  * False if it could not be written; it never rejects.
  */
-function saveNow() {
+function write(r) {
+  const { doc } = r, meta = metaOf(r), pages = doc.loose ? doc.bytes : null;
+  return (pages ? store.saveBoth(meta, bufferOf(pages)) : store.saveDoc(meta))
+    .then(() => { if (pages === doc.bytes) doc.loose = false; doc.stamp = meta.updated; return true; }, err => { console.warn('autosave', err); return false; });
+}
+/** Keep the drawing in view as it stands, and those behind it that found no room before. False if one of them could not be written; it never rejects. */
+async function saveNow() {
   clearTimeout(saveTimer);
-  const doc = app.doc;
-  if (!doc || doc.id === held) return Promise.resolve(true);
-  return (doc.loose ? store.saveBoth(metaOf(), bufferOf(doc.bytes)) : store.saveDoc(metaOf()))
-    .then(() => { doc.loose = warned = false; return true; }, err => { console.warn('autosave', err); warnNotKept(); return false; });
+  let ok = !app.doc || app.doc.id === held || await write(app);
+  for (const r of [...aside.values()]) if (ok && !r.kept) ok = await r.saved || aside.get(r.doc.id) !== r || await keepAside(r);
+  if (ok) warned = false; else warnNotKept();
+  return ok;
 }
 const scheduleSave = () => { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); };
 app.saveSoon = scheduleSave;
@@ -357,7 +364,9 @@ app.duplicateSelected = () => {
 
 // ---- copy and paste, nudging, order -------------------------------------------
 let clip = [];
-assets.alsoKeep(() => [...app.markups, ...clip, ...[...app.undoStack, ...app.redoStack].flatMap(app.stepMarkups)]);
+/** The markups of a drawing that is open, and those its Undo and Redo could bring back, as far as they can have a picture. */
+const inHand = r => [...r.markups, ...[...r.undo, ...r.redo].filter(s => /"(sym|pic|photos?)":/.test(s)).flatMap(app.stepMarkups)];
+assets.alsoKeep(() => [...clip, ...inHand({ markups: app.markups, undo: app.undoStack, redo: app.redoStack }), ...[...aside.values()].flatMap(inHand)]);
 app.copySelected = () => { const ms = app.picked(); if (ms.length) clip = JSON.parse(JSON.stringify(ms)); return ms.length > 0; };
 app.cutSelected = () => { if (app.copySelected()) app.deleteSelected(); };
 Object.defineProperty(app, 'canPaste', { get: () => clip.length > 0 });
@@ -642,9 +651,12 @@ async function loadPdfjs(bytes, doc) {
     iccUrl: asset('../vendor/pdfjs/iccs/'),
     isEvalSupported: false,
   });
-  task.onPassword = (give, reason) => {
-    const pw = window.prompt(reason === 2 ? 'That password did not work. Try again:' : 'This PDF needs a password:');
+  let known = doc.password, asked = false;          // `known`: it was put away with its tab and is read again
+  task.onPassword = give => {
+    if (known) { const pw = known; known = null; return give(pw); }
+    const pw = window.prompt(asked ? 'That password did not work. Try again:' : 'This PDF needs a password:');
     if (pw == null) { task.destroy(); return; }
+    asked = true;
     doc.password = pw;
     give(pw);
   };
@@ -653,40 +665,111 @@ async function loadPdfjs(bytes, doc) {
 app.loadPdfjs = bytes => loadPdfjs(bytes, { password: app.doc && app.doc.password });
 app.closePdf = closePdf;
 
-async function showDoc(meta, bytes, pdf) {
-  const old = app.doc;
-  const doc = {
-    id: meta.id, name: meta.name, bytes, pdf: null, pageCount: 0, pageIndex: 0, pageInfo: null,
-    writable: meta.writable !== false, password: meta.password, srcSize: meta.srcSize, srcSum: meta.srcSum,
-    form: meta.form || {}, scale: { def: null, pages: {}, ...(meta.scale || {}) }, job: { number: '', address: '', ...(meta.job || {}) },
-    // dirty = it has changes that are not in any file yet. Drawings from before this was tracked count as changed if marked up.
-    dirty: meta.dirty ?? (meta.markups || []).length > 0, handle: meta.handle || null, fileTime: meta.fileTime || null,
-    fp: meta.fp || null, changedAt: meta.changedAt || meta.updated || null,
-    vps: meta.vps || null,          // the scaled views on each page, as the PDF gives them
-    layers: meta.layers || null,    // layers switched on or off here: { name: true | false }
-    lost: meta.lost || null,        // layers the PDF has but does not list (ocg.js)
-    revu: meta.revu || null,        // markups made elsewhere: { id: { ref, page, pure } }
-    carried: meta.carried || null,  // markups brought over from an earlier revision and still to be looked at
-    synced: meta.synced || null,    // the states of this drawing that have been in a backup (backup.js)
-    apart: meta.apart || null,      // those of them that came in as a second copy
-    over: meta.over || null,        // PDFs laid over this one (overlay.js)
-    loose: !!meta.loose,            // its pages are not stored yet
-  };
+// ---- several drawings open ------------------------------------------------------
+// app.doc is the one in view. The others that have a tab (tabs.js) are put aside as they stand: markups, Undo and Redo, where on the sheet
+// one was looking and the finished picture of it. The last few keep their PDF open and are back at once. Of the others it is closed, and read
+// again from the device; what else there is of them stays until the tab is closed. After a restart a tab is a name, until it is pressed.
+const aside = new Map();          // id → { doc, markups, undo, redo, undone, at (viewer.leave), kept: it is stored as it stands here, saved: the writing of it }, the one left last at the end
+/** How many besides the one in view keep their PDF open. One on an iPad, and none that is very large: it closes a page that takes too much memory. */
+const READY = { pc: 2, touch: 1, most: 40e6 };
+const wait = ms => new Promise(res => setTimeout(res, ms));
+
+/** Store one that is put aside, as it stands. */
+function keepAside(r) {
+  r.kept = false;
+  return (r.saved = write(r).then(ok => { r.kept = ok; if (ok && !r.doc.pdf) r.doc.bytes = null; return ok; }));
+}
+/** Close the PDF of one that is put aside. Its pages stay in memory as long as they are nowhere else. */
+function closeAside(r) {
+  app.viewer.shrink(r.at);
+  if (r.doc.pdf) closePdf(r.doc.pdf);
+  r.doc.pdf = null;
+  if (r.kept) r.doc.bytes = null;
+}
+/** No more of them ready than there may be; `more`: another is about to be opened. */
+function thin(more = 0) {
+  const ready = [...aside.values()].filter(r => r.doc.pdf), n = Math.max(0, (app.look.pc ? READY.pc : READY.touch) - more);
+  ready.forEach((r, i) => { if (i < ready.length - n || (!app.look.pc && r.doc.bytes.length > READY.most)) closeAside(r); });
+}
+/** Undo of all that are put aside takes no more room together than that of one drawing may (pushUndo). The oldest steps of the one left longest go first; ten stay of each. */
+function lighten() {
+  let all = 0;
+  for (const r of aside.values()) for (const s of [...r.undo, ...r.redo]) all += s.length;
+  for (const r of aside.values()) while (all > 4e7 && r.undo.length > 10) all -= r.undo.shift().length;
+}
+/** What was put aside of a drawing is not wanted any more. */
+function forget(id) { const r = aside.get(id); aside.delete(id); if (r) { app.viewer.dropLeft(r.at); closeAside(r); } }
+
+/** A hand on the drawing, a note being typed, a line half tapped out: finished as it stands, the way it is when a sheet is turned. */
+function letGo() {
+  if (app.editing) app.commitEdit();
+  app.tools.abort();
+  app.tools.cancelPending();
+}
+/** Before another drawing comes into view: what is half done belongs to this one. A photo on its way in is waited for, and so is a Save that is running. */
+async function finish() {
+  app.ui.closeSheet({ soft: true });
+  if (app.editing) app.commitEdit();
+  for (let t = 0; app.tools.dragging && t < 10000; t += 30) await wait(30);          // the stroke is drawn to its end
+  letGo();
+  await app.pins.kept();
+  await app.files.idle();
+}
+
+/** A drawing as the app has it while it is open, from what is stored of it. */
+const docFrom = (meta, bytes) => ({
+  id: meta.id, name: meta.name, bytes, pdf: null, pageCount: 0, pageIndex: 0, pageInfo: null,
+  writable: meta.writable !== false, password: meta.password, srcSize: meta.srcSize, srcSum: meta.srcSum,
+  form: meta.form || {}, scale: { def: null, pages: {}, ...(meta.scale || {}) }, job: { number: '', address: '', ...(meta.job || {}) },
+  // dirty = it has changes that are not in any file yet. Drawings from before this was tracked count as changed if marked up.
+  dirty: meta.dirty ?? (meta.markups || []).length > 0, handle: meta.handle || null, fileTime: meta.fileTime || null,
+  fp: meta.fp || null, changedAt: meta.changedAt || meta.updated || null,
+  vps: meta.vps || null,          // the scaled views on each page, as the PDF gives them
+  layers: meta.layers || null,    // layers switched on or off here: { name: true | false }
+  lost: meta.lost || null,        // layers the PDF has but does not list (ocg.js)
+  revu: meta.revu || null,        // markups made elsewhere: { id: { ref, page, pure } }
+  carried: meta.carried || null,  // markups brought over from an earlier revision and still to be looked at
+  synced: meta.synced || null,    // the states of this drawing that have been in a backup (backup.js)
+  apart: meta.apart || null,      // those of them that came in as a second copy
+  over: meta.over || null,        // PDFs laid over this one (overlay.js)
+  loose: !!meta.loose,            // its pages are not stored yet
+  stamp: null,                    // `updated` of what is stored, if that was written here
+});
+
+/** Open a drawing and bring it into view. `instead`: the id of an older copy it takes the place of. */
+async function showDoc(meta, bytes, pdf, { instead = null } = {}) {
+  thin(1);
+  const doc = docFrom(meta, bytes);
   doc.pdf = pdf || await loadPdfjs(bytes, doc);
   doc.pageCount = doc.pdf.numPages;
   doc.pageIndex = clamp(meta.pageIndex || 0, 0, doc.pageCount - 1);
   if (!doc.fp) doc.fp = (doc.pdf.fingerprints || [])[0] || null;
   await assets.load(assets.idsOf(meta.markups));
-  if (app.editing) app.commitEdit();
-  app.tools.cancelPending({ discard: true });
-  if (old && old.id === doc.id) clearTimeout(saveTimer); else saveNow();
+  await takeUp({ doc, markups: meta.markups || [], undo: [], redo: [], undone: [], at: null }, instead);
+}
+
+/** Bring a drawing that is ready into view, in place of the one that is there: that one is put aside. */
+async function takeUp({ doc, markups, undo, redo, undone: undoneThere, at }, instead = null) {
+  const old = app.doc;
+  // While this one was read the hand may have gone on. From here to the change nothing waits, so nothing can fall between the two.
+  if (old) letGo();
+  clearTimeout(saveTimer);
+  const over = !!old && (old.id === doc.id || old.id === held || (old.id === instead && !old.dirty));          // it is the same drawing, or this one replaces it
+  if (instead && (over || !old || old.id !== instead)) { app.tabs.swap(instead, doc.id); forget(instead); }
+  if (old && !over) {
+    const r = { doc: old, markups: app.markups, undo: app.undoStack, redo: app.redoStack, undone, at: app.viewer.leave(), kept: false, saved: null };
+    aside.set(old.id, r);
+    keepAside(r).then(ok => { if (!ok) warnNotKept(); });
+    lighten();
+  }
+  aside.delete(doc.id);
   app.doc = doc; held = null;
-  app.markups = meta.markups || [];
-  app.sel = null; app.undoStack = []; app.redoStack = [];
+  app.markups = markups;
+  app.sel = null; app.undoStack = undo; app.redoStack = redo; undone = undoneThere;
   const inHand = app.tool;
   app.tool = 'select'; app.el.stage.dataset.tool = 'select';
   if (app.compare) app.compare.stop();
-  app.viewer.setDocument(doc.pdf);
+  app.viewer.setDocument(doc.pdf, at);
   app.search.reset();
   app.forms.reset();
   if (inHand !== app.tool) app.emit('tool', app.tool);           // put down with the old drawing
@@ -697,7 +780,8 @@ async function showDoc(meta, bytes, pdf) {
   await app.goPage(doc.pageIndex);
   app.prefs.lastDoc = doc.id;
   store.savePrefs(app.prefs);
-  if (old && old.pdf) closePdf(old.pdf);
+  if (over && old.pdf) closePdf(old.pdf);
+  thin();
 }
 
 /** Are the pages of a drawing kept here still under the same numbers in `pdf`, a newer copy of it, in whatever order? Another program may have numbered them anew. */
@@ -709,8 +793,13 @@ async function samePages(kept, pdf) {
 }
 
 // One drawing opens at a time: a file handed over while another is still loading waits its turn.
-let opening = Promise.resolve();
-const inTurn = fn => { const p = opening.then(fn, fn); opening = p.catch(() => {}); return p; };
+let opening = Promise.resolve(), queued = 0;
+const inTurn = fn => { queued++; const p = opening.then(fn, fn).finally(() => { queued--; }); opening = p.catch(() => {}); return p; };
+/**
+ * For a file or a tab that is asked for while long work goes on (an export, pages being moved, a backup coming in): over when that is. Such
+ * work opens drawings itself with openStored and openBytes, so those do not wait for it.
+ */
+app.whenFree = async () => { while (queued || !$('busy').hidden) await wait(30); };
 
 /**
  * Open a PDF. `handle` (PC only) is the file it came from, so Save can write back into it; `modified` is when
@@ -723,19 +812,20 @@ const inTurn = fn => { const p = opening.then(fn, fn); opening = p.catch(() => {
  *   - a different version, and the copy here has unsaved work: ask
  *   - a different version that is older than the last change made here: carry on with the copy here
  *   - otherwise the file is the newer one and takes the place of the copy here
+ * `behind`: one of several; it gets its tab, and the drawing in view stays. `quiet`: whoever calls says what did not open.
+ * False if it would not open, null if that was called off.
  */
-app.openBytes = (name, bytes, { handle = null, modified = 0 } = {}) => inTurn(async () => {
+app.openBytes = (name, bytes, { handle = null, modified = 0, behind = false, quiet = false, says = 'Opening…' } = {}) => inTurn(async () => {
   // What is half done in a sheet (a note, an answer, a photo being drawn on) belongs to the drawing on screen: it is kept there first.
-  app.ui.closeSheet({ soft: true });
-  await app.pins.kept();
-  app.ui.busy('Opening…');
+  if (!behind) await finish();
+  app.ui.busy(says);
   const sum = sumOf(bytes);
   const probe = { password: undefined };
   let pdf = null;
   try {
     // What is on screen may have changed a moment ago: put it on record first, so the check below sees it.
-    await saveNow();
-    const named = (await store.listDocs().catch(() => [])).filter(d => d.name === name);
+    const all = await saveNow(), only = all ? [] : [app, ...aside.values()].filter(r => r.doc && !r.kept).map(metaOf);          // those that are nowhere but in memory
+    const named = [...only, ...(await store.listDocs().catch(() => [])).filter(d => !only.some(o => o.id === d.id))].filter(d => d.name === name);
     let replaces = null;
     if (named.length) {
       pdf = await loadPdfjs(bytes, probe);
@@ -743,24 +833,26 @@ app.openBytes = (name, bytes, { handle = null, modified = 0 } = {}) => inTurn(as
       const mine = named.filter(d => (d.fp ? d.fp === fp : d.srcSize === bytes.length));
       const twin = mine.find(d => (d.srcSum ? d.srcSum === sum : d.srcSize === bytes.length));
       let old = twin;          // one whose pages could not be stored has nothing to carry on with, unless this is the very same file
-      for (const d of mine) if (!old && await store.hasFile(d.id)) old = d;
+      for (const d of mine) if (!old && (only.includes(d) || await store.hasFile(d.id))) old = d;
       let keep = !!twin;
       if (old && !twin) {
         if (old.dirty ?? (old.markups || []).length > 0) {
           app.ui.busy(null);
           const pick = await app.ui.choose('This drawing is already on this device',
-            'The copy here has changes that were never saved or exported. Opening the file keeps that copy as well, under the same name.',
+            `${quiet ? `${name}: the` : 'The'} copy here has changes that were never saved or exported. Opening the file keeps that copy as well, under the same name.`,
             ['Open the file', 'Carry on with my copy']);
-          if (pick !== 0 && pick !== 1) { closePdf(pdf); return; }
+          if (pick !== 0 && pick !== 1) { closePdf(pdf); return null; }
           keep = pick === 1;
-          app.ui.busy('Opening…');
+          app.ui.busy(says);
         } else if (modified && old.changedAt && modified < old.changedAt) keep = true;
         else replaces = old;
       }
       if (keep) {
         closePdf(pdf);
-        await openStoredNow(old.id, handle, { pages: async () => (await importPdf(PDFLib, bytes, probe.password)).baseBytes });
-        if (!twin) app.ui.toast('Carried on with the copy on this device');
+        const pages = async () => (await importPdf(PDFLib, bytes, probe.password)).baseBytes;
+        if (behind) await joinTab(old, { handle, pages, time: (old.srcSum ? old.srcSum === sum : old.srcSize === bytes.length) ? modified : 1 });
+        else await openStoredNow(old.id, handle, { pages, again: true });
+        if (!twin && !behind) app.ui.toast('Carried on with the copy on this device');
         return;
       }
     }
@@ -792,12 +884,15 @@ app.openBytes = (name, bytes, { handle = null, modified = 0 } = {}) => inTurn(as
       meta.revu = imp.foreign.registry;
     }
     await store.saveFile(meta.id, bufferOf(imp.baseBytes)).catch(err => { console.warn('could not keep a copy', err); meta.loose = true; });
-    if (changed) { closePdf(pdf); await showDoc(meta, imp.baseBytes); }
-    else await showDoc(meta, imp.baseBytes, pdf);
-    saveNow();
-    if (replaces) { await store.removeDoc(replaces.id).catch(() => {}); assets.sweep(); }
-    if (!imp.writable) app.ui.alert('View only', 'Redline can show this PDF but cannot write markups into it. Re-save it from Revu, or print it to a new PDF, to mark it up.');
-    else if (imp.secured) app.ui.alert('This PDF is locked by its author', 'Whoever made it set it to block changes. Redline can still add your markups, but the copy you export will not carry that lock. Only go ahead if you are allowed to mark up this drawing.');
+    const instead = replaces && !(behind && app.doc && app.doc.id === replaces.id) ? replaces.id : null;          // two versions picked together, and the first is in view: both stay
+    if (changed) { closePdf(pdf); pdf = null; }
+    const word = !imp.writable ? ['View only', 'Redline can show this PDF but cannot write markups into it. Re-save it from Revu, or print it to a new PDF, to mark it up.']
+      : imp.secured ? ['This PDF is locked by its author', 'Whoever made it set it to block changes. Redline can still add your markups, but the copy you export will not carry that lock. Only go ahead if you are allowed to mark up this drawing.'] : null;
+    if (behind) await putBehind({ ...meta, fileTime: handle ? modified : null }, imp.baseBytes, pdf, { instead, word });
+    else { await showDoc(meta, imp.baseBytes, pdf, { instead }); saveNow(); }
+    if (instead && !aside.has(instead)) { await store.removeDoc(instead).catch(() => {}); assets.sweep(); }
+    if (behind) return;
+    if (word) app.ui.alert(...word);
     else if (replaces) app.ui.toast('Opened the newer copy of this drawing');
     else if (imp.markups.length || theirs.length) {
       const n = theirs.length, mine = imp.markups.length;
@@ -805,16 +900,84 @@ app.openBytes = (name, bytes, { handle = null, modified = 0 } = {}) => inTurn(as
     }
   } catch (e) {
     console.error(e);
-    app.ui.alert('That file would not open', e && e.name === 'PasswordException' ? 'A password is needed to open it.' : 'It may not be a PDF, or it may be damaged.');
+    if (!quiet) app.ui.alert('That file would not open', e && e.name === 'PasswordException' ? 'A password is needed to open it.' : 'It may not be a PDF, or it may be damaged.');
     return false;
   } finally { app.ui.busy(null); }
 });
 
-async function openStoredNow(id, handle = null, { replaced = false, pages = null } = {}) {
+/** A new drawing that is not to be shown now: it is stored, and waits behind the one in view. `word`: what is to be said about it when it is first looked at. */
+async function putBehind(meta, bytes, pdf, { instead, word }) {
+  const doc = docFrom(meta, bytes), p = pdf || await loadPdfjs(bytes, doc);          // its pages may not be those of the file: the photo pages of an export are left off
+  doc.pageCount = p.numPages;
+  closePdf(p);
+  const r = { doc, markups: meta.markups || [], undo: [], redo: [], undone: [], at: null, kept: false, saved: null, word };
+  if (instead) { app.tabs.swap(instead, doc.id); forget(instead); }
+  aside.set(doc.id, r);
+  if (!(await keepAside(r))) warnNotKept();
+  app.tabs.add(doc);
+}
+/** One of several files is a drawing that is here already: it gets its tab, and knows the file it was opened from. */
+async function joinTab(d, { handle, pages, time }) {
+  const r = aside.get(d.id), doc = app.doc && app.doc.id === d.id ? app.doc : r && r.doc;
+  if (doc) {
+    if (handle) Object.assign(doc, { handle, fileTime: time });
+    if (r) await keepAside(r); else saveNow();
+  } else {
+    const meta = handle ? { ...d, handle, fileTime: time } : d, there = await store.hasFile(d.id);
+    if (!there) await store.saveBoth(meta, bufferOf(await pages())); else if (handle) await store.saveDoc(meta);
+  }
+  app.tabs.add(d);
+}
+
+/**
+ * Bring back one that was put aside, as it was left. False if there is something newer to show: what is stored was written by somebody else
+ * since (a backup that was brought in, another window).
+ */
+async function bringBack(r, handle) {
+  const { doc } = r;
+  await r.saved;
+  if (r.kept) {
+    const [there, pages] = await Promise.all([store.getDoc(doc.id), store.hasFile(doc.id)]).catch(() => [null, true]);
+    if (there && there.updated !== doc.stamp) return false;
+    if ((there === undefined || !pages) && !doc.bytes) return false;                       // removed somewhere else
+    if (there === undefined || !pages) { doc.loose = true; r.kept = false; }               // that too, but in memory it is whole: it is stored again
+    if (there) { doc.synced = there.synced || null; doc.apart = there.apart || null; }     // noted by a backup in the meantime
+  }
+  if (!doc.pdf) {
+    thin(1);
+    const buf = doc.bytes || await store.loadFile(doc.id);
+    if (!buf) return false;
+    const bytes = doc.bytes || new Uint8Array(buf);
+    doc.pdf = await loadPdfjs(bytes, doc);
+    doc.bytes = bytes;
+  }
+  await assets.load(assets.idsOf(r.markups));
+  if (handle) doc.handle = handle;
+  await takeUp(r);
+  if (r.word) app.ui.alert(...r.word);
+  return true;
+}
+
+/** `again`: opened from its file while it is open here. `replaced`: what is stored is newer than what is in memory. `stay`: if it does not open, what is in view stays. */
+async function openStoredNow(id, handle = null, { replaced = false, pages = null, again = false, stay = false } = {}) {
   let known = null;
-  app.ui.busy('Opening…');
+  if (replaced) forget(id); else await finish();
+  const r = aside.get(id);
+  if (!r || !r.doc.pdf) {
+    // The picture of the sheet as it was left comes at once. The veil only if it takes longer than a moment.
+    $('busy').classList.add('soon');
+    app.ui.busy('Opening…');
+    if (r) app.viewer.coverWith(r.at);
+  }
   try {
     if (app.doc && app.doc.id === id && !replaced) await saveNow();        // it is open already: what was done to it a moment ago counts
+    if (again && app.doc && app.doc.id === id) {
+      if (handle) { app.doc.handle = handle; saveNow(); }
+      app.ui.showHome(false);
+      return app.ui.refresh();
+    }
+    if (r) { if (await bringBack(r, handle)) return void (handle && saveNow()); forget(id); }
+    app.ui.busy('Opening…');
     const [meta, buf] = await Promise.all([store.getDoc(id), store.loadFile(id)]);
     known = meta;
     if (!meta || (!buf && !pages)) throw new Error('missing');
@@ -826,25 +989,54 @@ async function openStoredNow(id, handle = null, { replaced = false, pages = null
   } catch (e) {
     console.error(e);
     app.ui.alert('That file would not open', known ? 'There was no room to store its pages on this device. Open the PDF it came from: your markups are kept and go back onto it.' : 'It is no longer stored on this device.');
-    app.ui.showHome(true);
-  } finally { app.ui.busy(null); }
+    if (!stay || !app.doc) app.ui.showHome(true);
+  } finally { app.viewer.uncover(); app.ui.busy(null); $('busy').classList.remove('soon'); }
 }
 /** Open a drawing kept on this device. `replaced`: what is stored is newer than what is on screen (a backup was brought in). */
 app.openStored = (id, how) => inTurn(() => openStoredNow(id, null, how));
 
+/** With no drawing in view: the start page is what is left. */
+function putDown() {
+  clearTimeout(saveTimer);
+  app.viewer.setDocument(null);
+  closePdf(app.doc.pdf);
+  app.doc = null; app.markups = []; app.sel = null; app.undoStack = []; app.redoStack = []; undone = [];
+  app.prefs.lastDoc = null; store.savePrefs(app.prefs);
+  app.emit('close');
+  app.renderAll();
+  app.forms.reset();
+  app.ui.refresh();
+}
+/** Is a drawing that is open stored as it stands, with all that is half done on it? Tried now. False if there is no room for it. */
+app.keepDrawing = id => inTurn(async () => {
+  const mine = app.doc && app.doc.id === id;
+  if (mine) await finish();
+  const r = mine ? app : aside.get(id), ok = !r || (mine ? id === held || await write(app) : r.kept || await r.saved || await keepAside(r));
+  if (!ok) warnNotKept();
+  return ok;
+});
+/** What was put aside of a drawing is let go of, for good: its Undo goes with it. False if it is not stored as it stands: then it stays. */
+app.dropAside = id => inTurn(async () => {
+  const r = aside.get(id);
+  if (r && !(await r.saved) && !r.kept) return false;
+  forget(id);
+  return true;
+});
+/** Put the drawing in view away and show none. It stays on the device. False if it could not be stored: then it stays in view. */
+app.leaveDoc = () => inTurn(async () => {
+  if (!app.doc) return true;
+  await finish();
+  if (app.doc.id !== held && !(await write(app))) { warnNotKept(); return false; }
+  putDown();
+  return true;
+});
+
 app.removeStored = async id => {
+  if (app.doc && app.doc.id === id) clearTimeout(saveTimer);
+  forget(id);
   await store.removeDoc(id);
-  if (app.doc && app.doc.id === id) {
-    clearTimeout(saveTimer);
-    app.viewer.setDocument(null);
-    closePdf(app.doc.pdf);
-    app.doc = null; app.markups = []; app.sel = null; app.undoStack = []; app.redoStack = [];
-    app.prefs.lastDoc = null; store.savePrefs(app.prefs);
-    app.emit('close');
-    app.renderAll();
-    app.forms.reset();
-    app.ui.refresh();
-  }
+  app.tabs.gone(id);
+  if (app.doc && app.doc.id === id) putDown();
   assets.sweep();
 };
 
@@ -971,28 +1163,21 @@ async function start() {
   initSide(app);           // last: the panels have said by now what they are called
   app.ui.refresh();
 
-  $('file').addEventListener('change', async e => {
-    // One drawing is open at a time, so of several files the first is taken. File tabs will take them all.
-    const files = [...e.target.files], f = files[0];
+  $('file').addEventListener('change', e => {
+    const files = [...e.target.files];
     e.target.value = '';
-    if (!f) return;
-    await app.openBytes(f.name, new Uint8Array(await f.arrayBuffer()), { modified: f.lastModified });
-    if (files.length > 1) app.ui.toast(`Opened the first of ${files.length} files. Open the others one at a time.`);
+    app.files.openAll(files.map(f => ({ name: f.name, file: f })));
   });
   window.addEventListener('dragover', e => e.preventDefault());
   window.addEventListener('drop', async e => {
     e.preventDefault();
-    const files = [...(e.dataTransfer?.files || [])];
+    const files = [...(e.dataTransfer?.files || [])], items = [...(e.dataTransfer?.items || [])].filter(x => x.kind === 'file');
     const kit = files.find(x => /\.(redlinekit|json|btx|bpx)$/i.test(x.name));
-    if (kit) return app.kit.importFile(kit);
-    const i = files.findIndex(x => /pdf$/i.test(x.type) || /\.pdf$/i.test(x.name));
-    if (i < 0) return;
-    // On a PC the dropped file can be written back to: ask for it before the event is over.
-    const item = [...(e.dataTransfer.items || [])].filter(x => x.kind === 'file')[i];
-    const asked = item && item.getAsFileSystemHandle ? item.getAsFileSystemHandle().catch(() => null) : null;
-    const bytes = new Uint8Array(await files[i].arrayBuffer()), modified = files[i].lastModified, got = asked ? await asked : null, handle = got && got.kind === 'file' ? got : null;
-    await app.openBytes(files[i].name, bytes, { handle, modified });
-    app.sawFile(handle, bytes, modified);
+    // On a PC a dropped file can be written back to: all of them are asked for before the event is over.
+    const pdfs = files.map((file, i) => ({ name: file.name, file, item: items[i] })).filter(x => /pdf$/i.test(x.file.type) || /\.pdf$/i.test(x.name))
+      .map(({ item, ...x }) => ({ ...x, handle: item && item.getAsFileSystemHandle ? item.getAsFileSystemHandle().then(got => (got && got.kind === 'file' ? got : null), () => null) : null }));
+    if (kit) await app.kit.importFile(kit);
+    app.files.openAll(pdfs);
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
   window.addEventListener('pagehide', saveNow);

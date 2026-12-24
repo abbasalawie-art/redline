@@ -9,21 +9,46 @@ export function initFiles(app) {
   const canPick = typeof window.showOpenFilePicker === 'function' && typeof window.showSaveFilePicker === 'function';
   const picker = () => document.getElementById('file').click();
 
-  /** Open the file behind a handle, remembering the handle so Save can write to it. */
-  async function openHandle(handle) {
+  /** Open the file behind a handle, remembering the handle so Save can write to it. `how`: as openBytes has it. */
+  async function openHandle(handle, how) {
     const file = await handle.getFile(), bytes = new Uint8Array(await file.arrayBuffer());
-    const opened = await app.openBytes(file.name, bytes, { handle, modified: file.lastModified });
-    app.sawFile(handle, bytes, file.lastModified);
+    return openFile(file, bytes, { ...how, handle });
+  }
+  async function openFile(file, bytes, how) {
+    if (!how.behind) await app.whenFree();
+    const opened = await app.openBytes(file.name, bytes, { ...how, modified: file.lastModified });
+    if (!how.behind) app.sawFile(how.handle, bytes, file.lastModified);
     return opened;
+  }
+
+  /**
+   * Open files that were picked or dropped, a tab each. The first is in view, the others wait behind it. `list`: [{ name, handle, file }], with a
+   * handle, a file or both. What would not open is named at the end; the others open all the same.
+   */
+  async function openAll(list) {
+    const bad = [], many = list.length > 1;
+    let shown = 0;
+    for (const [i, x] of list.entries()) {
+      try {
+        const how = { behind: shown > 0, quiet: many, says: many ? `Opening ${i + 1} of ${list.length}…` : undefined }, handle = await x.handle;
+        const opened = x.file ? await openFile(x.file, new Uint8Array(await x.file.arrayBuffer()), { ...how, handle }) : await openHandle(handle, how);
+        if (opened === false) bad.push(x.name); else if (opened !== null) shown++;
+      } catch (e) {
+        console.error(e);
+        if (!many) return app.ui.alert('That file would not open', 'It may have been moved, or Redline was not allowed to read it.');
+        bad.push(x.name);
+      }
+    }
+    if (shown > 1) app.ui.toast(`The first of ${shown} is in view${app.look.phone ? ', the others are under Files' : ''}`);
+    if (many && bad.length) app.ui.alert(bad.length === 1 ? 'One file would not open' : `${bad.length} files would not open`, `${bad.join(', ')}. ${bad.length === 1 ? 'It' : 'They'} may be damaged, not a PDF, or locked with a password.`);
   }
 
   async function openPicker() {
     if (!canPick) return picker();
-    let handle;
-    try { [handle] = await window.showOpenFilePicker({ types: TYPES, multiple: false }); }
+    let handles;
+    try { handles = await window.showOpenFilePicker({ types: TYPES, multiple: true }); }
     catch (e) { if (e && e.name === 'AbortError') return; return picker(); }
-    try { await openHandle(handle); }
-    catch (e) { console.error(e); app.ui.alert('That file would not open', 'It may have been moved, or Redline was not allowed to read it.'); }
+    return openAll(handles.map(handle => ({ name: handle.name, handle })));
   }
 
   /** May we write to this file? The browser asks the first time, and again after a restart. */
@@ -103,14 +128,15 @@ export function initFiles(app) {
     } finally { saving = false; app.ui.busy(null); }
   }
 
-  // Installed on a PC, Redline can be chosen under "Open with" for a PDF: the file arrives here.
+  // Installed on a PC, Redline can be chosen under "Open with" for a PDF: the file arrives here, or several of them.
   if ('launchQueue' in window && window.launchQueue.setConsumer) {
-    window.launchQueue.setConsumer(params => {
-      const handle = params.files && params.files[0];
-      if (handle) openHandle(handle).catch(e => { console.error(e); app.ui.alert('That file would not open', 'It could not be read.'); });
+    window.launchQueue.setConsumer(async params => {
+      if (!params.files || !params.files.length) return;
+      await app.started;                    // the drawing of the last time comes first, or it would land on top of these
+      openAll(params.files.map(handle => ({ name: handle.name, handle })));
     });
   }
 
   // idle: when a Save that is running is over, however it ends. The Windows program does not close before that.
-  app.files = { canPick, openPicker, openHandle, save, answers, idle: () => writing.catch(() => {}) };
+  app.files = { canPick, openPicker, openHandle, openAll, save, answers, idle: () => writing.catch(() => {}) };
 }

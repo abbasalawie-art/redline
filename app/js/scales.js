@@ -777,9 +777,14 @@ export function initScales(app) {
   }
 
   // ---- wiring ---------------------------------------------------------------
+  const opened = new WeakSet();
+  let last = null;
   app.on('doc', doc => {
     // A drawing has been opened, or its pages were edited: nothing known about the old pages holds, nor what was asked about them.
-    for (const set of [asked, told]) for (const k of [...set]) if (k.startsWith(`${doc.id} `)) set.delete(k);
+    // One that only comes back to the front (tabs.js) has been asked about.
+    const back = doc !== last && opened.has(doc);
+    opened.add(last = doc);
+    if (!back) for (const set of [asked, told]) for (const k of [...set]) if (k.startsWith(`${doc.id} `)) set.delete(k);
     toPdf = new Map(); printed = new Map(); known = new Map();
     calibrating = null; turn++;
     learnMeasured();
