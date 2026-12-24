@@ -1,4 +1,5 @@
-/* The bar along the bottom (js/status.js): the sheet, the zoom, the prompt, the scale, the markups. */
+/* The bar along the bottom (js/status.js): the sheet, the zoom, the prompt, the snaps, the scale, the cursor, the paper, the
+   markups. */
 /* The line at the top is drawn inside, so that the buttons have the whole height. */
 #status { display: flex; align-items: stretch; box-shadow: inset 0 1px 0 var(--rule); background: var(--bar); white-space: nowrap; }
 /* Its parts, with a rule between them. A slot gives its place to what it holds, so the parts are boxes of their own. */
@@ -8,12 +9,17 @@
 #status button:active:not(:disabled) { background: var(--rule-2); }
 @media (hover: hover) { #status button:hover:not(:disabled) { background: var(--rule-2); } }
 #btn-pages .sheet { display: inline-flex; align-items: baseline; gap: 6px; }
-#page-label .q, .st-scale .q { color: var(--ink-2); }
+#page-label .q, .st .q, .st-pop .q { color: var(--ink-2); }
 #page-label .q { font-variant-numeric: tabular-nums; }
 .st-zoom { font-variant-numeric: tabular-nums; }
 #status .sheet { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
 #status .st-scale button { gap: 6px; }
-.st-say { flex: 1 1 0; min-width: 0; overflow: hidden; }
+.st-none { color: var(--danger); }
+.st-at { gap: 12px; }
+.st-at > span { display: flex; align-items: baseline; gap: 6px; }
+.st-at .num:empty::before { content: "–"; font: 400 var(--text) var(--ui); color: var(--ink-2); }      /* the cursor is not over the sheet */
+.st-paper { font-variant-numeric: tabular-nums; }
+.st-say { flex: 1 1 0; min-width: 130px; overflow: hidden; }
 .st-say b { flex: none; }
 #status #hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #status #btn-list[aria-pressed="true"] { background: var(--lit); color: var(--lit-ink); }
@@ -27,11 +33,30 @@
 [data-look="pc"] #status #btn-pages { padding: 0 4px; }
 [data-look="pc"] #page-label { display: inline-flex; align-items: baseline; gap: 6px; }
 [data-look="pc"] #page-label .num { font-size: 15px; }
-[data-look="pc"] .st-zoom { width: 40px; }
+[data-look="pc"] #status .st-zoom { width: 42px; }
 [data-look="pc"] .st-say { gap: 10px; padding-left: 14px; }
 [data-look="pc"] .st-list { padding: 0; }
+[data-look="pc"] #page-label .q { margin: 0 -4px; padding: 0 4px; border-radius: 3px; cursor: text; }
+[data-look="pc"] #page-label .q:hover { background: var(--paper); }
+/* The field for the number of a sheet lies over the name it takes the place of. */
+.st-go { position: absolute; top: 3px; bottom: 3px; height: auto; padding: 0 6px; border: 1px solid var(--hand); border-radius: var(--r); background: var(--paper); color: var(--ink); -webkit-user-select: text; user-select: text; }
+#status .st-go:focus { outline: none; }
+/* The snaps: a word, and one small button for each kind, tinted while it is on. */
+[data-look="pc"] #status .st-word { gap: 6px; margin: 0 -4px 0 -5px; padding: 0 5px; }
+.st-marks { display: flex; align-items: center; gap: 2px; margin-left: 8px; }
+[data-look="pc"] .is-on:not(.is-said) .st-said { font-weight: 600; }
+[data-look="pc"] .st-snap:not(.is-on) .st-said, [data-look="pc"] .is-said .st-said { color: var(--ink-2); }
+[data-look="pc"] .is-said .st-word .q { display: none; }
+[data-look="pc"] #status .st-mark { width: 26px; height: 24px; border-radius: var(--r); color: var(--ink-2); }
+[data-look="pc"] #status .st-mark[aria-pressed="true"] { background: var(--lit); color: var(--lit-ink); }
+[data-look="pc"] #status .st-mark:disabled { background: transparent; color: var(--off); }
+.st-mark .ic { stroke-width: 2; }
+.st-snap.is-none .st-marks, .st-snap.is-none .st-mark { display: none; }
+[data-look="pc"] .st-at .num { min-width: 50px; font-size: 14px; }
+[data-look="pc"] .st-y .num { min-width: 44px; }
 [data-look="pc"] #btn-list { padding: 0 14px; gap: 6px; }
 [data-look="pc"] #btn-list .ic { width: 17px; height: 17px; }
+.st-many, .st-up { display: none; }
 
 [data-look="pad"] #status { padding: 0 4px; }
 [data-look="pad"] .st + .st::before { top: 12px; bottom: 12px; }
@@ -44,13 +69,42 @@
 [data-look="pad"] .st-zoom { width: 58px; min-width: 44px; }
 [data-look="pad"] .st-in, [data-look="pad"] .st-out { display: none !important; }     /* two fingers do that */
 [data-look="pad"] .st-say { padding: 0 12px; color: var(--ink-2); }
+[data-look="pad"] .st-at, [data-look="pad"] .st-paper { display: none; }
 [data-look="pad"] .st-say b { display: none; }                      /* it stands at the top, and is lit in the tools */
 [data-look="pad"] .st-scale { gap: 8px; }
 [data-look="pad"] #status .st-scale button { padding: 0 12px; gap: 8px; }
 [data-look="pad"] #btn-list { padding: 0 12px; gap: 8px; }
 [data-look="pad"] #btn-list .ic { width: 21px; height: 21px; }
+[data-look="pad"] #status .st-word { gap: 7px; padding: 0 12px; color: var(--ink-2); }
+[data-look="pad"] .st-said { margin-right: 5px; }
+[data-look="pad"] #status .is-on:not(.is-said) .st-word { color: var(--lit-ink); font-weight: 600; }
+[data-look="pad"] #btn-list .st-many { display: block; font-variant-numeric: tabular-nums; }
+[data-look="pad"] #btn-list .st-up { display: block; }
+[data-look="pad"] #btn-list .st-up .ic { width: 15px; height: 15px; }
+[data-look="pad"] #btn-list[aria-pressed="true"] .st-up { transform: scaleY(-1); }
+[data-look="pad"][data-tall] #btn-list .st-up, [data-look="pad"][data-tall] #status .st-mark { display: none; }
 [data-look="pad"][data-tall] .sheet-name, [data-look="pad"][data-tall] #status .st-zoom { display: none; }
 /* What goes first when the window is narrow. */
 #status { container: status / inline-size; }
-@container status (max-width: 1100px) { .sheet-name { display: none; } }
+@container status (max-width: 1279px) { .st-paper { display: none; } }
+@container status (max-width: 1099px) { [data-look="pc"] #status .sheet-name { display: none; } }
+@container status (max-width: 999px) { .st-at { display: none; } }
+/* Then whatever does not fit, by measuring (status.js). */
+#status.no-marks :is(.st-marks, .st-mark), #status.no-name .sheet-name, #status.no-zoom .st-zoom { display: none; }
 @container status (max-width: 560px) { .st-scale { display: none; } }
+
+/* The lists that come up from the zoom and, on the iPad, from the snaps. They stand in #pop. */
+.st-pop { min-width: 190px; }
+.st-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 28px; padding: 0 10px; border: 0; border-radius: var(--r); background: transparent; text-align: left; font-variant-numeric: tabular-nums; }
+.st-row .q { margin-left: auto; }
+.st-row[aria-pressed="true"]:not(:has(.st-tick)) { background: var(--lit); color: var(--lit-ink); }
+.st-row:focus-visible { outline-offset: -2px; }
+.st-tick, .st-pic { flex: none; width: 20px; color: var(--lit-ink); }
+.st-row:disabled .st-tick { color: inherit; }
+.st-line { display: block; height: 1px; margin: 5px 8px; background: var(--rule); }
+.st-pop p { margin: 2px 10px 6px; max-width: 240px; }
+.st-field { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; padding-right: 10px; }
+.st-field input { flex: 1; min-width: 0; width: 100px; height: var(--least); padding: 0 9px; border: 1px solid var(--rule); border-radius: var(--r); background: var(--paper); color: var(--ink); font-size: var(--field); -webkit-user-select: text; user-select: text; }
+@media (hover: hover) { .st-row:hover:not(:disabled, [aria-pressed="true"]) { background: var(--rule-2); } }
+:root:not([data-look="pc"]) .st-row { min-height: 44px; }
+:root:not([data-look="pc"]) .st-row .q { display: none; }          /* there is no keyboard to press it on */
