@@ -14,7 +14,7 @@
 //   ok(cond, what) prints a pass or a FAIL line and remembers failures
 //   hand           a real hand on the keyboard, the mouse and the glass, through the browser itself. What T does are events a
 //                  script makes up: they move no focus, press no button that has it, and Tab goes nowhere.
-//                  hand.key('Tab'), hand.key('Alt+Shift+L'), hand.click(element) or (x, y), hand.drag(x1, y1, x2, y2), hand.tap(...)
+//                  hand.key('Tab'), hand.key('Alt+Shift+L'), hand.click(element) or (x, y), hand.move(x, y), hand.drag(x1, y1, x2, y2), hand.tap(...)
 // What it returns is printed as JSON. Exit code 1 if anything failed, threw, or an error reached the page's console.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -143,6 +143,7 @@ try {
         const way = Array.from({ length: n }, (_, i) => mouse('mouseMoved', x1 + ((x2 - x1) * (i + 1)) / n, y1 + ((y2 - y1) * (i + 1)) / n, 1));
         return answer({ send: [mouse('mouseMoved', x1, y1), mouse('mousePressed', x1, y1, 1), ...way, mouse('mouseReleased', x2, y2)] });
       },
+      move(x, y) { return answer({ send: [mouse('mouseMoved', x, y)] }); },
       tap(e, y) { return answer({ send: [glass('touchStart', spot(e, y)), glass('touchEnd')] }); },
     };
     const shot = name => new Promise(res => { const key = Math.random().toString(36).slice(2); window.__shots[key] = res; requestAnimationFrame(() => requestAnimationFrame(() => say({ shot: name, key }))); });

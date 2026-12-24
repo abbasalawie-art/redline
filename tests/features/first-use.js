@@ -169,6 +169,6 @@ ok(/46 markups that came with the PDF are not in this report\. Excel lists them\
 ok(!/not in this report/.test((await build('Excel')).says), 'Excel has them and says nothing');
 
 // ---- which version this is -------------------------------------------------------------------------
-app.ui.closeSheet(); app.ui.settingsSheet(); await T.wait(80);
+app.ui.closeSheet(); await app.ui.settingsSheet(); await T.wait(80);
 const v = (/Redline (\d+)\.(\d+)\.(\d+)/.exec(sheet()) || []).slice(1).map(Number);
 ok(v.join('.') === app.version && v[0] * 100 + v[1] >= 6, `Settings says which version this is, and it is not the last one's number: ${v.join('.')}`);
