@@ -46,13 +46,23 @@ for (const [name, { m, size }] of Object.entries(P.CASES)) {
 // Sheets that have nothing to do with each other. None may claim a fit, however they are laid.
 const N = Number(process.argv[2]) || 40, kinds = ['double', 'single', 'grid'], of = (seed, kind) => { const q = P.dice(seed), s = q() < 0.3 ? 0.5 : 1; return { ...P.plan(seed, { kind, w: (34 + q() * 20) / s, h: (22 + q() * 14) / s }), s, dx: q() * 160 - 80, dy: q() * 160 - 80 }; };
 const bare = o => { const a = P.segments(o, [o.s, 0, 0, o.s, o.dx, o.dy]); return { n: a.length / 4, a, w: P.A1[0], h: P.A1[1] }; };
-let claims = 0, laid = 0, high = 0;
+let claims = 0, laid = 0, high = 0, spared = 0;
 for (let i = 0; i < N; i++) {
   const A = bare(of(3000 + i * 2, kinds[i % 3])), B = bare(of(3001 + i * 2, kinds[(i / 3 | 0) % 3])), f = await seek(B, A, {}), q = P.dice(i);
   if (f && f.met) claims++;
-  for (let j = 0; j < 3; j++) { const s = [1, 1, 0.5, 2, 0.97][Math.floor(q() * 5)], g = await settle(B, A, [s, 0, 0, s, (q() - 0.5) * 600 + (1 - s) * 900, (q() - 0.5) * 400 + (1 - s) * 600], { at: { x: 500 + q() * 900, y: 300 + q() * 700 }, near: 22, grow: 0.035, spin: 0.035 }); if (g.met) laid++; high = Math.max(high, g.lead || 0); }
+  for (let j = 0; j < 3; j++) { const s = [1, 1, 0.5, 2, 0.97][Math.floor(q() * 5)], g = await settle(B, A, [s, 0, 0, s, (q() - 0.5) * 600 + (1 - s) * 900, (q() - 0.5) * 400 + (1 - s) * 600], { at: { x: 500 + q() * 900, y: 300 + q() * 700 }, near: 22, grow: 0.035, spin: 0.035 }); if (g.met) laid++; if (g.fits) spared++; high = Math.max(high, g.lead || 0); }
 }
-ok(!claims, `${N} pairs of strangers: ${claims} of them claim to fit`); ok(!laid, `and laid by hand ${3 * N} times: ${laid}`);
+ok(!claims, `${N} pairs of strangers: ${claims} of them claim to fit`); ok(!laid, `and laid by hand ${3 * N} times: ${laid}`); ok(spared <= N / 20, `and of so many ${spared} are not told that the lines do not meet`);
+{
+  // Rows of a schedule, a few rooms: laid exactly nobody can tell for certain that it is right, so it is not claimed. Nor is it said that the lines do not meet, for they do. Beside its place it is.
+  const COLS = [100, 180, 420, 520, 640, 900, 1000], table = n => [...Array.from({ length: n + 1 }, (_, i) => [100, 120 + i * 24, 1000, 120 + i * 24]), ...COLS.map(x => [x, 120, x, 120 + n * 24])], rooms = [[300, 250, 1000, 250], [300, 730, 1000, 730], [300, 250, 300, 730], [1000, 250, 1000, 730], [455, 250, 455, 520], [640, 250, 640, 610], [810, 250, 810, 470], [300, 400, 610, 400], [300, 560, 540, 560]];
+  const of = (list, m = [1, 0, 0, 1, 0, 0]) => ({ n: list.length, a: Float64Array.from(list.flatMap(([a, b, c, d]) => [...P.go(m, a, b), ...P.go(m, c, d)])), w: 1684, h: 1191 }), half = [0.5, 0, 0, 0.5, 60, 40], t = P.back(half), say = [];
+  for (const [name, a, b] of [['six rows', 6, 6], ['twelve and thirteen', 12, 13], ['thirty', 30, 30], ['rooms']]) for (const [off, want] of [[0, null], [4, false]]) {
+    const A = of(name === 'rooms' ? rooms : table(a)), B = of(name === 'rooms' ? rooms : table(b), half), g = await settle(B, A, [t[0], 0, 0, t[3], t[4] + off, t[5] - off], { at: { x: 550, y: 260 }, near: 12, grow: 0.012, spin: 0.012 });
+    if (off ? g.fits || g.met : g.met !== want || !g.fits) say.push(`${name}, ${off} beside: ${g.met} ${g.fits}`);
+  }
+  ok(!say.length, `a schedule and a few rooms, laid exactly: not certain, and nothing is said against it (${say.join('; ')})`);
+}
 {
   // Two jobs of one office: the frame and the title block are the same to the hair.
   let same = 0; for (let i = 0; i < 6; i++) { const A = await walls(await P.sheet(L, P.plan(200 + i))), B = await walls(await P.sheet(L, P.plan(300 + i), { as: 'arch' })), f = await seek(B, A, {}), g = await settle(B, A, [1, 0, 0, 1, 0, 0], { near: 6, grow: 0.004, spin: 0.004 }); if ((f && f.met) || g.met) same++; }

@@ -116,6 +116,17 @@ await part('much on both that the other has not', async () => {
   put([right[0], 0, 0, right[3], right[4] + 160, right[5] - 90]); await startPoints(); const wrong = [1, 0, 0, 1, 130, -75].map((v, i) => (i < 4 ? right[i] : right[i] + v)); await pairAt(wrong, C0); await pairAt(wrong, C1); ok(ov.hand.now.met === false && /do not meet/.test(prompt()), `130 points off: ${prompt()}`); T.snaps(true);
 });
 
+await part('a schedule, and a few rooms', async () => {
+  // Rows fit as well a row further on, and a few rooms prove nothing: it is not green. But where the corners lie on corners the lines do meet, and nobody is told that they do not.
+  const COLS = [100, 180, 420, 520, 640, 900, 1000], table = n => [...Array.from({ length: n + 1 }, (_, i) => [100, 120 + i * 40, 1000, 120 + i * 40]), ...COLS.map(x => [x, 120, x, 120 + n * 40])], rooms = [[300, 250, 1000, 250], [300, 730, 1000, 730], [300, 250, 300, 730], [1000, 250, 1000, 730], [455, 250, 455, 520], [640, 250, 640, 610], [810, 250, 810, 470], [300, 400, 610, 400], [300, 560, 540, 560]];
+  const made = async (list, m = [1, 0, 0, 1, 0, 0]) => { const d = await L.PDFDocument.create(), p = d.addPage([1684, 1191]), at = (x, y) => { const [a, b] = P.go(m, x, y); return { x: a, y: 1191 - b }; }; for (const [a, b, c, e] of list) p.drawLine({ start: at(a, b), end: at(c, e), thickness: 0.8 }); return d.save(); }, half = [0.5, 0, 0, 0.5, 60, 40], t = P.back(half);
+  for (const [name, a, b, q0, q1] of [['a schedule with a row more', table(12), table(13), [100, 120], [1000, 160]], ['a few rooms', rooms, rooms, [300, 250], [1000, 730]]]) {
+    await lay(await made(a), await made(b, half), [2, 0, 0, 2, t[4] + 45, t[5] + 38]); await startPoints(); await pairAt(t, q0); await pairAt(t, q1); const out = P.out(M(), t, [1684, 1191]), said = prompt(); ok(out < 0.1 && ov.hand.now.met !== false && !/do not meet/.test(said + more()), `${name}, corner on corner, ${out.toFixed(3)} mm out: ${said}`); if (name === 'a few rooms') await shot(`${tag}-rooms`);
+    await press(on('Done')); ok(['Placed by hand', 'Matched by hand'].includes(words()) && kind() !== 'warn', `after Done: ${words()} (${kind()})`);
+    if (b === rooms) continue;
+    await lay(await made(a), await made(b, half), [2, 0, 0, 2, t[4] + 45, t[5] + 38]); T.snaps(false); await startPoints(); const beside = [t[0], 0, 0, t[3], t[4] + 9, t[5] + 14]; await pairAt(beside, q0); await pairAt(beside, q1); await press(on('Done')); ok(kind() === 'warn' && /do not meet/.test(words()), `beside its place: ${words()}`); T.snaps(true);
+  }
+});
 await part('the magnifier', async () => {
   T.snaps(false);
   for (const name of ['askew', 'turned']) for (const zoom of [0, 1.6]) {

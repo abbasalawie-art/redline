@@ -304,11 +304,21 @@ const LEAD = 10;                          // and so many more than for the next 
  * Near `m`: where do the walls of the overlay lie on walls? `at`: the point that is known best, in points of the sheet, and `near` how far it may
  * be out; `grow` and `spin`: how much size and turn may be. `both`: the pairs of points tapped, for between equals the place they speak for.
  * Gives { m, moved, met, sure, … }: `met` true, that is it, to a point at the corners of the sheet; false, they do not meet, `m` as it was;
- * null, there are too few lines on one of the two to say.
+ * null, there are too few lines on one of the two to say. `fits`: that is not certain, but where it lies now its lines lie on lines, and nowhere do they
+ * clearly better: rows of a schedule, a schematic, a small plan. Then nobody can say that they do not meet (`met` is null).
  */
 export async function settle(over, main, m, how = {}) {
   const r = await weighed(over, main, m, how);
-  return r.met && !innerToo(over, main, r.m) ? { ...r, m, moved: 0, met: false } : r;
+  if (r.met) return innerToo(over, main, r.m) ? r : { ...r, m, moved: 0, met: false };
+  return liesHere(over, main, m, how, r.sure ?? 0) ? { ...r, met: null, fits: true } : r;
+}
+/** Do the lines lie on lines where it is now, with no other place clearly better (`than`: what speaks for the best one)? */
+function liesHere(over, main, m, { at = { x: main.w * 0.4, y: main.h * 0.45 } }, than) {
+  if (!(sizeOf(m) > 0)) return false;
+  const swap = over.n > 2 * main.n, t = swap ? back(m) : m, pair = swap ? pairUp(main, over, t, 0.002) : pairUp(over, main, t, 0.002), [w, h] = swap ? [over.w, over.h] : [main.w, main.h], p = go(pair.frame, ...(swap ? go(t, at.x, at.y) : [at.x, at.y])), c = { u: p[0], v: p[1] }, still = { u: 0, v: 0, g: 0, r: 0 };
+  weigh(pair.A, pair.B);
+  const f = refine(pair, c, still, 1), q = [[0, 0], [w, 0], [0, h], [w, h]].map(([x, y]) => go(pair.frame, x, y));
+  return !!f && f.sure > CHANCE && Math.min(...f.across) >= 3 && f.sure > than - Math.max(LEAD, 0.2 * than) && apart(f.mv, still, c, [Math.min(...q.map(v => v[0])), Math.min(...q.map(v => v[1])), Math.max(...q.map(v => v[0])), Math.max(...q.map(v => v[1]))]) < 0.7 * (swap ? sizeOf(t) : 1);
 }
 async function weighed(over, main, m, how) {
   if (over.n <= 2 * main.n) return look(over, main, m, how);

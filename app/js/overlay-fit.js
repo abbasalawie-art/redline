@@ -340,8 +340,12 @@ export async function placeNear(over, main, m, { at = null, near = 16, grow = 0.
     r = await settle(look.walls.over, look.walls.main, m, { at: at || undefined, near, grow, spin, rest });
   }
   // A sheet that is mostly a picture can still have a few lines, a frame, a stamp: they do not say much, so the pictures are asked as well.
-  if (!r || !r.met && (r.met === null || Math.min(look.walls.over.n, look.walls.main.n) < 60)) { const p = await picturesMeet(over, main, m, { ...how, look, near, rest }); if (!r || p.met || r.met === null) r = p; }
-  if (r.met === false && r.across && Math.min(...r.across) >= 10 && r.error < 0.08 && over.words && main.words) {
+  if (!r || !r.met && (r.met === null || Math.min(look.walls.over.n, look.walls.main.n) < 60)) {
+    const p = await picturesMeet(over, main, m, { ...how, look, near, rest });
+    if (r && r.fits && p.met && farthest(times(p.m, invert(m)), main.w, main.h) < 1.5) p.m = m;          // the lines lie on lines already, closer than a picture can tell
+    if (!r || p.met || (r.met === null && !r.fits)) r = p;
+  }
+  if ((r.met === false || r.fits) && r.across && Math.min(...r.across) >= 10 && r.error < 0.08 && over.words && main.words) {
     const f = look.self || (look.self = await lineUpPages(over, main, { ...how, stop, ladder: false }));
     if (!f) throw STOPPED;
     const p = f.sure === 2 && matrixOf(f, over.w, over.h);
