@@ -15,7 +15,7 @@ const invert = ([a, b, c, d, e, f]) => {
 };
 
 // ---- what changed ----------------------------------------------------------------
-const PALE = 20, STRIP = 256, REACH = 2, TILE = 64;          // from how dark on a point counts as ink (0 to 255); rows at a time; how far round a dot its surroundings go
+const PALE = 20, STRIP = 256, REACH = 2, TILE = 64, WALL = 6;          // from how dark on a point counts as ink (0 to 255); rows at a time; how far round a dot its surroundings go; the thickest line, a wall, in points of the sheet
 const taken = hex => [1, 3, 5].map(i => 1 - parseInt(hex.slice(i, i + 2), 16) / 255);          // what the colour takes from the white of the paper
 /** How dark each point of a picture is, 0 to 255. In strips: a second copy of a large picture is more than an iPad may have to spare. */
 export function inkOf(ctx, w, h) {
@@ -35,14 +35,23 @@ export function inkOf(ctx, w, h) {
  * the other pushed by a dot, the way its surroundings fit best (`gone`, on softened pictures, where half a dot is a quarter of a line). That is blind to a
  * 10 A that became 16 A: a stroke of a small figure is no more than a dot. Where the lines of both sheets do lie on each other to a hair and are as dark
  * (`slack`, most issues of one drawing do and are), the plain difference counts as well.
+ *
+ * `s`: dots a point of the sheet. A wall that is black on one sheet and grey on the other is the same at every size it is looked at, a grey floor is none.
  */
-export function changesOf(mine, other, w, h, put) { for (const step of changesIn(mine, other, w, h, put)) void step; }
+export function changesOf(mine, other, w, h, put, s = 1) { for (const step of changesIn(mine, other, w, h, put, s)) void step; }
 /** The same in steps, one for each strip, so that the browser can get on with other things between them. */
-function* changesIn(mine, other, w, h, put) {
+function* changesIn(mine, other, w, h, put, s) {
   const H = taken(CHANGED.here), T = taken(CHANGED.there), slack = slackOf(mine, other, w, h), pad = REACH + 2, wide = w + 2 * pad, strong = Uint8Array.from({ length: 256 }, (_, v) => Math.round(255 * (v / 255) ** 0.65));          // a pale line that is new is to be seen as well
   yield;
   // The softened pictures of a strip have a margin of white all round, so that nobody has to ask where the picture ends.
   const room = wide * (Math.min(STRIP, h) + 2 * pad), row = new Uint16Array(w), M = new Uint8Array(room), O = new Uint8Array(room), side = 2 * REACH + 1, dots = side * side, ways = [-1, 0, 1].flatMap(y => [-1, 0, 1].map(x => y * wide + x));
+  const wall = Math.max(2 * REACH, Math.round(WALL * s));
+  /** Is what lies on a dot no wider than a wall: across, up and down or aslant? `least`: from how light on it has ended. The edge of the picture is no end. */
+  const line = (ink, x, y, least) => {
+    const end = (u, v, most) => { for (let k = 1, a = x + u, b = y + v; k <= most && a >= 0 && b >= 0 && a < w && b < h; k++, a += u, b += v) if (ink[b * w + a] <= least) return k; return 0; };
+    for (const [u, v] of [[1, 0], [0, 1], [1, 1], [1, -1]]) { const k = end(u, v, wall); if (k && end(-u, -v, wall + 1 - k)) return true; }
+    return false;
+  };
   let last = 0;                           // how far `other` had to be pushed where it last fitted, as steps in the row of dots: it is much the same all over the sheet
   for (let y0 = 0; y0 < h; y0 += STRIP) {
     const rows = Math.min(STRIP, h - y0), d = new Uint8ClampedArray(w * rows * 4).fill(255), from = y0 - pad, to = y0 + rows + pad;
@@ -50,7 +59,7 @@ function* changesIn(mine, other, w, h, put) {
     /** Is what A has here gone from B, however B is pushed? `way`: 1 if A is this drawing, -1 if it is the other one. */
     const gone = (A, B, x, y, way) => {
       if (!soft) { soften(mine, w, h, from, to, row, M, pad); soften(other, w, h, from, to, row, O, pad); soft = true; }
-      const j = y * wide + x + pad, first = j - REACH * wide - REACH;
+      const j = (y + pad) * wide + x + pad, first = j - REACH * wide - REACH;
       let top = 0, low = 255, best = 0, by = last * way;
       for (let v = 0, k = first; v < side; v++, k += wide - side) for (let u = 0; u < side; u++, k++) { const a = A[k], b = B[k], e = a - B[k + by]; if (a < low) low = a; if (b < low) low = b; best += e < 0 ? -e : e; }
       for (let v = j - wide; v <= j + wide; v += wide) for (let u = v - 1; u <= v + 1; u++) if (A[u] > top) top = A[u];
@@ -66,14 +75,15 @@ function* changesIn(mine, other, w, h, put) {
       let peak = 0, floor = 255;
       for (let v = j + by - wide; v <= j + by + wide; v += wide) for (let u = v - 1; u <= v + 1; u++) if (B[u] > peak) peak = B[u];
       for (let v = 0, k = first + by; v < side; v++, k += wide - side) for (let u = 0; u < side; u++, k++) if (B[k] < floor) floor = B[k];
-      return peak - floor < Math.max(16, (top - low) * 0.15) || B[j + by] - floor < (peak - floor) * 0.6;
+      const least = Math.min(peak - Math.max(16, (top - low) * 0.15), (B[j + by] - peak * 0.6) / 0.4);          // as light it has to be beside it for that
+      return least < 0 || (floor > least && !line(way > 0 ? other : mine, x, y + y0, least));
     };
     for (let y = y0, j = y0 * w, i = 0; y < y0 + rows; y++) for (let x = 0; x < w; x++, j++, i += 4) {
       const p = mine[j], q = other[j];
       if (p < PALE && q < PALE) continue;
       const by = p > q ? p - q : q - p, most = p > q ? p : q;
       let part = 0;                       // how much of it is new
-      if (by > PALE) { if (by > slack(x, y)) part = Math.min(1, (2.5 * by) / most); if (part < 1 && (p > q ? gone(M, O, x, y - from, 1) : gone(O, M, x, y - from, -1))) part = 1; }
+      if (by > PALE) { if (by > slack(x, y)) part = Math.min(1, (2.5 * by) / most); if (part < 1 && (p > q ? gone(M, O, x, y - y0, 1) : gone(O, M, x, y - y0, -1))) part = 1; }
       const grey = most * 0.5 * (1 - part), hue = strong[most] * part, C = p > q ? H : T;
       d[i] = 255 - grey - hue * C[0]; d[i + 1] = 255 - grey - hue * C[1]; d[i + 2] = 255 - grey - hue * C[2];
     }
@@ -448,7 +458,7 @@ export function createViewer(els, onView, hooks = {}) {
       return to.failed(e);                 // this drawing can be seen all the same
     } finally { drop(off); }
     let since = performance.now();
-    for (const step of changesIn(inkOf(ctx, w, h), there, w, h, (d, y, rows) => ctx.putImageData(new ImageData(d, w, rows), 0, y))) {
+    for (const step of changesIn(inkOf(ctx, w, h), there, w, h, (d, y, rows) => ctx.putImageData(new ImageData(d, w, rows), 0, y), at.scale)) {
       if (performance.now() - since < 40) continue;
       await new Promise(go => setTimeout(go));
       if (other !== cmp || my !== gen) return;

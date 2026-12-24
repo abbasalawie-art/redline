@@ -66,6 +66,17 @@ await test('what changed: new on a grey floor too, and a wall drawn thinner or h
   assert.deepEqual(colours(sheet({ thick: 5 }), sheet({ thick: 2, wall: 120 })).map(n => n <= 4 * h), [true, true], 'black and thick here, thin and grey there: at most one edge of it');
   const [n, back] = colours(sheet({ more: true, out: 0.5 }), sheet()); assert.ok(n > 150 && !back, `the box is seen as well when the sheets are half a dot out (${n}, ${back})`);
 });
+await test('what changed, zoomed in: a wall that is grey on one sheet is no floor, however many dots it is wide', () => {
+  const w = 160, h = 120, s = 5, blank = () => new Uint8Array(w * h), box = (o, x0, y0, x1, y1, v) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) o[y * w + x] = v; return o; };
+  const at = (a, b, x, y) => { let c; changesOf(a, b, w, h, (d, from, rows) => { if (y >= from && y < from + rows) c = [...d.slice(((y - from) * w + x) * 4, ((y - from) * w + x) * 4 + 3)]; }, s); return c; };
+  // Upright, level, and as wide as a wall of 200 mm at 1:100.
+  for (const wide of [5, 11, 28]) for (const up of [true, false]) {
+    const put = (more, v) => { const a = 60 - (wide >> 1) - more, b = 60 - (wide >> 1) + wide + more; return up ? box(blank(), a, 0, b, h, v) : box(blank(), 0, a, w, b, v); }, thin = put(0, 115), thick = put(4, 255), dots = Array.from({ length: wide }, (_, i) => 60 - (wide >> 1) + i);
+    for (const i of dots) for (const [a, b] of [[thin, thick], [thick, thin]]) { const [r, , c] = at(a, b, up ? i : 40, up ? 50 : i); assert.equal(r, c, `${wide} dots wide, ${up ? 'upright' : 'level'}: ${i} is grey`); }
+  }
+  // A new line across a grey room is new from one side of it to the other.
+  const room = () => box(blank(), 20, 10, 140, 110, 115), line = box(room(), 78, 0, 83, h, 255); for (let y = 0; y < h; y += 7) assert.deepEqual(at(line, room(), 80, y), [0, 96, 190], `at ${y}`);
+});
 await test('only the colours of a content stream change', () => {
   const src = Buffer.from('q 1 0 0 RG 0.5 g (a \\) 1 1 0 rg) 0 0 1 rg <4142> Tj /P1 gs % 1 0 0 rg\nBI /W 2 ID xx1 0 0 rgxx EI 0 0 0 1 k f Q'), seen = [];
   const put = rewrite(new Uint8Array(src), (op, a) => { seen.push(op); return op === 'RG' ? '9 9 9 RG' : null; });
