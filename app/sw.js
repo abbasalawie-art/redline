@@ -122,10 +122,14 @@ self.addEventListener('activate', event => {
   );
 });
 
+// What stands under try/ is a page of its own, there for an hour and not part of Redline: neither answered from here nor kept.
+const TRY = new URL('try', self.location).pathname;
+const isTry = path => path === TRY || path.startsWith(TRY + '/');
+
 // Serve app files from the cache; anything not cached goes to the network.
 self.addEventListener('fetch', event => {
-  const req = event.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  const req = event.request, url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== self.location.origin || isTry(url.pathname)) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const hit = (await cache.match(req, { ignoreSearch: true })) || (req.mode === 'navigate' ? await cache.match('./index.html') : null);
