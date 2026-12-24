@@ -281,8 +281,7 @@ export function stampItems(m, a, font) {
  * A part becomes one PDF markup: { kind, items, bbox, ...geometry the exporter needs }.
  * Items may carry `role` ('box' = the text box) so the screen knows what was grabbed.
  * `assets.get(id)` gives the picture or drawing behind a symbol.
- * `bare` asks for a measurement without its figure, for while it is being drawn and the figure stands beside it in a plate.
- * It comes through from renderDraft and renderOne; nothing here looks at it yet.
+ * `bare` asks for a measurement without its figure, for while it is being drawn and the figure stands beside it in a plate (snap.js).
  */
 export function buildShapes(m, font, assets, { bare = false } = {}) {
   const parts = [];
@@ -475,7 +474,7 @@ export function buildShapes(m, font, assets, { bare = false } = {}) {
       if (m.fill) items.push(path(d, { fill: m.fill, opacity: fillAlpha(m) }));
       items.push(...outline(m, d, { join: 'miter', ...dashed(m) }));
       const boxes = [];
-      if (m.tag !== false) {
+      if (m.tag !== false && !bare) {
         const w = font.width(text, m.fontSize), box = G.ptsBounds(cs.map(p => [p.x, p.y]));
         const inside = rot % 90 === 0 && box.w > w * 1.15 && box.h > m.fontSize * 2;
         const lab = labelItems(m, font, text, c.x, inside ? c.y : box.y + box.h + m.fontSize * 0.85);
@@ -512,9 +511,9 @@ export function buildShapes(m, font, assets, { bare = false } = {}) {
       if (off) d.push(['M', p1.x, p1.y], ['L', a.x, a.y], ['M', p2.x, p2.y], ['L', b.x, b.y]);
       const text = saying(m);
       const at = besideSegment(a, b, font.width(text, m.fontSize), m.fontSize);
-      const lab = labelItems(m, font, text, at.x, at.y);
-      const items = [path(d, { stroke: m.color, w: m.width, opacity: m.opacity, cap: 'butt' }), ...lab.items];
-      parts.push({ kind: 'line', items, bbox: bounds(items, [lab.box]), p1, p2, head: 'none', measure: text });
+      const lab = bare ? null : labelItems(m, font, text, at.x, at.y);
+      const items = [path(d, { stroke: m.color, w: m.width, opacity: m.opacity, cap: 'butt' }), ...(lab ? lab.items : [])];
+      parts.push({ kind: 'line', items, bbox: bounds(items, lab ? [lab.box] : []), p1, p2, head: 'none', measure: text });
       handles.push({ id: 'p1', x: p1.x, y: p1.y }, { id: 'p2', x: p2.x, y: p2.y });
       break;
     }
@@ -528,9 +527,9 @@ export function buildShapes(m, font, assets, { bare = false } = {}) {
       let at;
       if (closed) at = G.polyCentre(m.pts);
       else { const [a, b] = longestSegment(m.pts); at = besideSegment(a, b, font.width(text, m.fontSize), m.fontSize); }
-      const lab = labelItems(m, font, text, at.x, at.y);
-      items.push(...lab.items);
-      parts.push({ kind: closed ? 'polygon' : 'polyline', items, bbox: bounds(items, [lab.box]), pts: m.pts, measure: text });
+      const lab = bare ? null : labelItems(m, font, text, at.x, at.y);
+      if (lab) items.push(...lab.items);
+      parts.push({ kind: closed ? 'polygon' : 'polyline', items, bbox: bounds(items, lab ? [lab.box] : []), pts: m.pts, measure: text });
       vertexHandles(m.pts);
       break;
     }
@@ -554,8 +553,8 @@ export function translate(m, dx, dy, what) {
   for (const list of [m.pts, m.lead, ...(m.more || [])]) if (list) for (const p of list) { p[0] += dx; p[1] += dy; }
 }
 
-/** Drag one handle to a new position. */
-export function dragHandle(m, id, p, tb) {
+/** Drag one handle to a new position. `fine`: it stands on a snap, so a true size is taken as it is there, to the millimetre. */
+export function dragHandle(m, id, p, tb, { fine = false } = {}) {
   if (m.lead) delete m.lead;                                  // the line from the box finds its own way again
   if (id === 'tip') { m.tip = { x: p.x, y: p.y }; return; }
   if (id === 'p1' || id === 'p2') { m[id] = { x: p.x, y: p.y }; return; }
@@ -573,7 +572,7 @@ export function dragHandle(m, id, p, tb) {
     // A corner of a sketch to scale: the opposite corner stays put, turned or not, and the true size follows.
     const r = m.rect, rot = m.rot || 0, c = { x: r.x + r.w / 2, y: r.y + r.h / 2 }, q = G.rotate(p, c, -rot);
     const west = id.includes('w'), north = id.includes('n'), fx = west ? r.x + r.w : r.x, fy = north ? r.y + r.h : r.y;
-    const size = v => roundMm(Math.max(0, v) * m.mpp * 1000);
+    const size = v => (fine ? Math.max(1, Math.round(Math.max(0, v) * m.mpp * 1000)) : roundMm(Math.max(0, v) * m.mpp * 1000));
     m.mm = { w: size(west ? fx - q.x : q.x - fx), h: size(north ? fy - q.y : q.y - fy) };
     const w = m.mm.w / 1000 / m.mpp, h = m.mm.h / 1000 / m.mpp;
     const mid = G.rotate({ x: fx + (west ? -w : w) / 2, y: fy + (north ? -h : h) / 2 }, c, rot);

@@ -253,7 +253,7 @@ function timeTravel(from, to) {
   if (many && !(sc.def && !Object.keys(sc.pages).length)) app.ui.toast('The scale of every page is as it was before');
   else if (scaled) app.ui.toast(`Scale ${app.scales.label(on)} on ${many ? 'every page' : on === app.doc.pageIndex ? 'this page' : app.sheets.nameOf(on)}`);
 }
-app.undo = () => timeTravel(app.undoStack, app.redoStack);
+app.undo = () => { if (!app.tools.takeBack()) timeTravel(app.undoStack, app.redoStack); };         // half-way through a shape: its last point
 app.redo = () => timeTravel(app.redoStack, app.undoStack);
 
 /** A markup and everything grouped with it. */
