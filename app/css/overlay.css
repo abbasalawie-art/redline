@@ -4,7 +4,8 @@
 .over-veil { position: absolute; inset: 0; background: #fff; }
 .lay { position: absolute; inset: 0; }
 .lay canvas { position: absolute; }
-.lay .det { display: none; }
+.lay :is(.fine, .det) { display: none; }
+.lay .fine { left: 0; top: 0; width: 100%; height: 100%; transform-origin: 0 0; }
 /* Under the lines of this drawing: ink on ink, so black stays black. */
 .lay.under { mix-blend-mode: multiply; }
 .lay.glide canvas { transition: transform .4s cubic-bezier(.2, .7, .2, 1); }
