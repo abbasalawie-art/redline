@@ -362,6 +362,15 @@ export function initKit(app) {
 
   // ---- saved tools --------------------------------------------------------
   /** A tool with its colours and sizes, under a name of its own. `like`: those of a markup, where they are other than the tool's now. */
+  /** The settings of a tool as this markup, which is picked, has them: for one of the person's own that makes more like it. */
+  function styleOf(m) {
+    const none = { fill: null, border: false, opacity: 1, tag: true, dash: 'solid', bold: false, talign: 'left' }, kind = m.type === 'arrow' && m.head === 'none' ? 'line' : m.type, out = {};
+    for (const k of new Set([...Object.keys(app.prefs.tools[kind] || {}), ...Object.keys(none).filter(x => m[x] != null)])) {
+      const v = k === 'shape' && kind === 'cloud' ? (m.pts ? 'poly' : 'box') : app.propValue(k) ?? none[k];
+      if (v !== undefined) out[k] = v;
+    }
+    return out;
+  }
   function addFavourite(tool, like = {}) {
     const style = { ...app.prefs.tools[tool], ...like };
     const colour = (COLORS.find(c => c[0] === (style.color || style.textColor)) || [0, ''])[1];
@@ -571,5 +580,5 @@ export function initKit(app) {
     if (body.isConnected) redraw();
   }
   app.ui.registerPanel('symbols', { title: 'Symbols', icon: 'kit', open });
-  app.kit = { reload, favourite, picture, open, newStamp, newSignature, signaturePad, snip, currentButton, canTint, currentCanTint, currentTint, markupTint, rememberColour, modeSwitch, addFavourite, importFile, putSet, entries: () => lib, ready };
+  app.kit = { reload, favourite, picture, open, newStamp, newSignature, signaturePad, snip, currentButton, canTint, currentCanTint, currentTint, markupTint, rememberColour, modeSwitch, addFavourite, styleOf, importFile, putSet, entries: () => lib, ready };
 }
