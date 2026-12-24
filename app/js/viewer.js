@@ -1,7 +1,7 @@
 // Shows one page: a whole-page picture underneath, plus a sharp re-render of just the
 // visible area once zooming or panning stops. Markups live in an SVG on top.
 import { clamp, sheetFactor } from './geometry.js';
-import { GROUND, CHANGED, darken, photosOn } from './dark.js';
+import { GROUND, CHANGED, darken, photosOn, placed } from './dark.js';
 export { CHANGED };
 
 const BASE_MAX_PX = 5e6;      // whole-page picture budget (pixels)
@@ -304,7 +304,7 @@ export function createViewer(els, onView, hooks = {}) {
   }
   function findPhotos(p, canvas) { if (!photos.has(p) && p.imageCoordinates) photos.set(p, photosOn(p, canvas)); }
   /** Its photos as places in a picture of the page. What changed is no longer a photo. */
-  const photosIn = (p, at) => (other ? [] : (photos.get(p) || []).map(r => ({ x: r.x * at.scale + (at.offsetX || 0), y: r.y * at.scale + (at.offsetY || 0), w: r.w * at.scale, h: r.h * at.scale })));
+  const photosIn = (p, at) => (other ? [] : (photos.get(p) || []).map(r => placed(r, at.scale, at.offsetX, at.offsetY)));
 
   /**
    * The sheet dark, or white again. Settled when it is so on the stage. To dark the table is laid over the pictures that are there: nothing is
@@ -661,6 +661,8 @@ export function createViewer(els, onView, hooks = {}) {
     view, setView, fit, fitWidth, actualSize, zoomAt, setCompare, refresh, options, toPage, toStage, settle, showPage, setDocument, leave, dropLeft, shrink, coverWith, uncover, pageInfo, resized, renderRegion, letGo, spare, outdated, copySmall, room, weight: heavy, setDark,
     /** The sheet as it is on the stage now: the colour of its paper if it is dark, else null. */
     get ground() { return baseDark ? GROUND : null; },
+    /** Where the photos of a page are, if it has been looked at: see photosOn in dark.js. */
+    photosOf: p => photos.get(p),
     get comparing() { return !!other; },
     get size() { return { w: W, h: H }; },
     get shown() { return page ? pageIdx : -1; },          // while a turn is on its way still the sheet before

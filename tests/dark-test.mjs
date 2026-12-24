@@ -1,7 +1,8 @@
 // The dark drawing without the screen: the colours of the table, what can still be told apart, where photos are, and how a markup is
 // drawn on the dark sheet. Usage: node tests/dark-test.mjs
 import assert from 'node:assert/strict';
-import { GROUND, table, darken, onDark, turned, contrast, photosOn, dressed } from '../app/js/dark.js';
+import { GROUND, table, darken, onDark, turned, contrast, photosOn, placed, dressed } from '../app/js/dark.js';
+import { PICTURES, site } from './pictures.js';
 
 let n = 0;
 const test = async (name, fn) => { await fn(); n++; console.log('ok   ', name); };
@@ -120,6 +121,32 @@ await test('photos: bands that touch are one, a scan is none, a small one is non
   const got = photosOn(page, c); assert.equal(got.length, 1, JSON.stringify(got)); const { x, y, w, h } = got[0];
   assert.ok(Math.abs(x - 100) < 3 && Math.abs(y - 80) < 3 && Math.abs(w - 300) < 5 && Math.abs(h - 160) < 5, JSON.stringify(got));
   assert.deepEqual(photosOn({ getViewport: page.getViewport }, c), [], 'a page without pictures');
+});
+
+const sheetWith = (draw, coords) => { const c = canvasOf(500, 400, draw); return [{ imageCoordinates: Float32Array.from(coords), getViewport: () => ({ width: 1000, height: 800 }) }, c]; };
+
+await test('what is a photo is judged by what is in it', async () => {
+  const wrong = [];
+  for (const [name, [keep, at]] of Object.entries(PICTURES)) {
+    const [page, c] = sheetWith((x, y) => (x >= 100 && x < 360 && y >= 80 && y < 280 ? at((x - 100) / 260, (y - 80) / 200, x - 100, y - 80) : [255, 255, 255]), [0.2, 0.7, 0.2, 0.2, 0.72, 0.7]), got = photosOn(page, c);
+    if (!!got.length !== keep) { wrong.push(`${name}: ${got.length ? 'kept' : 'turned dark'}`); continue; }
+    if (!keep) continue;
+    const before = [230, 200], was = c.dot(...before); await darken(c, { keep: got.map(p => placed(p, 0.5)) }); if (String(c.dot(...before)) !== String(was)) wrong.push(`${name}: its middle is another colour`);
+    if (/frame|slanted/.test(name)) for (const [x, y] of [[103, 83], [356, 276]]) if (String(c.dot(x, y)) !== String(rgb(GROUND))) wrong.push(`${name}: white is left at ${x}, ${y}: ${c.dot(x, y)}`);
+  }
+  assert.deepEqual(wrong, []);
+});
+
+await test('a photo laid askew keeps its shape, and the lines beside it go dark', async () => {
+  // Turned by 20 degrees about its middle, 250 x 160 dots: the corners in turn, three of them noted.
+  const a = 20 * Math.PI / 180, cx = 250, cy = 200, put = (u, v) => [cx + u * Math.cos(a) - v * Math.sin(a), cy + u * Math.sin(a) + v * Math.cos(a)], [p, q, r] = [put(-125, 80), put(-125, -80), put(125, 80)];
+  const inside = (x, y) => { const u = (x - cx) * Math.cos(a) + (y - cy) * Math.sin(a), v = -(x - cx) * Math.sin(a) + (y - cy) * Math.cos(a); return Math.abs(u) < 125 && Math.abs(v) < 80 ? [(u + 125) / 250, (v + 80) / 160] : null; };
+  const [page, c] = sheetWith((x, y) => { const at = inside(x + 0.5, y + 0.5); return at ? site(...at, x, y) : x % 12 === 0 ? [0, 0, 0] : [255, 255, 255]; }, [p, q, r].flatMap(([x, y]) => [x / 500, y / 400])), got = photosOn(page, c);
+  assert.equal(got.length, 1); assert.ok(got[0].pts && got[0].pts.length === 4, 'with its corners');
+  const mid = c.dot(250, 200), edge = c.dot(...put(-110, 0).map(Math.round)); await darken(c, { keep: got.map(k => placed(k, 0.5)) });
+  assert.deepEqual(c.dot(250, 200), mid); assert.deepEqual(c.dot(...put(-110, 0).map(Math.round)), edge); let bright = 0;
+  for (let y = 0; y < 400; y++) for (let x = 0; x < 500; x++) if (!inside(x + 0.5, y + 0.5) && x % 12 && Math.min(...c.dot(x, y)) > 240) bright++;
+  assert.ok(bright < 60, `${bright} dots beside it are still white`); assert.deepEqual(c.dot(108, 90), [255, 255, 255], 'a line in the corner of its box is light now');
 });
 
 await test('a markup on the dark sheet', () => {

@@ -80,39 +80,57 @@ export function onDark(colour, ground = GROUND) {
 }
 
 const breath = () => new Promise(go => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); go(); }; c.port2.postMessage(0); });
-/** Lay the table over a picture, strip by strip with a pause between. `keep`: places that stay as they are, in pixels. False if it was given up because `late()` said so. */
+/** Between which columns a shape without dents lies in row `y`: `pts` are its corners in turn. */
+function rowOf(pts, y) {
+  let l = Infinity, r = -Infinity;
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i], q = pts[(i + 1) % pts.length];
+    if ((p.y <= y) === (q.y <= y)) continue;
+    const x = p.x + (y - p.y) / (q.y - p.y) * (q.x - p.x);
+    if (x < l) l = x; if (x > r) r = x;
+  }
+  return [l, r];
+}
+/** A photo from points of the page to dots of a picture of it. */
+export const placed = (r, k, dx = 0, dy = 0) => ({ x: r.x * k + dx, y: r.y * k + dy, w: r.w * k, h: r.h * k, ...(r.pts && { pts: r.pts.map(p => ({ x: p.x * k + dx, y: p.y * k + dy })) }) });
+/** Lay the table over a picture, strip by strip with a pause between. `keep`: places that stay as they are, in pixels: boxes, or in one the shape with the corners `pts`. False if it was given up because `late()` said so. */
 export async function darken(canvas, { ground = GROUND, keep = [], late } = {}) {
   const { width: w, height: h } = canvas, ctx = canvas.getContext('2d'), t = table(ground);
-  const stay = keep.map(k => { const x0 = Math.max(0, Math.round(k.x)), y0 = Math.max(0, Math.round(k.y)); return { x0, y0, x1: Math.min(w, Math.round(k.x + k.w)), y1: Math.min(h, Math.round(k.y + k.h)) }; }).filter(k => k.x1 > k.x0 && k.y1 > k.y0);
+  const stay = keep.map(k => { const x0 = Math.max(0, Math.round(k.x)), y0 = Math.max(0, Math.round(k.y)); return { pts: k.pts, x0, y0, x1: Math.min(w, Math.round(k.x + k.w)), y1: Math.min(h, Math.round(k.y + k.h)) }; }).filter(k => k.x1 > k.x0 && k.y1 > k.y0);
   for (let y = 0; y < h; y += 256) {
     if (y) await breath();
     if (late && late()) return false;
-    const rows = Math.min(256, h - y), img = ctx.getImageData(0, y, w, rows), px = new Uint32Array(img.data.buffer);
-    const saved = stay.filter(k => k.y0 < y + rows && k.y1 > y).map(k => { const top = Math.max(k.y0, y), n = Math.min(k.y1, y + rows) - top, cut = new Uint32Array((k.x1 - k.x0) * n); for (let r = 0; r < n; r++) cut.set(px.subarray((top - y + r) * w + k.x0, (top - y + r) * w + k.x1), r * (k.x1 - k.x0)); return { ...k, top, n, cut }; });
+    const rows = Math.min(256, h - y), img = ctx.getImageData(0, y, w, rows), px = new Uint32Array(img.data.buffer), saved = [];
+    for (const k of stay) for (let r = Math.max(k.y0, y); r < Math.min(k.y1, y + rows); r++) {
+      const [l, e] = k.pts ? rowOf(k.pts, r + 0.5) : [k.x0, k.x1], x0 = Math.max(k.x0, Math.round(l)), x1 = Math.min(k.x1, Math.round(e)), at = (r - y) * w;
+      if (x1 > x0) saved.push([at + x0, px.slice(at + x0, at + x1)]);
+    }
     let last = 0, to = 0;
     for (let i = 0; i < px.length; i++) {
       const p = px[i];
       if (p !== last) { last = p; to = t[((p >>> 6) & 0x3f000) | ((p >>> 4) & 0xfc0) | ((p >>> 2) & 63)]; }          // most of a sheet is long runs of paper
       px[i] = to;
     }
-    for (const { x0, x1, top, n, cut } of saved) for (let r = 0; r < n; r++) px.set(cut.subarray(r * (x1 - x0), (r + 1) * (x1 - x0)), (top - y + r) * w + x0);
+    for (const [i, cut] of saved) px.set(cut, i);
     ctx.putImageData(img, 0, y);
   }
   return true;
 }
 
 /**
- * Where the photos on a page are, in points of the page: pictures that touch count as one (drivers cut photos into bands), and one is a
- * photo if it covers 1.5 % of the sheet or more and hardly any of it is paper white. A scan or a plan put in as a picture is mostly white
- * and goes dark with the rest. `canvas`: the whole sheet as drawn, before any of this. pdf.js has noted where the pictures are.
+ * Where the photos on a page are, in points of the page: { x, y, w, h } and, if one does not fill its box, the corners `pts` of its shape.
+ * Pictures that touch count as one (drivers cut photos into bands); one of less than 0.4 % of the sheet is none. What is a photo is
+ * judged by what is in it (isPhoto): a scan or a plan put in as a picture goes dark with the rest. `canvas`: the whole sheet as drawn,
+ * before any of this. pdf.js has noted where the pictures are.
  */
 export function photosOn(page, canvas) {
   const list = page.imageCoordinates, { width: w, height: h } = canvas, { width: W, height: H } = page.getViewport({ scale: 1 });
   if (!list || !list.length) return [];
   const boxes = [], hair = 1 / 4096;          // they are noted that coarsely: rather a hair less than a rim of white round a photo
   for (let i = 0; i + 5 < list.length; i += 6) {
-    const [ax, ay, bx, by, cx, cy] = list.subarray(i, i + 6), dx = bx + cx - ax, dy = by + cy - ay, xs = [ax, bx, cx, dx], ys = [ay, by, cy, dy];
+    const [ax, ay, bx, by, cx, cy] = list.subarray(i, i + 6), pts = [{ x: ax, y: ay }, { x: bx, y: by }, { x: bx + cx - ax, y: by + cy - ay }, { x: cx, y: cy }], xs = pts.map(p => p.x), ys = pts.map(p => p.y);
     const b = { x0: Math.max(0, Math.min(...xs)), y0: Math.max(0, Math.min(...ys)), x1: Math.min(1, Math.max(...xs)), y1: Math.min(1, Math.max(...ys)) };
+    if (pts.some(p => Math.min(Math.abs(p.x - b.x0), Math.abs(p.x - b.x1)) > 0.004 || Math.min(Math.abs(p.y - b.y0), Math.abs(p.y - b.y1)) > 0.004)) b.pts = pts;          // it lies askew
     if (b.x1 > b.x0 && b.y1 > b.y0) boxes.push(b);
   }
   boxes.sort((a, b) => a.x0 - b.x0);
@@ -123,17 +141,94 @@ export function photosOn(page, canvas) {
   const out = [], area = b => (b.x1 - b.x0) * (b.y1 - b.y0);
   for (const g of groups.values()) {
     const all = { x0: Math.min(...g.map(b => b.x0)), y0: Math.min(...g.map(b => b.y0)), x1: Math.max(...g.map(b => b.x1)), y1: Math.max(...g.map(b => b.y1)) }, sum = g.reduce((s, b) => s + area(b), 0);
-    if (Math.min(sum, area(all)) < 0.015) continue;
-    const parts = sum > area(all) * 0.95 ? [all] : g;          // bands of one photo make one box; pictures that only touch at a corner do not
-    let seen = 0, white = 0;
-    for (const b of parts) {
-      const x = Math.floor(b.x0 * w), y = Math.floor(b.y0 * h), bw = Math.min(w - x, Math.max(1, Math.round((b.x1 - b.x0) * w))), bh = Math.min(h - y, Math.max(1, Math.round((b.y1 - b.y0) * h)));
-      const px = new Uint32Array(canvas.getContext('2d').getImageData(x, y, bw, bh).data.buffer), step = Math.max(1, Math.floor(px.length / 60000)) | 1;
-      for (let i = 0; i < px.length; i += step) { seen++; const p = px[i]; if ((p & 255) > 249 && ((p >> 8) & 255) > 249 && ((p >> 16) & 255) > 249) white++; }
-    }
-    if (white < seen * 0.15) for (const b of parts) out.push({ x: (b.x0 + hair) * W, y: (b.y0 + hair) * H, w: (b.x1 - b.x0 - 2 * hair) * W, h: (b.y1 - b.y0 - 2 * hair) * H });
+    if (Math.min(sum, area(all)) < 0.004) continue;
+    const solid = !g.some(b => b.pts) && sum > area(all) * 0.95, parts = solid ? [all] : g;          // bands of one photo make one box; pictures that only touch at a corner do not
+    const x = Math.floor(all.x0 * w), y = Math.floor(all.y0 * h), bw = Math.min(w - x, Math.max(1, Math.round((all.x1 - all.x0) * w))), bh = Math.min(h - y, Math.max(1, Math.round((all.y1 - all.y0) * h)));
+    if (bw * bh < 400) continue;          // on a small picture of the sheet there is nothing to judge by
+    const px = new Uint32Array(canvas.getContext('2d').getImageData(x, y, bw, bh).data.buffer), corners = b => (b.pts || [{ x: b.x0, y: b.y0 }, { x: b.x1, y: b.y0 }, { x: b.x1, y: b.y1 }, { x: b.x0, y: b.y1 }]).map(p => ({ x: p.x * w - x, y: p.y * h - y }));
+    let mask = null;          // which dots of the box belong to a picture
+    if (!solid) { mask = new Uint8Array(bw * bh); for (const b of parts) { const pts = corners(b); for (let r = 0; r < bh; r++) { const [l, e] = rowOf(pts, r + 0.5); if (e > l) mask.fill(1, r * bw + Math.max(0, Math.round(l)), r * bw + Math.min(bw, Math.round(e))); } } }
+    const seen = isPhoto(px, bw, bh, mask, area(all));
+    if (!seen) continue;
+    const inPoints = b => ({ x: (b.x0 + hair) * W, y: (b.y0 + hair) * H, w: (b.x1 - b.x0 - 2 * hair) * W, h: (b.y1 - b.y0 - 2 * hair) * H, ...(b.pts && { pts: b.pts.map(p => ({ x: p.x * W, y: p.y * H })) }) });
+    if (parts.length > 1 || parts[0].pts || !(seen.rim || seen.pts)) { out.push(...parts.map(inPoints)); continue; }
+    // White round it is not of the photo: a frame, or the corners of one that lies askew in its picture.
+    const b = seen.box, put = v => ({ x: (v.x + x) / w * W, y: (v.y + y) / h * H }), p = put({ x: b.x0, y: b.y0 }), q = put({ x: b.x1, y: b.y1 });
+    out.push({ x: p.x, y: p.y, w: q.x - p.x, h: q.y - p.y, ...(seen.pts && { pts: seen.pts.map(put) }) });
   }
   return out;
+}
+
+const paperish = p => (p & 255) > 243 && ((p >> 8) & 255) > 243 && ((p >> 16) & 255) > 243;
+/**
+ * Is a picture a photo, or a drawing on paper? `share`: how much of the sheet it takes. Null, or { box: where it is without the white round
+ * it, rim: is there any, pts: its corners if it lies askew in there }.
+ * Paper is the one light tone that much of the picture has: white, or the grey or yellow of a scan. A drawing is thin lines on it, so
+ * next to nearly every dot there is paper. In a photo there is not, over a third of it or more, and what is there has many tones; a
+ * logo or a coloured plan has flat fills of a few. A picture that is dark already stays as well: it would come out as a light patch.
+ */
+function isPhoto(px, w, h, mask, share) {
+  const rowWhite = (y, x0, x1) => { let other = 0; for (let x = x0, i = y * w + x0; x < x1; x++, i++) if ((!mask || mask[i]) && !paperish(px[i]) && ++other > (x1 - x0) * 0.004) return false; return true; };
+  const colWhite = (x, y0, y1) => { let other = 0; for (let y = y0, i = y0 * w + x; y < y1; y++, i += w) if ((!mask || mask[i]) && !paperish(px[i]) && ++other > (y1 - y0) * 0.004) return false; return true; };
+  const b = { x0: 0, y0: 0, x1: w, y1: h };
+  while (b.y0 < b.y1 && rowWhite(b.y0, 0, w)) b.y0++;
+  while (b.y1 > b.y0 && rowWhite(b.y1 - 1, 0, w)) b.y1--;
+  while (b.x0 < b.x1 && colWhite(b.x0, b.y0, b.y1)) b.x0++;
+  while (b.x1 > b.x0 && colWhite(b.x1 - 1, b.y0, b.y1)) b.x1--;
+  const rim = b.x0 > 1 || b.y0 > 1 || b.x1 < w - 1 || b.y1 < h - 1, bw = b.x1 - b.x0, bh = b.y1 - b.y0;
+  if (bw * bh < w * h * 0.1 || bw < 6 || bh < 6) return null;
+  // Where in its last dot the photo ends: by how much less that takes from the white than the next one inwards. Seen five times as close a whole dot is a stripe.
+  const dark = (x, y) => { const p = px[y * w + x]; return 765 - (p & 255) - ((p >> 8) & 255) - ((p >> 16) & 255); };
+  const edge = (at, len) => { let a = 0, c = 0; for (let i = Math.floor(len * 0.1); i < len * 0.9; i++) { a += at(0, i); c += at(2, i); } return Math.min(1, Math.max(0, 1 - a / Math.max(1, c))) + 0.15; }, box = { ...b };
+  if (b.x0) box.x0 += edge((d, i) => dark(b.x0 + d, b.y0 + i), bh); if (b.x1 < w) box.x1 -= edge((d, i) => dark(b.x1 - 1 - d, b.y0 + i), bh);
+  if (b.y0) box.y0 += edge((d, i) => dark(b.x0 + i, b.y0 + d), bw); if (b.y1 < h) box.y1 -= edge((d, i) => dark(b.x0 + i, b.y1 - 1 - d), bw);
+  // The tone of the paper.
+  const step = Math.max(1, Math.floor(Math.sqrt(bw * bh / 24000))), tones = new Float64Array(34), sums = [0, 1, 2].map(() => new Float64Array(34));
+  let n = 0;
+  for (let y = b.y0; y < b.y1; y += step) for (let x = b.x0; x < b.x1; x += step) {
+    const i = y * w + x; if (mask && !mask[i]) continue;
+    n++;
+    const p = px[i], r = p & 255, g = (p >> 8) & 255, l = (p >> 16) & 255, lo = Math.min(r, g, l), hi = Math.max(r, g, l);
+    if (lo < 165 || hi - lo > 60) continue;
+    const k = (r * 77 + g * 150 + l * 29) >> 11; tones[k]++; sums[0][k] += r; sums[1][k] += g; sums[2][k] += l;
+  }
+  if (!n) return null;
+  let best = 31, most = 0; for (let k = 1; k < 32; k++) { const v = tones[k - 1] + tones[k] + tones[k + 1]; if (v >= most) { most = v; best = k; } }
+  const mean = c => (sums[c][best - 1] + sums[c][best] + sums[c][best + 1]) / most, [pr, pg, pb] = most > n * 0.08 ? [0, 1, 2].map(c => mean(c) - 26) : [229, 229, 229];
+  const paper = p => (p & 255) >= pr && ((p >> 8) & 255) >= pg && ((p >> 16) & 255) >= pb;
+  // What has no paper within two dots, and what tones it has.
+  const bins = new Map(); let deep = 0, rough = 0, night = 0, light = 0;
+  for (let y = b.y0; y < b.y1; y += step) for (let x = b.x0; x < b.x1; x += step) {
+    const i = y * w + x; if (mask && !mask[i]) continue;
+    if (paper(px[i])) { light++; continue; }
+    if (((px[i] & 255) * 77 + ((px[i] >> 8) & 255) * 150 + ((px[i] >> 16) & 255) * 29) >> 8 < 60) night++;
+    let lo = 255, hi = 0, by = false;
+    for (let v = Math.max(b.y0, y - 2); v <= Math.min(b.y1 - 1, y + 2) && !by; v++) for (let u = Math.max(b.x0, x - 2); u <= Math.min(b.x1 - 1, x + 2); u++) { const j = v * w + u, p = px[j]; if (mask && !mask[j]) continue; if (paper(p)) { by = true; break; } const g = ((p & 255) * 77 + ((p >> 8) & 255) * 150 + ((p >> 16) & 255) * 29) >> 8; if (g < lo) lo = g; if (g > hi) hi = g; }
+    if (by) continue;
+    deep++; if (hi - lo > 4) rough++;
+    const p = px[i], key = ((p >> 3) & 31) | ((p >> 6) & 0x3e0) | ((p >> 9) & 0x7c00); bins.set(key, (bins.get(key) || 0) + 1);
+  }
+  let H = 0; for (const v of bins.values()) H -= v / deep * Math.log(v / deep);
+  const many = Math.exp(H), photo = deep > n * 0.33 && (many > 16 || (many > 6 && rough > deep * 0.4)) && !(share > 0.6 && light > n * 0.45);
+  if (!photo && night < n * 0.6) return null;
+  // Askew in a white box: the shape round all that is not white, if there is hardly any white in it.
+  const ends = [];
+  for (let y = b.y0; y < b.y1; y++) { let l = b.x0, r = b.x1 - 1; const at = y * w; while (l <= r && ((mask && !mask[at + l]) || paperish(px[at + l]))) l++; while (r > l && ((mask && !mask[at + r]) || paperish(px[at + r]))) r--; if (l <= r) ends.push({ x: l, y }, { x: r + 1, y }, { x: l, y: y + 1 }, { x: r + 1, y: y + 1 }); }
+  const pts = hull(ends); let size = 0; pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]; size += p.x * q.y - q.x * p.y; }); size = Math.abs(size) / 2;
+  if (size > bw * bh * 0.985) return { box, rim, pts: null };
+  let inside = 0, empty = 0; for (let y = b.y0; y < b.y1; y += step) { const [l, r] = rowOf(pts, y + 0.5); for (let x = Math.ceil(l + 1); x < r - 1; x += step) { inside++; if (paperish(px[y * w + x])) empty++; } }
+  return { box, rim, pts: empty < inside * 0.04 ? less(pts) : null };
+}
+/** The shape without dents round some points, its corners in turn. */
+function hull(pts) {
+  pts = pts.slice().sort((a, b) => a.x - b.x || a.y - b.y);
+  const half = list => { const o = []; for (const p of list) { while (o.length > 1 && (o[o.length - 1].x - o[o.length - 2].x) * (p.y - o[o.length - 2].y) - (o[o.length - 1].y - o[o.length - 2].y) * (p.x - o[o.length - 2].x) <= 0) o.pop(); o.push(p); } o.pop(); return o; };
+  return [...half(pts), ...half(pts.reverse())];
+}
+/** The same shape a dot smaller all round: its outermost dots are half white. */
+function less(pts) {
+  const cx = pts.reduce((s, p) => s + p.x, 0) / pts.length, cy = pts.reduce((s, p) => s + p.y, 0) / pts.length;
+  return pts.map(p => { const d = Math.hypot(p.x - cx, p.y - cy), k = d > 4 ? 1 - 1.5 / d : 1; return { x: cx + (p.x - cx) * k, y: cy + (p.y - cy) * k }; });
 }
 
 const white = c => isHex(c) && rgbOf(c).every(v => v >= 250);
@@ -218,7 +313,7 @@ export function initDark(app) {
   async function small(canvas, page) {
     if (!on) return;
     const { width: W } = page.getViewport({ scale: 1 }), k = canvas.width / W;
-    await darken(canvas, { keep: photosOn(page, canvas).map(p => ({ x: p.x * k, y: p.y * k, w: p.w * k, h: p.h * k })) });
+    await darken(canvas, { keep: (app.viewer.photosOf(page) || photosOn(page, canvas)).map(p => placed(p, k)) });
   }
   /** The list of the sheets is open: its small pictures once more. */
   async function smallAgain() {
