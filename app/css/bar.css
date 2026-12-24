@@ -42,6 +42,8 @@
 .prop-title::before { position: absolute; left: 0; top: 0; bottom: 0; }
 .prop-title .ic { width: var(--ic); height: var(--ic); }
 .prop-title .words { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.prop-title > .n { flex: none; margin-left: -8px; font-variant-numeric: tabular-nums; }          /* the gap taken back */
+.prop-title:has(> .n) .words { flex: 0 1 auto; }
 .prop-title .keep { flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r); background: transparent; color: var(--ink-2); }
 .prop-title .keep:hover { background: var(--rule-2); }
 .prop-title .keep[aria-pressed="true"] { background: var(--lit); color: var(--lit-ink); }
@@ -84,20 +86,26 @@
 .prop.act > .ic { width: 22px; height: 22px; }
 [data-look="pc"] .prop.act > .ic { width: 19px; height: 19px; }
 .prop.act > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-/* Some say more than a picture can: how many replies, which status, a count of points. */
-.prop.act.said { width: auto; padding: 0 10px; }
-.prop.act.said > span { position: static; width: auto; height: auto; clip-path: none; }
+/* Some say more than a picture can: how many replies, which status, a count of points. On the phone there is no room for it
+   beside the measured value and the name, which have to be read whole. */
+:root:not([data-look="phone"]) .prop.act.said { width: auto; padding: 0 10px; }
+:root:not([data-look="phone"]) .prop.act.said > span { position: static; width: auto; height: auto; clip-path: none; }
 
 /* ---- phone: the options of the tool, between the drawing and the tools ------- */
 [data-look="phone"] #props { height: var(--h-props); padding: 0 4px 0 5px; border-top: 1px solid var(--rule); }
 [data-look="phone"] #props.idle { display: none; }             /* Select in the hand and nothing picked */
 [data-look="phone"] .prop { height: 44px; padding: 0 9px; }
 [data-look="phone"] .prop.act { width: 44px; padding: 0; }
-[data-look="phone"] .prop.act.said { width: auto; padding: 0 9px; }
 [data-look="phone"] .prop-title { gap: 8px; height: 44px; padding: 0 2px 0 9px; }
 [data-look="phone"] .prop-title::before { display: none; }
 [data-look="phone"] .prop-title > .ic { display: none; }        /* it is lit in the row below */
 [data-look="phone"] .prop-title .words { max-width: 128px; }
+/* With a markup picked the buttons for it stand over the right-hand end of the row, up to five of them. What it measures is
+   read whole beside them: its kind can be seen on the drawing, and a long name is cut before its number. */
+[data-look="phone"] #props { container: props / inline-size; }
+[data-look="phone"] .prop-title:not(.theirs, :has(.keep)):has(+ .tip.strong) { padding: 0; }
+[data-look="phone"] .prop-title:not(.theirs, :has(.keep)):has(+ .tip.strong) .words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+[data-look="phone"] .prop-title:has(> .n) .words { max-width: clamp(40px, 100cqw - 290px, 128px); }
 [data-look="phone"] .prop-title .keep { width: 44px; height: 44px; }
 [data-look="phone"] .prop-title .keep .ic { width: 21px; height: 21px; }
 [data-look="phone"] .actions { right: -4px; margin-right: -4px; padding-right: 4px; }

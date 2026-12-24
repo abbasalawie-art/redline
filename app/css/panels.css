@@ -3,12 +3,13 @@
 .sheet-head { flex: none; display: flex; align-items: center; min-height: 52px; padding: 0 4px 0 16px; }
 .sheet-head h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--title); line-height: 24px; font-weight: 600; }
 .sheet-head .tb .ic { width: 21px; height: 21px; }
-.sheet-body { flex: 1 1 auto; min-height: 0; padding: 0 16px 18px; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.sheet-body { --body-x: 16px; flex: 1 1 auto; min-height: 0; padding: 0 var(--body-x) 18px; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 .sheet-body > p, .sheet-body > div > p { margin: 0 0 14px; }
 [data-look="pc"] .sheet-head { min-height: 42px; }
 [data-look="pc"] .sheet-head .tb .ic { width: 16px; height: 16px; }
 [data-look="phone"] .sheet-head { padding-left: 12px; }
-[data-look="phone"] .sheet-body { padding-inline: 12px; }
+[data-look="phone"] .sheet-body { --body-x: 12px; }
+#sheet[data-dock="box"] .sheet-body { margin-top: -3px; padding-top: 3px; }          /* room for the ring round what stands first in it */
 
 /* ---- beside the drawing ------------------------------------------------------ */
 :is(#sheet[data-dock="side"], #waiting) .sheet-card { position: relative; height: 100%; }
@@ -16,8 +17,8 @@
 [data-look="pc"] :is(#sheet[data-dock="side"], #waiting) .sheet-head { min-height: 34px; padding: 0 3px 0 12px; }
 [data-look="pc"] :is(#sheet[data-dock="side"], #waiting) .sheet-head .tb { width: 28px; height: 28px; min-width: 0; color: var(--ink-2); }
 [data-look="pad"] :is(#sheet[data-dock="side"], #waiting) .sheet-head { min-height: 48px; padding: 0 1px 0 14px; }
-:is(#sheet[data-dock="side"], #waiting) .sheet-body { padding: 10px 12px 14px; }
-[data-look="pc"] :is(#sheet[data-dock="side"], #waiting) .sheet-body { padding: 8px 8px 12px; }
+:is(#sheet[data-dock="side"], #waiting) .sheet-body { --body-x: 12px; padding: 10px var(--body-x) 14px; }
+[data-look="pc"] :is(#sheet[data-dock="side"], #waiting) .sheet-body { --body-x: 8px; padding: 8px var(--body-x) 12px; }
 
 /* Files: the drawings on this device. */
 .files-panel { display: flex; flex-direction: column; gap: 10px; }

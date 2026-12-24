@@ -66,6 +66,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; touch-action: manipulation; }
 button:disabled { color: var(--off); cursor: default; }
 :focus-visible { outline: 2px solid var(--hand); outline-offset: 1px; }
+/* These rows end at the edge of the window, or scroll: a ring round the outside would be cut off there. */
+:is(#status, #tabs, #side) :focus-visible { outline-offset: -2px; }
+/* A box or the start page that has just come up has the cursor (js/ui.js), so that Tab begins in it. There is nothing to press yet. */
+.sheet-card:focus, #home:focus { outline: none; }
 b { font-weight: 600; }
 [hidden] { display: none !important; }
 .ic { display: block; flex: none; }
@@ -108,10 +112,11 @@ b { font-weight: 600; }
 .row.tight { gap: 6px; margin-bottom: 12px; }
 .link { border: 0; background: transparent; color: var(--lit-ink); font-weight: 600; margin-left: 10px; font-size: var(--small); }
 .seg { flex: none; display: inline-flex; padding: 2px; border-radius: var(--r2); background: var(--bar-2); gap: 2px; }
-.seg button { height: calc(var(--least) - 4px); padding: 0 12px; border: 0; border-radius: var(--r); background: transparent; white-space: nowrap; }
+.seg button { height: var(--least); padding: 0 12px; border: 0; border-radius: var(--r); background: transparent; white-space: nowrap; }
 .seg button[aria-pressed="true"] { background: var(--lit); color: var(--lit-ink); box-shadow: 0 0 0 1px var(--lit-ink); }
 .seg.wide { display: flex; flex-wrap: wrap; width: 100%; margin-bottom: 10px; }
-.seg.wide button { flex: 1 1 auto; min-height: calc(var(--least) - 4px); }
+.seg.wide button { flex: 1 1 auto; min-height: var(--least); }
+[data-look="pc"] .seg button { height: calc(var(--least) - 4px); min-height: 0; }          /* as high as a field, with its edge */
 .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
 .field label { font-weight: 600; }
 .field small { color: var(--ink-2); font-size: var(--small); }
@@ -166,11 +171,17 @@ g.editing .mk-text { visibility: hidden; }
   white-space: pre-wrap; overflow-wrap: break-word; caret-color: #2563eb;
   -webkit-user-select: text; user-select: text; -webkit-appearance: none; appearance: none; touch-action: manipulation;
 }
+/* A message stands above whatever else is at the bottom of the drawing: the bar while a shape is tapped out, the note about
+   hidden layers where it would reach that far (js/layers.js sets --chip), the bars for comparing and checking further down. */
+#stage { --polybar: 16px; --message: 18px; }
+[data-look="phone"] #stage { --message: 66px; }            /* clear of the buttons in the corners */
+#stage:has(> #polybar:not([hidden])) { --over-polybar: calc(var(--polybar) + 68px); }
+#stage:has(> #layerchip:not([hidden])) { --over-chip: var(--chip, 0px); }
 #toast {
-  position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 5; pointer-events: none;
+  position: absolute; left: 50%; bottom: max(var(--message), var(--over-polybar, 0px), var(--over-chip, 0px)); transform: translateX(-50%); z-index: 5; pointer-events: none;
   width: max-content; max-width: calc(100% - 32px); padding: 8px 14px; border-radius: 6px; background: var(--ink); color: var(--paper); text-align: center;
 }
-[data-look="phone"] #toast { bottom: 66px; }            /* clear of the buttons in the corners */
+
 /* Over an open box, list of choices or the list of files, not behind it. */
 body:has(> :is(#sheet[data-dock="box"], #home, #pop):not([hidden])) #toast { position: fixed; bottom: calc(env(safe-area-inset-bottom) + 18px); z-index: 45; }
 
@@ -271,7 +282,7 @@ body:has(> :is(#sheet[data-dock="box"], #home, #pop):not([hidden])) #toast { pos
   position: absolute; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 8px;
   padding: 6px; border-radius: var(--r2); background: var(--panel); border: 1px solid var(--line);
 }
-#polybar { bottom: 16px; width: max-content; }
+#polybar { bottom: var(--polybar); width: max-content; }
 #polybar .btn { flex: none; }
 #findbar { top: 12px; right: 12px; left: auto; transform: none; gap: 2px; padding: 2px; }
 .findbar-label { border: 0; background: transparent; font-weight: 600; padding: 0 8px; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -491,12 +502,11 @@ button.sc-line:active { background: var(--soft); }
 .link-address { max-height: 34vh; overflow-y: auto; line-height: 1.4; }
 
 /* ---- the Pages sheet: filter and list ----------------------------------- */
-.pages-find { position: sticky; top: 0; z-index: 2; margin: 0 -16px 10px; padding: 8px 16px; background: var(--panel); }
-:is(#sheet[data-dock="side"], #waiting) .pages-find { margin-inline: -8px; padding-inline: 8px; }
+.pages-find { position: sticky; top: 0; z-index: 2; margin: 0 calc(-1 * var(--body-x)) 10px; padding: 8px var(--body-x); background: var(--panel); }          /* from edge to edge of the sheet */
 .pages-find .row.tight { flex-wrap: nowrap; align-items: center; margin-bottom: 0; }
 .pages-find .line-in { flex: 1 1 auto; min-width: 0; -webkit-appearance: none; appearance: none; }
 .pages-find .seg { padding: 2px; }
-.pages-find .seg button { width: var(--least); height: calc(var(--least) - 4px); padding: 0; display: grid; place-items: center; }
+.pages-find .seg button { width: var(--least); padding: 0; display: grid; place-items: center; }
 .pages-find .seg .ic { width: 18px; height: 18px; }
 .pages-find .pages-none { margin: 12px 2px 0; }
 .page-tile > span { overflow-wrap: anywhere; line-height: 1.25; }
@@ -553,8 +563,8 @@ button.sc-line:active { background: var(--soft); }
 #carrybar .carry-under[aria-pressed="true"] { background: var(--on-bg); color: var(--on-ink); }
 #carrybar .carry-del { color: var(--danger); background: var(--soft); }
 /* Messages and the buttons of a tapped-out shape move up out of its way. */
-#stage.checking #toast, #stage.checking #polybar { bottom: calc(var(--carrybar, 60px) + 24px); }
-#stage.comparing #toast, #stage.comparing #polybar { bottom: calc(var(--comparebar, 58px) + 24px); }
+#stage.checking { --polybar: calc(var(--carrybar, 60px) + 24px); --message: var(--polybar); }
+#stage.comparing { --polybar: calc(var(--comparebar, 58px) + 24px); --message: var(--polybar); }
 
 /* Where there is less room the two buttons go without their words. */
 :root:is([data-look="phone"], [data-look="pad"][data-tall]) #carrybar .carry-under span, :root:is([data-look="phone"], [data-look="pad"][data-tall]) #carrybar .carry-del span { display: none; }
