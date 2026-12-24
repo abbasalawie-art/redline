@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import * as PDFLib from '../app/vendor/pdf-lib/pdf-lib.esm.min.js';
 import { makeFont } from '../app/js/text.js';
 import { exportPdf, importPdf } from '../app/js/pdf-export.js';
-import { readScales, scalesFrom, snapRatio, unitMetres, viewAt, distinct, paperOf, ratiosIn, findPrinted, ratiosHere, asDrawn, agrees, shxItems } from '../app/js/scales.js';
+import { readScales, scalesFrom, snapRatio, unitMetres, viewAt, distinct, paperOf, ratiosIn, findPrinted, ratiosHere, asDrawn, agrees, shxItems, lengthIn } from '../app/js/scales.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const { PDFDocument, PDFName, PDFString, PDFHexString } = PDFLib;
@@ -184,6 +184,13 @@ await test('what is printed, on this paper', () => {
   for (const [says, paper] of [[p([100, 'A1']), 'A1'], [p([100, 'A1']), 'A3'], [p([100, 'A1'], [200, 'A3']), 'A1'], [p([100]), 'A0'], [p([100, 'A1']), null], [null, 'A0'], [{ kind: 'nts' }, 'A0']]) assert.deepEqual(asDrawn(says, paper), []);
   assert.equal(agrees(p([100, 'A1']), 'A0', v(100)), true); assert.equal(agrees(p([100, 'A1']), 'A0', v(70.7)), true); assert.equal(agrees(p([100, 'A1']), 'A0', v(50)), false);
   assert.equal(agrees(p([100]), 'A1', []), null); assert.equal(agrees(null, 'A1', v(100)), null); assert.equal(agrees({ kind: 'shown' }, 'A1', v(100)), null);
+});
+await test('a length as it is typed, and what is a slip', () => {
+  for (const [typed, unit, metres, text] of [['1200', 'mm', 1.2, '1200 mm'], ['1,2', 'm', 1.2, '1,2 m'], ['3 600.5', 'mm', 3.6005, '3 600.5 mm'], ['1.234', 'm', 1.234, '1.234 m'], ['1 200 300', 'mm', 1200.3, '1 200 300 mm'], ['.5', 'm', 0.5, '.5 m'],
+    ['12,000 m', 'mm', 12, '12,000 m (12 m)'], ['3,600', 'mm', 3.6, '3,600 mm (3600 mm)'], ['3.600,50', 'mm', 3.6005, '3.600,50 mm (3600.5 mm)'], ['1,234,567', 'mm', 1234.567, '1,234,567 mm (1234567 mm)'], ['0.500', 'mm', 0.0005, '0.500 mm (0.5 mm)'], ['1234,567', 'mm', 1.234567, '1234,567 mm (1234.567 mm)']]) {
+    const l = lengthIn(typed, unit); assert.ok(l, typed); close(l.metres, metres, typed); assert.equal(l.text, text);
+  }
+  for (const typed of ['8.4.2 m', '1,2,3', '1,200,5', '12,34,567', '1..2', '1.2 3', '1,234.567.8', '.', '0', 'nothing']) for (const unit of ['mm', 'm']) assert.equal(lengthIn(typed, unit), null, typed);
 });
 await test('AutoCAD SHX lettering', () => {
   const note = (rect, str) => ({ subtype: 'Square', titleObj: { str: 'AutoCAD SHX Text' }, contentsObj: { str }, rect });

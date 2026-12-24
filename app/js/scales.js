@@ -32,16 +32,20 @@ const ratioSaid = r => (r >= 0.95 ? scaleLabel(r * MPP_PER_RATIO) : `${Math.roun
 const LENGTHS = { mm: 0.001, cm: 0.01, m: 1 };
 /**
  * A length as people type it: "1200", "1.2 m", "1,2", "3 600 mm". Without a unit it is in `unit`. Of two marks the last is
- * the decimal one. A single mark before three digits is one too, but not in millimetres: "3,600 mm" is 3600.
+ * the decimal one. A single mark before three digits is one too, but not in millimetres: "3,600 mm" is 3600. With more than one mark the
+ * groups between them have three digits, or it is a slip ("8.4.2") and no length. `text` has what was understood behind it where the figure can be read in two ways: "12,000 m (12 m)".
  * Gives { metres, unit, figure, text }, or null.
  */
 export function lengthIn(typed, unit) {
   const t = /^\s*(\d[\d\s.,]*|[.,]\d+)\s*(mm|cm|m)?\s*$/i.exec(typed);
   if (!t) return null;
-  const u = (t[2] || unit).toLowerCase(), figure = t[1].trim(), s = figure.replace(/\s+(?=\d{3}(\D|$))/g, ''), marks = [...s.matchAll(/[.,]/g)].map(m => m.index);
-  const last = marks.length ? marks[marks.length - 1] : -1, group = (u === 'mm' && marks.length < 2) || (marks.length > 1 && s[marks[0]] === s[last]);
-  const n = /\s/.test(s) ? NaN : Number(last < 0 || (group && /^\d{3}$/.test(s.slice(last + 1))) ? s.replace(/[.,]/g, '') : `${s.slice(0, last).replace(/[.,]/g, '')}.${s.slice(last + 1)}`);
-  return n > 0 ? { metres: n * LENGTHS[u], unit: u, figure, text: `${figure} ${u}` } : null;
+  const u = (t[2] || unit).toLowerCase(), figure = t[1].trim(), s = figure.replace(/\s+(?=\d{3}(\D|$))/g, '');
+  let plain = null;          // the figure with a point for the decimals and no other mark
+  if (/^[1-9]\d{0,2}(?:(?:,\d{3}){2,}|(?:\.\d{3}){2,})$/.test(s) || (u === 'mm' && /^[1-9]\d{0,2}[.,]\d{3}$/.test(s))) plain = s.replace(/[.,]/g, '');
+  else if (/^[1-9]\d{0,2}(?:(?:,\d{3})+\.\d+|(?:\.\d{3})+,\d+)$/.test(s)) plain = s.replace(/[.,](?=.*[.,])/g, '').replace(',', '.');
+  else if (/^\d*[.,]?\d*$/.test(s)) plain = s.replace(',', '.');
+  const n = plain === null ? 0 : Number(plain), twice = /[.,]\d{3}$/.test(s) || /[.,].*[.,]/.test(s);
+  return n > 0 ? { metres: n * LENGTHS[u], unit: u, figure, text: `${figure} ${u}${twice && String(n) !== s ? ` (${n} ${u})` : ''}` } : null;
 }
 
 /** Metres in a unit as Revu and Acrobat name it, 0 for a blank (AutoCAD: drawing units), null if it is not one we know. */
@@ -577,7 +581,7 @@ export function initScales(app) {
     const input = h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', id: 'cal-len', value: was }), says = h('p', { class: 'muted cal-says', role: 'status' });
     const read = () => lengthIn(input.value, unit), ratioOf = l => l.metres / pts / MPP_PER_RATIO;
     /** The same figure in the other of the two units, if only that gives a scale drawings are made at. */
-    const other = l => { const o = lengthIn(l.figure, l.unit === 'mm' ? 'm' : 'mm'); return ODD(ratioOf(o)) ? null : o; };
+    const other = l => { const o = lengthIn(l.figure, l.unit === 'mm' ? 'm' : 'mm'); return !o || ODD(ratioOf(o)) ? null : o; };
     const units = h('div', { class: 'seg', role: 'group', 'aria-label': 'Unit' }, ['mm', 'm'].map(u => h('button', { type: 'button', 'data-unit': u, onclick: () => { const l = read(); unit = u; if (l) input.value = l.figure; paint(); } }, u)));
     function paint() {
       const l = read(), now = l ? l.unit : unit, r = l && pts > 0 ? ratioOf(l) : 0;
