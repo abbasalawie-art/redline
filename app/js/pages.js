@@ -123,6 +123,7 @@ export function initPages(app) {
   // One at a time: each begins with the pages and the markups as the one before leaves them. No other drawing comes into view before it is done (main.js).
   let running = null;
   function run(label, fn) {
+    if (!running && app.opening()) return Promise.resolve();          // meant for the one that is going: not for the one that comes
     if (!running) running = change(label, fn).finally(() => { running = null; });
     return running;
   }

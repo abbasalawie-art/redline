@@ -75,7 +75,8 @@ export function initFiles(app) {
     ['Save over it', 'Save as a new file', 'Cancel']);
 
   let saving = false, writing = Promise.resolve();
-  const save = how => (saving ? writing : (writing = write(how)));
+  // Pressed while another drawing comes, it waits and saves that one: it would build the one that comes and write it into the file of the one that goes.
+  const save = how => (saving ? writing : app.opening() ? app.whenFree().then(() => save(how)) : (writing = write(how)));
   /** Write the drawing, with its markups still editable, into its own file. `as` asks where. */
   async function write({ as = false } = {}) {
     const doc = app.doc;
@@ -103,6 +104,7 @@ export function initFiles(app) {
       if ((!handle || pick === 1) && !(handle = await askWhere(doc))) return;
       app.ui.busy('Saving…');
       const was = doc.changedAt, bytes = await app.buildPdf({});
+      if (app.doc !== doc) throw new Error('another drawing is in view');          // never one into the file of another
       // A large drawing takes seconds to build. Revu, or a colleague, may have saved the file in them.
       const then = pick === 0 && now && await handle.getFile().catch(() => null);
       if (then && (then.lastModified !== now.lastModified || then.size !== now.size)) {

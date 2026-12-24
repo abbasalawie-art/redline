@@ -801,6 +801,8 @@ const inTurn = fn => { queued++; const p = opening.then(fn, fn).finally(() => { 
  * work opens drawings itself with openStored and openBytes, so those do not wait for it.
  */
 app.whenFree = async () => { while (queued || !$('busy').hidden) await wait(30); };
+/** Is another drawing on its way into view, or this one out of it? Then nothing is begun on this one that takes a while: it would end on the other. */
+app.opening = () => queued > 0;
 
 /**
  * Open a PDF. `handle` (PC only) is the file it came from, so Save can write back into it; `modified` is when
