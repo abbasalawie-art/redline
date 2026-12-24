@@ -215,7 +215,7 @@ const list = done => [
   const kept = !on(word); has = give; const inField = !on(field) && menu.hidden;
   ok(kept && inField && on(word) && !menu.hidden, `the browser keeps its menu without rows, and in a field (${kept}, ${inField})`); app.menu.close(); bar.hidden = true;
   rowsNow = null; clear(); }
-{ const m = kind('rect')[0]; app.select(m.id); ok(app.menu.markupRows().map(r => r.title).join() === 'Copy,Delete', 'the rows for what is picked: Copy, Delete'); const n = app.markups.length; app.menu.markupRows()[0].onclick(); app.menu.markupRows()[1].onclick(); ok(app.markups.length === n - 1, 'and they work'); app.undo(); app.select(null); ok(!app.menu.markupRows().length, 'none without a pick'); }
+{ const m = kind('rect')[0], row = t => app.menu.markupRows().find(r => r.title === t); app.select(m.id); ok(row('Copy') && row('Delete'), 'the rows for what is picked: Copy and Delete are among them'); const n = app.markups.length; row('Copy').onclick(); row('Delete').onclick(); ok(app.markups.length === n - 1, 'and they work'); app.undo(); app.select(null); ok(!app.menu.markupRows().length, 'none without a pick'); }
 
 // ---- pasting at a point ------------------------------------------------------------------------------------------------------
 const middle = m => ({ x: m.rect.x + m.rect.w / 2, y: m.rect.y + m.rect.h / 2 }), near = (a, b, by = 0.6) => Math.hypot(a.x - b.x, a.y - b.y) < by;

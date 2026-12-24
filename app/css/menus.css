@@ -1,6 +1,7 @@
 /* The line of menus on the PC, and the one pop-up list (js/menu.js, js/menus.js). */
 #menus { display: flex; align-items: center; padding-right: 8px; background: var(--bar); }
 #menus .mark { width: 44px; display: grid; place-items: center; }
+.menu-words { display: flex; }
 #menus button { height: 26px; padding: 0 10px; border: 0; border-radius: 4px; background: transparent; }
 #menus button:hover, #menus button[aria-expanded="true"] { background: var(--rule-2); }
 #menus #find-top { margin-left: auto; display: flex; align-items: center; gap: 8px; width: 264px; height: 24px; padding: 0 8px; background: var(--paper); color: var(--ink-2); }
@@ -20,10 +21,22 @@ body[data-doc="0"] #find-top { visibility: hidden; }
 .menu-row:focus { outline: none; background: var(--soft); box-shadow: inset 0 0 0 1px var(--line); }
 .menu-row[aria-expanded="true"] { background: var(--soft); }
 .menu-row[aria-disabled] { opacity: .4; cursor: default; }
-.menu-tick, .menu-pic { flex: none; width: 18px; }
+.menu-tick, .menu-pic { flex: none; width: 16px; }
 .menu-title { flex: 1 1 auto; min-width: 0; }
-.menu-key { flex: none; padding-left: 18px; color: var(--muted); }
-.menu-more { flex: none; color: var(--muted); }
+.menu-key { flex: none; padding-left: 22px; color: var(--ink-2); }
+.menu-more { flex: none; color: var(--ink-2); }
 .menu-rule { height: 1px; margin: 5px 8px; background: var(--line); }
 :root:not([data-look="pc"]) .menu-row { min-height: 44px; padding: 6px 12px; }
+:root:not([data-look="pc"]) :is(.menu-tick, .menu-pic) { width: 20px; }
+:root:not([data-look="pc"]) :is(.menu-tick, .menu-pic) .ic { width: 20px; height: 20px; }
 :root:not([data-look="pc"]) .menu-key { display: none; }          /* there is no keyboard to press it on */
+
+/* The list of keys (F1): on the PC two groups abreast. */
+.key-groups h3 { margin: 14px 0 4px; }
+.key-groups tr td { padding: 5px 0; vertical-align: top; }
+.key-groups tr td:last-child { width: 1%; padding-left: 14px; font-weight: 400; color: var(--ink-2); white-space: nowrap; }
+.key-groups kbd {
+  display: inline-block; padding: 0 5px; border: 1px solid var(--rule); border-radius: 4px; background: var(--bar);
+  font: inherit; font-weight: 600; color: var(--ink);
+}
+:root[data-look="pc"] .key-groups { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; }
