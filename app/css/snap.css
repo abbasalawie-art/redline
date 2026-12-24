@@ -17,14 +17,16 @@
 :root:not([data-look="pc"]) #snapread { height: 36px; border-radius: 6px; padding: 0 11px; }
 :root:not([data-look="pc"]) #snapread b { font-size: 21px; }
 
-#loupe { width: 148px; height: 148px; border-radius: 50%; overflow: hidden; background: #fff; box-shadow: 0 0 0 2.5px var(--ink), 0 6px 18px rgba(10, 20, 16, .32); }
+/* Dark round the edge in both themes: it lies on white paper in both. The thin light line is for the dark bench beside it. */
+:is(#loupe, #loupesay) { --ring: 0 0 0 2.5px #14201c, 0 0 0 3.5px rgba(255, 255, 255, .55), 0 6px 18px rgba(10, 20, 16, .32); }
+#loupe { width: 148px; height: 148px; border-radius: 50%; overflow: hidden; background: #fff; box-shadow: var(--ring); }
 #loupe > * { position: absolute; inset: 0; width: 100%; height: 100%; }
 #loupe .cross { fill: none; stroke: #14201c; stroke-width: 1.6; }
 #loupe .cross.behind { stroke: #fff; stroke-width: 3.6; opacity: .8; }
 #loupe .dot { fill: #14201c; stroke: #fff; stroke-width: 1; }
 #loupesay {
   display: flex; align-items: stretch; height: 36px; border-radius: 6px; overflow: hidden; font-weight: 600; font-size: 15px;
-  background: #fff; box-shadow: 0 0 0 2.5px var(--ink), 0 6px 18px rgba(10, 20, 16, .32);
+  background: #fff; box-shadow: var(--ring);
 }
 #loupesay span { display: flex; align-items: center; padding: 0 10px 1px 11px; background: var(--snap); color: #fff; }
 #loupesay .v { display: flex; align-items: center; gap: 7px; padding: 0 11px; color: var(--own); }

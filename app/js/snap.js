@@ -220,7 +220,8 @@ export function initSnap(app) {
   const lens = h('div', { id: 'loupe', class: 'stage-ui', 'aria-hidden': 'true', hidden: true }, glass, pages, cross);
   const name = h('span'), figure = h('div', { class: 'v' }), under = h('div', { id: 'loupesay', class: 'stage-ui', 'aria-hidden': 'true', hidden: true }, name, figure);
   stage.append(tip, plate, lens, under);
-  pages.append(el('use', { href: '#marks' }), el('use', { href: '#draft', opacity: 0.65 }));
+  const inHand = el('g', { opacity: 0.9 });
+  pages.append(el('use', { href: '#marks' }), inHand);
 
   const big = () => (app.look.pc ? 1 : 1.25);           // 16 px on the PC, 20 on touch
   const drawn = (q, where) => { const g = el('g', { class: 'snap-mark', 'data-kind': q.id, transform: where }); g.append(el('path', { d: q.mark, class: 'behind' }), el('path', { d: q.mark })); return g; };
@@ -345,6 +346,9 @@ export function initSnap(app) {
       g.stroke();
     }
     pages.setAttribute('viewBox', `${mid.x - by} ${mid.y - by} ${2 * by} ${2 * by}`);
+    // What is being drawn, not as thick as it would be enlarged: the line of the drawing under it has to be seen.
+    inHand.replaceChildren(...[...app.el.draft.childNodes].map(n => n.cloneNode(true)));
+    for (const n of inHand.querySelectorAll('[stroke-width]')) n.setAttribute('stroke-width', n.getAttribute('stroke-width') / 2);
     const { q } = to;
     const d4 = `M${half} ${half - 40}V${half - 14}M${half} ${half + 14}V${half + 40}M${half - 40} ${half}H${half - 14}M${half + 14} ${half}H${half + 40}`;
     cross.replaceChildren(el('path', { d: d4, class: 'cross behind' }), el('path', { d: d4, class: 'cross' }),
