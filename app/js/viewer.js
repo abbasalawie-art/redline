@@ -14,6 +14,8 @@ const invert = ([a, b, c, d, e, f]) => {
 
 /**
  * `hooks.options(pdf)` gives extra settings for drawing a page of that PDF (layers off, single annotations hidden);
+ * `hooks.drawn(what, area)` hears what is on the stage: 'page' { page } as soon as another sheet is up, 'base' the whole of it
+ * and 'detail' the sharp part in view, both { page, s: pixels a point, x0, y0, x1, y1 }, and 'none' when that part has gone;
  * `hooks.prepare(pdf, pageIndex)` is waited for just before a page is drawn; `hooks.hasFields(pdf, pageIndex)` says
  * whether there are form fields on it.
  */
@@ -26,6 +28,7 @@ export function createViewer(els, onView, hooks = {}) {
   let sharp = 0;                          // counts the sharp pictures asked for
   let pageIdx = 0, other = null;          // `other`: { pdf, map } a second PDF laid over this one, to show what changed
   const options = src => (hooks.options ? hooks.options(src) : {});
+  const drawn = (what, area) => { if (hooks.drawn) hooks.drawn(what, area); };
   const info = new Map();     // page index → { w, h, k, matrix }
 
   // pdf.js keeps the drawing steps and pictures of every page it has drawn until it is told to let go of them: a few
@@ -111,8 +114,10 @@ export function createViewer(els, onView, hooks = {}) {
   function hideDetail() {
     sharp++;                  // one that is on its way must not come back afterwards
     try { detailTask && detailTask.cancel(); } catch { /* fine */ }
+    const was = detail.style.display === 'block';
     detail.style.display = 'none';
     detail.width = detail.height = 1;
+    if (was) drawn('none');
   }
 
   const stageSize = () => ({ w: stage.clientWidth, h: stage.clientHeight });
@@ -303,6 +308,7 @@ export function createViewer(els, onView, hooks = {}) {
       throw e;
     } finally { drop(off); }
     layer.classList.remove('loading');
+    drawn('base', { page: pageIdx, s, x0: 0, y0: 0, x1: W, y1: H });
     settle(0);
   }
 
@@ -338,6 +344,7 @@ export function createViewer(els, onView, hooks = {}) {
       left: `${(x0 / W) * 100}%`, top: `${(y0 / H) * 100}%`,
       width: `${((x1 - x0) / W) * 100}%`, height: `${((y1 - y0) / H) * 100}%`,
     });
+    drawn('detail', { page: pageIdx, s, x0, y0, x1, y1 });
   }
 
   /** Call when the view has stopped moving: sharpens the visible area. */
@@ -364,6 +371,7 @@ export function createViewer(els, onView, hooks = {}) {
     W = rec.w; H = rec.h;
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     hideDetail();
+    drawn('page', { page: index });
     const was = other ? null : pictures.find(x => x.page === page);
     layer.classList.toggle('loading', !was);
     if (was) {
@@ -410,11 +418,16 @@ export function createViewer(els, onView, hooks = {}) {
   /**
    * The room for the drawing has changed, and its top left corner has moved by dx, dy on the screen. A sheet that was all in
    * view is fitted into the new room. Zoomed in, the drawing stays where it is on the screen: only what is uncovered changes.
+   * `keep`: a finger is on the sheet, so it is not fitted now but the next time the room changes.
    */
-  function resized({ dx = 0, dy = 0 } = {}) {
+  let kept = null;           // the fitted view that was kept, with the room it was kept in
+  function resized({ dx = 0, dy = 0, keep = false } = {}) {
     if (!page) return;
-    const wasFit = Math.abs(view.scale - fitScale) < 1e-6;
+    const now = stageSize(), same = !!kept && kept.scale === view.scale && kept.tx === view.tx && kept.ty === view.ty;
+    const wasFit = same || Math.abs(view.scale - fitScale) < 1e-6;
     computeFit();
+    if (wasFit && !dx && !dy && (keep || (same && now.w === kept.w && now.h === kept.h))) { kept = { ...view, w: now.w, h: now.h }; return; }
+    kept = null;
     if (wasFit) return fit();
     view.tx -= dx; view.ty -= dy;
     const s = stageSize(), out = view.tx > s.w - 40 || view.ty > s.h - 40 || view.tx + W * view.scale < 40 || view.ty + H * view.scale < 40;

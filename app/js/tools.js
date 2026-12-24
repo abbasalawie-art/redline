@@ -172,7 +172,7 @@ export function initTools(app) {
       const wasSel = app.sel === m.id;
       // Someone else's markup, still as they made it: a tap picks it, but a drag that starts on it moves the page.
       if (!app.picked().includes(m) && app.revu.isGhost(m)) return startPan(e, { pick: m.id });
-      if (!app.picked().includes(m)) app.select(m.id);
+      if (!app.picked().includes(m)) app.layout.still(e, () => app.select(m.id));
       startMove(e, m, t.dataset.role || 'body', wasSel);
       return;
     }
@@ -515,6 +515,9 @@ export function initTools(app) {
     // Palm rejection: while the Pencil is down (or was a moment ago), ignore fingers.
     if (e.pointerType === 'touch' && (penDown || performance.now() - lastPen < 350)) return;
     e.preventDefault();
+    // Whoever presses on the drawing goes on there: a button that was pressed before, or the field of a panel, does not keep
+    // the keys. (With the line above the browser leaves the cursor where it was.)
+    if (!app.editing && document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
     try { stage.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
 
     if (e.pointerType === 'pen') {
@@ -633,7 +636,7 @@ export function initTools(app) {
     g = null;
     switch (done.kind) {
       case 'pan':
-        if (!done.moved && done.pick) app.select(done.pick);
+        if (!done.moved && done.pick) app.layout.still(e, () => app.select(done.pick));
         else if (!done.moved && done.field) app.forms.tap(done.field);
         else if (!done.moved && done.link && !app.picked().length) app.links.tap(done.link);
         else if (!done.moved && done.deselect) {
@@ -727,5 +730,7 @@ export function initTools(app) {
     resetCount: () => { counting = null; }, continueCount: id => { counting = id; },
     get counting() { const m = counting ? app.getMarkup(counting) : null; return m && m.type === 'count' ? m : null; },
     get pending() { return pendingNote; }, get tapping() { return !!poly; },
+    /** Something is held down on the drawing: a shape being drawn, a markup or a handle being moved. `abort` lets it go as if it had not begun. */
+    get dragging() { return !!g && g.kind !== 'none' && g.kind !== 'pinch'; },
   };
 }

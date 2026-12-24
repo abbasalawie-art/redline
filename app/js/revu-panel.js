@@ -191,5 +191,5 @@ export function initRevuPanel(app) {
 
   app.statusFor = statusFor;
   app.setStatus = giveStatus;
-  app.revuPanel = { actions, title, chip, setStatus, putBack, showReplies };
+  app.revuPanel = { actions, title, chip, setStatus, putBack, canPutBack: ms => [ms].flat().filter(Boolean).some(canPutBack), showReplies };
 }

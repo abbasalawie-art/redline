@@ -75,7 +75,10 @@ export function initDialogs(app) {
   const MORE_HEADS = { drawing: 'This drawing', revisions: 'Revisions', files: 'Files and settings' };
   function moreSheet() {
     if (app.editing) app.commitEdit();
-    const item = l => h('button', { class: 'choice with-icon', 'aria-pressed': l.toggle ? String(!!l.checked()) : null, onclick: l.onclick, html: `${icon(l.icon, 26)}<span><b>${l.title}</b><span>${typeof l.text === 'function' ? l.text() : l.text}</span></span>` });
+    const item = l => {
+      const text = typeof l.text === 'function' ? l.text() : l.text;
+      return h('button', { class: 'choice with-icon', 'aria-pressed': l.toggle ? String(!!l.checked()) : null, onclick: l.onclick, html: `${icon(l.icon, 26)}<span><b>${l.title}</b>${text ? `<span>${text}</span>` : ''}</span>` });
+    };
     const all = moreEntries();
     openSheet('More', [...onPhone(), ...Object.keys(MORE_HEADS).flatMap(g => {
       const lines = all.filter(l => l.group === g && l.only !== 'pc' && (!l.when || l.when()));
@@ -105,11 +108,6 @@ export function initDialogs(app) {
     const finger = h('input', { type: 'checkbox', id: 'set-finger', checked: app.prefs.fingerDraws });
     finger.addEventListener('change', () => { app.prefs.fingerDraws = finger.checked; store.savePrefs(app.prefs); });
     return h('label', { class: 'switch', for: 'set-finger' }, finger, h('span', {}, 'Draw with a finger even after using Apple Pencil'));
-  } });
-  addSetting({ order: 30, build() {
-    const snap = h('input', { type: 'checkbox', id: 'set-snap', checked: app.snap.level });
-    snap.addEventListener('change', () => { app.snap.level = snap.checked; });
-    return h('label', { class: 'switch', for: 'set-snap' }, snap, h('span', {}, 'Snap: lines click to level and upright, symbols click into line with each other'));
   } });
 
   async function settingsSheet() {

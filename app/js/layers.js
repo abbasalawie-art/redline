@@ -483,7 +483,10 @@ export function initLayers(app) {
     return up;
   }
   function place() {
-    if (!chip.hidden) chip.style.bottom = `${clearance(chip)}px`;
+    if (chip.hidden) return;
+    const up = clearance(chip);
+    chip.style.bottom = `${up}px`;
+    stage.style.setProperty('--chip', stage.clientWidth < 700 ? `${up + chip.offsetHeight + 8}px` : '0px');       // there a message would reach it (app.css)
   }
   // Those bars come and go, and wrap on a narrow screen: a change of size tells of both.
   const watch = new ResizeObserver(() => { place(); makeRoom(); draw(); });
@@ -494,6 +497,8 @@ export function initLayers(app) {
   // ---- wiring -----------------------------------------------------------------------------
   // Docked, it stays when another drawing comes up: ui.js has it opened again, which waits for the layers to be read.
   app.on('doc', () => { room = null; if (docked()) { look++; used = looking = false; built.clear(); rows.textContent = ''; } else close(); opened = null; watchBars(); read(); });
+  // Turned round, the panel lies at another edge of the phone: the sheet is laid out beside it anew, once all stands.
+  app.on('look', () => { if (!panel.hidden && !docked() && untouched()) requestAnimationFrame(() => { app.viewer.fit(); makeRoom(); }); });
   app.on('page', () => { room = null; if (!panel.hidden) { makeRoom(); lookAtPage(); } });
   app.on('close', () => { room = null; all = null; groups = []; close(); paintChip(); });
 

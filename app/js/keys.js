@@ -29,6 +29,8 @@ export function initKeys(app) {
   const save = () => app.savePrefs();
   /** Pick a tool up, or put it down if it is already in hand. */
   const tool = (t, ready = () => true) => () => app.setTool(app.tool === t && ready() ? 'select' : t);
+  /** Matches are being gone through: the bar on the drawing that steps through them is there, or the Find panel lists some. */
+  const finding = () => app.search.found > 0 && (app.ui.panel === 'find' || !document.getElementById('findbar').hidden);
   const page = i => () => { if (i >= 0 && i < app.doc.pageCount && i !== app.doc.pageIndex) app.goPage(i); };
   const zoom = f => () => { const r = app.el.stage.getBoundingClientRect(); app.viewer.zoomAt(f, r.width / 2, r.height / 2); };
 
@@ -114,7 +116,7 @@ export function initKeys(app) {
     ['Edit', ['Ctrl+Alt+T', 'Ctrl+Alt+B'], 'Align top, align bottom', null],
     ['Edit', ['Ctrl+Alt+E', 'Ctrl+Alt+M'], 'Align centre, align middle', null],
     ['Edit', ['Left', 'Right', 'Up', 'Down'], 'Nudge the selected markup (with Shift: further)', null],
-    ['Edit', ['Tab'], 'Next markup', () => app.selectNext(1)],
+    ['Edit', ['Tab'], 'Next snap while drawing, otherwise the next markup', () => { if (!app.snap.next()) app.selectNext(1); }],
     ['Edit', ['Shift+Tab'], 'Previous markup', () => app.selectNext(-1)],
     ['Edit', ['F2', 'Enter'], 'Edit the text', editText],
     ['Edit', ['Alt+Z'], 'Autosize the text box', autosize],
@@ -149,9 +151,10 @@ export function initKeys(app) {
     ['View', ['Alt+Left'], 'Back to where a link was tapped', () => app.links.back()],
     ['View', ['Alt+Right'], 'Forward again', () => app.links.forward()],
     ['View', ['Ctrl+F', 'Alt+1'], 'Search', () => app.search.open()],
-    ['View', ['F3'], 'Next match', () => app.search.step(1)],
+    ['View', ['F3'], 'Snaps on or off; the next match while there are some to go through', () => { if (finding()) app.search.step(1); else app.snap.toggle(); }],
+    ['View', ['F8'], 'Level and upright on or off', () => { app.snap.level = !app.snap.level; }],
     ['View', ['Shift+F3'], 'Previous match', () => app.search.step(-1)],
-    ['View', ['Alt+L', 'Alt+U'], 'Markups list', () => app.report.open()],
+    ['View', ['Alt+L', 'Alt+U'], 'Markups table', () => (app.look.phone ? app.report.open() : app.table.toggle())],
     ['View', ['Alt+T'], 'Thumbnails: the Pages sheet', () => app.ui.pagesSheet()],
     ['View', ['Alt+X'], 'Tool Chest: the Symbols tray', () => app.kit.open()],
   ];
@@ -184,6 +187,7 @@ export function initKeys(app) {
   function onEsc(order, fn) { steps.push({ order, fn }); steps.sort((a, b) => a.order - b.order); }
   onEsc(10, () => { if (pop.hidden) return false; app.ui.closePop(); return true; });
   onEsc(20, () => { if (!app.ui.boxOpen()) return false; app.ui.closeSheet(); return true; });
+  onEsc(40, () => { if (!app.tools.dragging) return false; app.tools.abort(); return true; });              // before what has been tapped out so far
   onEsc(40, () => { if (!app.tools.tapping && !app.tools.pending) return false; app.tools.cancelPending({ discard: true }); return true; });
   onEsc(50, () => { if (app.tool === 'select') return false; app.setTool('select'); return true; });
   onEsc(60, () => { if (!app.picked().length) return false; app.select(null); return true; });
@@ -205,8 +209,11 @@ export function initKeys(app) {
   /** These work with the cursor in a field of a panel beside the drawing too; all others belong to the field. */
   const ALWAYS = new Set(['F1', 'F3', 'Shift+F3', 'F8', 'Ctrl+F', 'Alt+T', 'Alt+X']);
 
+  /** These belong to a button that has the cursor. On the drawing nothing has it: a press there takes it away (tools.js). */
+  const BUTTONS = new Set(['Tab', 'Shift+Tab', 'Enter']);
+
   document.addEventListener('keydown', e => {
-    const typing = e.target.closest && e.target.closest('input, textarea, select');
+    const typing = e.target.closest && e.target.closest('input, textarea, select'), button = e.target.closest && e.target.closest('button, a[href], [role="separator"]');
     const key = comboOf(e);
     if (!key) return;
     if (key === 'Esc') return stepBack(e, typing);
@@ -216,6 +223,7 @@ export function initKeys(app) {
     if (key === 'Ctrl+O') { e.preventDefault(); return app.files.openPicker(); }
     if (!app.doc || !home.hidden) return;
     if (key === 'Enter' && app.tools.tapping) { e.preventDefault(); return app.tools.polyDone(); }
+    if (button && BUTTONS.has(key)) return;
     const fn = actions.get(key);
     if (!fn) return;
     e.preventDefault();

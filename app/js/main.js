@@ -10,6 +10,7 @@ import { clamp } from './geometry.js';
 import * as store from './store.js';
 import * as assets from './assets.js';
 import { initTools, newId } from './tools.js';
+import { PROMPT } from './tooldefs.js';
 import { initEditor } from './editor.js';
 import { initLayout } from './layout.js';
 import { initUI } from './ui.js';
@@ -173,7 +174,7 @@ const metaOf = () => ({
   dirty: !!app.doc.dirty, handle: app.doc.handle || undefined, fileTime: app.doc.fileTime || undefined,
   fp: app.doc.fp || undefined, changedAt: app.doc.changedAt || undefined,
   vps: app.doc.vps || undefined, layers: app.doc.layers || undefined, lost: app.doc.lost || undefined, revu: app.doc.revu || undefined, carried: app.doc.carried || undefined,
-  synced: app.doc.synced || undefined, apart: app.doc.apart || undefined,
+  synced: app.doc.synced || undefined, apart: app.doc.apart || undefined, over: app.doc.over || undefined,
 });
 let held = null;          // a drawing whose stored copy is newer than what is on screen (a backup is coming in): not to be written over
 app.holdSave = id => { held = id; };
@@ -269,6 +270,7 @@ app.selectAll = () => {
   app.selectMany(app.markups.filter(m => m.page === app.doc.pageIndex).map(m => m.id));
 };
 app.setTool = t => {
+  if (!Object.hasOwn(PROMPT, t)) throw new Error(`There is no tool called "${t}"`);         // a mistake in the program: the next stroke would make a markup nobody can draw
   app.toolsets.release();                 // a tool out of a Revu tool set goes back in the box
   if (app.editing) app.commitEdit();
   app.tools.cancelPending();
@@ -342,6 +344,7 @@ let clip = [];
 assets.alsoKeep(() => [...app.markups, ...clip, ...[...app.undoStack, ...app.redoStack].flatMap(app.stepMarkups)]);
 app.copySelected = () => { const ms = app.picked(); if (ms.length) clip = JSON.parse(JSON.stringify(ms)); return ms.length > 0; };
 app.cutSelected = () => { if (app.copySelected()) app.deleteSelected(); };
+Object.defineProperty(app, 'canPaste', { get: () => clip.length > 0 });
 /** Paste what was copied onto the page in view: where it was (`inPlace`), with its middle on a point of the page (`at`), or in the middle of the screen. */
 app.paste = (inPlace, at = null) => {
   if (!clip.length || !app.doc) return;
@@ -650,6 +653,7 @@ async function showDoc(meta, bytes, pdf) {
     carried: meta.carried || null,  // markups brought over from an earlier revision and still to be looked at
     synced: meta.synced || null,    // the states of this drawing that have been in a backup (backup.js)
     apart: meta.apart || null,      // those of them that came in as a second copy
+    over: meta.over || null,        // PDFs laid over this one (overlay.js)
   };
   doc.pdf = pdf || await loadPdfjs(bytes, doc);
   doc.pageCount = doc.pdf.numPages;
@@ -662,11 +666,13 @@ async function showDoc(meta, bytes, pdf) {
   app.doc = doc; held = null;
   app.markups = meta.markups || [];
   app.sel = null; app.undoStack = []; app.redoStack = [];
+  const inHand = app.tool;
   app.tool = 'select'; app.el.stage.dataset.tool = 'select';
   if (app.compare) app.compare.stop();
   app.viewer.setDocument(doc.pdf);
   app.search.reset();
   app.forms.reset();
+  if (inHand !== app.tool) app.emit('tool', app.tool);           // put down with the old drawing
   app.emit('doc', doc);
   app.ui.showHome(false);
   app.ui.closeSheet({ soft: true });
@@ -838,9 +844,9 @@ app.replaceBytes = async (bytes, markups, pageIndex, { vps = null, revu = null, 
   app.viewer.setDocument(doc.pdf);
   app.search.reset();
   app.forms.reset();
+  doc.pageIndex = clamp(pageIndex, 0, doc.pageCount - 1);           // before anybody hears of it: the old number may be past the end
   if (map) app.emit('pages', { map, turned });
   app.emit('doc', doc);
-  doc.pageIndex = clamp(pageIndex, 0, doc.pageCount - 1);
   clearTimeout(saveTimer);
   await store.saveBoth(metaOf(), bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)).catch(err => console.warn('could not keep the new pages', err));
   await app.goPage(clamp(pageIndex, 0, doc.pageCount - 1));
@@ -905,6 +911,7 @@ async function start() {
     options: pdf => ({ ...app.layers.renderOptions(pdf), ...app.revu.renderOptions(pdf) }),
     prepare: (pdf, i) => app.revu.prepare(pdf, i),
     hasFields: app.hasFields,
+    drawn: (what, area) => app.overlay.drawn(what, area),
     PATH: pdfjs.OPS.constructPath,
   });
   initLayout(app);         // which look, and which button stands where: the others build on it

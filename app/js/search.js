@@ -255,6 +255,6 @@ export function initSearch(app) {
   /** Step to the next or previous match, or open Find if nothing has been searched for yet. */
   const step = dir => (results.length ? show((at + dir + results.length) % results.length) : open());
   app.ui.registerPanel('find', { title: 'Find', icon: 'search', open });
-  app.search = { reset, render, open, step, textToWord, itemsOf };
+  app.search = { reset, render, open, step, textToWord, itemsOf, get found() { return results.length; } };
   app.retype = { at: retypeAt, cover };
 }

@@ -10,17 +10,19 @@ export function initMenus(app) {
   const { h } = app.ui, line = document.getElementById('menus');
 
   // What has no line in More: [menu, part, place in it, row]. The keys are those of keys.js.
-  const none = () => !app.doc, panel = (name, title, icon, key) => ({ title, icon, key, onclick: () => app.ui.togglePanel(name), checked: () => app.ui.panel === name, off: none });
+  // The line stands above the start page too. What cannot be seen under it is not to be changed from here.
+  const none = () => !app.doc || !document.getElementById('home').hidden, nor = f => () => none() || !f();
+  const panel = (name, title, icon, key) => ({ title, icon, key, onclick: () => app.ui.togglePanel(name), checked: () => app.ui.panel === name, off: none });
   const OWN = [
     ['file', 1, 10, { title: 'Open', icon: 'files', key: 'Ctrl+O', onclick: () => app.files.openPicker() }],
     ['file', 1, 20, { title: 'Files on this device', onclick: () => app.ui.showHome(true) }],
     ['file', 2, 10, { title: 'Save', icon: 'save', key: 'Ctrl+S', onclick: () => app.files.save(), off: none }],
     ['file', 2, 20, { title: 'Export', icon: 'share', key: 'Ctrl+E', onclick: () => app.ui.exportSheet(), off: none }],
-    ['edit', 1, 10, { title: 'Undo', icon: 'undo', key: 'Ctrl+Z', onclick: () => app.undo(), off: () => !app.undoStack.length }],
-    ['edit', 1, 20, { title: 'Redo', icon: 'redo', key: 'Ctrl+Y', onclick: () => app.redo(), off: () => !app.redoStack.length }],
-    ['edit', 2, 10, { title: 'Copy', icon: 'copy', key: 'Ctrl+C', onclick: () => app.copySelected(), off: () => !app.picked().length }],
-    ['edit', 2, 20, { title: 'Paste', key: 'Ctrl+V', onclick: () => app.paste(false), off: none }],
-    ['edit', 2, 30, { title: 'Delete', icon: 'trash', key: 'Delete', onclick: () => app.deleteSelected(), off: () => !app.picked().length }],
+    ['edit', 1, 10, { title: 'Undo', icon: 'undo', key: 'Ctrl+Z', onclick: () => app.undo(), off: nor(() => app.undoStack.length) }],
+    ['edit', 1, 20, { title: 'Redo', icon: 'redo', key: 'Ctrl+Y', onclick: () => app.redo(), off: nor(() => app.redoStack.length) }],
+    ['edit', 2, 10, { title: 'Copy', icon: 'copy', key: 'Ctrl+C', onclick: () => app.copySelected(), off: nor(() => app.picked().length) }],
+    ['edit', 2, 20, { title: 'Paste', key: 'Ctrl+V', onclick: () => app.paste(false), off: nor(() => app.canPaste) }],
+    ['edit', 2, 30, { title: 'Delete', icon: 'trash', key: 'Delete', onclick: () => app.deleteSelected(), off: nor(() => app.picked().length) }],
     ['edit', 3, 10, { title: 'Select everything on the page', key: 'Ctrl+A', onclick: () => app.selectAll(), off: none }],
     ['view', 1, 10, { title: 'Fit page', icon: 'fit', key: 'Ctrl+9', onclick: () => app.viewer.fit(), off: none }],
     ['view', 1, 20, { title: 'Fit width', key: 'Ctrl+0', onclick: () => app.viewer.fitWidth(), off: none }],
@@ -37,7 +39,7 @@ export function initMenus(app) {
   function rows(menu) {
     const theirs = app.ui.moreEntries().filter(e => e.menu === menu).map(e => ({
       part: e.part ?? 9, at: e.menuOrder ?? 50,
-      row: { title: value(e.menuTitle || e.title), icon: e.icon, key: e.key, onclick: e.onmenu || e.onclick, checked: e.checked, sub: e.sub, off: () => (!app.doc && e.group !== 'files') || !!(e.when && !e.when()) },
+      row: { title: value(e.menuTitle || e.title), icon: e.icon, key: e.key, onclick: e.onmenu || e.onclick, checked: e.checked, sub: e.sub, off: () => (e.group !== 'files' && none()) || !!(e.when && !e.when()) },
     }));
     const all = [...OWN.filter(o => o.menu === menu), ...theirs].sort((a, b) => a.part - b.part || a.at - b.at), out = [];
     for (const [i, { part, row }] of all.entries()) { if (i && part !== all[i - 1].part) out.push('-'); out.push(row); }

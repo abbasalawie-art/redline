@@ -260,8 +260,9 @@ export function initKit(app) {
   }
 
   // ---- saved tools --------------------------------------------------------
-  function addFavourite(tool) {
-    const style = { ...app.prefs.tools[tool] };
+  /** A tool with its colours and sizes, under a name of its own. `like`: those of a markup, where they are other than the tool's now. */
+  function addFavourite(tool, like = {}) {
+    const style = { ...app.prefs.tools[tool], ...like };
     const colour = (COLORS.find(c => c[0] === (style.color || style.textColor)) || [0, ''])[1];
     const suggested = `${colour ? `${colour} ` : ''}${TOOL_NAME[tool].toLowerCase()}`.replace(/^./, c => c.toUpperCase());
     const name = (window.prompt('Name this tool, with its colours and sizes as they are now:', suggested) || '').trim();

@@ -7,11 +7,14 @@ export function initTabs(app) {
   const { h } = app.ui, tabs = document.getElementById('tabs'), dot = tabs.querySelector('.tab-dot');
   // The name itself (#doc-name) is put into the tab by layout.js.
   document.getElementById('tablist').after(h('button', { class: 'tb icon', id: 'btn-open', 'aria-label': 'Open a PDF', title: 'Open a PDF   Ctrl+O', html: icon('plus'), onclick: () => app.files.openPicker() }));
+  let told = '[]';
   function paint() {
     dot.hidden = !(app.doc && app.doc.dirty);
     dot.title = 'Changes that are not in the file yet';
+    const now = JSON.stringify(app.tabs.list);
+    if (now !== told) { told = now; app.emit('tabs'); }
   }
-  app.on('state', paint);
+  for (const what of ['state', 'doc', 'close']) app.on(what, paint);
 
   app.tabs = {
     get list() { return app.doc ? [{ id: app.doc.id, name: app.doc.name, dirty: !!app.doc.dirty, current: true }] : []; },

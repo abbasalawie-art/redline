@@ -763,5 +763,5 @@ export function initScales(app) {
   app.ui.scaleSheet = () => open();              // the name the tools and the properties bar know it by
   app.ui.registerPanel('measure', { title: 'Measurements', short: 'Measure', icon: 'scale', open: () => open() });
 
-  app.scales = { ofPage, at, remark, label, views, onMeasure: () => onMeasure(), open: how => open(how), ensure, warn, check, calibrate, printed: i => printedOf(i).then(p => p.said) };
+  app.scales = { ofPage, at, remark, label, views, onMeasure: () => onMeasure(), open: how => open(how), ensure, warn, check, calibrate, known: measureKnown, printed: i => printedOf(i).then(p => p.said) };
 }
