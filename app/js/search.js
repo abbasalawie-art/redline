@@ -104,7 +104,7 @@ export function initSearch(app) {
     bar.hidden = !results.length;
     app.ui.redraw(bar, () => bar.replaceChildren(...(!results.length ? [] : [
       h('button', { class: 'tb icon', 'aria-label': 'Previous match', title: 'Previous match   Shift+F3', html: icon('prev'), onclick: () => step(-1) }),
-      h('button', { class: 'findbar-label', onclick: () => open() }, `“${query}”  ${at + 1} of ${results.length}`),
+      h('button', { class: 'findbar-label', onclick: () => open() }, at < 0 ? `“${query}”  ${count(results.length, 'match', 'matches')}` : `“${query}”  ${at + 1} of ${results.length}`),
       h('button', { class: 'tb icon', 'aria-label': 'Next match', title: 'Next match   F3', html: icon('next'), onclick: () => step(1) }),
       h('button', { class: 'tb icon', 'aria-label': 'Stop finding', title: 'Stop finding', html: icon('close'), onclick: () => { results = []; at = -1; query = word = ''; turn++; render(); paintBar(); if (panel) panel.fresh(); } })])), [app.doc]);
     if (panel) panel.mark();

@@ -82,6 +82,8 @@ function unread(box) {
 }
 /** Buttons too small for the hand: 24 px for a mouse, 40 for a finger. */
 const small = box => [...box.querySelectorAll('button')].filter(seen).filter(b => { const r = b.getBoundingClientRect(); return r.height < (pc ? 23.5 : 39.5) || r.width < (pc ? 23.5 : 39.5); }).map(b => `${b.getAttribute('aria-label') || b.textContent.trim().slice(0, 20)} ${Math.round(b.getBoundingClientRect().width)}x${Math.round(b.getBoundingClientRect().height)}`);
+/** Buttons that something else lies over: each corner of a button that is in view has to answer to the button itself. */
+const covered = box => { const v = (box.querySelector('.sheet-body, .lay-body') || box).getBoundingClientRect(); return [...box.querySelectorAll('button')].filter(seen).filter(b => { const r = b.getBoundingClientRect(); if (r.top < v.top || r.bottom > v.bottom - 1) return false; const x = r.left + r.width / 2; return [r.top + 1.5, r.bottom - 1.5].some(y => { const e = document.elementFromPoint(x, y); return e && box.contains(e) && !b.contains(e) && !e.contains(b); }); }).map(b => b.getAttribute('aria-label') || b.textContent.trim().slice(0, 24)); };
 await part('widths', async () => {
   // A mouse has a scroll bar that takes room; the headless browser draws none, so it is put there.
   const bar = document.createElement('style'); bar.textContent = '#sheet .sheet-body:not(:has(> #layerpanel)), #sheet .lay-body { border-right: 11px solid transparent; }'; if (pc) document.head.append(bar);
@@ -94,6 +96,7 @@ await part('widths', async () => {
         if (name === 'find') { type(sheet.querySelector('input[type=search]'), 'room'); await until(() => sheet.querySelector('.rowbtn')); }
         const bad = unread(host(name)); ok(!bad.length, `${name}${ids.length ? ` (${ids.join()})` : ''} at ${w}: every word can be read${bad.length ? `: ${[...new Set(bad)].slice(0, 5).join('; ')} (${bad.length})` : ''}`);
         const tiny = small(host(name)); ok(!tiny.length, `${name} at ${w}: every button is large enough${tiny.length ? `: ${tiny.slice(0, 4).join(', ')}` : ''}`);
+        const under = covered(host(name)); ok(!under.length, `${name} at ${w}: nothing lies over a button${under.length ? `: ${under.slice(0, 4).join(', ')}` : ''}`);
         if (phone) await close();
       }
       if (w === 236 || phone) { if (phone) await open(name); await shot(`${tag}-${name}`); if (phone) await close(); }
@@ -235,6 +238,17 @@ await part('Find', async () => {
     const last = rows().at(-1); last.click(); await until(() => last.hasAttribute('aria-current')); await ready(); ok(app.doc.pageIndex === 2 || app.doc.pageIndex > 0, `a press goes to it (sheet ${app.doc.pageIndex + 1})`); after('find', 'going to a match'); field.focus(); key('Enter'); await T.wait(200); field.focus(); key('Enter'); await until(() => rows()[0].hasAttribute('aria-current')); ok(rows()[0].hasAttribute('aria-current'), 'Enter twice goes on as well, round to the first');
   } else { rows()[0].click(); await T.wait(300); after('find', 'going to a match'); ok($$('.found.now').length === 1 && !bar.hidden, 'it is marked, with the bar to go on'); await app.search.open(); await T.wait(80); ok(rows().length > 0 && rows()[0].hasAttribute('aria-current'), 'the matches are still there'); }
   type(sheet.querySelector('input[type=search]'), 'qqqq'); await until(() => /Nothing found/.test(said())); ok(!rows().length && bar.hidden && !$$('.found').length, `nothing found: ${said().slice(0, 40)}`); type(sheet.querySelector('input[type=search]'), ''); await until(() => /Finds/.test(said())); ok(/Finds/.test(said()), 'and an empty field starts over'); await app.goPage(0); await ready(); await close();
+});
+
+// ---- Esc: in the empty field of a panel it closes it, anywhere else it does not --------------------------------------------
+await part('Esc', async () => {
+  if (phone) return;
+  for (const [name, find] of [['sheets', '.pages-find input'], ['layers', 'input'], ['symbols', '.kit-search'], ['find', 'input[type=search]']]) {
+    await open(name); const f = host(name).querySelector(find); type(f, 'zz'); key('Escape'); await T.wait(40);
+    ok(app.ui.panel === name, `${name}: Esc with a word in the field leaves the panel`); f.value = ''; type(f, ''); await T.wait(40); f.focus(); key('Escape'); await T.wait(60); ok(app.ui.panel === null, `${name}: in the empty field it closes it`);
+  }
+  await open('props'); document.activeElement.blur(); app.setTool('rect'); key('Escape'); await T.wait(40); ok(app.ui.panel === 'props' && app.tool === 'select', 'on the drawing it puts the tool down and closes no panel');
+  app.select('C1'); await T.wait(60); const says = sheet.querySelector('.pp-says'); type(says, 'Not this one'); key('Escape'); await T.wait(40); ok(app.ui.panel === 'props' && document.activeElement !== says && app.picked().length === 1, 'in the comment it leaves the field: the panel and the pick stay'); app.undo(); await close();
 });
 
 // ---- another drawing, and a new start ----------------------------------------------------------------------------------------

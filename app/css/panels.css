@@ -37,7 +37,7 @@
 
 /* ---- Sheets ---------------------------------------------------------------------- */
 .sheets-panel { container: sheets / inline-size; }
-.sheets-panel .page-tools { margin: 0 0 8px; }
+.sheets-panel .page-tools { margin: 0 0 12px; }          /* the search row below reaches up 10 px */
 .sheets-panel .page-tools .muted { margin: 0 4px 6px; font-size: var(--small); }
 .sheets-panel .page-tools .num { color: var(--ink); }
 .sheets-panel .page-tools .row.tight { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 4px; margin: 0; }
@@ -47,7 +47,6 @@
 .sheets-panel .pages-find { margin: 0 calc(-1 * var(--body-x)) 4px; padding: 0 var(--body-x) 6px; background: var(--paper); }
 :is(#sheet[data-dock="side"], #waiting) .sheets-panel .pages-find { top: -10px; padding-top: 10px; margin-top: -10px; }
 [data-look="pc"] :is(#sheet[data-dock="side"], #waiting) .sheets-panel .pages-find { top: -8px; padding-top: 8px; margin-top: -8px; }
-.sheets-panel .page-tools:not([hidden]) + .pages-find { margin-top: 0; padding-top: 0; }
 
 .sheets-panel .page-grid { grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); gap: 2px; margin: 0 -4px; }
 .sheets-panel .page-tile { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 11px; align-items: start; justify-items: start; padding: 6px; text-align: left; min-height: var(--least); scroll-margin: 60px 0 8px; }
