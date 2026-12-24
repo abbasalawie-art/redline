@@ -207,6 +207,11 @@ app.closePdf(other);
   const [pdfs, kept, pics] = now.at(-1).split('/').map(Number), least = now[0].split('/').map(Number);
   ok(pdfs <= aside + 1 && kept <= room.pages + 1 + (app.look.pc ? aside : 0) && pics <= room.pictures + (app.look.pc ? aside : 0), `five times to and fro: open PDFs / sheets with their steps / pictures on the side: ${now.join('  ')}`);
   ok(pdfs <= least[0] && kept <= least[1] && pics <= least[2], 'and it does not grow');
+  // Undo of a drawing with very many markups is long. Of those that wait it takes no more room together than that of one drawing may.
+  const long = async n => { await to(n); app.setTool('rect'); T.drag(200, 200, 300, 300); app.setTool('select'); const s = app.undoStack.pop() + ' '.repeat(1e6); app.undoStack.push(...Array.from({ length: 30 }, (_, i) => `${s}${' '.repeat(i)}`)); };
+  for (const n of ['one', 'two', 'three', 'four']) await long(n);
+  const steps2 = []; for (const n of ['one', 'two', 'three', 'four']) { await to(n); steps2.push(app.undoStack.length); if (n === 'one') { app.undo(); ok(app.markups.length === 0, 'the last step is there all the same'); app.redo(); } }
+  ok(steps2.every(s => s >= 10) && steps2.slice(0, 3).reduce((a, b) => a + b) <= 41, `Undo of four drawings with 30 long steps each: ${steps2} are left`); app.undoStack.length = 0;
   await app.tabs.closeOthers(id('one')); await T.wait(200); ok(live.size === 1, `the others closed: ${live.size} PDF is left`);
   proto.getPage = get; proto.destroy = destroy;
 }

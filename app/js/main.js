@@ -691,6 +691,12 @@ function thin(more = 0) {
   const ready = [...aside.values()].filter(r => r.doc.pdf), n = Math.max(0, (app.look.pc ? READY.pc : READY.touch) - more);
   ready.forEach((r, i) => { if (i < ready.length - n || (!app.look.pc && r.doc.bytes.length > READY.most)) closeAside(r); });
 }
+/** Undo of all that are put aside takes no more room together than that of one drawing may (pushUndo). The oldest steps of the one left longest go first; ten stay of each. */
+function lighten() {
+  let all = 0;
+  for (const r of aside.values()) for (const s of [...r.undo, ...r.redo]) all += s.length;
+  for (const r of aside.values()) while (all > 4e7 && r.undo.length > 10) all -= r.undo.shift().length;
+}
 /** What was put aside of a drawing is not wanted any more. */
 function forget(id) { const r = aside.get(id); aside.delete(id); if (r) { app.viewer.dropLeft(r.at); closeAside(r); } }
 
@@ -754,6 +760,7 @@ async function takeUp({ doc, markups, undo, redo, undone: undoneThere, at }, ins
     const r = { doc: old, markups: app.markups, undo: app.undoStack, redo: app.redoStack, undone, at: app.viewer.leave(), kept: false, saved: null };
     aside.set(old.id, r);
     keepAside(r).then(ok => { if (!ok) warnNotKept(); });
+    lighten();
   }
   aside.delete(doc.id);
   app.doc = doc; held = null;
