@@ -98,6 +98,24 @@ await part('by itself, and never where it does not belong', async () => {
   }
 });
 
+/** A pair of points clicked or tapped, `slip` points beside where the overlay belongs with `right`. */
+const pairAt = async (right, [x, y], [u, v] = [0, 0]) => { const from = P.go(M(), ...P.go(P.back(right), x, y)); await poke(...T.c(...from)); await poke(...T.c(x + u, y + v)); await rested(); };
+await part('two halves of one floor, laid frame on frame', async () => {
+  const Q = await import('/tests/overlay-pair.js'), halves = [await Q.halves(L, { half: 0 }), await Q.halves(L, { half: 1 })], I = [1, 0, 0, 1, 0, 0]; T.snaps(false);
+  await lay(halves[0], halves[1], [1, 0, 0, 1, 14, -9]); await startPoints(); await pairAt(I, [1916, 514]); ok(!ov.hand.now.met, `the corner of the frame: ${prompt()} | ${more()}`); await pairAt(I, [5236, 2856]); ok(!ov.hand.now.met && !/^Matched/.test(prompt()), `and the other: ${prompt()}`); await press(on('Done')); ok(kind() !== 'good', `after Done: ${words()}`); await shot(`${tag}-halves`);
+  const scans = [await P.scan(L, pdfjs, halves[0], 80), await P.scan(L, pdfjs, halves[1], 80)]; await lay(scans[0], scans[1], [1, 0, 0, 1, 14, -9]); await startPoints(); await pairAt(I, [1916, 514]); if (ov.hand.now.mode === 'points') await pairAt(I, [5236, 2856]); const said = prompt(); await ov.hand.done(); ok(!/^Matched/.test(said) && kind() !== 'good', `two scans of them: ${said} | ${words()}`);
+  await lay(halves[0], scans[0], [1, 0, 0, 1, 14, -9]); await startPoints(); await pairAt(I, [1916, 514]); if (ov.hand.now.mode === 'points') await pairAt(I, [5236, 2856]); ok(/^Matched/.test(prompt()), `a half and its own scan: ${prompt()}`); await ov.hand.done();
+});
+await part('much on both that the other has not', async () => {
+  // Four hundred lines of its own on either: counted line for line more speaks against the place than for it. Found by itself it is green.
+  const { loadDoc } = await import('/js/pdf-export.js'), crowd = async (bytes, seed) => { const d = await loadDoc(L, bytes), p = d.getPage(0), r = P.dice(seed), { width: w, height: h } = p.getSize(); for (let i = 0; i < 400; i++) { const x = w * (0.06 + r() * 0.6), y = h * (0.22 + r() * 0.65), l = 40 + r() * 180, up = r() < 0.5; p.drawLine({ start: { x, y }, end: up ? { x, y: y + l } : { x: x + l, y }, thickness: 1, color: L.rgb(0, 0, 0.8) }); } return d.save(); };
+  const a = await crowd(main, 3), b = await crowd(await OVER('same'), 8), right = P.back(P.CASES.same.m), far = () => P.out(M(), right, P.A1); T.snaps(false);
+  await lay(a, b); ok(words() === 'Lined up by itself' && far() < 0.2, `by itself: ${words()}, ${far().toFixed(3)} mm out`);
+  put([right[0], 0, 0, right[3], right[4] + 30, right[5] - 20]); await startPoints(); const s = 4 / app.viewer.view.scale; await pairAt(right, C0, [s, -s]); await pairAt(right, C1, [-s, s]); ok(/^Matched/.test(prompt()) && far() < 0.2, `by hand, 4 pixels beside: ${prompt()}, ${far().toFixed(3)} mm out`); await press(on('Done')); ok(kind() === 'good' && words() === 'Matched by hand', `after Done: ${words()}`);
+  // And where it does not belong it still says so.
+  put([right[0], 0, 0, right[3], right[4] + 160, right[5] - 90]); await startPoints(); const wrong = [1, 0, 0, 1, 130, -75].map((v, i) => (i < 4 ? right[i] : right[i] + v)); await pairAt(wrong, C0); await pairAt(wrong, C1); ok(ov.hand.now.met === false && /do not meet/.test(prompt()), `130 points off: ${prompt()}`); T.snaps(true);
+});
+
 await part('the magnifier', async () => {
   T.snaps(false);
   for (const name of ['askew', 'turned']) for (const zoom of [0, 1.6]) {

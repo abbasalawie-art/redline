@@ -4,6 +4,7 @@
 //   elec(L)                       electrical, 3 sheets of A1 at 1:100: cover, ground floor lighting, level 1 lighting
 //   other(L)                      a sheet of something else altogether: nothing to line up by
 //   office(L, { job })            two jobs of one office: frame, stamp and notes to the letter the same, the plans have nothing to do with each other
+//   halves(L, { half })           one floor on two sheets, left and right: small sheets in the middle of a long page, all the same around the plan
 //   few(L)                        names of rooms and no lines to speak of: the words agree, nothing confirms them
 // Over sheet 2 of elec the ground floor of arch lies at s = 2, dx = -150, dy = 10; that of the next issue at dx = -194, dy = -18.
 const PT = ratio => 72 / 25.4 * 1000 / ratio;             // points for a metre
@@ -92,6 +93,27 @@ export async function office(L, { job = 1 } = {}) {
   let seed = 40 + job * 911; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, x0 = 200 + rnd() * 200, y0 = 200 + rnd() * 150;
   const cols = [0], rows = [0]; while (cols.at(-1) < 1250) cols.push(cols.at(-1) + 90 + rnd() * 170); while (rows.at(-1) < 880) rows.push(rows.at(-1) + 80 + rnd() * 150);
   for (const x of cols) p.drawLine({ start: { x: x0 + x, y: y0 }, end: { x: x0 + x, y: y0 + rows.at(-1) }, thickness: 3, color: ink }); for (const y of rows) p.drawLine({ start: { x: x0, y: y0 + y }, end: { x: x0 + cols.at(-1), y: y0 + y }, thickness: 3, color: ink });
+  return pdf.save();
+}
+/**
+ * A long floor cut in two, `half` 0 or 1. Each half is an A0 sheet in the middle of a page twice as long, as some offices plot them. Frame, title block, legend and
+ * notes are the same to the letter, and so are the rows of the grid, which go through the whole house. The plan itself is another one: metre 45 of the
+ * floor is where the second begins, so there its left edge lies 1620 points further right.
+ */
+export async function halves(L, { half = 0 } = {}) {
+  const { PDFDocument, StandardFonts, rgb, grayscale } = L, pdf = await PDFDocument.create(), f = await pdf.embedFont(StandardFonts.Helvetica), p = pdf.addPage([7152, 3370]), ink = rgb(0, 0, 0);
+  const X = 1892, Y = 490, box = (x, y, width, height, borderWidth = 1.5) => p.drawRectangle({ x: X + x, y: Y + y, width, height, borderWidth, borderColor: ink }), t = (x, y, s, size) => p.drawText(s, { x: X + x, y: Y + y, size, font: f }), line = (x0, y0, x1, y1, thickness, color = ink) => p.drawLine({ start: { x: X + x0, y: Y + y0 }, end: { x: X + x1, y: Y + y1 }, thickness, color });
+  box(24, 24, 3320, 2336, 3); line(24, 190, 3344, 190, 3); for (const x of [420, 640, 780, 1180, 1520, 2220, 2530, 2890]) line(x, 24, x, 190, 2); for (let i = 1; i < 6; i++) { line(24, 24 + i * 27, 420, 24 + i * 27, 1); line(2890, 24 + i * 27, 3344, 24 + i * 27, 1); }
+  box(30, 2150, 490, 170); for (let i = 1; i < 6; i++) line(30, 2150 + i * 28, 520, 2150 + i * 28, 1); box(2940, 300, 320, 520);
+  const say = 'ALL WORK TO COMPLY WITH THE CODE CONFIRM EVERY HEIGHT ON SITE BEFORE ORDERING SEAL ALL PENETRATIONS AND LABEL EACH DUCT AT BOTH ENDS'.split(' ');
+  for (let i = 0; i < 18; i++) { t(3010, 790 - i * 27, [0, 1, 2, 3].map(j => say[(i * 5 + j * 7) % say.length]).join(' '), 9); line(2955, 793 - i * 27, 2995, 793 - i * 27, 4, grayscale(0.5)); }
+  for (let i = 0; i < 14; i++) t(60, 1700 - i * 22, [0, 1, 2, 3, 4].map(j => say[(i * 3 + j * 11) % say.length]).join(' '), 9);
+  t(2900, 150, 'EXAMPLE LONG HOUSE', 18); t(2900, 118, 'GROUND FLOOR', 14); t(2900, 60, `M20${5 + half}`, 26); t(40, 210, 'FOR APPROVAL', 20);
+  let seed = 77; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, k = 36, x0 = half ? 700 : 900, from = half ? 45 : 0, rows = [0, 6, 13, 19, 24, 33, 40, 46, 54], P = (x, y) => [x0 + (x - from) * k, 280 + y * k];
+  const part = (a, b, c, d, w, color) => { const [l, r] = [Math.max(a, from), Math.min(c, from + 55)]; if (a === c ? a >= from && a <= from + 55 : r > l) line(...P(a === c ? a : l, b), ...P(a === c ? a : r, d), w, color); };
+  for (const y of rows) line(600, 280 + y * k, 2900, 280 + y * k, 0.7, grayscale(0.6));          // the grid
+  for (let i = 0; i < rows.length - 1; i++) { let x = 0; while (x < 100) { const next = Math.min(100, x + 3 + rnd() * 9); part(next, rows[i], next, rows[i + 1], 3); const y = rows[i] + 1 + rnd() * (rows[i + 1] - rows[i] - 2); if (rnd() < 0.5) part(x, y, next, y, 2); if (rnd() < 0.6) part(x, rows[i], next, rows[i], 3); x = next; } }
+  part(0, 0, 100, 0, 5); part(0, 54, 100, 54, 5); part(0, 0, 0, 54, 5); part(100, 0, 100, 54, 5);
   return pdf.save();
 }
 /** `over`: as it is laid over the other one, moved by 60, 25 on its sheet. */

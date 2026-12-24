@@ -22,20 +22,38 @@ const back = m => { const d = m[0] * m[3] - m[1] * m[2]; return [m[3] / d, -m[1]
 /**
  * The longer lines of a sheet, { n, a: Float64Array x1 y1 x2 y2 …, w, h }. From each part of the sheet the longest, so that a dense corner does
  * not outvote the rest. Without the strips on the right and at the bottom: frame, title block and notes are the same on sheets that have nothing to do with each other.
+ * `box`: from where to where anything is drawn on it, [x, y, w, h].
  */
 export async function wallsOf(ix, w, h, { least = 14, each = 80, rest = null } = {}) {
   const NX = 12, NY = 9, cells = Array.from({ length: NX * NY }, () => []), { seg, flag } = ix;
+  let x0 = w, y0 = h, x1 = 0, y1 = 0;
   for (let i = 0, n = ix.lines; i < n; i++) {
     if (rest && (i & 8191) === 8191) await rest();
     if (flag[i] & NOT_WALLS) continue;
     const j = i * 4, dx = seg[j + 2] - seg[j], dy = seg[j + 3] - seg[j + 1], l = Math.hypot(dx, dy);
     if (l < least) continue;
+    x0 = Math.min(x0, seg[j], seg[j + 2]); x1 = Math.max(x1, seg[j], seg[j + 2]); y0 = Math.min(y0, seg[j + 1], seg[j + 3]); y1 = Math.max(y1, seg[j + 1], seg[j + 3]);
     const x = (seg[j] + seg[j + 2]) / 2 / w, y = (seg[j + 1] + seg[j + 3]) / 2 / h;
     if (x > 0.035 && x < 0.77 && y > 0.035 && y < 0.82) cells[Math.floor(y * NY) * NX + Math.floor(x * NX)].push([l, j]);
   }
   const got = [];
   for (const c of cells) { c.sort((p, q) => q[0] - p[0]); for (const [, j] of c.slice(0, each)) got.push(seg[j], seg[j + 1], seg[j + 2], seg[j + 3]); }
-  return { n: got.length / 4, a: Float64Array.from(got), w, h };
+  x0 = Math.max(0, x0); y0 = Math.max(0, y0);
+  return { n: got.length / 4, a: Float64Array.from(got), w, h, box: [x0, y0, Math.min(w, x1) - x0, Math.min(h, y1) - y0] };
+}
+/**
+ * Some offices plot their sheet in the middle of a much larger page. What two of them have drawn then ends at the same four sides, and the strips with the title
+ * block are not at the edge of the paper but at the edge of that. Without those as well: do the lines that are left still speak for the place `m`? It can be a
+ * plan without a frame as well, which ends at its own walls, so what is left need not prove it alone, only not speak against it.
+ */
+function innerToo(over, main, m) {
+  const { box: p, w, h } = main, q = over.box, tol = 0.004 * Math.max(w, h);
+  if (!p || !q || Math.min(p[2] / w, p[3] / h) > 0.9) return true;
+  const [a, b] = [go(m, q[0], q[1]), go(m, q[0] + q[2], q[1] + q[3])];
+  if ([Math.min(a[0], b[0]) - p[0], Math.min(a[1], b[1]) - p[1], Math.max(a[0], b[0]) - p[0] - p[2], Math.max(a[1], b[1]) - p[1] - p[3]].some(d => Math.abs(d) > tol)) return true;
+  const cut = (s, t) => { const got = []; for (let i = 0; i < s.n * 4; i += 4) { const c = go(t, (s.a[i] + s.a[i + 2]) / 2, (s.a[i + 1] + s.a[i + 3]) / 2), u = (c[0] - p[0]) / p[2], v = (c[1] - p[1]) / p[3]; if (u > 0.035 && u < 0.77 && v > 0.035 && v < 0.82) got.push(...s.a.subarray(i, i + 4)); } return { ...s, n: got.length / 4, a: Float64Array.from(got) }; };
+  const same = [1, 0, 0, 1, 0, 0], [o, u] = [cut(over, m), cut(main, same)], swap = o.n > 2 * u.n, pair = swap ? pairUp(u, o, back(m), 0.001) : pairUp(o, u, m, 0.001);
+  return evidence(pair, { u: 0, v: 0 }, { u: 0, v: 0, g: 0, r: 0 }).sure > 0;
 }
 
 /** The main direction of the lines, in radians between -45 and 45 degrees: that of most of their length. */
@@ -289,6 +307,10 @@ const LEAD = 10;                          // and so many more than for the next 
  * null, there are too few lines on one of the two to say.
  */
 export async function settle(over, main, m, how = {}) {
+  const r = await weighed(over, main, m, how);
+  return r.met && !innerToo(over, main, r.m) ? { ...r, m, moved: 0, met: false } : r;
+}
+async function weighed(over, main, m, how) {
   if (over.n <= 2 * main.n) return look(over, main, m, how);
   // The one with fewer lines is asked whether its lines are on the other: a part of a plan over the whole of it says nothing about the rest.
   const b = back(m), { at = { x: main.w * 0.4, y: main.h * 0.45 }, near: d = 16 } = how, p = go(b, at.x, at.y), r = await look(main, over, b, { ...how, at: { x: p[0], y: p[1] }, near: d * sizeOf(b) }), k = sizeOf(m);

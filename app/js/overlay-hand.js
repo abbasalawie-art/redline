@@ -178,7 +178,7 @@ export function createHand(app, pics, { placeOf, placeAt, begin, end, sizes, gue
         const pairs = dropped || only ? [] : mine.pairs.map(p => ({ from: late(p.from, true, mine.base), to: late(p.to, false) })), last = pairs.at(-1);
         if (pairs.some((p, i) => p.from !== mine.pairs[i].from || p.to !== mine.pairs[i].to)) { const f = byPoints(pairs, mine.base, { sizes: sizes(mine.l) }); if (f) { mine.pairs = pairs; if (last.to.on) mine.miss = ''; lay(f.m); marksNow(); } }
         const at = !last ? null : pairs.length === 2 ? { x: (pairs[0].to.x + last.to.x) / 2, y: (pairs[0].to.y + last.to.y) / 2 } : last.to;
-        r = await placeNear(both.over, both.main, mine.m, { at, near, grow: loose, spin: loose, look: mine.look, options: both.options, mainOptions: both.mainOptions, rest: rests(8, stale) });
+        r = await placeNear(both.over, both.main, mine.m, { at, near, grow: loose, spin: loose, look: mine.look, options: both.options, mainOptions: both.mainOptions, stop: stale, rest: rests(8, stale) });
       } catch (e) { if (!stale()) console.warn('it could not be checked whether the lines meet', e); }
       if (stale()) return;
       halt();

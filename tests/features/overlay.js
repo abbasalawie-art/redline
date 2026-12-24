@@ -117,6 +117,8 @@ await part('the words', async () => {
   await say(SHEETS.few, SHEETS.fewOver); ok(kind() === 'warn' && /^(Lined up b|B)y \d+ words only\. Check it\.$/.test(words()) && Math.abs(M()[4] + 60) < 1.5 && Math.abs(M()[5] - 25) < 1.5, `only the words agree: ${words()} (${M()})`); await shot(`${tag}-words-only`);
   await app.removeStored(app.doc.id); await say(SHEETS.elec, SHEETS.other, 1); ok(kind() === 'bad' && words() === 'Could not line this up' && place().sure === 0, `nothing in common: ${words()}`); await app.removeStored(app.doc.id);
   await say(SHEETS.job1, SHEETS.job2); ok(kind() !== 'good', `two jobs of one office, the same frame, stamp and notes around another building: ${words()} ${JSON.stringify(ov.lastFit)}`); await app.removeStored(app.doc.id);
+  // Its frame, notes and the rows of its grid meet where it is laid first; the plan belongs 1620 points to the right.
+  for (const [a, b] of [[0, 1], [1, 0]]) { await say(await P.halves(L, { half: a }), await P.halves(L, { half: b })); ok(kind() === 'warn' && words() === (phone ? 'By 23 words only. Check it.' : 'Lined up by 23 words only. Check it.'), `half ${b + 1} of a long floor over half ${a + 1}, small sheets in the middle of a long page: ${words()} ${JSON.stringify(ov.lastFit)}`); if (!a) await shot(`${tag}-halves`); await app.removeStored(app.doc.id); }
 });
 
 await part('each drawing keeps its own', async () => {

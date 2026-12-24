@@ -151,9 +151,21 @@ async function picture(page, n, k, options, pic = null) {
   await page.render({ canvas: c, canvasContext: ctx, viewport: page.getViewport({ scale: k }), annotationMode: 0, ...options }).promise;
   return c;
 }
+/** Where on its paper a sheet has anything drawn, [x, y, w, h] in points. A speck of dirt is nothing. */
+function* drawnIn(a, n, k, w, h) {
+  const W = Math.min(n, Math.ceil(w * k)), H = Math.min(n, Math.ceil(h * k)), cols = new Uint16Array(W), rows = new Uint16Array(H);
+  for (let y = 0; y < H; y++) { if (y % 128 === 0) yield; for (let x = 0; x < W; x++) if (a[y * n + x] > 0.12) { cols[x]++; rows[y]++; } }
+  const ends = l => [l.findIndex(v => v > 1), l.findLastIndex(v => v > 1) + 1], [x0, x1] = ends(cols), [y0, y1] = ends(rows);
+  return x1 && y1 ? [x0 / k, y0 / k, (x1 - x0) / k, (y1 - y0) / k] : [0, 0, w, h];
+}
+/**
+ * The sheet both are drawn on: mostly the paper. But some offices plot theirs in the middle of a much larger page. What two of them have drawn then ends at the
+ * same four sides, and the title block both share is not at the edge of the paper, but at the edge of that. `p`, `q`: drawnIn of both, as they lie.
+ */
+const sheetOf = (p, q, w, h) => (Math.min(p[2] / w, p[3] / h) < 0.9 && [p[0] - q[0], p[1] - q[1], p[0] + p[2] - q[0] - q[2], p[1] + p[3] - q[1] - q[3]].every(d => Math.abs(d) < 0.004 * Math.max(w, h)) ? p : [0, 0, w, h]);
 /** The part of a sheet that is its drawing: without the frame, and without the strips on the right and at the bottom where title blocks are. */
-function* inside(a, n, w, h, k) {
-  const out = a.slice(), x0 = w * k * 0.035, x1 = w * k * 0.77, y0 = h * k * 0.035, y1 = h * k * 0.82;
+function* inside(a, n, k, [x, y, w, h]) {
+  const out = a.slice(), x0 = (x + w * 0.035) * k, x1 = (x + w * 0.77) * k, y0 = (y + h * 0.035) * k, y1 = (y + h * 0.82) * k;
   yield;
   for (let y = 0; y < n; y++) { if (y % 128 === 0) yield; if (y < y0 || y > y1) out.fill(0, y * n, (y + 1) * n); else for (let x = 0; x < n; x++) if (x < x0 || x > x1) out[y * n + x] = 0; }
   return out;
@@ -204,19 +216,20 @@ function* lastTouch(P, Q, N, K, W, H, { size = false, reach = 9 } = {}) {
 /**
  * Do the walls lie on walls? Two sheets of a set share a frame, a stamp, a page of notes to the letter, and still have nothing to do with each
  * other. So the inside of the sheet is looked at piece by piece: where both have long lines, how many of these pieces have them on top of each
- * other, clearly more than a little beside. `sx`, `sy`: what Q still has to move, in pixels. Gives { met, of }.
+ * other, clearly more than a little beside. `sx`, `sy`: what Q still has to move, in pixels. `box`: where on the paper the drawn sheet lies, in points.
+ * `way`: 1, only the level lines, N, only the upright ones. Gives { met, of }.
  */
-function* wallsMeet(P, Q, N, K, W, H, sx = 0, sy = 0) {
-  const X0 = Math.round(W * K * 0.035), X1 = Math.round(W * K * 0.77), Y0 = Math.round(H * K * 0.035), Y1 = Math.round(H * K * 0.82), nx = 9, ny = 6, T = 0.12, side = [[8, 8], [-8, 8], [8, -8], [-8, -8], [13, 6], [-13, -6], [6, -13], [-6, 13]];
-  const on = (x, y) => x > 0 && y > 0 && x < N - 1 && y < N - 1 && (P[y * N + x] > T || P[y * N + x - 1] > T || P[y * N + x + 1] > T || P[(y - 1) * N + x] > T || P[(y + 1) * N + x] > T);
+function* wallsMeet(P, Q, N, K, [bx, by, bw, bh], sx = 0, sy = 0, way = 0) {
+  const X0 = Math.round((bx + bw * 0.035) * K), X1 = Math.round((bx + bw * 0.77) * K), Y0 = Math.round((by + bh * 0.035) * K), Y1 = Math.round((by + bh * 0.82) * K), nx = 9, ny = 6, T = 0.12, R = 5 * way, dot = (a, i) => a[i] > T && (!way || (a[i - R] > T && a[i + R] > T)), side = [[8, 8], [-8, 8], [8, -8], [-8, -8], [13, 6], [-13, -6], [6, -13], [-6, 13]];
+  const on = (x, y) => { const i = y * N + x; return x > 0 && y > 0 && x < N - 1 && y < N - 1 && (dot(P, i) || dot(P, i - 1) || dot(P, i + 1) || dot(P, i - N) || dot(P, i + N)); };
   let met = 0, of = 0;
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     yield;
     const x0 = Math.round(X0 + (X1 - X0) * i / nx), x1 = Math.round(X0 + (X1 - X0) * (i + 1) / nx), y0 = Math.round(Y0 + (Y1 - Y0) * j / ny), y1 = Math.round(Y0 + (Y1 - Y0) * (j + 1) / ny);
     let a = 0, b = 0, hit = 0, beside = 0;
     for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
-      if (P[y * N + x] > T) a++;
-      if (!(Q[y * N + x] > T)) continue;
+      if (dot(P, y * N + x)) a++;
+      if (!dot(Q, y * N + x)) continue;
       b++;
       const u = x + sx, v = y + sy;
       if (on(u, v)) hit++;
@@ -227,6 +240,18 @@ function* wallsMeet(P, Q, N, K, W, H, sx = 0, sy = 0) {
     if (hit > 0.25 * Math.min(a, b) && hit > beside * 2) met++;
   }
   return { met, of };
+}
+
+/**
+ * How walls lie on walls all over the drawn sheet: { box, walls, all, level, upright }, each { met, of }. `P`, `Q`: line work of both, `move`: as in wallsMeet.
+ * `apart`: either the level lines or the upright ones do not meet. The rows of a grid go through the whole house, so two halves of a floor share them wherever
+ * along it they are laid. On real sheets that belong together at least a third of either met, on two halves none or one in ten.
+ */
+async function wallsAll(P, Q, N, K, W, H, move, run, LP = null, LQ = null) {
+  LP ||= await run(longOnes(P, N)); LQ ||= await run(longOnes(Q, N));
+  const box = sheetOf(await run(drawnIn(P, N, K, W, H)), await run(drawnIn(Q, N, K, W, H)), W, H), look = (p, q, way) => run(wallsMeet(p, q, N, K, box, ...move, way));
+  const walls = await look(LP, LQ), all = await look(P, Q), level = await look(LP, LQ, 1), upright = await look(LP, LQ, N);
+  return { box, walls, all, level, upright, apart: [level, upright].some(d => d.of >= 5 && d.met < d.of * 0.2) };
 }
 
 /** What small squares say together, any that say something else left out: what is left of the move, the size and the turn. Three unknown kinds, so two squares propose and the rest vote. */
@@ -291,9 +316,9 @@ async function picturesMeet(over, main, m, { options = {}, mainOptions = {}, loo
   let met = asked < 6 ? null : tiles >= 8 && tiles >= 0.6 * of && rms < 0.4 && error < 0.45 && wide > (0.12 * main.w) ** 2, peak;
   if (met) {
     // A regular grid lies on any other, and on itself a bay further on. So the plans as a whole have to say this place too, clearly before any other.
-    const n = 1024, k = n / Math.max(main.w, main.h), whole = async a => paced(transform(await paced(inside(a, n, main.w, main.h, k), rest), n), rest), c = await paced(shift(await whole(look[n].main), await whole(await look[n].laid(at))), rest);
+    const n = 1024, k = n / Math.max(main.w, main.h), whole = async a => paced(transform(await paced(inside(a, n, k, [0, 0, main.w, main.h]), rest), n), rest), c = await paced(shift(await whole(look[n].main), await whole(await look[n].laid(at))), rest);
     peak = c.peak;
-    if (Math.hypot(c.dx, c.dy) > 2) met = false; else if (peak < ALONE) met = null;          // elsewhere it fits better; or it fits as well a bay further on, and nobody can tell
+    if (Math.hypot(c.dx, c.dy) > 2 || (await wallsAll(look[2048].main, await look[2048].laid(at), 2048, 2 * k, main.w, main.h, [0, 0], g => paced(g, rest))).apart) met = false; else if (peak < ALONE) met = null;          // elsewhere it fits better; or it fits as well a bay further on, and nobody can tell
   }
   return { m: at, best: at, tiles, of, rms, error, peak, met };
 }
@@ -303,8 +328,12 @@ async function picturesMeet(over, main, m, { options = {}, mainOptions = {}, loo
  * `grow` and `spin` how much size and turn may be. `look` keeps what has been worked out between calls.
  * Gives { m, moved, met }. `met`: true, they do, and no corner of the sheet is out by half a millimetre; false, they do not, then `m` is as it
  * was; null, there is too little on one of the two to tell.
+ *
+ * Before it says that they do not meet it asks what finds a place by itself (lineUpPages), once: two drawings with little in common but the walls have too much
+ * that speaks against, line for line, and lie right all the same. What would be green there cannot be wrong here. That takes a second or two, so only
+ * where many lines do lie on each other, along and across: anywhere else the answer is there at once.
  */
-export async function placeNear(over, main, m, { at = null, near = 16, grow = 0.01, spin = 0.01, look = {}, rest, ...how }) {
+export async function placeNear(over, main, m, { at = null, near = 16, grow = 0.01, spin = 0.01, look = {}, rest, stop, ...how }) {
   let r = null;
   if (over.lines && main.lines) {
     if (!look.walls) look.walls = { over: await wallsOf(over.lines, over.w, over.h, { each: 30, rest }), main: await wallsOf(main.lines, main.w, main.h, { rest }) };
@@ -312,6 +341,12 @@ export async function placeNear(over, main, m, { at = null, near = 16, grow = 0.
   }
   // A sheet that is mostly a picture can still have a few lines, a frame, a stamp: they do not say much, so the pictures are asked as well.
   if (!r || !r.met && (r.met === null || Math.min(look.walls.over.n, look.walls.main.n) < 60)) { const p = await picturesMeet(over, main, m, { ...how, look, near, rest }); if (!r || p.met || r.met === null) r = p; }
+  if (r.met === false && r.across && Math.min(...r.across) >= 10 && r.error < 0.08 && over.words && main.words) {
+    const f = look.self || (look.self = await lineUpPages(over, main, { ...how, stop, ladder: false }));
+    if (!f) throw STOPPED;
+    const p = f.sure === 2 && matrixOf(f, over.w, over.h);
+    if (p && farthest(times(p, invert(m)), main.w, main.h) < near + (grow + spin) * Math.hypot(main.w, main.h) / 2) r = { m: p, met: true };
+  }
   const by = r.met ? farthest(times(r.m, invert(m)), main.w, main.h) : 0;
   return { ...r, m: r.met ? r.m : m, moved: by };
 }
@@ -323,14 +358,14 @@ export const LADDER = [2, 0.5, 1.25, 0.8, 1.5, 2 / 3, 4 / 3, 0.75, 2.5, 0.4, 5, 
  * How `over` lies on `main`. Both are { page (pdf.js), words (wordsFrom), w, h, mpp }: mpp = metres a point where the PDF says so.
  * Gives { turn, s, dx, dy, sure, by, votes, common, peak, gain }. `sure`: 2 = checked by lines lying on lines, 1 = the words say so but
  * the lines could not confirm it, 0 = not found (what is given is only a place to start from).
- * `lines()` gives the lines of both, { over, main } as snap-lines.js reads them, or null: they are asked when all else has found nothing.
+ * `ladder`: false, only the sizes that something speaks for. `lines()` gives the lines of both, { over, main } as snap-lines.js reads them, or null: they are asked when all else has found nothing.
  * Null when `stop()` says that nobody waits for it any more. Nothing is left behind then.
  */
 export async function lineUpPages(over, main, how = {}) {
   const pics = [];          // every canvas made on the way: they go, however this ends
   try { return await lineUpBy(over, main, how, pics); } catch (e) { if (e === STOPPED) return null; throw e; } finally { for (const c of pics) c.width = c.height = 0; }
 }
-async function lineUpBy(over, main, { options = {}, mainOptions = {}, n = 1024, say = null, stop = () => false, lines: read = null }, pics) {
+async function lineUpBy(over, main, { options = {}, mainOptions = {}, n = 1024, say = null, stop = () => false, lines: read = null, ladder = true }, pics) {
   const rest = rests(8, stop), run = g => paced(g, rest), kept = c => { pics.push(c); return c; };
   const t0 = performance.now(), W = main.w, H = main.h, k = n / Math.max(W, H), common = wordsInCommon(over.words, main.words).length;
   const paperOf = turn => { const w = turn % 2 ? over.h : over.w, h = turn % 2 ? over.w : over.h; return nearly(W / w, H / h, 0.012) ? W / w : 0; };
@@ -358,7 +393,7 @@ async function lineUpBy(over, main, { options = {}, mainOptions = {}, n = 1024, 
   await rest();
   const work = kept(canvasOf(n)), ctx = work.getContext('2d', { alpha: false, willReadFrequently: true });
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(mainPic, 0, 0, n, n);
-  const A = await run(inside(await run(lineWork(await run(dark(work)), n)), n, W, H, k)), FA = await run(transform(A, n));
+  const A = await run(inside(await run(lineWork(await run(dark(work)), n)), n, k, [0, 0, W, H])), FA = await run(transform(A, n));
   /** The overlay as it would lie with a fit, as line work. */
   const laid = async (fit, k_ = k, c = ctx, n_ = n) => {
     const ctx = c, k = k_, n = n_, work = c.canvas;
@@ -391,7 +426,7 @@ async function lineUpBy(over, main, { options = {}, mainOptions = {}, n = 1024, 
   const better = (a, b) => (good(b) - good(a)) || (b.gain * Math.min(2, Math.max(1, b.peak)) - a.gain * Math.min(2, Math.max(1, a.peak)));
   for (const c of asked) await weigh(c);
   let tried = 0;
-  if (!seen.some(good)) {
+  if (ladder && !seen.some(good)) {
     // Nothing lies right yet: the usual scales against each other, upright.
     for (const s of LADDER) { tried++; if (say) say(tried, LADDER.length); await weigh({ turn: turns[0], s, dx: null, dy: null, votes: 0, by: 'picture', wild: true }); if (seen.some(good)) break; }
   }
@@ -421,12 +456,12 @@ async function lineUpBy(over, main, { options = {}, mainOptions = {}, n = 1024, 
     // Measured to about 2 in 10 000: a likely size that close is the size.
     if (t && !known) { const near = [1, ...LADDER, Math.SQRT2, Math.SQRT1_2, paperOf(best.turn)].find(v => v && nearly(best.s, v, 0.0006)); if (near) best = resize(best, near); }
     if (best.s === 1 && nearly(paperOf(best.turn) || 0, 1, 0.0005) && !(mine && mine.votes >= 6) && Math.hypot(best.dx, best.dy) < 0.4) best = { ...best, dx: 0, dy: 0 };      // one sheet of the same frame on another
-    const move = t ? [((t.e - 1) * W / 2 + t.tx) * k * 2, ((t.e - 1) * H / 2 + t.ty) * k * 2].map(Math.round) : [0, 0], walls = await run(wallsMeet(LP, LQ, big, k * 2, W, H, ...move)), all = await run(wallsMeet(P, Q, big, k * 2, W, H, ...move));
-    best.walls = [walls.met, walls.of, all.met, all.of];
+    const move = t ? [((t.e - 1) * W / 2 + t.tx) * k * 2, ((t.e - 1) * H / 2 + t.ty) * k * 2].map(Math.round) : [0, 0], { box, walls, all, level, upright, apart } = await wallsAll(P, Q, big, k * 2, W, H, move, run, LP, LQ);
+    best.walls = [walls.met, walls.of, all.met, all.of, level.met, level.of, upright.met, upright.of, ...box.map(Math.round)];
     if (t) best = { ...best, tiles: t.tiles, left: t.left, nudged: off };
     // "By itself" is said only when walls lie on walls over a good part of the plan, or half of all there is on the sheet lies on the same.
     // A frame, a stamp and the notes of an office are the same on sheets that have nothing to do with each other.
-    const meet = walls.met >= Math.max(8, walls.of * 0.28) || walls.met >= Math.max(3, walls.of * 0.5) || all.met >= Math.max(8, all.of * 0.5);
+    const meet = (walls.met >= Math.max(8, walls.of * 0.28) || walls.met >= Math.max(3, walls.of * 0.5) || all.met >= Math.max(8, all.of * 0.5)) && !apart;
     if (sure === 2 && !meet) sure = 1;
     if (sure === 1 && best.votes < 6) { sure = 0; start(); }
   }

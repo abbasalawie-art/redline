@@ -385,7 +385,7 @@ export function initOverlay(app) {
     guest,
     async sheets({ l }, stale) {
       const at = placeOf(l).page, pdf = await pdfOf(l), over = await read(pdf, at), main = await read(app.doc.pdf, app.doc.pageIndex), lines = await linesOf(l, at, stale);
-      return { over: { ...over, pic: pics.picOf(l), lines: lines && lines.over }, main: { ...main, pic: pics.mainPic(), lines: lines && lines.main }, options: app.viewer.options(pdf), mainOptions: asShown(app.doc.pdf) };
+      return { over: { ...over, mpp: mppOf(l, at), pic: pics.picOf(l), lines: lines && lines.over }, main: { ...main, mpp: mainMpp(), pic: pics.mainPic(), lines: lines && lines.main }, options: app.viewer.options(pdf), mainOptions: asShown(app.doc.pdf) };
     },
   });
 
