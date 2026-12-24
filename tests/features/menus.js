@@ -358,6 +358,7 @@ if (app.ui.docks()) {
   const pcRow = (m, t) => async () => { await drop(m); const r = rows().find(q => q.title.startsWith(t)); if (!r || r.off) return null; await hand.click(r.b); await T.wait(80); return true; };
   const strip = t => async () => { const b = $$('#side button').find(q => seen(q) && q.getAttribute('aria-label') === t); if (!b) return null; await press(b); await T.wait(80); return true; };
   const id = i => async () => { const b = $(i); if (!seen(b) || b.disabled) return null; await press(b); await T.wait(80); return true; };
+  const part = (i, q) => async () => { const b = $(i).querySelector(q); if (!seen(b)) return null; await press(b); await T.wait(80); return true; };      // of a button that does two things: "1 of 5" on it is a field to type in
   const byKey = k => async () => { await hand.key(k); await T.wait(80); return true; };
   const box = t => () => app.ui.boxOpen() && (title() || '').startsWith(t), panel = p => () => app.ui.panel === p, list = () => app.table.open || app.ui.boxOpen();
   const picked = []; for (const i of $$('input[type="file"]')) i.click = () => { picked.push(i.id || 'a file'); };
@@ -384,7 +385,7 @@ if (app.ui.docks()) {
     ['Export', [id('btn-export'), pcRow('File', 'Export'), byKey('Ctrl+E')], [id('btn-export')], [() => more('Export')], () => app.ui.boxOpen() && /Export|Share/.test(title())],
     ['Undo', [id('btn-undo'), pcRow('Edit', 'Undo')], [id('btn-undo')], [id('btn-undo')], () => app.redoStack.length > depth],
     ['Redo', [id('btn-redo'), pcRow('Edit', 'Redo')], [id('btn-redo')], [id('btn-redo')], () => app.redoStack.length < depth],
-    ['Sheets', [id('btn-pages'), strip('Sheets')], [id('btn-pages'), strip('Sheets')], [id('btn-pages')], panel('sheets')],
+    ['Sheets', [part('btn-pages', '.sheet'), strip('Sheets')], [id('btn-pages'), strip('Sheets')], [id('btn-pages')], panel('sheets')],
   ];
   let dark, depth = 0; const lost = [], opened = [];
   { const was = app.files.openPicker; app.files.openPicker = (...a) => { picked.push('open'); void was; void a; }; }
