@@ -58,6 +58,8 @@ namespace Redline.Setup
         public readonly Ended Code;
         public Trouble(Ended code, string words) : base(words) { Code = code; }
         public Trouble(Ended code, string words, Exception from) : base(words, from) { Code = code; }
+        /// <summary>For the small print, when nobody foresaw it: something to ask about.</summary>
+        public string Small { get { return Message == Disk.Unforeseen && InnerException != null ? "Code " + (InnerException.HResult & 0xffff) : null; } }
     }
 
     static class Program
@@ -81,7 +83,7 @@ namespace Redline.Setup
 
         static Ended Tell(bool quiet, Trouble t)
         {
-            if (quiet) Console.Error.WriteLine(t.Message);
+            if (quiet) Console.Error.WriteLine(t.Message + (t.Small == null ? "" : " " + t.Small));
             else SetupWindow.Say(t);
             return t.Code;
         }
@@ -411,13 +413,15 @@ namespace Redline.Setup
 
         // ---- in words ---------------------------------------------------------------
 
+        public const string Unforeseen = "Something stopped it that the setup did not expect.";
+
         public static string InWords(Exception e)
         {
             if (IsFull(e)) return "The disk is full. Make some room, then try again.";
             if (e is UnauthorizedAccessException || e is System.Security.SecurityException) return "Windows did not allow it. A protection program may be in the way.";
             int c = e.HResult & 0xffff;
             if (e is IOException && (c == 32 || c == 33)) return "Another program holds a file of Redline open. Close it or restart the PC, then try again.";
-            return "Something stopped it that the setup did not expect (" + e.GetType().Name + " " + (e.HResult & 0xffff) + ").";
+            return Unforeseen;
         }
 
         /// <summary>The programs that hold one of these files open, as Windows calls them. Null if it cannot tell.</summary>
@@ -1377,7 +1381,7 @@ namespace Redline.Setup
         {
             using (SetupWindow w = new SetupWindow(null, null))
             {
-                w.Page(t.Code == Ended.Damaged ? "This setup file is damaged" : "The setup cannot go on", t.Message);
+                w.Page(t.Code == Ended.Damaged ? "This setup file is damaged" : "The setup cannot go on", t);
                 w.Button("Close", true, w.Close);
                 w.Begin();
                 Application.Run(w);
@@ -1411,7 +1415,7 @@ namespace Redline.Setup
             Row(desktop = new Tick("Shortcut on the desktop", o.Desktop ?? job.WantsDesktop), 14);
             Row(open = new Tick("Offer Redline under Open with for PDF files", o.OpenWith ?? job.WantsOpenWith), 0);
             Row(new Words(Kind.Under, "What opens your PDFs today stays the same."), 0);
-            Button(verb, true, delegate { Work(was == null, verb, delegate { job.Install(pack, desktop.Checked, open.Checked); }, delegate { Installed(was, order, open.Checked); }, delegate { AskInstall(o); }); });
+            Button(verb, true, delegate { Work(was == null, verb, delegate { job.Install(pack, desktop.Checked, open.Checked); }, delegate { Installed(was, order, open.Checked); }); });
         }
 
         void Installed(string was, int order, bool openWith)
@@ -1438,7 +1442,7 @@ namespace Redline.Setup
             Button("Remove", true, delegate
             {
                 bool all = delete != null && delete.Checked, had = delete != null;
-                Work(false, "Remove", delegate { job.Remove(all); }, delegate { Removed(had, all); }, delegate { AskRemove(o); });
+                Work(false, "Remove", delegate { job.Remove(all); }, delegate { Removed(had, all); });
             });
             Button("Cancel", false, Close);
         }
@@ -1460,12 +1464,12 @@ namespace Redline.Setup
 
         // ---- the work, on a thread of its own -------------------------------------------
 
-        void Work(bool first, string verb, Action what, Action then, Action again)
+        void Work(bool first, string verb, Action what, Action then)
         {
             bool removing = verb == "Remove";
             Bar bar = new Bar();
             Words step = new Words(Kind.Quiet, " ");
-            Page(removing ? "Removing Redline" : first ? "Installing Redline" : "Updating Redline", null);
+            Page(removing ? "Removing Redline" : first ? "Installing Redline" : "Updating Redline", (string)null);
             Row(bar, 14);
             Row(step, 10);
             working = true;
@@ -1489,10 +1493,10 @@ namespace Redline.Setup
                     if (trouble == null) then();
                     else
                     {
-                        Page(removing ? "Redline was not removed" : first ? "Redline was not installed" : "The update was not made", trouble.Message);
+                        Page(removing ? "Redline was not removed" : first ? "Redline was not installed" : "The update was not made", trouble);
                         if (!removing && !job.AsBefore) Row(new Words(Kind.Body, "Some of it could not be put back yet. Restart the PC: the rest is done when you sign in."), 10);
                         else if (!removing && !first) Row(new Words(Kind.Body, "The version you have is as it was, and so are your drawings."), 10);
-                        Button("Try again", true, delegate { again(); Arrange(); FocusFirst(); });
+                        Button("Try again", true, delegate { job.Recover(); job.LookAround(); Work(first, verb, what, then); });          // at once, with the same choices
                         Button("Close", false, Close);
                     }
                     Arrange();
@@ -1542,6 +1546,12 @@ namespace Redline.Setup
             ResumeLayout(false);
         }
 
+        void Page(string heading, Trouble t)
+        {
+            Page(heading, t.Message);
+            if (t.Small != null) Row(new Words(Kind.Quiet, t.Small), 4);
+        }
+
         void Row(IRow r, float gap)
         {
             r.Gap = gap;
@@ -1571,7 +1581,7 @@ namespace Redline.Setup
             {
                 Trouble t = x as Trouble ?? new Trouble(Ended.Failed, Disk.InWords(x), x);
                 result = t.Code;
-                Page("The setup cannot go on", t.Message);
+                Page("The setup cannot go on", t);
                 Button("Close", true, Close);
                 Arrange();
                 FocusFirst();

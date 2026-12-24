@@ -556,10 +556,18 @@ static class Shell {
     Ok (Says 'Redline is still open') 'if Redline does not close, it says so'
     Ok ((Texts) -like '*as it was*') 'and that nothing has changed'
     Remove-Item -LiteralPath "$data\refuse"
-    Press 'Try again'; [void](Says 'Update Redline'); Press 'Update'
-    Ok (Says 'Redline is now version 1.1.0') 'tried again, it works'
+    Press 'Try again'
+    Ok (Says 'Redline is now version 1.1.0') 'Try again does it at once, and it works'
     Press 'Close'; Ok ((Ended) -eq 0) 'ends with 0'
     Open-Window $v2 $root; Ok (Says 'Install Redline again') 'the same version again says so'; [Help]::CloseWindow([Help]::Window($script:proc.Id)); [void](Ended)
+    $env:REDLINE_TEST_BREAK = 'unpack:fail'
+    try { Open-Window $v2 $root } finally { $env:REDLINE_TEST_BREAK = $null }
+    Press 'Install again'
+    Ok (Says 'Something stopped it that the setup did not expect.') 'a fault nobody foresaw is said in words'
+    Ok ((Texts) -contains 'Code 5664' -and -not ((Texts) -like '*Exception*')) 'with its number in the small print'
+    Press 'Try again'
+    Ok (Says 'Redline is installed again') 'and Try again does it at once'
+    Press 'Close'; Ok ((Ended) -eq 0) 'ends with 0'
     Open-Window $v1 $root; Ok (Says 'Go back to Redline 1.0.0') 'an older one says that it goes back'; [Help]::CloseWindow([Help]::Window($script:proc.Id)); [void](Ended)
     Open-Window "$prog\Uninstall.exe" $root @('/uninstall')
     $dots = @([Help]::Things($script:win) | Where-Object Role -eq 45)
