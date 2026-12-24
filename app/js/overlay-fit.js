@@ -249,6 +249,8 @@ function together(got, w, h) {
   return { m: [1 + g, r, -r, 1 + g, ux - g * cx + r * cy, uy - g * cy - r * cx], tiles: n, of: got.length, rms, error, wide: L / n };
 }
 const farthest = (m, w, h) => Math.max(...[[0, 0], [w, 0], [0, h], [w, h]].map(([x, y]) => { const p = apply(m, { x, y }); return Math.hypot(p.x - x, p.y - y); }));
+/** How much better the place has to be than the next best one. Two regular grids of the same bay gave at most 1.95, a plan on itself 2.35 and mostly more than 4. */
+const ALONE = 2.2;
 /** By the pictures: a scan has no lines to ask. `look` keeps them between calls. */
 async function picturesMeet(over, main, m, { options = {}, mainOptions = {}, look, near, rest }) {
   const ink = async c => { try { return await paced(lineWork(await paced(dark(c), rest), c.width), rest); } finally { c.width = c.height = 0; } };
@@ -259,15 +261,16 @@ async function picturesMeet(over, main, m, { options = {}, mainOptions = {}, loo
     if (!had.main) had.main = await ink(await picture(main.page, n, k, mainOptions, own ? null : main.pic));
     if (!had.over) had.over = kept(await picture(over.page, n, kb, options, own ? null : over.pic));
     look[n] = had;
-    /** How far each square has still to go with the overlay at `m`. */
-    const left = async m => {
+    /** The overlay as line work, as it lies at `m`. */
+    const laid = had.laid = m => {
       const c = canvasOf(n), x = c.getContext('2d', { alpha: false, willReadFrequently: true }), w = Math.ceil(over.w * kb), h = Math.ceil(over.h * kb);
       x.fillStyle = '#fff'; x.fillRect(0, 0, n, n); x.imageSmoothingQuality = 'high';
       x.setTransform(...m.slice(0, 4).map(v => v * k / kb), m[4] * k, m[5] * k);
       x.drawImage(had.over, 0, 0, w, h, 0, 0, w, h);
-      const Q = await ink(c);
-      return paced(squares(had.main, Q, n, k, main.w, main.h, { reach, nx: 7, ny: 5 }), rest);
+      return ink(c);
     };
+    /** How far each square has still to go with the overlay at `m`. */
+    const left = async m => paced(squares(had.main, await laid(m), n, k, main.w, main.h, { reach, nx: 7, ny: 5 }), rest);
     for (let i = 0; i < most; i++) {
       let got = await left(at), t = together(got, main.w, main.h);
       const { asked } = got;
@@ -285,7 +288,14 @@ async function picturesMeet(over, main, m, { options = {}, mainOptions = {}, loo
     }
   }
   const { tiles, of, asked, rms = 9, error = 9, wide = 0 } = last;
-  return { m: at, best: at, tiles, of, rms, error, met: asked < 6 ? null : tiles >= 8 && tiles >= 0.6 * of && rms < 0.4 && error < 0.45 && wide > (0.12 * main.w) ** 2 };
+  let met = asked < 6 ? null : tiles >= 8 && tiles >= 0.6 * of && rms < 0.4 && error < 0.45 && wide > (0.12 * main.w) ** 2, peak;
+  if (met) {
+    // A regular grid lies on any other, and on itself a bay further on. So the plans as a whole have to say this place too, clearly before any other.
+    const n = 1024, k = n / Math.max(main.w, main.h), whole = async a => paced(transform(await paced(inside(a, n, main.w, main.h, k), rest), n), rest), c = await paced(shift(await whole(look[n].main), await whole(await look[n].laid(at))), rest);
+    peak = c.peak;
+    if (Math.hypot(c.dx, c.dy) > 2) met = false; else if (peak < ALONE) met = null;          // elsewhere it fits better; or it fits as well a bay further on, and nobody can tell
+  }
+  return { m: at, best: at, tiles, of, rms, error, peak, met };
 }
 /**
  * Placed roughly by hand: where do the lines close by say it belongs, and do they meet there? `over`, `main`: the sheets, { page, w, h, pic, lines }
@@ -300,7 +310,8 @@ export async function placeNear(over, main, m, { at = null, near = 16, grow = 0.
     if (!look.walls) look.walls = { over: await wallsOf(over.lines, over.w, over.h, { each: 30, rest }), main: await wallsOf(main.lines, main.w, main.h, { rest }) };
     r = await settle(look.walls.over, look.walls.main, m, { at: at || undefined, near, grow, spin, rest });
   }
-  if (!r || r.met === null) r = await picturesMeet(over, main, m, { ...how, look, near, rest });
+  // A sheet that is mostly a picture can still have a few lines, a frame, a stamp: they do not say much, so the pictures are asked as well.
+  if (!r || !r.met && (r.met === null || Math.min(look.walls.over.n, look.walls.main.n) < 60)) { const p = await picturesMeet(over, main, m, { ...how, look, near, rest }); if (!r || p.met || r.met === null) r = p; }
   const by = r.met ? farthest(times(r.m, invert(m)), main.w, main.h) : 0;
   return { ...r, m: r.met ? r.m : m, moved: by };
 }
@@ -419,7 +430,7 @@ async function lineUpBy(over, main, { options = {}, mainOptions = {}, n = 1024, 
     if (sure === 2 && !meet) sure = 1;
     if (sure === 1 && best.votes < 6) { sure = 0; start(); }
   }
-  if (!sure && read) {
+  if (sure < 2 && read) {
     // The pictures did not find it: a size nobody spoke for, or lines too few and thin to stand out. The lines themselves say every size there is.
     const got = await read(stop), f = got && await seek(await wallsOf(got.over, over.w, over.h, { each: 30, rest }), await wallsOf(got.main, W, H, { rest }), { turns: [...turns, ...[0, 1, 2, 3].filter(t => !turns.includes(t))], rest });
     if (f && f.met) {
