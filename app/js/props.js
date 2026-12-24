@@ -1,6 +1,8 @@
 // The properties (#props): what the tool in hand, or what is picked, is called and can be set to, and what can be done with it.
-// PROPS is the one list of what applies to what. The panel with what the bar has no room for is propspanel.js; it takes its
-// fields from here.
+// PROPS is the one list of what applies to what. The panel Properties is propspanel.js; it takes its fields from here.
+// gather() finds all there is, whatever the room; layOut() and layOutPhone() put it in the bar. On a wide PC every field has a
+// place of its own, grey when it does not apply. What a narrower bar has no room for goes behind "More options": there it is
+// the same button, in the list under it, or on the phone in the rows that come up. Nothing is ever left out.
 //   app.ui.propButton(type, key)    one field, with its list under it: a <button class="prop">
 //   app.ui.nameCount(m)             ask what a count is counting; without one, what the next will
 import { icon } from './icons.js';
@@ -9,10 +11,10 @@ import { TOOLS, MODES, RELATIVES, TOOL_NAME, COLORS } from './tooldefs.js';
 import * as store from './store.js';
 
 const CAN_FAVOURITE = new Set(['cloud', 'cloudplus', 'callout', 'text', 'arrow', 'line', 'polyline', 'pen', 'hl', 'rect', 'ellipse', 'polygon', 'sketch', 'dim', 'path', 'area']);
-const PLAIN_COLOUR = new Set(['pen', 'hl', 'arrow', 'line', 'polyline', 'pin', 'sig', 'many']);        // one colour, so it is just "Colour"
+const PLAIN_COLOUR = new Set(['pen', 'hl', 'arrow', 'line', 'polyline', 'pin', 'sig', 'count', 'many']);        // one colour, so it is just "Colour"
 const ALIGNS = [
-  ['left', 'Left', 'alLeft'], ['centre', 'Centre', 'alCentre'], ['right', 'Right', 'alRight'],
-  ['top', 'Top', 'alTop'], ['middle', 'Middle', 'alMiddle'], ['bottom', 'Bottom', 'alBottom'],
+  ['left', 'Left', 'alLeft', 'L'], ['centre', 'Centre', 'alCentre', 'E'], ['right', 'Right', 'alRight', 'R'],
+  ['top', 'Top', 'alTop', 'T'], ['middle', 'Middle', 'alMiddle', 'M'], ['bottom', 'Bottom', 'alBottom', 'B'],
 ];
 
 const WIDTHS = [1, 1.5, 2, 3, 4, 6, 10];
@@ -30,6 +32,11 @@ const SKETCH_SHAPES = [['rect', 'Box'], ['ellipse', 'Ellipse']];
 // Sizes that come up on electrical drawings, in mm: ceiling tiles, panels, boards, racks, pits.
 const SKETCH_SIZES = [[600, 600], [1200, 600], [1200, 300], [600, 300], [800, 800], [800, 1000], [1200, 1200], [2400, 1200]];
 const TEXT_ALIGNS = [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']];
+/** What can be typed, and turned with the wheel, besides choosing from the list: by how much, the least and the most. */
+const NUMBER = {
+  width: { step: 0.5, least: 0.25, most: 100, unit: '' }, fontSize: { step: 1, least: 4, most: 400, unit: 'pt' },
+  opacity: { step: 0.05, least: 0.05, most: 1, unit: '%' }, fillOpacity: { step: 0.05, least: 0.05, most: 1, unit: '%' }, scale: { step: 0.05, least: 0.05, most: 20, unit: '%' },
+};
 
 export const PROPS = {
   cloud: ['shape', 'color', 'fill', 'fillOpacity', 'width', 'opacity'],
@@ -62,6 +69,22 @@ const LABEL = {
   opacity: 'Opacity', markColor: 'Colour', scale: 'Size', rot: 'Turn', size: 'Size', shape: 'Shape', status: 'Status', row: 'Row', dash: 'Style', sketchShape: 'Shape', mm: 'True size', tag: 'Show size',
 };
 
+// What it is called in Revu, for the tooltip, and the keys of what can be done.
+const IN_REVU = { color: 'Color', fill: 'Fill Color', fillOpacity: 'Fill Opacity', textColor: 'Text Color', width: 'Line Width', dash: 'Style', head: 'Line Ending', fontSize: 'Font Size', talign: 'Alignment', opacity: 'Opacity', rot: 'Rotation' };
+const ACT_TIP = {
+  Save: 'Save these settings as a tool of your own, My Tools in Revu', 'Line up': 'Line up, Align in Revu', Group: 'Group   Ctrl+G', Ungroup: 'Ungroup   Ctrl+Shift+G', Copy: 'Copy   Ctrl+D', Delete: 'Delete   Del', Edit: 'Edit the text   F2',
+};
+
+/**
+ * What leaves the bar first when there is no room for all: what is changed least while one works. Colour, the measured value and
+ * the symbol in hand stay longest. A field goes by its key, a button that does something by its words, all others by "other".
+ */
+const LEAVES = [
+  'Save', 'opacity', 'fillOpacity', 'border', 'tag', 'talign', 'head', 'dash', 'rot', 'row', 'other', 'read', 'Calibrate', 'Name', 'Add more', 'Ungroup', 'size', 'scale', 'bold', 'fontSize',
+  'seg', 'shape', 'sketchShape', 'textColor', 'fill', 'My settings', 'New count', 'width', 'Counting', 'Scale', 'markColor', 'Line up', 'Group', 'Note', 'Edit', 'status', 'Check scale', 'mm', 'color', 'symbol',
+];
+const FIXED = 1490, WHOLE = 1360, SHORT = 1280;        // the widths of the window from which the bar of the PC shows more
+
 const headIcon = style => {
   const tip = { closed: '<path d="M21 12l-7-4v8z" fill="currentColor"/>', open: '<path d="M14 7.500l7 4.500-7 4.500"/>', dot: '<circle cx="18.500" cy="12" r="2.800" fill="currentColor"/>', none: '' }[style] || '';
   return `<svg class="ic" width="28" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h${style === 'closed' ? 12 : 17}"/>${tip}</svg>`;
@@ -75,14 +98,14 @@ const dashIcon = id => {
 
 export function initProps(app) {
   const { h, toast, refresh, openPop, closePop } = app.ui;
-  const props = document.getElementById('props'), pop = document.getElementById('pop');
+  const props = document.getElementById('props'), pop = document.getElementById('pop'), win = document.getElementById('app');
 
   const swatch = c => h('span', { class: c ? 'sw' : 'sw none', style: c ? `--c:${c}` : null });
   const widthLine = w => h('span', { class: 'wline', style: `height:${Math.max(2, Math.min(12, w * 1.4))}px` });
   const pct = v => `${Math.round(v * 100)}%`;
 
-  function choices(key, type, val) {
-    const pick = v => { closePop(); app.setProp(key, v); };
+  /** What a field can be set to, as a list; `pick` is told which. */
+  function choices(key, type, val, pick) {
     if (key === 'color' || key === 'textColor' || key === 'fill' || key === 'markColor') {
       const grid = h('div', { class: 'pop-grid' });
       if (key === 'fill') grid.append(h('button', { class: 'chip swatch', 'aria-label': 'No fill', 'aria-pressed': String(val == null), onclick: () => pick(null) }, swatch(null)));
@@ -126,18 +149,101 @@ export function initProps(app) {
     return h('div', { class: 'size-pick' }, grid, h('div', { class: 'row tight' }, w, h('span', {}, '×'), ht, h('span', { class: 'muted' }, 'mm'), h('button', { class: 'btn slim primary', onclick: use }, 'Use')));
   }
 
+  // ---- a number: turned with the wheel, or typed --------------------------------------------------------------------------
+  const isPct = key => NUMBER[key].unit === '%';
+  /** The number a field stands at now. "Auto" is a size as well, and of several markups the first one counts. */
+  function realOf(key, type) {
+    const v = app.propValue(key), many = app.picked();
+    if (v === 'auto') return (MEASURE_TYPES.has(type) ? 10 : 12) * (app.optionsOf(app.tool).k || app.doc.pageInfo.k);
+    if (v == null && many.length > 1) return many.map(m => app.sharedValue(m, key)).find(x => x !== undefined) ?? 1;
+    return v ?? 1;
+  }
+  const inBounds = (key, v) => { const n = NUMBER[key]; return Math.round(Math.max(n.least, Math.min(n.most, v)) * 100) / 100; };
+  /** One step up or down, always to a whole step. */
+  function stepped(key, type, dir) {
+    const step = key === 'width' && type === 'hl' ? 2 : NUMBER[key].step, at = Math.round((realOf(key, type) / step) * 1000) / 1000;
+    return inBounds(key, (dir > 0 ? Math.floor(at + 1) : Math.ceil(at - 1)) * step);
+  }
+  let turned = { key: '', sel: '', step: null, at: 0 }, roll = { key: '', sum: 0, at: 0 };
+  /** One notch after another is one change, and one step back. */
+  function turnTo(key, value) {
+    const sel = app.picked().map(m => m.id).join(), top = () => app.undoStack[app.undoStack.length - 1], was = top(), n = app.undoStack.length, now = Date.now();
+    const more = sel && turned.sel === sel && turned.key === key && now - turned.at < 1000 && turned.step === was && !app.redoStack.length;
+    app.setProp(key, value);
+    if (more && (app.undoStack.length > n || top() !== was)) app.dropUndo();
+    turned = { key, sel, step: top(), at: now };
+  }
+  function onWheel(e, key, type) {
+    if (e.ctrlKey || !e.deltaY) return;
+    e.preventDefault(); e.stopPropagation();
+    const now = Date.now();
+    if (roll.key !== key || now - roll.at > 400) roll = { key, sum: 0, at: now };
+    // A notch of a wheel is 100 or more. A touchpad sends many small ones, which add up.
+    roll.sum += e.deltaMode ? e.deltaY * 40 : e.deltaY; roll.at = now;
+    if (Math.abs(roll.sum) < 60) return;
+    const dir = roll.sum < 0 ? 1 : -1, to = stepped(key, type, dir);
+    roll.sum = 0;
+    if (pop.dataset.key === key) closePop();
+    if (to !== app.propValue(key)) turnTo(key, to);
+  }
+
+  let typing = null;                // the number being typed: { input, use }
+  /** The list of a field, and under it a place to type any other number. `begin`: what has been typed already. */
+  function withNumber(list, key, type, pick) {
+    const n = NUMBER[key], val = app.propValue(key), was = typeof val === 'number' ? String(isPct(key) ? Math.round(val * 100) : val) : '';
+    const input = h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', value: was, placeholder: val === 'auto' ? 'Auto' : null, 'aria-label': `${LABEL[key]}, any other number` });
+    const use = quiet => {
+      const text = input.value.trim(), v = parseFloat(text.replace(',', '.'));
+      if (text === was) return quiet ? null : closePop();
+      typing = null;
+      if (key === 'fontSize' && /^auto$/i.test(text)) return pick('auto');
+      if (v > 0) return pick(inBounds(key, isPct(key) ? v / 100 : v));
+      typing = { input, use };
+      if (!quiet) toast('Type a number');
+    };
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); use(false); } });
+    // The keyboard of a tablet is put away with a key of its own: that counts as well.
+    input.addEventListener('blur', e => { if (!pop.hidden && document.hasFocus() && !pop.contains(e.relatedTarget)) use(true); });
+    typing = { input, use };
+    return h('div', { class: 'size-pick' }, list, h('label', { class: 'row tight any-number' }, h('span', { class: 'muted' }, 'Any other'), input, n.unit ? h('span', { class: 'muted' }, n.unit) : null));
+  }
+  // A press beside the list puts it away. What has been typed there by then is used, not lost. (Before ui.js closes it.)
+  window.addEventListener('pointerdown', e => { if (typing && !pop.hidden && pop.contains(typing.input) && !pop.contains(e.target)) typing.use(true); }, true);
+
+  /** Open the list of a field. `typed`: a digit that was pressed on it. `byMouse`: one can type at once. */
+  function openField(b, type, key, { typed = null, byMouse = false } = {}) {
+    if (!pop.hidden && pop.dataset.key === key && !typed) return closePop();
+    // After a mouse the next key is for the drawing again, not for the field.
+    const pick = v => { closePop(); if (byMouse && props.contains(document.activeElement)) document.activeElement.blur(); app.setProp(key, v); };
+    const list = choices(key, type, app.propValue(key), pick);
+    pop.dataset.key = key;
+    openPop(b, NUMBER[key] ? withNumber(list, key, type, pick) : list);
+    const input = NUMBER[key] && pop.querySelector('.any-number input');
+    if (!input || app.editing || !(typed || byMouse)) return;
+    input.focus({ preventScroll: true });
+    if (typed) input.value = typed; else input.select();
+  }
+
+  // ---- the parts ------------------------------------------------------------------------------------------------------------
+  const pic = html => { const t = h('span', { html }); return t.firstElementChild; };
+  const caret = () => pic(icon('caret', 14).replace('class="ic"', 'class="ic car"'));
+  const nameOfField = (type, key) => (key === 'color' && (PLAIN_COLOUR.has(type) || MEASURE_TYPES.has(type)) ? 'Colour' : LABEL[key]);
+  /** The PC says on the picture what it is, what Revu calls it, and what else can be done with it. */
+  function fieldTip(label, key) {
+    if (!app.look.pc) return null;
+    const theirs = IN_REVU[key] && IN_REVU[key] !== label ? `, ${IN_REVU[key]} in Revu` : '';
+    return `${label}${theirs}${NUMBER[key] ? '. Turn the wheel over it, or click and type a number' : ''}`;
+  }
+
   /** One field: its name, its value, and on the PC a small arrow where a list drops down from it. */
   function propButton(type, key) {
-    const val = app.propValue(key), flips = key === 'border' || key === 'tag' || key === 'bold';
-    let label = LABEL[key];
-    if (key === 'color' && (PLAIN_COLOUR.has(type) || MEASURE_TYPES.has(type))) label = 'Colour';
-    const b = h('button', { class: 'prop', 'data-key': key, 'aria-label': label, title: label, 'aria-pressed': flips ? String(!!val) : null, 'aria-haspopup': flips ? null : 'true' });
-    const pic = html => { const t = h('span', { html }); return t.firstElementChild; };
+    const val = app.propValue(key), flips = key === 'border' || key === 'tag' || key === 'bold', label = nameOfField(type, key);
+    const b = h('button', { class: 'prop', 'data-key': key, 'aria-label': label, title: fieldTip(label, key), 'aria-pressed': flips ? String(!!val) : null, 'aria-haspopup': flips ? null : 'true' });
     b.append(h('span', { class: 'lbl' }, label));
     if (key === 'color' || key === 'textColor' || key === 'fill' || key === 'markColor') b.append(type === 'many' && val == null ? h('span', { class: 'sw mixed' }) : swatch(val));
-    else if (key === 'width') b.append(widthLine(type === 'hl' ? val / 3 : val), h('span', { class: 'figure' }, val == null ? '' : String(val)));
+    else if (key === 'width') b.append(widthLine(type === 'hl' ? val / 3 : val), h('span', { class: 'figure' }, val == null ? '–' : String(val)));
     else if (key === 'fontSize') b.append(val === 'auto' ? 'Auto' : `${Math.round(val * 10) / 10} pt`);
-    else if (key === 'head') b.append(pic(headIcon(val)));
+    else if (key === 'head') b.append(pic(headIcon(val)), h('span', { class: 'none-word' }, val === 'none' ? 'None' : ''));
     else if (key === 'dash') b.append(pic(dashIcon(val || 'solid')));
     else if (key === 'opacity' || key === 'fillOpacity' || key === 'scale') b.append(val == null ? 'Mixed' : pct(val));
     else if (key === 'rot') b.append(`${val}°`);
@@ -148,99 +254,116 @@ export function initProps(app) {
     else if (key === 'row') b.append((val || 1) > 1 ? String(val) : 'Off');
     else if (key === 'sketchShape') b.append((SKETCH_SHAPES.find(x => x[0] === val) || SKETCH_SHAPES[0])[1]);
     else if (key === 'mm') b.append(val ? fmtSize(val) : '');
-    if (!flips) b.append(pic(icon('caret', 14).replace('class="ic"', 'class="ic car"')));
-    b.addEventListener('click', () => {
-      if (flips) return app.setProp(key, !val);
-      if (!pop.hidden && pop.dataset.key === key) return closePop();
-      pop.dataset.key = key;
-      openPop(b, choices(key, type, val));
-    });
+    if (!flips) b.append(caret());
+    b.addEventListener('click', e => (flips ? app.setProp(key, !val) : openField(b, type, key, { byMouse: app.look.pc && e.detail > 0 && e.pointerType === 'mouse' })));
+    if (NUMBER[key]) {
+      b.addEventListener('wheel', e => onWheel(e, key, type), { passive: false });
+      // With the cursor on it, reached with the Tab key, a digit begins the number. (1 to 9 are the saved tools otherwise.)
+      b.addEventListener('keydown', e => { if (/^[\d.,]$/.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey && b.matches(':focus-visible')) { e.preventDefault(); e.stopPropagation(); openField(b, type, key, { typed: e.key }); } });
+    }
     return b;
   }
-  /** The fields in their places. `extra`: what the tool has besides, after them. */
-  function lay(type, keys, extra = []) {
-    const known = PLACE.flat(), sets = [...PLACE.map(p => p.filter(k => keys.includes(k))), keys.filter(k => !known.includes(k))].map(set => set.map(k => propButton(type, k)));
-    sets[3].unshift(...extra);
-    let any = false;
-    for (const set of sets) {
-      if (!set.length) continue;
-      if (any) props.append(h('i', { class: 'prop-rule' }));
-      props.append(...set);
-      any = true;
-    }
+  /** The place of a field that does not apply to this: grey, and not a `.prop`, so nobody takes it for one that can be set. */
+  function offField(key) {
+    const label = key === 'color' ? 'Colour' : LABEL[key];
+    const b = h('button', { class: 'prop-off', disabled: true, 'data-place': key, 'aria-label': label, title: `${label}: not for this` }, h('span', { class: 'lbl' }, label));
+    if (key === 'color' || key === 'textColor' || key === 'fill') b.append(swatch(key === 'fill' ? null : 'currentColor'));
+    else if (key === 'dash') b.append(pic(dashIcon('solid')));
+    else if (key === 'head') b.append(pic(headIcon('closed')));
+    else if (key === 'talign') b.append(pic(icon('alLeft', 20)));
+    else if (key !== 'bold') b.append({ width: '1', opacity: '100%', fontSize: 'Auto' }[key]);
+    if (key !== 'bold') b.append(caret());
+    return b;
   }
 
-  /** First of all: what this is about, and the lock that keeps the tool in the hand after a markup has been made. `n`: a number after a name, which is to be read whole however long the name. */
-  function heading(words, pic, { theirs = false, tool = null, n = null } = {}) {
-    const lock = h('button', {
-      class: 'keep', 'aria-label': 'Keep this tool in the hand', title: 'Keep this tool in the hand', 'aria-pressed': String(app.lock), html: icon(app.lock ? 'lock' : 'unlock', 18),
-      onclick: () => { app.lock = !app.lock; refresh(); toast(app.lock ? 'Tool stays on until you change it' : 'Back to Select after each markup'); },
-    });
-    const e = h('div', { class: theirs ? 'prop-title theirs' : 'prop-title', title: n === null ? words : `${words}: ${n}`, html: pic ? icon(pic) : '' });
-    e.append(h('span', { class: 'words' }, words));
+  /** The lock keeps the tool in the hand after a markup has been made. On the phone it stands among the options, with words. */
+  const lock = words => h('button', {
+    class: words ? 'prop keep' : 'keep', 'aria-label': 'Keep this tool in the hand', title: app.look.pc ? 'Keep this tool in the hand, Reuse in Revu' : null, 'aria-pressed': String(app.lock), html: `${icon(app.lock ? 'lock' : 'unlock', 18)}${words ? '<span>Keep in hand</span>' : ''}`,
+    onclick: () => { app.lock = !app.lock; refresh(); toast(app.lock ? 'Tool stays on until you change it' : 'Back to Select after each markup'); },
+  });
+  /** First of all: what this is about, and the lock. `n`: a number after a name, which is to be read whole however long the name. */
+  function heading(words, picture, { theirs = false, tool = null, n = null } = {}) {
+    const all = n === null ? words : `${words}: ${n}`;
+    const e = h('div', { class: theirs ? 'prop-title theirs' : 'prop-title', title: app.look.pc ? all : null, html: picture ? icon(picture) : '' }, h('span', { class: 'words' }, words));
     if (n !== null) e.append(h('span', { class: 'n' }, `: ${n}`));
-    if (tool) e.append(lock);
-    props.append(e);
+    if (tool && !app.look.phone) e.append(lock());
+    return e;
   }
   const PICTURE = { ...Object.fromEntries(TOOLS.map(t => [t.id, t.icon])), retype: 'text', stamp: 'kit', sig: 'sign', legend: 'legend', ext: 'edit' };
 
   // What everybody knows by its picture has no words in the bar, only in the tooltip.
-  const PLAIN = new Set(['copy', 'trash', 'star', 'group', 'ungroup', 'alLeft']);
-  const act = (name, label, onclick, cls = '') => h('button', { class: `prop act ${PLAIN.has(name) ? '' : 'said'} ${cls}`, 'aria-label': label, title: label, html: `${icon(name, 22)}<span>${label}</span>`, onclick });
+  const PLAIN = new Set(['copy', 'trash', 'star', 'group', 'ungroup', 'alMiddle']);
+  const act = (name, label, onclick, cls = '') => h('button', { class: `prop act ${PLAIN.has(name) ? '' : 'said'} ${cls}`, 'data-act': label, 'aria-label': label, title: app.look.pc ? ACT_TIP[label] || label : null, html: `${icon(name, 22)}<span>${label}</span>`, onclick });
+  /** The five at the right-hand end keep their places too. */
+  const ENDS = [['Save', 'star'], ['Line up', 'alMiddle'], ['Group', 'group'], ['Copy', 'copy'], ['Delete', 'trash']];
+  const offAct = ([label, name]) => h('button', { class: 'prop-off act', disabled: true, 'aria-label': label, title: app.look.pc ? { Save: 'Save these settings as a tool of your own: first take a tool', 'Line up': 'Line up: first pick two', Group: 'Group: first pick two' }[label] || `${label}: first pick something` : null, html: `${icon(name, 22)}<span>${label}</span>` });
+  const rule = () => h('i', { class: 'prop-rule' });
 
-  /** Several markups picked at once: what they can share, and what can be done with them together. */
-  function renderMany(ms) {
-    const oneGroup = ms.every(m => m.group && m.group === ms[0].group);
-    heading(oneGroup ? `Group of ${ms.length}` : `${ms.length} picked`, oneGroup ? 'group' : 'select');
-    lay('many', ['color', 'width', 'dash', 'opacity'].filter(key => ms.some(m => app.sharedValue(m, key) !== undefined)));
-    const lineUp = act('alLeft', 'Line up', () => {
+  const lineUp = () => {
+    const b = act('alMiddle', 'Line up', () => {
       if (!pop.hidden && pop.dataset.key === 'align') return closePop();
+      const row = h('div', { class: 'pop-row line-up' }), choice = (name, picture, key, onclick) => h('button', { class: 'chip col', title: key && app.look.pc ? `${name}   Ctrl+Alt+${key}` : null, html: `${icon(picture, 22)}<span>${name}</span>`, onclick: () => { closePop(); onclick(); } });
+      row.append(...ALIGNS.map(([id, name, picture, key]) => choice(name, picture, key, () => app.align(id))), choice('Space across', 'spreadH', null, () => app.spread('across')), choice('Space down', 'spreadV', null, () => app.spread('down')));
       pop.dataset.key = 'align';
-      const row = h('div', { class: 'pop-row' });
-      for (const [id, name, ic] of ALIGNS) row.append(h('button', { class: 'chip col', html: `${icon(ic, 22)}<span>${name}</span>`, onclick: () => { closePop(); app.align(id); } }));
-      row.append(h('button', { class: 'chip col', html: `${icon('spreadH', 22)}<span>Space across</span>`, onclick: () => { closePop(); app.spread('across'); } }),
-        h('button', { class: 'chip col', html: `${icon('spreadV', 22)}<span>Space down</span>`, onclick: () => { closePop(); app.spread('down'); } }));
-      openPop(lineUp, row);
+      openPop(b, row);
     });
-    app.extPics.want(ms);
-    props.append(h('div', { class: 'spacer' }), h('div', { class: 'actions' },
-      ...app.revuPanel.actions(ms),
-      lineUp,
-      oneGroup ? null : act('group', 'Group', () => app.group()),
-      ms.some(m => m.group) ? act('ungroup', 'Ungroup', () => app.ungroup()) : null,
-      act('copy', 'Copy', () => app.duplicateSelected()), act('trash', 'Delete', () => app.deleteSelected(), 'danger')));
+    return b;
+  };
+  /** The look of a markup, as the settings of a tool: what is saved when the star is pressed with one picked. */
+  function lookOf(m, type) {
+    const none = { fill: null, bold: false, border: false, talign: 'left' }, like = {};
+    for (const key of PROPS[type] || []) {
+      if (key === 'mm') { if (m.mm) like.mm = { ...m.mm }; continue; }
+      const v = key === 'shape' ? null : app.propValue(key) ?? none[key];
+      if (v !== null && v !== undefined || key === 'fill') like[key === 'sketchShape' ? 'shape' : key] = v;
+    }
+    return like;
   }
 
-  function renderProps() {
-    props.textContent = '';
-    props.classList.toggle('idle', app.tool === 'select' && !app.picked().length);
-    if (!app.doc) return;
-    const many = app.picked();
-    if (many.length > 1) return renderMany(many);
-    const m = app.selected(), type = m ? m.type : app.tool, extra = [];
-    const line = m && m.type === 'arrow' && m.head === 'none', theirs = app.revuPanel.title(m);
-    heading(theirs || (m && m.type === 'stamp' ? m.name || 'Symbol' : m && m.type === 'pin' ? `Pin ${m.n}` : m && m.type === 'count' ? m.label || 'Count' : line ? 'Line' : TOOL_NAME[type] || ''),
-      line ? 'line' : PICTURE[type], { theirs: !!theirs, tool: m ? null : type, n: m && m.type === 'count' && !theirs ? m.pts.length : null });
-    if (!m && app.look.phone) {
+  // ---- all there is for what is in the hand, or picked --------------------------------------------------------------------------
+  /**
+   * { title, fam, value, fields, own, acts, ends }: `fields` are those with a place of their own ({ key: button }), `own` what this
+   * tool has besides, `acts` what can be done, `ends` the five at the end, those that can be used now.
+   */
+  function gather() {
+    const many = app.picked(), all = { title: null, fam: null, value: [], fields: {}, own: [], acts: [], ends: {}, picked: many.length };
+    const known = new Set(PLACE.flat()), put = (type, keys) => { for (const k of keys) if (known.has(k)) all.fields[k] = propButton(type, k); else all.own.push(propButton(type, k)); };
+    const copyAndDelete = () => [act('copy', 'Copy', () => app.duplicateSelected()), act('trash', 'Delete', () => app.deleteSelected(), 'danger')];
+    const m = app.selected(), type = m ? m.type : app.tool, tool = m || many.length ? null : type;
+    if (app.look.phone) {
       // On the phone its relatives stand beside it as words.
-      const set = RELATIVES.find(r => r.includes(type === 'retype' ? 'text' : type));
-      if (set) props.append(h('div', { class: 'fam', role: 'group' }, set.map(id => h('button', { 'aria-pressed': String(id === type || (id === 'text' && type === 'retype')), onclick: () => app.setTool(id) }, TOOL_NAME[id]))));
+      const set = RELATIVES.find(r => r.includes(many.length ? 'select' : type === 'retype' ? 'text' : type));
+      if (set) all.fam = h('div', { class: 'fam', role: 'group' }, set.map(id => h('button', { 'aria-pressed': String(id === app.tool || (id === 'text' && type === 'retype')), onclick: () => app.setTool(id) }, TOOL_NAME[id])));
     }
-    if (type === 'select' || type === 'lasso') return;
+    if (many.length > 1) {
+      // Several at once: what they can share, and what can be done with them together.
+      const oneGroup = many.every(x => x.group && x.group === many[0].group);
+      all.title = heading(oneGroup ? `Group of ${many.length}` : `${many.length} picked`, oneGroup ? 'group' : 'select');
+      put('many', ['color', 'width', 'dash', 'opacity'].filter(key => many.some(x => app.sharedValue(x, key) !== undefined)));
+      app.extPics.want(many);
+      const ungroup = many.some(x => x.group) ? act('ungroup', 'Ungroup', () => app.ungroup()) : null, [copy, trash] = copyAndDelete();
+      all.acts.push(...app.revuPanel.actions(many), ...(ungroup && !oneGroup ? [ungroup] : []));
+      all.ends = { 'Line up': lineUp(), Group: oneGroup ? ungroup : act('group', 'Group', () => app.group()), Copy: copy, Delete: trash };
+      return all;
+    }
+    const line = m && m.type === 'arrow' && m.head === 'none', theirs = app.revuPanel.title(m);
+    all.title = heading(theirs || (m && m.type === 'stamp' ? m.name || 'Symbol' : m && m.type === 'pin' ? `Pin ${m.n}` : m && m.type === 'count' ? m.label || 'Count' : line ? 'Line' : TOOL_NAME[type] || ''),
+      line ? 'line' : PICTURE[type], { theirs: !!theirs, tool, n: m && m.type === 'count' && !theirs ? m.pts.length : null });
+    if (type === 'select' || type === 'lasso') return all;
     // Two tools behind one button.
-    if (!m && MODES[type]) props.append(h('div', { class: 'seg' }, MODES[type].map(([id, name]) => h('button', { 'aria-pressed': String(id === type), onclick: () => app.setTool(id) }, name))));
-    if (!m && type === 'stamp') extra.push(app.kit.currentButton());
-    if (!m && type === 'sig') extra.push(h('button', { class: 'prop', onclick: () => app.kit.signaturePad() }, 'New signature'));
+    if (!m && MODES[type]) all.own.push(h('div', { class: 'seg', role: 'group', 'aria-label': 'New text, or text of the drawing' }, MODES[type].map(([id, name]) => h('button', { 'aria-pressed': String(id === type), onclick: () => app.setTool(id) }, name))));
+    if (!m && type === 'stamp') all.own.push(app.kit.currentButton());
+    if (!m && type === 'sig') all.own.push(h('button', { class: 'prop', onclick: () => app.kit.signaturePad() }, 'New signature'));
     if (m && MEASURE_TYPES.has(type)) {
-      const q = measureOf(m);
-      props.append(h('div', { class: 'tip strong' }, type === 'area' ? `${q.label} · ${Math.round(q.length * 100) / 100} m round` : type === 'sketch' ? `${Math.round(q.area * 100) / 100} m²` : q.label));
+      const q = measureOf(m), round = type === 'area' ? ` · ${Math.round(q.length * 100) / 100} m round` : '';
+      all.value.push(h('div', { class: 'tip strong' }, type === 'sketch' ? `${Math.round(q.area * 100) / 100} m²` : q.label, round ? h('span', { class: 'round' }, round) : null));
     }
     if (!m && type === 'count') {
       // The running total, and what is being counted.
       const c = app.tools.counting, label = c ? c.label : app.optionsOf('count').label;
-      if (c) props.append(h('div', { class: 'tip strong' }, `${c.label || 'Counted'}: ${c.pts.length}`));
-      extra.push(h('button', { class: 'prop', onclick: () => nameCount(c) }, h('span', { class: 'lbl' }, 'Counting'), label || 'not named'));
-      if (c) extra.push(h('button', { class: 'prop', onclick: () => { app.tools.resetCount(); refresh(); toast('The next tap starts a new count'); } }, 'New count'));
+      if (c) all.value.push(h('div', { class: 'tip strong' }, h('span', { class: 'words' }, c.label || 'Counted'), h('span', { class: 'n' }, `: ${c.pts.length}`)));
+      all.own.push(h('button', { class: 'prop', 'data-key': 'counting', title: app.look.pc ? 'What is being counted' : null, onclick: () => nameCount(c) }, h('span', { class: 'lbl' }, 'Counting'), label || 'not named'));
+      if (c) all.own.push(h('button', { class: 'prop', 'data-key': 'newcount', onclick: () => { app.tools.resetCount(); refresh(); toast('The next tap starts a new count'); } }, 'New count'));
     }
     const keys = (PROPS[type] || []).filter(key => {
       if (key === 'fillOpacity' && !app.propValue('fill') && type !== 'area') return false;      // only once a fill colour is chosen
@@ -251,22 +374,199 @@ export function initProps(app) {
       if (key === 'mode' || key === 'markColor') return (m ? app.kit.canTint(m) : app.kit.currentCanTint()) && (key === 'mode' || app.propValue('mode') === 'markup');
       return true;
     });
-    if (keys.includes('mode')) extra.push(app.kit.modeSwitch(app.propValue('mode'), v => app.setProp('mode', v)));
-    lay(type, keys.filter(k => k !== 'mode'), extra);
-    if (!m && MEASURE_TYPES.has(type)) props.append(h('button', { class: 'prop', title: 'Drawing scale', onclick: () => app.ui.scaleSheet() }, h('span', { class: 'lbl' }, 'Scale'), app.scales.label(app.doc.pageIndex)));
-    // Kept in view at the right-hand end even when the options scroll.
+    if (keys.includes('mode')) all.own.push(app.kit.modeSwitch(app.propValue('mode'), v => app.setProp('mode', v)));
+    put(type, keys.filter(k => k !== 'mode'));
+    if (!m && MEASURE_TYPES.has(type)) all.own.push(h('button', { class: 'prop', 'data-key': 'pagescale', title: app.look.pc ? 'Drawing scale, Page Scale in Revu' : null, onclick: () => app.ui.scaleSheet() }, h('span', { class: 'lbl' }, 'Scale'), app.scales.label(app.doc.pageIndex)));
+
     const actions = [];
     if (m) {
       if (TEXT_TYPES.has(m.type) && m.box) actions.push(act('edit', 'Edit', () => app.startEdit(m)));
       if (m.type === 'pin') actions.push(act('camera', 'Note', () => app.pins.open(m)));
       if (m.type === 'count') actions.push(act('edit', 'Name', () => nameCount(m)), act('plus', 'Add more', () => { app.setTool('count'); app.tools.continueCount(m.id); refresh(); }));
       if (m.type === 'dim') actions.push(act('scale', 'Calibrate', () => app.scales.calibrate(m)));
-      actions.push(...app.revuPanel.actions(m), act('copy', 'Copy', () => app.duplicateSelected()), act('trash', 'Delete', () => app.deleteSelected(), 'danger'));
-    } else if (CAN_FAVOURITE.has(type)) {
-      actions.push(act('star', 'Save', () => app.kit.addFavourite(type)));
+      actions.push(...app.revuPanel.actions(m), ...copyAndDelete());
+    } else if (CAN_FAVOURITE.has(type)) actions.push(act('star', 'Save', () => app.kit.addFavourite(type)));
+
+    // A feature can add its own here: fields go into the bar itself, buttons into the list.
+    props.replaceChildren(all.title, ...all.value, ...Object.values(all.fields), ...all.own);
+    const mine = new Set(props.children);
+    app.emit('props', { m, type, props, actions, act });
+    for (const e of [...props.children]) if (!mine.has(e)) (e.classList.contains('tip') ? all.value : all.own).push(e);
+    for (const b of actions) {
+      const name = b.dataset.act;
+      if (name === 'My settings') all.own.push(b); else if (ENDS.some(e => e[0] === name)) all.ends[name] = b; else all.acts.push(b);
     }
-    app.emit('props', { m, type, props, actions, act });        // a feature can add its own buttons here
-    if (actions.length) props.append(h('div', { class: 'spacer' }), h('div', { class: 'actions' }, actions));
+    const like = line ? 'line' : type;
+    if (m && CAN_FAVOURITE.has(like)) all.ends.Save = act('star', 'Save', () => app.kit.addFavourite(like, lookOf(m, like)));
+    return all;
+  }
+
+  // ---- in the bar -------------------------------------------------------------------------------------------------------------------
+  /** What an element of the bar goes by in LEAVES. */
+  const idOf = e => e.dataset.act || { counting: 'Counting', newcount: 'New count', pagescale: 'Scale' }[e.dataset.key] || e.dataset.key
+    || (e.matches('.rv-wide') ? 'read' : e.matches('.rv') ? 'status' : e.matches('.seg') ? 'seg' : e.matches('.sym-now') ? 'symbol' : 'other');
+  const leavingOrder = list => list.map((e, i) => [LEAVES.indexOf(idOf(e)), -i, e]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
+  const over = () => props.scrollWidth > props.clientWidth;
+  let away = { options: { fields: [], acts: [] }, acts: { fields: [], acts: [] } };           // behind "More options", and on the iPad behind "…"
+
+  const moreButton = (which = 'options') => {
+    const b = h('button', which === 'acts' ? { class: 'prop act more-acts', 'aria-label': 'More actions', 'aria-haspopup': 'true', html: icon('more', 22) }
+      : { class: 'prop act more-options', 'aria-label': 'More options', title: app.look.pc ? 'More options: what this window has no room for' : null, 'aria-haspopup': 'true', html: icon('props', 22) });
+    b.addEventListener('click', () => {
+      const key = `more ${which}`;
+      if (!pop.hidden && pop.dataset.key === key) return closePop();
+      const list = h('div', { class: 'more-list', 'data-which': which, role: 'group', 'aria-label': b.getAttribute('aria-label') });
+      fill(list);
+      // What does something is done, and the list goes. A field opens its choices here instead, a switch shows what it is now.
+      list.addEventListener('click', e => { if (e.target.closest('.act') && list.isConnected && pop.dataset.key === key) closePop(); });
+      openPop(b, list);
+      pop.dataset.key = key;
+    });
+    return b;
+  };
+  function fill(list) {
+    const { fields, acts } = away[list.dataset.which];
+    list.replaceChildren(...fields, ...(fields.length && acts.length ? [h('i', { class: 'prop-rule' })] : []), ...acts);
+  }
+
+  /** An area says how far it is round as well. That half is taken off its value, as a line for "More options". */
+  function roundOf(values) {
+    const out = [];
+    for (const e of values) { const round = e.querySelector('.round'); if (round) { round.remove(); out.push(h('div', { class: 'also' }, round.textContent.replace(' · ', ''))); } }
+    return out;
+  }
+
+  /** The bar of the PC and of the iPad: one line. */
+  function layOut(all) {
+    const pad = app.look.pad, wide = app.look.pc ? win.clientWidth : 0;
+    const size = pad ? 'pad' : wide >= FIXED ? 'fixed' : wide >= WHOLE ? 'whole' : wide >= SHORT ? 'short' : 'least', fixed = size === 'fixed';
+    props.dataset.room = size;
+    const sets = PLACE.map(keys => keys.map(k => all.fields[k] || (fixed ? offField(k) : null)).filter(Boolean));
+    if (fixed) for (const [i, keys] of PLACE.entries()) keys.forEach((k, j) => { sets[i][j].dataset.place = k; });
+    // What is measured stands after the name. Where every field has its place it begins the free part behind them instead, so that
+    // nothing moves for it.
+    let lead = fixed ? [] : all.value;
+    const own = fixed ? [...all.value, ...all.own] : [...all.own], acts = [...all.acts];
+    sets.push(own);
+    let ends = ENDS.map(e => all.ends[e[0]] || (!pad && wide >= SHORT ? offAct(e) : null)).filter(Boolean), hidden = [];
+    if (fixed) ends.forEach((b, i) => { b.dataset.place = ENDS[i][0]; });
+    if (pad && all.picked) {
+      // On the iPad Copy, Delete and "…" stand where the star was; several can be lined up and grouped at once if there is room.
+      const one = all.picked < 2;
+      hidden = ENDS.slice(0, 3).filter(e => (e[0] === 'Save' ? all.ends.Save : one)).map(e => all.ends[e[0]] || offAct(e));
+      ends = ENDS.slice(3).map(e => all.ends[e[0]]);
+      if (!one) acts.push(all.ends['Line up'], all.ends.Group);
+    }
+    const also = [], star = !all.picked || size === 'least' ? all.ends.Save : null, folded = [], options = moreButton(), dots = pad && all.picked ? moreButton('acts') : null;
+    const show = () => {
+      const isAct = b => b.classList.contains('act') && b.dataset.act !== 'My settings', left = b => !folded.includes(b);
+      const inBar = sets.map(set => set.filter(left)).filter(set => set.length), more = also.length > 0 || folded.some(b => !dots || !isAct(b)), doing = acts.filter(left), end = ends.filter(left);
+      const right = [more && (!pad || all.picked) ? options : null, ...doing, !pad && doing.length && end.length ? rule() : null, ...end, more && pad && !all.picked ? options : null, dots].filter(Boolean);
+      props.replaceChildren(all.title, ...lead, ...inBar.flatMap((set, i) => (i || (lead.length && !fixed) ? [rule(), ...set] : set)), h('div', { class: 'spacer' }), ...(right.length ? [h('div', { class: 'actions' }, right)] : []));
+      const inOrder = [...sets.flat(), ...acts, ...ends].filter(b => !left(b)), gone = inOrder.filter(isAct);
+      away = { options: { fields: [...also, ...inOrder.filter(b => !isAct(b))], acts: dots ? [] : gone }, acts: { fields: [], acts: dots ? [...gone, ...hidden] : [] } };
+    };
+    props.classList.remove('tight');
+    show();
+    if (!over()) return;
+    // First the words of the buttons go and the second half of a measured value, then buttons, until all that is left has room.
+    props.classList.add('tight');
+    if (over()) { also.push(...roundOf(all.value)); if (also.length) show(); }
+    const order = leavingOrder([...sets.flat(), ...acts, ...(star && (pad || size === 'least') ? [star] : [])].filter(b => !b.classList.contains('tip') && !b.dataset.place));
+    for (let missing = props.scrollWidth - props.clientWidth; missing > 0 && order.length; missing = props.scrollWidth - props.clientWidth) {
+      while (missing > 0 && order.length) { const b = order.shift(); missing -= b.offsetWidth; folded.push(b); }
+      show();
+    }
+    const value = all.value.find(e => !e.classList.contains('ts-held'));
+    if (over() && fixed && value) {
+      // Still too much, on the narrowest window with fixed places: the value takes the place of the name, beside its picture.
+      own.splice(own.indexOf(value), 1); lead = [value];
+      all.title.classList.add('silent');
+      show();
+      all.title.style.width = `${Math.max(34, all.title.getBoundingClientRect().width - value.getBoundingClientRect().width)}px`;
+      while (folded.length) { const b = folded.pop(); show(); if (over()) { folded.push(b); show(); break; } }
+    }
+    props.classList.remove('tight');
+    if (over()) props.classList.add('tight');
+  }
+
+  // ---- the phone --------------------------------------------------------------------------------------------------------------------
+  // A row of 52 px: what is most needed. The rest is there too, but takes no room until "More options" brings it up over the row.
+  // It is not taken out of the page: whoever goes on with the Tab key, or reads the page, comes to it, and it opens.
+  let open = false, about = [];
+  const SNAPS = new Set(['dim', 'path', 'area', 'line', 'arrow', 'polyline', 'sketch']);
+  function setOpen(on) {
+    open = on;
+    props.classList.toggle('open', on);
+    const b = props.querySelector('.more-options');
+    if (b) b.setAttribute('aria-expanded', String(on));
+    if (on) props.scrollTop = props.scrollHeight;
+  }
+  props.addEventListener('focusin', e => { if (app.look.phone && !open && e.target.closest('.rest')) setOpen(true); });
+  // The keys are set up after this, in the same breath.
+  queueMicrotask(() => app.keys.onEsc(45, () => { if (!app.look.phone || !open) return false; setOpen(false); return true; }));
+  function layOutPhone(all) {
+    delete props.dataset.room;
+    const { picked, title, fam, value } = all, take = (list, test) => { const i = list.findIndex(test); return i < 0 ? null : list.splice(i, 1)[0]; };
+    const fields = [...PLACE.flat().map(k => all.fields[k]).filter(Boolean), ...all.own], acts = [...all.acts], ends = { ...all.ends };
+    // First what it is about: the measured value, the symbol in hand, or the relatives of the tool with it among them.
+    const symbol = take(fields, e => e.matches('.sym-now')), said = !!symbol || value.length > 0, front = [title, ...value, ...(symbol ? [symbol] : [])], rest = [];
+    rest.push(...roundOf(value));
+    if (fam && !picked) (said ? rest : front).push(fam);
+    title.classList.toggle('silent', !title.classList.contains('theirs') && (picked ? value.length > 0 : !!fam || said));
+    if (!picked) rest.push(lock(true));
+    const status = picked && take(fields, e => e.dataset.key === 'status');
+    if (status) front.push(status);
+    const doing = picked ? [picked > 1 ? ends['Line up'] : take(acts, b => b.dataset.act === 'Edit' || b.dataset.act === 'Note'), take(acts, b => b.matches('.rv:not(.rv-wide)')), ends.Copy, ends.Delete].filter(Boolean) : [];
+    for (const b of doing) if (ends[b.dataset.act] === b) delete ends[b.dataset.act];
+    const box = doing.length ? h('div', { class: 'actions' }, doing) : null;
+    const snap = !picked && SNAPS.has(app.tool) ? h('button', { class: 'prop act snap-now', 'aria-label': 'Snap', 'aria-pressed': String(app.snap.on), onclick: () => { app.snap.toggle(); toast(app.snap.on ? 'Snap is on' : 'Snap is off'); }, html: icon('s-end', 24) }) : null;
+    const first = ['color', 'textColor', 'markColor', 'fill'].find(k => fields.some(e => e.dataset.key === k)), colour = first ? take(fields, e => e.dataset.key === first) : null;
+    const spacer = h('div', { class: 'spacer' }), row = [...front, box, spacer, snap || colour ? rule() : null, snap, colour].filter(Boolean);
+    const more = h('button', { class: `prop act more-options${acts.some(b => b.dataset.act === 'Check scale') ? ' warn' : ''}`, 'aria-label': 'More options', 'aria-expanded': String(open), html: icon('props', 24), onclick: () => { closePop(); setOpen(!open); } });
+    fields.sort((a, b) => LEAVES.indexOf(idOf(b)) - LEAVES.indexOf(idOf(a)));
+
+    props.classList.remove('open', 'tight');
+    props.replaceChildren(...row, more);
+    if (over()) props.classList.add('tight');
+    if (over() && colour) { colour.remove(); fields.unshift(colour); }              // it is the first in the rest then
+    // As many more as there is room for, without the name giving way.
+    while (fields.length && !fields[0].matches('.seg')) {
+      const w = spacer.offsetWidth;
+      more.before(fields[0]);
+      if (over() || spacer.offsetWidth < 7 || w - spacer.offsetWidth < 1) { fields[0].remove(); break; }
+      fields.shift();
+    }
+    for (const e of [title, ...value]) if (!e.classList.contains('silent')) e.style.flex = `0 0 ${Math.ceil(e.getBoundingClientRect().width)}px`;       // in several rows nothing gives way any more
+    const inPlace = PLACE.flat(), place = e => { const i = inPlace.indexOf(e.dataset.key); return i < 0 ? inPlace.length : i; };
+    fields.sort((a, b) => place(a) - place(b));
+    const last = [...acts, ...ENDS.map(e => ends[e[0]]).filter(Boolean)];
+    rest.push(...fields);
+    const lasso = picked ? fam : null;             // last of all: Lasso, to pick more
+    if (lasso) lasso.classList.add('rest');
+    for (const e of rest) e.classList.add('rest');
+    props.append(h('i', { class: 'prop-break' }), ...rest, ...(last.length ? [h('div', { class: 'actions rest' }, last)] : []), ...(lasso ? [lasso] : []));
+    setOpen(open);
+  }
+
+  function renderProps() {
+    props.classList.toggle('idle', app.tool === 'select' && !app.picked().length);
+    if (!app.doc) return props.replaceChildren();
+    const now = [app.doc, app.tool, ...app.picked()], top = props.scrollTop;
+    if (now.length !== about.length || now.some((x, i) => x !== about[i])) open = false;
+    about = now;
+    const all = gather();
+    if (app.look.pc) for (const b of all.acts) if (!b.title) b.title = b.getAttribute('aria-label') || b.textContent;
+    if (app.look.phone) { layOutPhone(all); props.scrollTop = open ? top : 0; } else { props.classList.remove('open'); layOut(all); }
+  }
+  /** What is behind "More options" is drawn again with the bar: it shows what it is set to now, and stays open meanwhile. */
+  function draw() {
+    const now = [app.doc, app.tool, ...app.picked()];
+    app.ui.redraw(props, renderProps, now);
+    const list = pop.hidden ? null : pop.querySelector('.more-list');
+    if (!list) return;
+    app.ui.redraw(list, () => fill(list), now);
+    if (!list.firstElementChild) closePop();
   }
 
   /** Say what a count is counting ("Downlights"). */
@@ -280,6 +580,11 @@ export function initProps(app) {
   }
 
   Object.assign(app.ui, { propButton, nameCount });
-  // Drawn anew at every state, which comes by itself too (the drawing has been saved, the names of the sheets have been read).
-  app.on('state', () => app.ui.redraw(props, renderProps, [app.doc, app.tool, ...app.picked()]));
+  // Drawn anew at every state, which comes by itself too (the drawing has been saved, the names of the sheets have been read),
+  // and when there is more room or less.
+  app.on('state', draw);
+  app.on('look', draw);
+  app.on('snap', () => { if (app.look.phone) draw(); });
+  let width = 0;
+  new ResizeObserver(() => { const w = props.clientWidth; if (w && w !== width) { width = w; if (app.doc) draw(); } }).observe(props);
 }
