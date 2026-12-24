@@ -22,7 +22,7 @@
    (js/viewer.js). The veil comes only if that takes longer than a moment. */
 #tablist:has(.coming) .cur:not(.coming) { background: none; color: var(--ink-2); }
 .stage-still { position: absolute; inset: 0; z-index: 6; overflow: hidden; background: var(--bench); pointer-events: none; }
-.stage-still img { position: absolute; background: #fff; box-shadow: 0 0 0 1px rgba(20, 32, 28, .28); }
+.stage-still canvas { position: absolute; background: #fff; box-shadow: 0 0 0 1px rgba(20, 32, 28, .28); }
 #busy.soon { animation: busy-in .15s .4s backwards; }
 @keyframes busy-in { from { opacity: 0; } }
 

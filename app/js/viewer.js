@@ -426,32 +426,39 @@ export function createViewer(els, onView, hooks = {}) {
   }
   /** Its PDF is closed, and is read again when it comes back. Until then the picture is kept packed: under 2 MB instead of 20. */
   function pack(at) {
-    if (!at || !at.picture) return;
-    const { canvas, scale } = at.picture;
-    at.picture = null;
-    left.delete(at);
-    canvas.toBlob(blob => { drop(canvas); if (blob) at.still = { blob, scale }; }, 'image/jpeg', 0.85);
+    const p = at && at.picture;
+    if (!p) return;
+    at.wanted = false;
+    p.canvas.toBlob(blob => {
+      if (at.picture !== p || at.wanted) return;          // it is gone, or back already
+      at.picture = null;
+      left.delete(at);
+      drop(p.canvas);
+      if (blob) at.still = { blob, scale: p.scale };
+    }, 'image/jpeg', 0.85);
   }
   const cover = document.createElement('div');
   cover.className = 'stage-still';
-  /** While its PDF is being read the packed picture lies over the stage, where the sheet is going to be. What was packed serves as the first picture of it, too. */
+  /** While its PDF is being read the picture lies over the stage, where the sheet is going to be. It serves as the first picture of the sheet, too. */
   async function coverWith(at) {
-    if (!at || !at.still) return;
-    const r = stage.getBoundingClientRect(), { w, h } = stageSize(), { blob, scale } = at.still, m = 12, s = at.fit ? Math.min((w - 2 * m) / at.W, (h - 2 * m) / at.H) : at.scale;
-    const img = new Image(), url = URL.createObjectURL(blob);
-    img.alt = '';
-    img.style.cssText = `width:${at.W * s}px;height:${at.H * s}px;left:${at.fit ? (w - at.W * s) / 2 : at.tx + at.left - r.left}px;top:${at.fit ? (h - at.H * s) / 2 : at.ty + at.top - r.top}px`;
-    img.src = url;
-    try {
-      await img.decode();
-      cover.replaceChildren(img);
-      stage.append(cover);
-      const canvas = document.createElement('canvas');
-      canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
-      canvas.getContext('2d').drawImage(img, 0, 0);
-      at.picture = { scale, canvas, rough: true };
-      left.add(at);
-    } catch { /* it comes without */ } finally { URL.revokeObjectURL(url); }
+    if (!at || !(at.picture || at.still)) return;
+    at.wanted = true;
+    if (!at.picture) {
+      const img = new Image(), { blob, scale } = at.still, url = URL.createObjectURL(blob);
+      img.src = url;
+      try {
+        await img.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
+        canvas.getContext('2d').drawImage(img, 0, 0);
+        at.picture = { scale, canvas, rough: true };
+        left.add(at);
+      } catch { return; /* it comes without */ } finally { URL.revokeObjectURL(url); }
+    }
+    const r = stage.getBoundingClientRect(), { w, h } = stageSize(), m = 12, s = at.fit ? Math.min((w - 2 * m) / at.W, (h - 2 * m) / at.H) : at.scale, { canvas } = at.picture;
+    canvas.style.cssText = `width:${at.W * s}px;height:${at.H * s}px;left:${at.fit ? (w - at.W * s) / 2 : at.tx + at.left - r.left}px;top:${at.fit ? (h - at.H * s) / 2 : at.ty + at.top - r.top}px`;
+    cover.replaceChildren(canvas);
+    stage.append(cover);
   }
   const uncover = () => { cover.replaceChildren(); cover.remove(); };
   /** Where it was looked at: in the same place on the screen, as if it had been there all the time while the room for it changed (resized). */
