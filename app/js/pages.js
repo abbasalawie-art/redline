@@ -163,12 +163,17 @@ export function initPages(app) {
     await app.replaceBytes(bytes, markups, at, { vps, revu, lost: lostLayers(PDFLib, pdf), map, turned });
   }
 
-  /** Turn the page in view clockwise by `quarters` quarter turns (3 = one turn anticlockwise). */
-  const turn = (quarters = 1) => run('Turning…', async () => {
-    const i = app.doc.pageIndex, { w, h: ph } = app.doc.pageInfo;
+  // Each of these is for the sheet in view, or for sheet `i`; the sheet in view stays in view.
+  const inView = () => app.doc.pageIndex;
+  /** What a sheet is called in a question: "E102 (page 3)", or "page 3". */
+  const called = i => { const { number } = app.sheets.label(i); return number ? `${number} (page ${i + 1})` : `page ${i + 1}`; };
+
+  /** Turn a page clockwise by `quarters` quarter turns (3 = one turn anticlockwise). */
+  const turn = (quarters = 1, i = inView()) => run('Turning…', async () => {
+    const { w, h: ph } = i === inView() ? app.doc.pageInfo : await app.viewer.pageInfo(i);
     const pdf = await openDoc(), page = pdf.getPage(i);
     page.setRotation(PDFLib.degrees((page.getRotation().angle + 90 * quarters) % 360));
-    await commit(pdf, p => p, i, m => {
+    await commit(pdf, p => p, inView(), m => {
       if (m.page !== i) return;
       const lw = m.type === 'legend' ? app.shapesOf(m).bbox.w : 0, mid = m.box ? toMiddle(m, app.shapesOf(m).textBox) : null;
       for (let q = 0, pw = w, hh = ph; q < quarters; q++, [pw, hh] = [hh, pw]) {
@@ -178,14 +183,15 @@ export function initPages(app) {
     }, { fresh: p => p === i, turned: { page: i, quarters } });
   });
 
-  const move = d => run('Moving…', async () => {
-    const i = app.doc.pageIndex, j = i + d;
+  const move = (d, i = inView()) => run('Moving…', async () => {
+    const j = i + d;
     if (j < 0 || j >= app.doc.pageCount) return;
     const pdf = await openDoc(), page = pdf.getPage(i);
     pdf.removePage(i);
     pdf.context.assign(page.ref, page.node);        // removePage throws the page object away; this is the same page going back in
     pdf.insertPage(j, page);
-    await commit(pdf, p => (p === i ? j : p === j ? i : p), j);
+    const map = p => (p === i ? j : p === j ? i : p);
+    await commit(pdf, map, map(inView()));
   });
 
   const blank = () => run('Adding…', async () => {
@@ -196,15 +202,16 @@ export function initPages(app) {
     await commit(pdf, p => (p > i ? p + 1 : p), i + 1);
   });
 
-  const remove = () => {
-    const d = app.doc, i = d.pageIndex;
+  const remove = (i = inView()) => {
+    const d = app.doc;
     if (d.pageCount < 2) return app.ui.toast('A PDF needs at least one page');
     const n = app.markups.filter(m => m.page === i).length;
-    if (!window.confirm(`Delete page ${i + 1}${n ? ` and its ${n} ${n === 1 ? 'markup' : 'markups'}` : ''}? This cannot be undone.`)) return;
+    if (!window.confirm(`Delete ${called(i)}${n ? ` and its ${n} ${n === 1 ? 'markup' : 'markups'}` : ''}? This cannot be undone.`)) return;
     run('Deleting…', async () => {
       const pdf = await openDoc();
       dropPages(PDFLib, pdf, [i]);
-      await commit(pdf, p => (p === i ? -1 : p > i ? p - 1 : p), Math.min(i, d.pageCount - 2));
+      const map = p => (p === i ? -1 : p > i ? p - 1 : p), seen = map(inView());
+      await commit(pdf, map, seen < 0 ? Math.min(i, d.pageCount - 2) : seen);
     });
   };
 
@@ -250,9 +257,9 @@ export function initPages(app) {
     });
   });
 
-  const extract = () => {
+  const extract = (i = inView()) => {
     const d = app.doc;
-    const text = window.prompt(`Which pages to pull out into a new PDF? (1 to ${d.pageCount}, e.g. 2-5, 8)`, String(d.pageIndex + 1));
+    const text = window.prompt(`Which pages to pull out into a new PDF? (1 to ${d.pageCount}, e.g. 2-5, 8)`, String(i + 1));
     if (text == null) return;
     const keep = parseRange(text, d.pageCount);
     if (!keep) return app.ui.toast('Type page numbers like 2-5, 8');
@@ -267,24 +274,34 @@ export function initPages(app) {
     });
   };
 
-  /** The row of page buttons at the top of the Pages sheet. They act on the page being viewed. */
+  /** What can be done with sheet `i`, as the rows of a menu. `again` runs when the pages have been changed. */
+  const toolsFor = (i, again = () => {}) => {
+    const n = app.doc.pageCount, then = fn => () => { reopen = again; return fn(); };
+    return [
+      { title: 'Turn', icon: 'turn', onclick: then(() => turn(1, i)) },
+      { title: 'Earlier', icon: 'left', off: i === 0, onclick: then(() => move(-1, i)) },
+      { title: 'Later', icon: 'right', off: i >= n - 1, onclick: then(() => move(1, i)) },
+      { title: 'Pull out', icon: 'extract', onclick: then(() => extract(i)) },
+      '-',
+      { title: 'Delete', icon: 'trash', off: n < 2, danger: true, onclick: then(() => remove(i)) },
+    ];
+  };
+  /** The same for the sheet in view, as buttons that stay: for the top of the Sheets panel. */
   function toolbar(again) {
-    reopen = again;
-    const d = app.doc, i = d.pageIndex;
-    const b = (name, label, onclick, off, cls = '') => h('button', { class: `btn slim ${cls}`, disabled: off, onclick, html: `${icon(name, 20)}<span>${label}</span>` });
-    return h('div', { class: 'page-tools' },
-      h('div', { class: 'muted' }, `Page ${i + 1} of ${d.pageCount}${d.writable ? '' : ' · this PDF cannot be changed'}`),
-      d.writable ? h('div', { class: 'row tight' },
-        b('turn', 'Turn', () => turn(1)),
-        b('left', 'Earlier', () => move(-1), i === 0),
-        b('right', 'Later', () => move(1), i >= d.pageCount - 1),
-        b('plus', 'Blank page', blank),
-        b('merge', 'Add a PDF', () => $('file-merge').click()),
-        b('extract', 'Pull out', extract),
-        b('trash', 'Delete', remove, d.pageCount < 2, 'danger')) : null);
+    const d = app.doc, i = d.pageIndex, { number, of } = app.sheets.label(i);
+    return h('div', { class: 'page-tools', role: 'group', 'aria-label': 'Tools for this sheet' },
+      h('div', { class: 'muted' }, number ? h('span', { class: 'num' }, number) : null, `${number ? ' ' : 'Page '}${of}${d.writable ? '' : ', this PDF cannot be changed'}`),
+      d.writable ? h('div', { class: 'row tight' }, toolsFor(i, again).filter(r => r !== '-').map(r => h('button', { class: `btn slim${r.danger ? ' danger' : ''}`, disabled: r.off, onclick: r.onclick, html: `${icon(r.icon, 20)}<span>${r.title}</span>` }))) : null);
   }
 
-  // From the keyboard there is no Pages sheet to redraw afterwards.
-  const quiet = fn => (...a) => { reopen = () => {}; return fn(...a); };
-  app.pagesTool = { toolbar, turn: quiet(turn), blank: quiet(blank), remove: quiet(remove), extract: quiet(extract), addPdf: quiet(() => $('file-merge').click()) };
+  // All for the sheet in view; Delete also for another one. `again`: what has to be told afterwards, and from the keyboard that is nothing.
+  const then = again => { reopen = typeof again === 'function' ? again : () => {}; };
+  app.pagesTool = {
+    toolbar, toolsFor,
+    turn: (quarters = 1) => { then(); return turn(quarters); },
+    blank: again => { then(again); return blank(); },
+    addPdf: again => { then(again); $('file-merge').click(); },
+    extract: () => { then(); return extract(); },
+    remove: (i, again) => { then(again); return remove(Number.isInteger(i) ? i : inView()); },
+  };
 }

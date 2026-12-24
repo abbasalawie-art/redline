@@ -1,8 +1,9 @@
-// Sheet names: what each page is called, read from the PDF's bookmarks and page labels. Also the filter box and the
-// list view of the Pages sheet, and it starts the links between sheets (links.js).
+// Sheet names: what each page is called, read from the PDF's bookmarks and page labels. Also the field to find a sheet with
+// and the list view of the Sheets panel, and it starts the links between sheets (links.js).
 import { initLinks, placeOf } from './links.js';
 import { numberSpot, numberAt, titleSpot, titleAt, spread } from './titleblock.js';
 import { wordsFrom } from './carry.js';
+import { findField } from './panel-parts.js';
 
 const MAX_BOOKMARKS = 20000;      // more than any drawing set has: stops a broken file from going on for ever
 const MAX_DEPTH = 30;
@@ -263,20 +264,22 @@ export function initSheets(app) {
     return now && want.length > 2 ? now.names.findIndex(s => key(s).includes(want)) : -1;
   }
 
-  // ---- the Pages sheet ------------------------------------------------------
+  // ---- the Sheets panel -----------------------------------------------------
   /**
-   * A filter box, and the choice between pictures and a plain list, to go above the grid of pages that pagessheet.js has made.
-   * The choice is remembered. Tiles need `data-page` and their name as the first text in a <span>.
+   * The field to find a sheet with, and the choice between pictures and a plain list, to go above the list of pages that
+   * pagessheet.js has made. The choice is remembered. Tiles need `data-page`, and inside .num, .pt-name for the number and the
+   * name, which are put in here and again when more is known. `word`: { text }, where what is typed is kept.
    */
-  function pagesHeader(grid) {
+  function pagesHeader(grid, word = { text: '' }) {
     const tiles = [...grid.querySelectorAll('.page-tile')], doc = app.doc;
-    if (!doc || tiles.length < 2) return null;
+    if (!doc) return null;
     const pageOf = t => Number(t.dataset.page);
-    const input = h('input', { type: 'search', class: 'line-in', placeholder: 'Sheet number or name', 'aria-label': 'Filter the pages', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'go' });
+    const input = h('input', { type: 'search', class: 'line-in', placeholder: 'Find a sheet', 'aria-label': 'Find a sheet by its number or name', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'go', value: word.text });
     const none = h('p', { class: 'muted pages-none', hidden: true, role: 'status' }, 'No page matches that.');
-    const seg = h('div', { class: 'seg' });
+    const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Show the sheets as' });
 
     function filter() {
+      word.text = input.value;
       const words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
       let any = false;
       for (const t of tiles) {
@@ -289,28 +292,35 @@ export function initSheets(app) {
     function paint() {
       const list = app.prefs.pagesView === 'list';
       grid.classList.toggle('page-list', list);
-      seg.textContent = '';
-      for (const [id, name, ic] of [['grid', 'Pictures', 'pages'], ['list', 'List', 'list']]) {
-        seg.append(h('button', { 'aria-label': name, title: name, 'aria-pressed': String((id === 'list') === list), html: icon(ic, 20), onclick: () => { app.prefs.pagesView = id; app.savePrefs(); paint(); toCurrent(); } }));
-      }
+      for (const b of seg.children) b.setAttribute('aria-pressed', String((b.dataset.view === 'list') === list));
+    }
+    for (const [id, name, ic] of [['grid', 'Pictures', 'pages'], ['list', 'List', 'list']]) {
+      seg.append(h('button', { 'data-view': id, 'aria-label': name, title: name, html: icon(ic, 20), onclick: () => { app.prefs.pagesView = id; app.savePrefs(); paint(); toCurrent(); } }));
     }
     const toCurrent = () => { const t = tiles.find(x => x.getAttribute('aria-current') === 'true'); if (t && !t.hidden) t.scrollIntoView({ block: 'center' }); };
-    const relabel = () => { for (const t of tiles) { const s = t.querySelector('span'); if (s && s.firstChild && s.firstChild.nodeType === 3) s.firstChild.nodeValue = nameOf(pageOf(t)); } };
+    const relabel = () => {
+      for (const t of tiles) {
+        const i = pageOf(t), { number, name } = label(i), num = t.querySelector('.num'), said = t.querySelector('.pt-name');
+        num.textContent = number; num.hidden = !number;
+        said.textContent = name; said.hidden = !name;
+        t.title = nameOf(i);
+        if (number || name === `Page ${pageNo(i)}`) delete t.dataset.n; else t.dataset.n = pageNo(i);          // a sheet without a number of its own: which page it is
+      }
+    };
 
-    for (const t of tiles) t.dataset.n = pageNo(pageOf(t));
     input.addEventListener('input', filter);
     input.addEventListener('keydown', e => {
-      if (e.key !== 'Enter') return;
+      const first = tiles.find(t => !t.hidden);
+      if (!first || (e.key !== 'Enter' && e.key !== 'ArrowDown')) return;
       e.preventDefault();
-      const first = input.value.trim() && tiles.find(t => !t.hidden);
-      if (first) first.click();
+      if (e.key === 'ArrowDown') first.focus(); else if (input.value.trim()) first.click();
     });
-    paint();
+    paint(); relabel(); filter();
     // Opened before the names had been read, or straight after the pages were changed: put them in when they come.
     const again = () => { if (grid.isConnected && app.doc === doc) { relabel(); filter(); } };
     if (!now) ready.then(again);
     ready.then(() => full).then(again);
-    return h('div', { class: 'pages-find' }, h('div', { class: 'row tight' }, input, seg), none);
+    return h('div', { class: 'pages-find', hidden: tiles.length < 2 }, findField(h, input, seg), none);
   }
 
   app.sheets = {
