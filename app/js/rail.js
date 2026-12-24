@@ -84,7 +84,7 @@ export function initRail(app) {
     const show = () => { for (const b of seg.children) b.setAttribute('aria-pressed', String(b.dataset.side === now())); };
     seg.append(...[['right', 'Right'], ['left', 'Left']].map(([id, name]) => h('button', { 'data-side': id, onclick: () => { app.prefs.toolSide = id; app.savePrefs(); app.layout.arrange(); show(); } }, name)));
     show();
-    return h('div', { class: 'field' }, h('label', {}, 'Tools'), seg, h('small', {}, 'The side of the drawing they stand on. The strip with the panels takes the other side.'));
+    return h('div', { class: 'field' }, h('label', {}, 'Tools'), seg, h('small', {}, 'While the iPad lies, the side of the drawing they stand on. The strip with the panels takes the other side.'));
   }
   // The menus and the settings are set up after the tools, in the same breath.
   queueMicrotask(() => { app.menu.attach(document.getElementById('sheet'), swapRows); app.ui.addSetting({ order: 25, build: sideSetting }); });
