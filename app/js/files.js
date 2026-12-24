@@ -74,6 +74,12 @@ export function initFiles(app) {
     `${handle.name} was changed somewhere else, perhaps on another device. Saving now replaces that version with yours.`,
     ['Save over it', 'Save as a new file', 'Cancel']);
 
+  /**
+   * Has another drawing come into view since Save was asked for? One that was on its way in already does not wait (main.js, finish), and from then on
+   * whatever is built is made of its sheets: they must never go into this file.
+   */
+  const left = doc => app.doc !== doc && (app.ui.toast(`${doc.name} is not saved: another drawing was opening. Go back to it and save again.`), true);
+
   let saving = false, writing = Promise.resolve();
   const save = how => (saving ? writing : (writing = write(how)));
   /** Write the drawing, with its markups still editable, into its own file. `as` asks where. */
@@ -92,6 +98,7 @@ export function initFiles(app) {
         // Has someone else changed the file since it was opened here (the iPad, Revu, a colleague)?
         now = await handle.getFile().catch(() => null);
         const there = now && new Uint8Array(await now.arrayBuffer());
+        if (left(doc)) return;
         if (now && doc.fileTime && now.lastModified !== doc.fileTime && !app.sameFile(there)) pick = await askOver(handle);
         if (pick === 0 && now && isLocked(there)) {
           pick = await app.ui.choose('Saving takes the protection off this file',
@@ -101,8 +108,10 @@ export function initFiles(app) {
         if (pick !== 0 && pick !== 1) return;
       }
       if ((!handle || pick === 1) && !(handle = await askWhere(doc))) return;
+      if (left(doc)) return;
       app.ui.busy('Saving…');
       const bytes = await app.buildPdf({});
+      if (left(doc)) return;
       // A large drawing takes seconds to build. Revu, or a colleague, may have saved the file in them.
       const then = pick === 0 && now && await handle.getFile().catch(() => null);
       if (then && (then.lastModified !== now.lastModified || then.size !== now.size)) {
@@ -114,12 +123,11 @@ export function initFiles(app) {
       const w = await handle.createWritable();
       await w.write(bytes);
       await w.close();
-      if (app.doc !== doc) return;
       doc.handle = handle;
       doc.name = handle.name;
       const written = await handle.getFile().catch(() => null);
-      doc.fileTime = written ? written.lastModified : Date.now();
-      app.markSaved(bytes);
+      Object.assign(doc, { fileTime: written ? written.lastModified : Date.now(), srcSize: bytes.length, srcSum: app.sumOf(bytes) });
+      if (app.doc === doc) app.markSaved(bytes);          // else it waits behind another by now, and what was half done on it was added after this
       app.ui.toast(`Saved to ${handle.name}`);
     } catch (e) {
       console.error(e);

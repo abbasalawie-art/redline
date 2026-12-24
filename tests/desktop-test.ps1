@@ -54,7 +54,8 @@ public static class Win {
   [DllImport("user32.dll")] static extern uint MapVirtualKey(uint c, uint how);
   [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
   /// <summary>A key as Windows would hand it to the web engine's own window, with Ctrl or Shift held for that window only. Nothing reaches any other program.</summary>
-  public static bool Key(IntPtr w, int key, bool ctrl, bool shift) {
+  public static bool Key(IntPtr w, int key, bool ctrl, bool shift) { return Key(w, key, ctrl, shift, false); }
+  public static bool Key(IntPtr w, int key, bool ctrl, bool shift, bool alt) {
     IntPtr page = IntPtr.Zero; StringBuilder s = new StringBuilder(100); uint p;
     EnumChildWindows(w, delegate(IntPtr c, IntPtr x) { GetClassName(c, s, 100); if (s.ToString() == "Chrome_WidgetWin_1") page = c; return true; }, IntPtr.Zero);
     if (page == IntPtr.Zero) return false;
@@ -64,10 +65,13 @@ public static class Win {
       SetFocus(page);
       byte[] was = new byte[256], now = new byte[256]; GetKeyboardState(was);
       if (ctrl) now[0x11] = now[0xA2] = 0x80; if (shift) now[0x10] = now[0xA0] = 0x80;
+      if (alt) now[0x12] = now[0xA4] = 0x80;
       SetKeyboardState(now);
-      IntPtr scan = (IntPtr)(1 | (int)(MapVirtualKey((uint)key, 0) << 16));
-      PostMessage(page, 0x100, (IntPtr)key, scan); System.Threading.Thread.Sleep(60);
-      PostMessage(page, 0x101, (IntPtr)key, (IntPtr)((long)scan | 0xC0000000L)); System.Threading.Thread.Sleep(40);
+      // With Alt held, and for Alt and F10 on their own, Windows sends its "system" keys: they are what opens the menu of a window.
+      bool system = alt || key == 0x12 || key == 0x79; long scan = 1 | (MapVirtualKey((uint)key, 0) << 16) | (alt ? 1L << 29 : 0);
+      PostMessage(page, system ? 0x104 : 0x100, (IntPtr)key, (IntPtr)scan); System.Threading.Thread.Sleep(60);
+      if (alt && key == 0x12) { now[0x12] = now[0xA4] = 0; SetKeyboardState(now); }
+      PostMessage(page, system ? 0x105 : 0x101, (IntPtr)key, (IntPtr)(scan | 0xC0000000L)); System.Threading.Thread.Sleep(40);
       SetKeyboardState(was);
     } finally { AttachThreadInput(me, they, false); }
     return true;
@@ -312,7 +316,7 @@ await cloud(); await key('s', 'KeyS', 2); ok(await until(() => !app.doc.dirty) &
 '@))
   Check ((Read-Text $new).StartsWith('%PDF') -and (Get-Item $a).Length -eq (Get-Item (Join-Path $tests 'test-a1.pdf')).Length) 'the new file is there, the first is as it was'
   $q = Get-Asked
-  Check ($q -match '(?m)^open: a PDF from ' -and $q -match '(?m)^save as: E202\.pdf in .*\\choose\r?$') "with the drawing's name, in the folder it came from"
+  Check ($q -match '(?m)^open: PDFs from ' -and $q -match '(?m)^save as: E202\.pdf in .*\\choose\r?$') "with the drawing's name, in the folder it came from"
   Check ([Win]::Text((Get-Window)) -eq 'E202 marked.pdf - Redline') 'the title of the window goes along'
   [void](Quit-Redline)
 }
@@ -708,6 +712,34 @@ ok(window.mark === 1, 'no key of a browser loads the page again or leaves it');
 const missing = '$($all.Keys -join ' ')'.split(' ').filter(k => !(window.came || []).includes(k)); ok(!missing.length, 'every one of them reaches the app' + (missing.length ? ', but not ' + missing.join(' ') : ''));
 "@))
   Check (@([Win]::Of($script:main.Id)).Count -eq 1) 'and no window of a browser has come up'
+  [void](Quit-Redline)
+}
+
+$checks['keys of the app'] = {
+  # Keys that a window or the web engine might take first: each gets to the page, whether the cursor is on the drawing or in a field, and does what the list of keys says.
+  New-Data 'keys2'
+  $a = New-Pdf 'keys2\E611.pdf'; $b = New-Pdf 'keys2\E612.pdf' 'test-2page.pdf'
+  [void](Start-Redline @($a)); [void](Invoke-Page ($js + "await opened('E611.pdf');")); [void](Start-Second @($b))
+  [void](Invoke-Page ($js + @'
+await opened('E612.pdf'); window.came = []; window.did = [];
+addEventListener('keydown', e => came.push((e.ctrlKey ? 'Ctrl+' : '') + (e.altKey && e.key !== 'Alt' ? 'Alt+' : '') + (e.shiftKey ? 'Shift+' : '') + (e.key === 'Alt' ? 'Alt' : e.code)), true);
+const no = what => async () => { did.push(what); throw new DOMException('no', 'AbortError'); }; window.showSaveFilePicker = no('Save as'); window.showOpenFilePicker = no('Open');
+app.ui.exportSheet = () => did.push('Export'); app.table.toggle = () => did.push('Table'); app.snap.toggle = () => did.push('Snaps'); app.menu.bar = () => did.push('Menus');
+const save = app.files.save; app.files.save = o => { did.push(o && o.as ? 'Save as' : 'Save'); };
+ok(true, 'listening');
+'@))
+  $w = Get-Window
+  $all = @(@('Ctrl+KeyS', 0x53, 1, 0, 0, 'Save'), @('Ctrl+Shift+KeyS', 0x53, 1, 1, 0, 'Save as'), @('Ctrl+KeyO', 0x4F, 1, 0, 0, 'Open'), @('Ctrl+KeyP', 0x50, 1, 0, 0, 'Export'), @('Ctrl+KeyE', 0x45, 1, 0, 0, 'Export'), @('F3', 0x72, 0, 0, 0, 'Snaps'), @('F10', 0x79, 0, 0, 0, 'Menus'), @('Alt+KeyL', 0x4C, 0, 0, 1, 'Table'), @('Alt+KeyU', 0x55, 0, 0, 1, 'Table'))
+  foreach ($where in 'drawing', 'field') {
+    if ($where -eq 'field') {
+      [void](Invoke-Page ($js + "ok(await cloud(), 'a cloud'); app.select(app.markups.at(-1).id); if (app.ui.panel !== 'props') app.ui.togglePanel('props'); await wait(300); const f = [...document.querySelectorAll('#sheet textarea')].find(x => x.offsetParent); await click(f); await cdp('Input.insertText', { text: 'A comment' }); ok(document.activeElement === f && f.value === 'A comment', 'the cursor is in the comment of a markup');"))
+    }
+    foreach ($k in $all) {
+      [void](Invoke-Page 'came.length = did.length = 0;' -Bare)
+      [void][Win]::Key($w, $k[1], [bool]$k[2], [bool]$k[3], [bool]$k[4]); Start-Sleep -Milliseconds 150
+      [void](Invoke-Page ("ok(came.includes('{0}'), '{0} reaches the page, cursor in the {2} (' + came.join(' ') + ')'); ok(did.join() === '{1}', '{0}: {1} (' + did.join() + ')');" -f $k[0], $k[5], $where) -Bare)
+    }
+  }
   [void](Quit-Redline)
 }
 
