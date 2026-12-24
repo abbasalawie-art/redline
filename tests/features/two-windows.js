@@ -44,8 +44,33 @@ ok(names() === 'Duct clash,Feeder,Tray', `tools of one's own saved in both windo
 app.prefs.signature = { aspect: 2, strokes: [[[0, 0], [1, 1]]] }; app.savePrefs(); r.prefs.stamps = [...r.prefs.stamps, 'BY OTHERS']; r.savePrefs(); app.prefs.stamps = app.prefs.stamps.filter(t => t !== 'DEFECT'); app.savePrefs();
 { const p = store.loadPrefs(); ok(p.signature && p.stamps.includes('BY OTHERS') && !p.stamps.includes('DEFECT'), `so are the signature and a new stamp, and one taken out is out (${!!p.signature}, ${p.stamps})`); }
 r.prefs.author = 'Site'; r.savePrefs(); app.savePrefs(); ok(store.loadPrefs().author === 'Site' && app.prefs.author === 'Site', `a name typed in the one holds in both (${store.loadPrefs().author})`);
+// No room in the store for settings: what was made is there as long as the window is, whatever else is saved after it.
+{
+  let s = 'x'.repeat(1 << 20), n = 0;
+  while (s.length > 100) { try { localStorage.setItem(`full ${n}`, s); n++; } catch { s = s.slice(0, s.length >> 1); } }
+  app.prefs.stamps = [...app.prefs.stamps, 'SEE NOTE ON THE SHEET BESIDE THIS ONE'.repeat(4)]; app.savePrefs(); app.savePrefs();
+  ok(app.prefs.stamps.some(t => t.startsWith('SEE NOTE')), 'with a full store a new stamp stays in hand'); while (n) localStorage.removeItem(`full ${--n}`);
+  app.prefs.stamps = app.prefs.stamps.filter(t => !t.startsWith('SEE NOTE')); app.savePrefs();
+}
+// One window does not answer for a while (a long export, a tablet that put it to sleep), and the drawing is opened in the other all the same.
+{
+  const d = w.document, ask = () => [...d.querySelectorAll('#sheet .row button')].find(x => /all the same/.test(x.textContent)), $w = id => d.getElementById(id);
+  await app.tabs.show(e102); await ready(app); await app.saveNow(); app.ui.busy('Building PDF…');
+  const go = w.redline.openStored(e102); await until(ask); ask().click(); await go; await ready(w.redline);
+  box(w.redline, 600); await w.redline.saveNow(); app.ui.busy(null); await until(() => !app.doc); await T.wait(200);
+  ok(!app.doc && await kept('E102.pdf') === 'B100,B200,B300,B600', `back again, it does not store what it had over the newer one (${await kept('E102.pdf')})`);
+  await w.redline.openStored(e101); await ready(w.redline); await app.tabs.show(e102); await ready(app);
+  // Asked for a drawing while long work goes on here that opens one itself (markups brought to a new revision): neither waits for the other for ever.
+  await app.openBytes('E103.pdf', await made('Data')); await ready(app); const e103 = app.doc.id; box(app, 700); await app.saveNow();
+  app.ui.busy('Lining up the sheets…'); const theirs = w.redline.openStored(e103); await T.wait(300);
+  const mine = app.openStored(e102).then(() => { app.ui.busy(null); return true; });
+  ok(await Promise.race([mine, T.wait(5000)]) === true, 'work that opens a drawing is not held up by the other window'); app.ui.busy(null);
+  await theirs; await ready(w.redline);
+  ok(w.redline.doc && w.redline.doc.id === e103 && w.redline.markups.length === 1 && $w('sheet').hidden, `and the other window then has the one it asked for (${w.redline.doc && w.redline.doc.name})`);
+  box(app, 800); await app.saveNow(); await w.redline.openStored(e101); await ready(w.redline);
+}
 // Thrown away here while it is open there.
 await app.removeStored(e101); await T.wait(100); ok(await kept('E101.pdf') === 'gone' && !w.redline.doc, 'removed in the one, it is put down in the other and does not come back');
 await w.redline.saveNow(); ok(await kept('E101.pdf') === 'gone', 'nor later');
-w.close(); await T.wait(200); await app.tabs.show(e102); await ready(app); ok(app.doc && app.doc.id === e102 && app.markups.length === 3, 'with the second window closed all goes on');
+w.close(); await T.wait(200); await app.tabs.show(e102); await ready(app); ok(app.doc && app.doc.id === e102 && app.markups.length === 5, 'with the second window closed all goes on');
 ok(!window.__errs.length, `no error (${window.__errs.slice(0, 3)})`);

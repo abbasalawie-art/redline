@@ -82,6 +82,6 @@ export function savePrefs(p) {
     const old = new Set((JSON.parse(was[k] || '[]') || []).map(text)), mine = new Set(p[k].map(text)), theirs = new Set(there[k].map(text));
     p[k] = [...p[k].filter(x => !old.has(text(x)) || theirs.has(text(x))), ...there[k].filter(x => !old.has(text(x)) && !mine.has(text(x)))];
   }
-  note(p);
-  try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch { /* private mode */ }
+  // Noted only once it is written: with no room for it, what stands there would look like another window's, and take the place of what was made here.
+  try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); note(p); } catch { /* private mode, or full */ }
 }
