@@ -1,0 +1,2357 @@
+diff --git a/app/css/cloud.css b/app/css/cloud.css
+new file mode 100644
+index 0000000..257c5f0
+--- /dev/null
++++ b/app/css/cloud.css
+@@ -0,0 +1,49 @@
++/* OneDrive: its place in Files, how a drawing stands there, and the mark on Save. */
++.cl-places { display: flex; gap: 2px; margin: 18px 0 10px; border-bottom: 1px solid var(--rule); }
++.files-panel .cl-places { margin: 0; }
++.cl-places button { flex: 1 1 auto; min-width: 0; min-height: var(--least); display: flex; align-items: center; justify-content: center; gap: 7px; padding: 0 8px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: transparent; color: var(--ink-2); }
++.cl-places button .ic { flex: none; width: 19px; height: 19px; }
++.cl-places button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++.cl-places button[aria-selected="true"] { color: var(--lit-ink); border-bottom-color: var(--hand); font-weight: 600; }
++
++/* The panel on a PC is narrow: the two names matter more than their pictures. */
++[data-look="pc"] .files-panel .cl-places button { padding: 0 4px; }
++[data-look="pc"] .files-panel .cl-places button .ic { display: none; }
++
++.cl-state { display: flex; align-items: center; gap: 5px; margin-top: 2px; font-size: var(--small); color: var(--ink-2); }
++.cl-state .ic { flex: none; width: 16px; height: 16px; }
++.cl-state.there { color: var(--carry-warn); font-weight: 600; }
++.cl-state.waiting, .cl-state.edited { color: var(--ink); }
++.doc[aria-current="true"] .cl-state:not(.there) { color: inherit; }
++
++.cl-box { padding: 14px 2px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
++.cl-box p { margin: 0 0 4px; }
++.cl-pane { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
++.cl-head { display: flex; align-items: center; gap: 4px; min-height: var(--least); }
++.cl-at { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
++.cl-head .tb { flex: none; min-width: var(--least); min-height: var(--least); }
++.cl-find { width: 100%; min-height: var(--least); padding: 0 10px; border: 1px solid var(--rule); border-radius: var(--r); background: var(--paper); color: var(--ink); font: inherit; font-size: var(--field); }
++.cl-row { flex-direction: row; align-items: center; gap: 10px; min-height: var(--least); }
++.cl-pic { flex: none; color: var(--ink-2); display: grid; }
++.cl-pic .ic { width: var(--ic); height: var(--ic); }
++.cl-what { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px; }
++.cl-what .doc-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++.cl-put { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; }
++.cl-put span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++.cl-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--ink-2); font-size: var(--small); }
++.cl-foot .home-link { margin: 0; }
++
++/* Save, for a drawing from OneDrive: a dot for changes (bar.css), an arrow while it waits, a line that grows while it goes up. */
++#btn-save[data-cloud="sending"]::before { content: ""; position: absolute; left: 6px; right: 6px; bottom: 3px; height: 3px; border-radius: 2px; background: linear-gradient(90deg, var(--hand) calc(var(--part) * 100%), var(--rule) 0); }
++#btn-save[data-cloud="waiting"]::after { content: ""; position: absolute; right: 4px; top: 4px; width: 0; height: 0; border-radius: 0; background: none; box-shadow: none; border: 5px solid transparent; border-top-width: 0; border-bottom: 8px solid var(--ink); }
++#btn-save[data-cloud="there"]::after { content: ""; position: absolute; right: 3px; top: 3px; width: 9px; height: 9px; border-radius: 2px; transform: rotate(45deg); background: var(--carry-warn); box-shadow: 0 0 0 2px var(--bar); }
++/* On the iPad it stands beside Export, at the end of the row of drawings. */
++[data-look="pad"] #tabs #btn-save { margin-left: auto; }
++[data-look="pad"] #tabs #btn-save:not([hidden]) ~ #btn-export { margin-left: 0; }
++/* The buttons of the touch looks are larger than their picture: the marks stand at the picture, not at the edge. */
++:root:not([data-look="pc"]) #btn-save.unsaved::after { right: 8px; top: 9px; }
++:root:not([data-look="pc"]) #btn-save[data-cloud="waiting"]::after { right: 5px; top: 9px; }
++:root:not([data-look="pc"]) #btn-save[data-cloud="there"]::after { right: 6px; top: 9px; }
++:root:not([data-look="pc"]) #btn-save[data-cloud="sending"]::before { left: 9px; right: 9px; bottom: 6px; }
++.cl-set { margin-top: 20px; }
++.cl-set .row { margin-top: 6px; }
+diff --git a/app/index.html b/app/index.html
+index 1359764..7ba9813 100644
+--- a/app/index.html
++++ b/app/index.html
+@@ -11,6 +11,8 @@
+ <meta name="apple-mobile-web-app-status-bar-style" content="default">
+ <meta name="theme-color" content="#dfe6e3">
+ <meta name="format-detection" content="telephone=no">
++<!-- The promise "to your own OneDrive and nowhere else", kept by the browser: Redline cannot send or fetch anything to or from any other address than these. -->
++<meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob: data: https://login.microsoftonline.com https://graph.microsoft.com https://*.sharepoint.com">
+ <script src="js/theme-early.js"></script>
+ <link rel="manifest" href="manifest.webmanifest">
+ <link rel="apple-touch-icon" href="icons/icon-180.png">
+@@ -29,6 +31,7 @@
+ <link rel="stylesheet" href="css/revu-panel.css">
+ <link rel="stylesheet" href="css/toolsets.css">
+ <link rel="stylesheet" href="css/menus.css">
++<link rel="stylesheet" href="css/cloud.css">
+ </head>
+ <body data-doc="0">
+ 
+diff --git a/app/js/backup.js b/app/js/backup.js
+index 31d6eb5..a2a0dcc 100644
+--- a/app/js/backup.js
++++ b/app/js/backup.js
+@@ -30,6 +30,8 @@ export function initBackup(app) {
+         // Each drawing carries the states it has been through in backups: that tells a newer copy from one changed on two devices.
+         await remember(d, stateOf(d));
+         const { handle, ...plain } = d;           // a link to a file on this PC means nothing anywhere else
++        // The file in OneDrive is the same one everywhere. What waits to go up is only here: over there the drawing counts as changed.
++        if (plain.cloud) { const { wait, there, ...link } = plain.cloud; plain.cloud = link; if (wait) plain.dirty = true; }
+         meta.docs.push(plain);
+         files.push({ name: `drawings/${d.id}.pdf`, data: new Uint8Array(buf) });
+       }
+diff --git a/app/js/cloud-auth.js b/app/js/cloud-auth.js
+new file mode 100644
+index 0000000..d93f758
+--- /dev/null
++++ b/app/js/cloud-auth.js
+@@ -0,0 +1,144 @@
++// Signing in to Microsoft from a page that has no server behind it: the authorization code flow with PKCE, written out by hand
++// because Redline takes no libraries. https://learn.microsoft.com/entra/identity-platform/v2-oauth2-auth-code-flow
++//
++// Nothing here runs before the person has typed in the ids of their own registration. Those ids and the tokens stand in
++// localStorage under names of their own, NOT in app.prefs: the preferences go into every backup file.
++// Everything is read from there each time, never kept in a variable: on the iPad the sign-in page may come up in a browser of
++// its own on top of the app, and what that one writes down has to count here without a restart.
++
++const SET = 'redline.cloud', SESSION = 'redline.cloud.session', TRIP = 'redline.cloud.trip', TEST = 'redline.cloud.test';
++const REAL = { auth: 'https://login.microsoftonline.com', graph: 'https://graph.microsoft.com/v1.0' };
++// Only the files of whoever signs in. offline_access: stay signed in for the day. openid and profile: whose OneDrive it is.
++const SCOPE = 'openid profile offline_access Files.ReadWrite';
++const EARLY = 2 * 60e3;                 // a token this close to its end is renewed first
++
++/** What went wrong with OneDrive: `kind` is what the rest of the app goes by, never the English of the server. */
++export class CloudError extends Error {
++  constructor(kind, message = kind, more = {}) { super(message); this.name = 'CloudError'; this.kind = kind; Object.assign(this, more); }
++}
++
++const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
++const write = (k, v) => { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); };
++const b64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
++const random = n => b64(crypto.getRandomValues(new Uint8Array(n)));
++
++const GUID = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}';
++/** The two ids in whatever was pasted, a link of Redline's own or just the ids: { client, tenant }, either may be null. */
++export function idsIn(text) {
++  const all = String(text || '').toLowerCase().match(new RegExp(GUID, 'g')) || [];
++  return { client: all[0] || null, tenant: all[1] || null };
++}
++
++/** The address Microsoft sends the person back to. Always the same one, as registered: never what happens to stand in the address bar. */
++export const homeAddress = () => new URL('./', document.baseURI).href;
++export const linkFor = set => `${homeAddress()}#onedrive=${set.client}.${set.tenant}`;
++
++/** What Microsoft put behind the # on the way back: { code, state } or { error, why, state }. Null if this is no such return. */
++export function returnIn(hash) {
++  const q = new URLSearchParams(String(hash || '').replace(/^#/, ''));
++  if (!q.get('state') || !(q.get('code') || q.get('error'))) return null;
++  return q.get('code') ? { code: q.get('code'), state: q.get('state') } : { error: q.get('error'), why: q.get('error_description') || '', state: q.get('state') };
++}
++
++/** Whose sign-in it is, for showing: the middle part of the id token. It decides nothing, so it is not checked. */
++function whose(idToken) {
++  try {
++    const t = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(idToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))));
++    return { name: t.name || t.preferred_username || '', user: t.preferred_username || '' };
++  } catch { return { name: '', user: '' }; }
++}
++
++export function createAuth({ leave = url => location.assign(url) } = {}) {
++  /** The real addresses, or on this PC's own test server a pretend one. Nowhere else can they be changed. */
++  const servers = () => (['localhost', '127.0.0.1'].includes(location.hostname) && read(TEST)) || REAL;
++  const at = part => `${servers().auth}/${set().tenant}/oauth2/v2.0/${part}`;
++  const set = () => read(SET);
++  const session = () => read(SESSION);
++
++  async function ask(form) {
++    let r;
++    try { r = await fetch(at('token'), { method: 'POST', body: new URLSearchParams({ client_id: set().client, scope: SCOPE, ...form }) }); }
++    catch { throw new CloudError('offline'); }
++    const o = await r.json().catch(() => ({}));
++    if (r.ok) return o;
++    if (r.status >= 500 || r.status === 429) throw new CloudError('busy', o.error_description, { after: Number(r.headers.get('retry-after')) || 5 });
++    throw new CloudError('signin', o.error_description || o.error, { code: o.error });
++  }
++  function keep(o, was = {}) {
++    const day = o.refresh_token_expires_in;
++    write(SESSION, {
++      ...was, ...(o.id_token ? whose(o.id_token) : {}), access: o.access_token, until: Date.now() + (o.expires_in || 3000) * 1000,
++      refresh: o.refresh_token || was.refresh || null, over: false, ends: was.ends || Date.now() + (day || 86400) * 1000,
++    });
++  }
++
++  let renewing = null;
++  /** A token that is good for a while. `fresh`: the one we have was just refused. Throws 'signin' when only the person can go on. */
++  async function token({ fresh = false } = {}) {
++    const s = session();
++    if (!set() || !s || s.over) throw new CloudError('signin');
++    if (!fresh && s.access && s.until - Date.now() > EARLY) return s.access;
++    return (renewing ??= renew(s.access).finally(() => { renewing = null; }));
++  }
++  // Two windows of Redline on a PC must not renew at the same time: the second finds the work done.
++  const alone = fn => (navigator.locks ? navigator.locks.request('redline.cloud.token', fn) : fn());
++  const renew = had => alone(async () => {
++    const s = session();
++    if (!s || !s.refresh) throw new CloudError('signin');
++    if (s.access !== had && s.until - Date.now() > EARLY) return s.access;
++    try { keep(await ask({ grant_type: 'refresh_token', refresh_token: s.refresh }), s); }
++    catch (e) {
++      // The day is over (24 hours, fixed by Microsoft), or somebody ended the sign-in. Whose it was stays, to ask for the same one again.
++      if (e.kind === 'signin') write(SESSION, { name: s.name, user: s.user, over: true });
++      throw e;
++    }
++    return session().access;
++  });
++
++  /** Off to Microsoft's sign-in page. The app is left and comes back; whoever calls this has put everything away first. */
++  async function go({ other = false, back = null } = {}) {
++    const s = session(), verifier = random(48), state = random(18);
++    const challenge = b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
++    // With no connection the browser would end on an error page, and an installed app has no way back from there.
++    try { await fetch(`${servers().auth}/${set().tenant}/v2.0/.well-known/openid-configuration`, { mode: 'no-cors', cache: 'no-store' }); } catch { throw new CloudError('offline'); }
++    write(TRIP, { state, verifier, back, at: Date.now() });
++    const q = { client_id: set().client, response_type: 'code', redirect_uri: homeAddress(), response_mode: 'fragment', scope: SCOPE, state, code_challenge: challenge, code_challenge_method: 'S256' };
++    if (other) q.prompt = 'select_account'; else if (s && s.user) q.login_hint = s.user;
++    leave(`${at('authorize')}?${new URLSearchParams(q)}`);
++  }
++
++  /** On the way back: swap the code for tokens. Null if this start is no return from a sign-in. Gives { back } or throws. */
++  async function finish() {
++    const got = returnIn(location.hash);
++    if (!got) return null;
++    history.replaceState(null, '', location.pathname + location.search);          // the code must not stay in the address bar or the history
++    const trip = read(TRIP);
++    write(TRIP, null);
++    if (!set() || !trip || trip.state !== got.state) throw new CloudError('stray', 'This is not the answer to a sign-in begun here.');
++    if (got.error) throw new CloudError(/AADSTS(90094|90095|65001|900941)|admin|consent_required/i.test(`${got.error} ${got.why}`) ? 'admin' : 'declined', got.why);
++    keep(await ask({ grant_type: 'authorization_code', code: got.code, redirect_uri: homeAddress(), code_verifier: trip.verifier }));
++    return { back: trip.back };
++  }
++
++  /** The ids in a link that was opened (#onedrive=client.tenant), taken out of the address bar. Null if there are none. */
++  function offered() {
++    if (!/^#onedrive=/.test(location.hash)) return null;
++    const ids = idsIn(location.hash);
++    history.replaceState(null, '', location.pathname + location.search);
++    return ids.client && ids.tenant ? ids : null;
++  }
++
++  return {
++    get set() { return set(); },
++    /** Another registration means another sign-in. Null forgets it. */
++    choose(ids) { write(SESSION, null); write(TRIP, null); write(SET, ids && { client: ids.client, tenant: ids.tenant }); },
++    /** Remember something beside the ids, such as the folder looked at last. */
++    note(more) { if (set()) write(SET, { ...set(), ...more }); },
++    get on() { const s = session(); return !!(set() && s && !s.over && s.refresh); },
++    get who() { const s = session(); return s ? { name: s.name, user: s.user, over: !!s.over } : null; },
++    get graph() { return servers().graph; },
++    token, go, finish, offered,
++    /** Forget the sign-in here. Gives the address that also ends it at Microsoft. */
++    out() { const to = `${at('logout')}?${new URLSearchParams({ post_logout_redirect_uri: homeAddress() })}`; write(SESSION, null); write(TRIP, null); return to; },
++  };
++}
+diff --git a/app/js/cloud-files.js b/app/js/cloud-files.js
+new file mode 100644
+index 0000000..51d8587
+--- /dev/null
++++ b/app/js/cloud-files.js
+@@ -0,0 +1,236 @@
++// Files in OneDrive: look into folders, fetch a PDF, put one back. Talks to Microsoft Graph and knows nothing of drawings.
++//
++// Three rules hold everywhere:
++//   - A file is only ever replaced with the tag of the copy it was made from (If-Match). No tag, no writing.
++//   - "Come back in 30 seconds" (Retry-After) is obeyed, for every request and not only the one that was told.
++//   - An address made for one file carries its own permission: no token goes along with it, or it is refused.
++import { CloudError } from './cloud-auth.js';
++
++const STEP = 327680;                  // pieces must be a multiple of 320 KiB, all but the last
++const PIECE = 16 * STEP;              // 5 MiB. Small, so that little is sent twice when the connection breaks
++const STILL = 45e3;                   // nothing moved for this long: the connection is gone, whatever the system says
++const FIELDS = 'id,name,size,cTag,lastModifiedDateTime,lastModifiedBy,parentReference,folder,file';
++const TRIES = [800, 2000, 5000];      // waits before trying again after a server error or a break
++const wait = ms => new Promise(r => setTimeout(r, ms));
++
++/**
++ * The fingerprint OneDrive keeps of a file (quickXorHash), to tell whether what is there is what we sent.
++ * https://learn.microsoft.com/onedrive/developer/code-snippets/quickxorhash : each byte is XORed in 11 bits further on, round a
++ * ring of 160. Bytes 160 apart fall on the same place, so they are gathered first: 200 MB take a fraction of a second.
++ */
++export function createXor() {
++  const acc = new Uint8Array(160);
++  let n = 0;
++  return {
++    add(bytes) {
++      // Four bytes at a time where they lie on a boundary: 160 is a multiple of 4.
++      let i = 0;
++      const len = bytes.length;
++      while (i < len && ((n + i) % 160 || (bytes.byteOffset + i) % 4)) { acc[(n + i) % 160] ^= bytes[i]; i++; if (i > 640) break; }
++      if ((n + i) % 160 === 0 && (bytes.byteOffset + i) % 4 === 0) {
++        const a32 = new Uint32Array(acc.buffer), rows = Math.floor((len - i) / 160), w = new Uint32Array(bytes.buffer, bytes.byteOffset + i, rows * 40);
++        for (let r = 0, k = 0; r < rows; r++) for (let c = 0; c < 40; c++) a32[c] ^= w[k++];
++        i += rows * 160;
++      }
++      for (; i < len; i++) acc[(n + i) % 160] ^= bytes[i];
++      n += len;
++      return this;
++    },
++    done() {
++      const out = new Uint8Array(20);
++      for (let i = 0; i < 160; i++) {
++        const bit = (i * 11) % 160, at = bit >> 3, v = acc[i] << (bit & 7);
++        out[at] ^= v; out[(at + 1) % 20] ^= v >> 8;
++      }
++      for (let i = 0, l = n; i < 8; i++, l = Math.floor(l / 256)) out[12 + i] ^= l % 256;
++      return btoa(String.fromCharCode(...out));
++    },
++  };
++}
++async function xorOf(blob) {
++  const x = createXor();
++  for (let a = 0; a < blob.size; a += 160 * 65536) x.add(new Uint8Array(await blob.slice(a, a + 160 * 65536).arrayBuffer()));
++  return x.done();
++}
++
++/** What the app keeps and shows of a file or folder. */
++const tidy = i => ({
++  id: i.id, drive: (i.parentReference || {}).driveId || null, parent: (i.parentReference || {}).id || null, name: i.name, size: i.size || 0, tag: i.cTag || null,
++  hash: ((i.file || {}).hashes || {}).quickXorHash || null, at: Date.parse(i.lastModifiedDateTime) || 0, by: (((i.lastModifiedBy || {}).user) || {}).displayName || '',
++  folder: !!i.folder, count: (i.folder || {}).childCount ?? null, url: i['@microsoft.graph.downloadUrl'] || null,
++  path: decodeURIComponent(((i.parentReference || {}).path || '').replace(/^.*?root:?/, '')).replace(/^\//, ''),
++});
++
++export function createFiles(auth) {
++  let quietUntil = 0;               // the service asked for silence until then
++  // A browser may not be shown the header; then 20 seconds.
++  const hush = r => { const s = Number(r.headers.get('retry-after')) || 20; quietUntil = Math.max(quietUntil, Date.now() + s * 1000); return s; };
++  function mayAsk() { const left = quietUntil - Date.now(); if (left > 0) throw new CloudError('busy', 'asked to wait', { after: Math.ceil(left / 1000) }); }
++
++  async function problem(r) {
++    const o = await r.json().catch(() => ({})), e = o.error || {}, more = { status: r.status, code: e.code };
++    const kind = { 401: 'signin', 403: 'denied', 404: 'gone', 409: 'name', 412: 'changed', 423: 'locked', 429: 'busy', 503: 'busy', 507: 'full' }[r.status] || 'failed';
++    if (kind === 'busy') more.after = hush(r);
++    return new CloudError(kind, e.message, more);
++  }
++  /** One question to Graph. Renews a token that is refused, waits out a short "come back later" and a server that stumbled. */
++  async function graph(method, path, { body = null, headers = {}, patient = true } = {}) {
++    let renewed = false;
++    for (let n = 0; ; n++) {
++      mayAsk();
++      const token = await auth.token({ fresh: renewed === 'now' });
++      if (renewed === 'now') renewed = true;
++      let r;
++      try { r = await fetch(path.startsWith('http') ? path : auth.graph + path, { method, cache: 'no-store', headers: { authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}), ...headers }, body: body && JSON.stringify(body) }); }
++      catch { if (patient && n < 1 && navigator.onLine) { await wait(TRIES[0]); continue; } throw new CloudError('offline'); }
++      if (r.ok) return r.status === 204 ? null : r.json();
++      if (r.status === 401 && !renewed) { renewed = 'now'; continue; }
++      const e = await problem(r);
++      if (e.kind === 'busy' && patient && n < 3 && e.after <= 8) { await wait(e.after * 1000 + 50); continue; }
++      if (r.status >= 500 && e.kind === 'failed' && n < TRIES.length) { await wait(TRIES[n]); continue; }
++      throw e;
++    }
++  }
++
++  const base = w => (w.drive ? `/drives/${encodeURIComponent(w.drive)}` : '/me/drive');
++  const itemAt = w => (w.id ? `${base(w)}/items/${encodeURIComponent(w.id)}` : `${base(w)}/root`);
++  /** Page after page, up to `most`. */
++  async function pages(path, most) {
++    const all = [];
++    let next = path;
++    while (next && all.length < most) { const o = await graph('GET', next); all.push(...o.value.map(tidy)); next = o['@odata.nextLink']; }
++    return { all, more: !!next };
++  }
++  const wanted = ({ all, more }) => ({ list: all.filter(i => i.folder || /\.pdf$/i.test(i.name)), more });
++
++  const item = where => graph('GET', `${itemAt(where)}?$select=${FIELDS}`).then(tidy);
++  /** Folders and PDFs in a folder. Without an id: the top of the person's own OneDrive. */
++  const list = (where = {}) => pages(`${itemAt(where)}/children?$select=${FIELDS}&$top=200`, 1000).then(wanted);
++  // An apostrophe is doubled in the question itself (OData), before the whole is made safe for an address.
++  const search = words => pages(`/me/drive/root/search(q='${encodeURIComponent(words.replace(/'/g, "''"))}')?$select=${FIELDS}&$top=50`, 100).then(wanted);
++
++  /** Fetch a file: { bytes, item }. Goes on where it stopped when the connection breaks. `progress(done, all)`. */
++  async function download(where, progress = () => {}) {
++    const ask = async () => { const o = await graph('GET', `${itemAt(where)}?$select=${FIELDS},@microsoft.graph.downloadUrl`); return tidy(o); };
++    let it = await ask();
++    const out = new Uint8Array(it.size), stop = { at: 0 };
++    let got = 0;
++    for (let n = 0; got < it.size; ) {
++      const from = got;
++      try {
++        mayAsk();
++        const cut = new AbortController(), timer = setInterval(() => { if (Date.now() - stop.at > STILL) cut.abort(); }, 1000);
++        stop.at = Date.now();
++        try {
++          const r = await fetch(it.url, { cache: 'no-store', signal: cut.signal, headers: got ? { range: `bytes=${got}-` } : {} }).catch(e => { got = 0; throw e; });
++          if (!r.ok) throw await problem(r);
++          if (got && r.status !== 206) got = 0;                      // it starts from the beginning whatever was asked
++          for (const reader = r.body.getReader(); ;) {
++            const { done, value } = await reader.read();
++            if (done) break;
++            if (got + value.length > out.length) throw new CloudError('failed', 'longer than it said');
++            out.set(value, got); got += value.length; stop.at = Date.now();
++            progress(got, it.size);
++          }
++        } finally { clearInterval(timer); }
++        if (got < it.size) throw new CloudError('offline');
++      } catch (e) {
++        if (e instanceof CloudError && !['offline', 'failed', 'gone', 'signin'].includes(e.kind)) throw e;
++        // Not even an answer: this browser may ask permission for "from byte N on", which such an address does not give. So from the start next time.
++        if (got > from) n = 0;                                       // it did move: a fresh set of tries
++        if (n >= TRIES.length) throw e instanceof CloudError ? e : new CloudError('offline');
++        await wait(TRIES[n++]);
++        const now = await ask();                                     // the address may have run out, and the file may be another one by now
++        if (now.tag !== it.tag || now.size !== it.size) throw new CloudError('changed', 'changed while it was fetched');
++        it = now;
++      }
++    }
++    if (it.hash && createXor().add(out).done() !== it.hash) throw new CloudError('failed', 'what arrived is not what was sent');
++    return { bytes: out, item: it };
++  }
++
++  /** One piece. XMLHttpRequest and not fetch: only it tells how much has gone, and so whether anything still moves. */
++  const sendPiece = (url, blob, from, all, progress) => new Promise((resolve, reject) => {
++    const x = new XMLHttpRequest();
++    let moved = Date.now();
++    const timer = setInterval(() => { if (Date.now() - moved > STILL) x.abort(); }, 1000), end = fn => v => { clearInterval(timer); fn(v); };
++    x.open('PUT', url);
++    x.setRequestHeader('Content-Range', `bytes ${from}-${from + blob.size - 1}/${all}`);
++    x.upload.onprogress = e => { moved = Date.now(); progress(from + Math.min(e.loaded, blob.size)); };
++    x.onload = end(() => resolve(new Response(x.responseText || null, { status: x.status === 204 ? 200 : x.status, headers: { 'retry-after': x.getResponseHeader('retry-after') || '' } })));
++    x.onerror = x.onabort = end(() => reject(new CloudError('offline')));
++    x.send(blob);
++  });
++
++  /**
++   * Send a file. `where` = { drive, id, tag } puts it in the place of that file, but only if nobody changed it since `tag`;
++   * { drive, parent, name } makes a new one there, under another name if that one is taken. Gives what OneDrive has now.
++   * `session` is one that `keep` was given earlier: an upload that broke off goes on where it was, after a restart as well.
++   */
++  async function upload(where, blob, { session = null, keep = () => {}, progress = () => {} } = {}) {
++    const all = blob.size, replacing = !!where.id;
++    if (replacing && !where.tag) throw new CloudError('changed', 'no tag to go by');
++    let s = session && session.until > Date.now() + 60e3 ? session : null, from = 0, tries = 0, unsure = !!s, started = 0;
++    /** Is the file there already the one we are sending? Then an answer got lost on the way, nothing else. */
++    const isOurs = async () => {
++      const there = replacing ? [await item(where).catch(() => null)] : (await list({ drive: where.drive, id: where.parent }).catch(() => ({ list: [] }))).list;
++      const same = there.filter(i => i && i.size === all && i.hash);
++      if (!same.length) return null;
++      const print = await xorOf(blob);
++      return same.find(i => i.hash === print) || null;
++    };
++    const missing = async () => {
++      let r;
++      try { r = await fetch(s.url, { cache: 'no-store' }); } catch { throw new CloudError('offline'); }
++      if (r.status === 404) { s = null; await keep(null); return; }
++      if (!r.ok) throw await problem(r);
++      from = Number(((await r.json()).nextExpectedRanges || ['0-'])[0].split('-')[0]) || 0;
++    };
++    if (s) await missing();
++    for (;;) {
++      if (!s) {
++        if (unsure) { const ours = await isOurs(); if (ours) return ours; }
++        if (started++ > 2) throw new CloudError('failed', 'the upload kept starting again');
++        const o = replacing
++          ? await graph('POST', `${itemAt(where)}/createUploadSession`, { headers: { 'if-match': where.tag }, body: { item: { '@microsoft.graph.conflictBehavior': 'replace' } } })
++          : await graph('POST', `${base(where)}/items/${encodeURIComponent(where.parent)}:/${encodeURIComponent(where.name)}:/createUploadSession`, { body: { item: { '@microsoft.graph.conflictBehavior': 'rename' } } });
++        s = { url: o.uploadUrl, until: Date.parse(o.expirationDateTime) || Date.now() + 3600e3 };
++        from = 0;
++        await keep(s);
++      }
++      // The last piece is a small one, whatever the size: between the look at the tag below and the end of that piece is the only
++      // moment in which somebody else's Save could still be replaced.
++      let to = Math.min(all, from + PIECE);
++      if (to === all && all - from > STEP) to = from + Math.floor((all - from - 1) / STEP) * STEP;
++      // The tag was looked at when the upload began. Nobody says it is looked at again when it ends, and with a big file on a
++      // slow line that can be minutes later: so ask once more, right before the piece that makes it final.
++      if (to === all && replacing) {
++        const now = await item(where);
++        if (now.tag !== where.tag) {
++          fetch(s.url, { method: 'DELETE' }).catch(() => {});
++          await keep(null);
++          throw new CloudError('changed', 'changed while it was sent', { item: now });
++        }
++      }
++      try {
++        mayAsk();
++        const r = await sendPiece(s.url, blob.slice(from, to), from, all, n => progress(n, all));
++        if (r.status === 200 || r.status === 201) { progress(all, all); await keep(null); const o = await r.json().catch(() => ({})); return o.cTag ? tidy(o) : item(o.id ? { drive: where.drive, id: o.id } : where); }
++        if (r.status === 202) { from = Number(((await r.json()).nextExpectedRanges || [`${to}-`])[0].split('-')[0]); tries = 0; continue; }
++        const e = await problem(r);
++        if (e.kind === 'busy' && e.after <= 8 && tries < 3) { tries++; await wait(e.after * 1000 + 50); continue; }
++        if (r.status === 404 || r.status === 401) { s = null; unsure = true; await keep(null); continue; }          // the session is over: from the beginning
++        if (r.status === 416) { await missing(); continue; }
++        if (e.kind === 'failed' && r.status >= 500 && tries < TRIES.length) { await wait(TRIES[tries++]); await missing(); continue; }
++        throw e;
++      } catch (e) {
++        if (!(e instanceof CloudError) || e.kind !== 'offline' || tries >= TRIES.length) throw e;
++        unsure = true;
++        await wait(TRIES[tries++]);
++        await missing();
++      }
++    }
++  }
++
++  return { item, list, search, download, upload, get quietFor() { return Math.max(0, quietUntil - Date.now()); } };
++}
+diff --git a/app/js/cloud-merge.js b/app/js/cloud-merge.js
+new file mode 100644
+index 0000000..791d698
+--- /dev/null
++++ b/app/js/cloud-merge.js
+@@ -0,0 +1,54 @@
++// Two people, or two devices, went on from the same file: whose markups go where. Plain sums, tried out in tests/cloud-merge-test.mjs.
++//
++// For each markup it is known how it looked when this device and OneDrive last had the same file (`base`: id → its print).
++// Against that it can be told who changed, added or took away what. The rule over all: nothing anybody drew gets lost. A
++// markup changed on both sides is there twice afterwards, and the person is told.
++import { canon } from './revu.js';
++
++/** A markup as a short print, the same for two that are the same. */
++export function printOf(m) {
++  const s = `${canon(m)}|${canon({ review: m.review, group: m.group })}`;
++  let a = 0x811c9dc5, b = 5381;
++  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = (Math.imul(b, 33) + c) | 0; }
++  return (a >>> 0).toString(36) + (b >>> 0).toString(36);
++}
++export const baseOf = markups => Object.fromEntries(markups.map(m => [m.id, printOf(m)]));
++
++/**
++ * `mine` and `theirs` put together. `fresh(m)` gives a copy of a markup under a new id.
++ * Gives { markups, mine: how many of mine went on, twice: ids of the second copies }.
++ */
++export function mergeMarkups(base, mine, theirs, fresh) {
++  const was = base || {}, here = new Map(mine.map(m => [m.id, m])), used = new Set(), twice = [];
++  let n = 0;
++  const out = [];
++  for (const t of theirs) {
++    const m = here.get(t.id), old = was[t.id];
++    used.add(t.id);
++    if (!m) {
++      // Taken away here: it stays away, unless it was changed there since.
++      if (old !== undefined && old === printOf(t)) { n++; continue; }
++      out.push(t);
++      continue;
++    }
++    const pm = printOf(m), pt = printOf(t);
++    if (pm === pt || pm === old) { out.push(t); continue; }
++    n++;
++    if (pt === old) { out.push(m); continue; }
++    const c = fresh(m);
++    out.push(t);
++    if (c) { out.push(c); twice.push(c.id); }
++  }
++  for (const m of mine) {
++    if (used.has(m.id)) continue;
++    // Not in the newer file. It was there before and is untouched here: somebody took it away. Else it is new, or was changed here: it stays.
++    if (was[m.id] !== undefined && was[m.id] === printOf(m)) continue;
++    n++;
++    out.push(m);
++  }
++  // Two pins with the same number, one from each side: the one from here gets the next free number.
++  const nums = new Set(theirs.filter(m => m.type === 'pin').map(m => m.n)), inTheirs = new Set(theirs.map(m => m.id));
++  let next = Math.max(0, ...out.filter(m => m.type === 'pin').map(m => m.n || 0)) + 1;
++  const markups = out.map(m => (m.type === 'pin' && !inTheirs.has(m.id) && nums.has(m.n) ? { ...m, n: next++ } : m));
++  return { markups, mine: n, twice };
++}
+diff --git a/app/js/cloud-ui.js b/app/js/cloud-ui.js
+new file mode 100644
+index 0000000..50ab8ac
+--- /dev/null
++++ b/app/js/cloud-ui.js
+@@ -0,0 +1,156 @@
++// The screens for OneDrive: its place in Files beside "On this device", the set-up, the sign-in, what Settings says.
++import { icon } from './icons.js';
++import { idsIn, linkFor, CloudError } from './cloud-auth.js';
++
++const mb = n => (n >= 1048576 ? `${(n / 1048576).toFixed(n > 10485760 ? 0 : 1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
++const MARK = { saved: 'drive', edited: 'drive', sending: 'driveup', waiting: 'driveup', there: 'warn' };
++
++export function initCloudUI(app) {
++  const { h } = app.ui, { cloud } = app, { auth, files } = cloud;
++  let place = 'device';                // which side of Files is open
++  let trail = null;                    // the folders down to the one shown: [{ id, drive, name }], none = the top
++  let words = '';                      // what is being looked for
++  let again = () => {};                // draws Files once more, whichever way it stands
++  let shown = null, turn = 0;          // the list on the screen, and which request it belongs to
++  let live = null;                     // { list, fill }: where it stands
++
++  /** The mark and the words behind the name of a drawing that came from OneDrive. */
++  function badge(d) {
++    const s = cloud.stateOf(d);
++    return s && h('span', { class: `cl-state ${s.kind}`, html: icon(MARK[s.kind], 16) }, h('span', {}, s.text));
++  }
++
++  // ---- the place in Files ------------------------------------------------------
++  const go = to => { place = to; again(); };
++  /** The two places on top of the list. Null as long as OneDrive has not been set up: then Files looks as it always did. */
++  function places() {
++    if (!cloud.set) return null;
++    const tab = (id, text, pic) => h('button', { role: 'tab', 'aria-selected': String(place === id), html: icon(pic), onclick: () => go(id) }, h('span', {}, text));
++    return h('div', { class: 'cl-places', role: 'tablist', 'aria-label': 'Where to look' }, tab('device', 'On this device', 'tablet'), tab('drive', 'OneDrive', 'drive'));
++  }
++  const line = (pic, name, meta, onclick, extra = {}) => h('div', { class: 'doc' }, h('button', { class: 'doc-open cl-row', onclick, ...extra }, h('span', { class: 'cl-pic', html: icon(pic) }), h('span', { class: 'cl-what' }, h('span', { class: 'doc-name' }, name), meta ? h('span', { class: 'doc-meta' }, meta) : null)));
++
++  function signInBox() {
++    const w = cloud.who;
++    return h('div', { class: 'cl-box' },
++      h('p', {}, w && w.over ? 'Microsoft ends the sign-in after a day. Sign in again to go on.' : 'Open drawings straight from your OneDrive and save back into the same file.'),
++      h('button', { class: 'btn primary', onclick: () => cloud.signIn({ back: 'files' }) }, w && w.over && w.user ? `Sign in as ${w.user}` : 'Sign in to Microsoft'),
++      w && w.over ? h('button', { class: 'home-link', onclick: () => cloud.signIn({ other: true, back: 'files' }) }, 'Use another account') : null);
++  }
++
++  /** What stands under the two places when OneDrive is the open one. `here` is the list of drawings on this device, to tell which are both. */
++  function pane(docs) {
++    if (!cloud.on) return signInBox();
++    if (!trail) trail = (cloud.set.trail || []).slice();          // the folder looked at last, on this device
++    const at = trail[trail.length - 1] || null, box = h('div', { class: 'cl-pane' }), list = h('div', { class: 'cl-list', 'aria-live': 'polite' });
++    const to = t => { trail = t; words = ''; auth.note({ trail: t }); again(); };
++    const find = h('input', { type: 'search', class: 'cl-find', placeholder: 'Find in OneDrive', 'aria-label': 'Find in OneDrive', value: words, enterkeyhint: 'search' });
++    find.addEventListener('change', () => { words = find.value.trim(); again(); });
++    box.append(
++      h('div', { class: 'cl-head' },
++        at && !words ? h('button', { class: 'tb icon', 'aria-label': 'Up one folder', html: icon('left'), onclick: () => to(trail.slice(0, -1)) }) : null,
++        h('b', { class: 'cl-at' }, words ? `Found for "${words}"` : at ? at.name : 'My OneDrive'),
++        h('button', { class: 'tb icon', 'aria-label': 'Look again', title: 'Look again', html: icon('turn'), onclick: () => { shown = null; again(); } })),
++      find, list);
++    // A drawing that is not in OneDrive yet can be put into the folder that is open.
++    if (app.doc && !app.doc.cloud && !words) box.append(h('button', { class: 'btn cl-put', html: icon('save'), onclick: async () => { await cloud.saveInto(shown && shown.at || at || {}); shown = null; again(); } }, h('span', {}, `Save ${app.doc.name} here`)));
++    box.append(h('div', { class: 'cl-foot' }, h('span', {}, cloud.who.name || cloud.who.user || 'Signed in'), h('button', { class: 'home-link', onclick: () => cloud.signOut() }, 'Sign out')));
++
++    const key = words ? `? ${words}` : at ? at.id : '';
++    const fill = got => {
++      const mine = new Map(docs.filter(d => d.cloud).map(d => [d.cloud.id, app.doc && app.doc.id === d.id ? app.doc : d]));
++      const rows = got.list.map(i => {
++        if (i.folder) return line('files', i.name, i.count === null ? '' : `${i.count} ${i.count === 1 ? 'item' : 'items'}`, () => to(words ? [{ id: i.id, drive: i.drive, name: i.name }] : [...trail, { id: i.id, drive: i.drive, name: i.name }]));
++        const d = mine.get(i.id), s = d && badge(d);
++        const row = line('doc', i.name, `${cloud.whenSaid(i.at)}${i.by ? ` by ${i.by}` : ''} · ${mb(i.size)}${words && i.path ? ` · ${i.path}` : ''}`, () => cloud.open(i));
++        if (s) row.querySelector('.cl-what').append(s);
++        return row;
++      });
++      list.replaceChildren(rows.length ? h('div', { class: 'doc-list' }, rows) : h('p', { class: 'muted' }, words ? 'Nothing found. OneDrive needs a few minutes before a new file can be found.' : 'No folders or PDFs in here.'),
++        ...(got.more ? [h('p', { class: 'muted' }, 'There is more here than can be shown. Use the search.')] : []));
++    };
++    live = { list, fill };
++    if (shown && shown.key === key) fill(shown);
++    else {
++      const n = ++turn;
++      list.replaceChildren(h('p', { class: 'muted cl-wait' }, 'Looking in OneDrive…'));
++      (words ? files.search(words) : files.list(at || {})).then(async got => {
++        const top = at || words ? null : await files.item({}).catch(() => null);
++        if (n !== turn) return;
++        shown = { ...got, key, at: at || top };
++        fill(shown);
++      }).catch(e => {
++        if (n !== turn) return;
++        if (e instanceof CloudError && e.kind === 'signin') return again();
++        if (e instanceof CloudError && e.kind === 'gone' && at) return to([]);          // the folder of last time is not there any more
++        const say = e instanceof CloudError && { offline: 'No connection. Drawings you opened before are under On this device.', denied: 'This folder belongs to somebody else or to a team. Your administrator would have to let Redline open it.', busy: `OneDrive is busy. Try again in ${e.after || 20} seconds.` }[e.kind];
++        list.replaceChildren(h('p', { class: 'muted' }, say || 'OneDrive did not answer properly.'), h('button', { class: 'btn', onclick: () => again() }, 'Try again'));
++      });
++    }
++    return box;
++  }
++
++  // ---- setting it up ---------------------------------------------------------------
++  /** The two ids of the person's own registration. They are typed or pasted once on each device and are nowhere in the app's code. */
++  function setUp(ids = {}) {
++    const field = (id, label, value, hintText) => h('div', { class: 'field' }, h('label', { for: id }, label), h('input', { type: 'text', id, value: value || '', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: '00000000-0000-0000-0000-000000000000' }), hintText ? h('small', {}, hintText) : null);
++    const a = field('cl-client', 'Application (client) ID', ids.client, 'Or paste the link from your other device here: it fills in both.'), b = field('cl-tenant', 'Directory (tenant) ID', ids.tenant);
++    const [ia, ib] = [a, b].map(f => f.querySelector('input')), ok = h('button', { class: 'btn primary' }, 'Connect and sign in');
++    const check = () => { ok.disabled = !(idsIn(ia.value).client && idsIn(ib.value).client); };
++    ia.addEventListener('input', () => { const both = idsIn(ia.value); if (both.tenant) { ia.value = both.client; ib.value = both.tenant; } check(); });
++    ib.addEventListener('input', check);
++    ok.addEventListener('click', () => {
++      auth.choose({ client: idsIn(ia.value).client, tenant: idsIn(ib.value).client });
++      place = 'drive'; trail = null; shown = null;
++      app.ui.closeSheet({ soft: true });
++      cloud.signIn({ back: 'files' });
++    });
++    app.ui.openSheet('Set up OneDrive', [
++      h('p', {}, 'Redline signs in to Microsoft with a registration of your own. Its two IDs are kept on this device only.'),
++      a, b,
++      h('p', { class: 'muted' }, 'After that, a drawing you open from OneDrive is saved back to your OneDrive, and to nowhere else. All others stay on this device as before.'),
++      h('div', { class: 'row' }, ok, h('button', { class: 'btn', onclick: () => app.ui.closeSheet() }, 'Cancel')),
++    ]);
++    check();
++  }
++  /** A link of the person's own was opened. It says which registration, so it is shown and not simply taken. */
++  function offerSetUp(ids) {
++    if (auth.set && auth.set.client === ids.client && auth.set.tenant === ids.tenant) return app.ui.toast('OneDrive is set up already');
++    return setUp(ids);
++  }
++  const askSignIn = () => app.ui.openSheet('Sign in to go on', [h('p', {}, 'Microsoft ends the sign-in after a day.'), h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => cloud.signIn({ back: place === 'drive' ? 'files' : null }) }, 'Sign in'), h('button', { class: 'btn', onclick: () => app.ui.closeSheet() }, 'Later'))]);
++  const needsAdmin = () => app.ui.alert('Your administrator has to agree first', 'Your organisation does not let people allow an app to open their files on their own. Ask the administrator to grant Redline the permission "Files.ReadWrite" (delegated), then sign in again.');
++
++  async function shareLink() {
++    const link = linkFor(auth.set);
++    try { if (navigator.share) await navigator.share({ title: 'Redline and OneDrive', url: link }); else { await navigator.clipboard.writeText(link); app.ui.toast('Link copied'); } }
++    catch (e) { if (!e || e.name !== 'AbortError') app.ui.openSheet('Link for your other devices', [h('div', { class: 'file-out' }, link)]); }
++  }
++  app.ui.addSetting({ order: 40, build() {
++    const s = auth.set, w = auth.who, btn = (text, onclick) => h('button', { class: 'btn', onclick }, text);
++    if (!s) return h('div', { class: 'field cl-set' }, h('b', {}, 'OneDrive'), h('small', {}, 'Open drawings from your OneDrive and save back into the same file. Needs a registration with Microsoft first.'), h('div', { class: 'row' }, btn('Set up OneDrive', () => setUp())));
++    return h('div', { class: 'field cl-set' }, h('b', {}, 'OneDrive'), h('small', {}, auth.on ? `Signed in as ${w.name || w.user}. Microsoft asks again after a day.` : 'Not signed in.'),
++      h('div', { class: 'row' }, auth.on ? btn('Sign out', () => cloud.signOut()) : btn('Sign in', () => cloud.signIn()), btn('Link for my other devices', shareLink), btn('Remove the set-up', async () => {
++        if (await app.ui.choose('Remove OneDrive from Redline?', 'Drawings you opened stay on this device. What has not gone up yet has to be exported.', ['Remove', 'Cancel']) !== 0) return;
++        auth.choose(null); place = 'device'; app.emit('cloud'); app.ui.refresh();
++      })));
++  } });
++  app.ui.addExport({ order: 5, when: () => cloud.set && app.doc && !app.doc.cloud, build: () => h('button', { class: 'choice', onclick: () => { app.ui.closeSheet({ soft: true }); place = 'drive'; showPlace(); } }, h('b', {}, 'Put it in OneDrive'), h('span', {}, 'Choose a folder there. From then on Save goes straight into that file.')) });
++
++  /** Open Files at OneDrive. */
++  function showPlace() { place = 'drive'; if (app.look.phone || !app.doc) app.ui.showHome(true); else if (app.ui.panel === 'files') again(); else app.ui.togglePanel('files'); }
++
++  return {
++    places, pane, badge, setUp, offerSetUp, askSignIn, needsAdmin, showPlace,
++    get place() { return cloud.set ? place : 'device'; },
++    /** A file of the list on the screen has just been written: show it as it is now, without asking for the whole folder again. */
++    // Only the list, and only where it stands: drawing Files anew would bring the start page back over the drawing, or close a question.
++    fresh(item) {
++      if (!shown || !shown.list.some(i => i.id === item.id)) return;
++      shown.list = shown.list.map(i => (i.id === item.id ? { ...i, ...item } : i));
++      if (live && live.list.isConnected) live.fill(shown);
++    },
++    /** Files says how it is drawn again. */
++    redraw(fn) { again = fn; },
++  };
++}
+diff --git a/app/js/cloud.js b/app/js/cloud.js
+new file mode 100644
+index 0000000..1e3d967
+--- /dev/null
++++ b/app/js/cloud.js
+@@ -0,0 +1,374 @@
++// Drawings that live in the person's own OneDrive: opened from there, saved back into the same file with one tap.
++//
++// The way of a Save: the PDF is built and written down on this device first, together with the note that it waits to go up
++// (doc.cloud.wait). Then it is sent. So the app can be closed, the signal can go or the battery run out at any moment, and
++// what was saved still goes up the next time Redline is open and there is a connection. Nothing is ever put in the place of
++// a file that somebody changed in the meantime: then the person is asked.
++//
++// app.doc.cloud = { drive, id, parent, name, path, tag, hash, at, size, base, wait, there }
++//   tag    the state of the file in OneDrive this drawing was made from (cTag); hash: the fingerprint of its content
++//   base   the markups as they were in that file: id → print (cloud-merge.js)
++//   wait   { at, changedAt, sum, size, base, why, session }: saved here, still to go up; the PDF itself is in the store (saveUp)
++//   there  { by, at }: somebody changed the file in OneDrive, and the person has not said yet what to do
++// Event 'cloud': something about it changed, whoever shows it paints itself again.
++import { createAuth, CloudError } from './cloud-auth.js';
++import { createFiles } from './cloud-files.js';
++import { mergeMarkups, baseOf } from './cloud-merge.js';
++import { newId } from './tools.js';
++import * as store from './store.js';
++import { initCloudUI } from './cloud-ui.js';
++
++const LOOK_AGAIN = 60e3;           // how often at most it is asked whether the file was changed there, when the app comes back to the front
++const AGAIN = { offline: 60e3, locked: 60e3, failed: 120e3 };
++const plural = (n, one) => `${n} ${n === 1 ? one : `${one}s`}`;
++const linkOf = i => ({ drive: i.drive, id: i.id, parent: i.parent, name: i.name, path: i.path, tag: i.tag, hash: i.hash, at: i.at, size: i.size });
++
++/** "today at 14:05", "yesterday at 9:12", "on 3 Dec": when somebody changed something. */
++export function whenSaid(ts) {
++  const d = new Date(ts), today = new Date(), days = Math.round((new Date(today.toDateString()) - new Date(d.toDateString())) / 864e5);
++  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
++  return days <= 0 ? `today at ${time}` : days === 1 ? `yesterday at ${time}` : `on ${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`;
++}
++
++export function initCloud(app) {
++  const auth = createAuth(), files = createFiles(auth), { toast, busy } = app.ui;
++  /** Ask. A message still standing from the drawing before would lie over the answers on a phone. */
++  const choose = (...a) => { document.getElementById('toast').hidden = true; return app.ui.choose(...a); };
++  const tell = () => { app.emit('cloud'); app.ui.refresh(); };
++  let sending = null;                // { id, part } while one goes up
++  const held = new Map();            // drawing → not before then
++  const isOpen = id => !!app.doc && app.doc.id === id;
++  const device = () => (app.look.pc ? 'this PC' : app.look.phone ? 'this phone' : 'this iPad');
++
++  /** Change what is known about a drawing's file, open or not. `more` gives other fields to change along with it. */
++  async function patch(id, fn, more = () => ({})) {
++    if (isOpen(id)) { const d = app.doc; d.cloud = fn(d.cloud) || null; Object.assign(d, more(d)); await app.saveNow(); }
++    else await store.patchDoc(id, d => ({ ...d, ...more(d), cloud: fn(d.cloud) || undefined }));
++    tell();
++  }
++
++  // ---- how a drawing stands ---------------------------------------------------
++  const WHY = {
++    offline: 'waiting for a connection', signin: 'waiting for you to sign in', busy: 'waiting, OneDrive is busy', locked: 'waiting, locked in OneDrive',
++    gone: 'no longer in OneDrive', denied: 'not taken by OneDrive', full: 'waiting, OneDrive is full', failed: 'waiting to go up',
++  };
++  /** { kind, text } for a drawing from OneDrive, null for any other. kind: 'saved' 'edited' 'waiting' 'sending' 'there'. */
++  function stateOf(d) {
++    const c = d && d.cloud;
++    if (!c) return null;
++    if (sending && sending.id === d.id) return { kind: 'sending', part: sending.part, text: `going up, ${Math.round(sending.part * 100)}%` };
++    if (c.there) return { kind: 'there', text: 'changed in OneDrive' };
++    if (c.wait) return { kind: 'waiting', text: WHY[c.wait.why] || 'waiting to go up' };
++    return d.dirty ? { kind: 'edited', text: 'changes not saved' } : { kind: 'saved', text: 'saved in OneDrive' };
++  }
++
++  // ---- saving -------------------------------------------------------------------
++  let saving = false;
++  async function save() {
++    const doc = app.doc;
++    if (!doc || !doc.cloud || saving) return;
++    if (!doc.writable) return app.ui.alert('This PDF cannot be saved to', 'Redline can show this file but cannot write markups into it. Try re-saving it from Revu or printing it to a new PDF first.');
++    if (app.editing) app.commitEdit();
++    app.tools.cancelPending();
++    if (doc.cloud.there) return decide(doc);
++    // Nothing new since the last Save: it is up already, or only has to be sent.
++    const w = doc.cloud.wait;
++    if (!w && !doc.dirty) return toast('Already saved in OneDrive');
++    if (w && w.changedAt === doc.changedAt) { held.delete(doc.id); return go({ asked: doc.id }); }
++    saving = true;
++    let kept = false;
++    try {
++      busy('Saving…');
++      const changedAt = doc.changedAt, base = baseOf(app.markups), bytes = await app.buildPdf({});
++      if (app.doc !== doc) return;
++      const wait = { at: Date.now(), changedAt, sum: app.sumOf(bytes), size: bytes.length, base };
++      doc.cloud = { ...doc.cloud, wait };
++      await app.keepUp(new Blob([bytes], { type: 'application/pdf' }));
++      kept = true;
++      held.delete(doc.id);
++    } catch (e) {
++      console.error(e);
++      doc.cloud = { ...doc.cloud, wait: undefined };
++      app.ui.alert('That did not save', `There may not be enough room on ${device()}. Your markups are still in the drawing. Remove drawings you no longer need from Files, then save again.`);
++    } finally { saving = false; busy(null); tell(); }
++    if (kept) await go({ asked: doc.id });
++  }
++
++  // ---- sending --------------------------------------------------------------------
++  let running = null, timer = 0;
++  // Two windows of Redline on a PC share the drawings: only one of them sends.
++  const alone = fn => (navigator.locks ? navigator.locks.request('redline.cloud.send', fn) : fn());
++  /** Send all that waits, one after the other. `asked`: the drawing the person just saved, so it says at once how that went. */
++  function go({ asked = null } = {}) {
++    if (running) return running.then(() => go({ asked }));
++    running = alone(() => run(asked)).catch(e => console.warn('sending', e)).finally(() => { running = null; });
++    return running;
++  }
++  async function run(asked) {
++    for (;;) {
++      const all = (await store.listDocs().catch(() => [])).filter(d => d.cloud && d.cloud.wait && !d.cloud.there), t = Date.now();
++      const next = all.find(d => d.id === asked && (held.get(d.id) || 0) <= t) || all.find(d => (held.get(d.id) || 0) <= t);
++      if (!next) {
++        clearTimeout(timer);
++        const due = Math.min(...all.map(d => held.get(d.id)));
++        if (Number.isFinite(due)) timer = setTimeout(go, Math.max(1000, due - t));
++        return;
++      }
++      await sendOne(next, next.id === asked);
++      if (next.id === asked) asked = null;
++    }
++  }
++  async function sendOne(d, asked) {
++    const c = d.cloud, w = c.wait, mine = x => x && x.wait && x.wait.at === w.at;
++    try {
++      if (!navigator.onLine) throw new CloudError('offline');
++      if (!auth.on) throw new CloudError('signin');
++      const blob = await store.loadUp(d.id);
++      if (!blob) return await patch(d.id, x => ({ ...x, wait: undefined }));
++      sending = { id: d.id, part: 0 };
++      tell();
++      const got = await files.upload(c, blob, {
++        session: w.session, keep: s => patch(d.id, x => (mine(x) ? { ...x, wait: { ...x.wait, session: s || undefined } } : x)),
++        progress: (n, all) => { const part = n / all; if (part - sending.part > 0.01) { sending.part = part; tell(); } },
++      });
++      sending = null;
++      let last = true;
++      await patch(d.id, x => { last = mine(x); return { ...linkOf(got), drive: got.drive || c.drive, base: w.base, wait: last ? undefined : { ...x.wait, session: undefined } }; },
++        x => ({ name: got.name || x.name, srcSize: w.size, srcSum: w.sum, dirty: x.changedAt !== w.changedAt }));
++      if (last) await store.removeUp(d.id);
++      held.delete(d.id);
++      ui.fresh(got);
++      if (last) toast(isOpen(d.id) ? 'Saved in OneDrive' : `${got.name} is in OneDrive now`);
++    } catch (e) {
++      sending = null;
++      if (!(e instanceof CloudError)) console.error(e);
++      await failed(d, e instanceof CloudError ? e : new CloudError('failed', String(e)), asked);
++    } finally { sending = null; tell(); }
++  }
++
++  /** It did not go up. It stays here in any case; what remains is to say so, and to know when to try again. */
++  async function failed(d, e, asked) {
++    const id = d.id, at = Date.now(), kept = `Saved on ${device()}.`;
++    held.set(id, at + (e.kind === 'busy' ? (e.after || 20) * 1000 + 500 : AGAIN[e.kind] || 864e5));
++    if (e.kind === 'changed') {
++      const now = e.item || await files.item(d.cloud).catch(() => null);
++      await patch(id, c => ({ ...c, there: { by: now ? now.by : '', at: now ? now.at : at }, wait: { ...c.wait, session: undefined } }));
++      if (isOpen(id) && free()) return decide(app.doc);
++      return toast(`${d.name} was changed in OneDrive. Open it to say which one counts.`);
++    }
++    await patch(id, c => ({ ...c, wait: { ...c.wait, why: e.kind } }));
++    if (!asked) return undefined;
++    if (e.kind === 'offline') return toast(`${kept} It goes to OneDrive when there is a connection.`);
++    if (e.kind === 'busy') return toast(`${kept} OneDrive is busy and gets it in a moment.`);
++    if (e.kind === 'locked') return toast(`${kept} The file is locked in OneDrive. It goes up when it is free.`);
++    if (e.kind === 'failed') return toast(`${kept} OneDrive did not answer properly. It is tried again.`);
++    if (e.kind === 'full') return app.ui.alert('Your OneDrive is full', `${kept} Make room in OneDrive, then save again.`);
++    if (e.kind === 'denied') return app.ui.alert('OneDrive did not take it', `${kept} You may not be allowed to change this file, or your organisation does not let Redline do it. Export still works.`);
++    if (e.kind === 'signin') { if (await choose('Sign in to send it', `${kept} Microsoft ends the sign-in after a day. Sign in again and it goes up.`, ['Sign in', 'Later']) === 0) await signIn(); return undefined; }
++    if (e.kind === 'gone' && isOpen(id)) {
++      const pick = await choose('The file is no longer in OneDrive', `${d.cloud.name} was deleted or moved out of your OneDrive. Your copy is on ${device()}.`, ['Put it back', `Keep it on ${device()} only`, 'Decide later']);
++      if (pick === 0) await copyTo(app.doc, d.cloud, d.cloud.name);
++      if (pick === 1) await letGo(id);
++    }
++    return undefined;
++  }
++  /** This drawing has nothing to do with OneDrive any more. */
++  async function letGo(id) { await patch(id, () => null); await store.removeUp(id); }
++  /** Nothing half done on the screen that a question would tear apart. */
++  const free = () => !app.ui.boxOpen() && !app.editing && !app.tools.tapping && !app.tools.pending;
++
++  // ---- somebody else changed it ------------------------------------------------------
++  let asking = false;
++  async function decide(doc) {
++    if (asking) return;
++    asking = true;
++    try {
++      const { there } = doc.cloud;
++      const pick = await choose('This drawing was changed in OneDrive',
++        `${there.by || 'Somebody'} saved it ${whenSaid(there.at)}, after you opened it here. Nothing was replaced: that copy is in OneDrive, yours is on ${device()}.`,
++        ['Put my markups on the newer copy', 'Save mine as a copy beside it', 'Decide later']);
++      if (app.doc !== doc) return;
++      if (pick === 0) await together(doc);
++      if (pick === 1) await copyTo(doc, doc.cloud, doc.cloud.name.replace(/(\.pdf)?$/i, ' (my copy)$1'));
++    } catch (e) { sayWrong(e); } finally { asking = false; busy(null); tell(); }
++  }
++
++  const getting = name => (n, all) => busy(`Getting ${name}… ${Math.round(n / all * 100)}%`);
++  /** Do both PDFs have the same sheets in the same order? Only then does "page 3" mean the same in both. */
++  async function sameSheets(a, b) {
++    if (a.numPages !== b.numPages) return false;
++    for (let i = 1; i <= a.numPages; i++) {
++      const [p, q] = await Promise.all([a.getPage(i), b.getPage(i)]);
++      if (p.ref.num !== q.ref.num || p.rotate !== q.rotate || String(p.view) !== String(q.view)) return false;
++    }
++    return true;
++  }
++  /** Fetch the newer copy and put on it what was drawn here. */
++  async function together(doc) {
++    const c = doc.cloud;
++    busy('Getting the newer copy…');
++    const { bytes, item } = await files.download(c, getting(c.name)), copy = await app.readCopy(bytes, doc.password);
++    try {
++      if (app.doc !== doc) return;
++      if (!(await sameSheets(doc.pdf, copy.pdf))) {
++        // Another set of sheets: which one is which, and whether the plan has moved, is what carry.js finds out.
++        busy(null);
++        await app.carry.bring(item.name, bytes, item.at);
++        if (app.doc && app.doc !== doc) { app.doc.cloud = { ...linkOf(item), base: baseOf(copy.markups) }; await app.saveNow(); await letGo(doc.id); }
++        return;
++      }
++      const fresh = m => { const s = app.asSymbol(m); if (!s) return null; const { oc, cols, ...rest } = structuredClone(s); return { ...rest, id: newId() }; };
++      const r = mergeMarkups(c.base, app.markups, copy.markups, fresh);
++      const theirs = copy.markups.length;
++      await app.replaceBytes(copy.baseBytes, r.markups, doc.pageIndex, { vps: copy.vps, revu: copy.revu, lost: copy.lost });
++      doc.cloud = { ...linkOf(item), base: baseOf(copy.markups) };
++      Object.assign(doc, { name: item.name, dirty: r.mine > 0, srcSize: bytes.length, srcSum: app.sumOf(bytes) });
++      await app.saveNow();
++      await store.removeUp(doc.id);
++      busy(null);
++      if (r.twice.length) { app.select(r.twice[0]); app.ui.alert('Check what was changed twice', `${plural(r.twice.length, 'markup')} had been changed here and in OneDrive. Both are on the sheet, one over the other. Delete the one that is wrong, then save.`); }
++      else toast(r.mine ? `${plural(r.mine, 'change')} of yours on the newer copy. Save when it looks right.` : `This is the newer copy, with ${plural(theirs, 'markup')}`);
++    } finally { app.closePdf(copy.pdf); }
++  }
++  /** Put the drawing into a folder as a file of its own. From then on it belongs to that file. */
++  async function copyTo(doc, { drive, parent }, name) {
++    busy('Saving to OneDrive…');
++    const changedAt = doc.changedAt, base = baseOf(app.markups), bytes = await app.buildPdf({});
++    const got = await files.upload({ drive, parent, name }, new Blob([bytes], { type: 'application/pdf' }), { progress: (n, all) => busy(`Saving to OneDrive… ${Math.round(n / all * 100)}%`) });
++    if (app.doc !== doc) return;
++    doc.cloud = { ...linkOf(got), drive: got.drive || drive, base };
++    Object.assign(doc, { name: got.name, dirty: doc.changedAt !== changedAt, srcSize: bytes.length, srcSum: app.sumOf(bytes) });
++    held.delete(doc.id);
++    await app.saveNow();
++    await store.removeUp(doc.id);
++    busy(null);
++    toast(`Saved in OneDrive as ${got.name}`);
++  }
++  async function saveInto(folder) {
++    const doc = app.doc;
++    if (!doc) return;
++    if (app.editing) app.commitEdit();
++    app.tools.cancelPending();
++    if (!doc.writable) return app.ui.alert('This PDF cannot be saved to', 'Redline can show this file but cannot write markups into it. Try re-saving it from Revu or printing it to a new PDF first.');
++    try { await copyTo(doc, { drive: folder.drive, parent: folder.id }, doc.name); } catch (e) { sayWrong(e); } finally { busy(null); tell(); }
++  }
++
++  /** What to say when something the person is waiting for did not work. */
++  function sayWrong(e) {
++    if (!(e instanceof CloudError)) { console.error(e); return app.ui.alert('That did not work', 'Nothing in OneDrive was changed, and your drawing is as it was.'); }
++    if (e.kind === 'signin') return ui.askSignIn();
++    const say = {
++      offline: ['No connection', 'OneDrive could not be reached. Drawings you opened before are under On this device.'],
++      busy: ['OneDrive is busy', `It asked to wait ${e.after ? `${e.after} seconds` : 'a moment'}. Try again after that.`],
++      denied: ['OneDrive did not allow that', 'The file or folder may belong to somebody else or to a team. Your administrator would have to let Redline open those.'],
++      gone: ['That is no longer in OneDrive', 'It was deleted or moved.'],
++      changed: ['It was changed just now', 'Somebody saved the file while it was being fetched. Try again.'],
++      full: ['Your OneDrive is full', 'Make room there, then try again.'],
++      locked: ['The file is locked', 'It is open or being checked in somewhere else. Try again in a moment.'],
++    }[e.kind] || ['OneDrive did not answer properly', 'Try again in a moment.'];
++    return app.ui.alert(...say);
++  }
++
++  // ---- opening ----------------------------------------------------------------------------
++  /** Open a file out of the list. A drawing that is here already and unchanged there needs no fetching. */
++  async function open(item) {
++    try {
++      await app.saveNow();
++      const have = (await store.listDocs().catch(() => [])).find(d => d.cloud && d.cloud.id === item.id);
++      if (have) {
++        const same = have.cloud.tag === item.tag || (have.cloud.hash && have.cloud.hash === item.hash);
++        if (same || have.dirty || have.cloud.wait) {
++          if (!same && !have.cloud.there) await patch(have.id, c => ({ ...c, there: { by: item.by, at: item.at } }));
++          if (isOpen(have.id)) app.ui.showHome(false); else await app.openStored(have.id);
++          if (!same && isOpen(have.id)) await decide(app.doc);
++          return;
++        }
++      }
++      busy(`Getting ${item.name}…`);
++      const got = await files.download(item, getting(item.name));
++      await app.openBytes(got.item.name, got.bytes, { modified: got.item.at, cloud: linkOf(got.item) });
++    } catch (e) { busy(null); sayWrong(e); }
++  }
++
++  const looked = new Map();
++  /** Has the file of the open drawing been changed in OneDrive? Asked quietly when a drawing comes up or the app comes back. */
++  async function look(least = LOOK_AGAIN) {
++    const doc = app.doc, c = doc && doc.cloud;
++    if (!c || c.there || c.wait || !auth.on || !navigator.onLine || Date.now() - (looked.get(doc.id) || 0) < least) return;
++    looked.set(doc.id, Date.now());
++    const now = await files.item(c).catch(e => ({ wrong: e }));
++    if (app.doc !== doc || doc.cloud !== c || now.wrong) return;
++    if (now.tag === c.tag || (now.hash && now.hash === c.hash)) {
++      if (now.name !== doc.name || now.tag !== c.tag || now.parent !== c.parent) await patch(doc.id, x => ({ ...x, ...linkOf(now), hash: now.hash || c.hash }), () => ({ name: now.name }));
++      return;
++    }
++    if (doc.dirty) { await patch(doc.id, x => ({ ...x, there: { by: now.by, at: now.at } })); return void toast(`${now.by || 'Somebody'} changed this drawing in OneDrive. Save asks what to do.`); }
++    if (!free()) { looked.delete(doc.id); return; }
++    if (await choose('There is a newer copy in OneDrive', `${now.by || 'Somebody'} saved it ${whenSaid(now.at)}. You have made no changes here since you last saved.`, ['Open the newer copy', 'Not now']) !== 0 || app.doc !== doc) return;
++    try {
++      const got = await files.download(now, getting(now.name));
++      if (app.doc === doc) await app.openBytes(got.item.name, got.bytes, { modified: got.item.at, cloud: linkOf(got.item) });
++    } catch (e) { busy(null); sayWrong(e); }
++  }
++
++  // ---- signing in and out ---------------------------------------------------------------------
++  /** Off to Microsoft and back. `back`: what to show then. */
++  async function signIn({ other = false, back = null } = {}) {
++    if (app.editing) app.commitEdit();
++    if (!(await app.saveNow())) return app.ui.alert('Not now', `The open drawing could not be written down on ${device()}, and signing in leaves this page.`);
++    busy('To Microsoft…');
++    try { await auth.go({ other, back }); setTimeout(() => busy(null), 4000); } catch (e) { busy(null); sayWrong(e); }
++  }
++  async function signOut() {
++    const docs = (await store.listDocs()).filter(d => d.cloud), waiting = docs.filter(d => d.cloud.wait || d.dirty).length;
++    const pick = await choose('Sign out of OneDrive?', `${waiting ? `${plural(waiting, 'drawing')} with changes that are not in OneDrive yet ${waiting === 1 ? 'stays' : 'stay'} on ${device()}. ` : ''}Drawings you opened stay here unless you remove them.`, ['Sign out', 'Sign out and remove them', 'Cancel']);
++    if (pick !== 0 && pick !== 1) return;
++    if (pick === 1) for (const d of docs) if (!d.cloud.wait && !d.dirty) await app.removeStored(d.id);
++    await app.saveNow();
++    const to = auth.out();
++    tell();
++    if (navigator.onLine) location.assign(to);           // and at Microsoft as well, or the next person here would be let in without a question
++  }
++
++  /** The app has just started, or came back from the sign-in without starting again. Must be called before the address is looked at. */
++  function arrive() {
++    const ids = auth.offered();
++    if (ids) return Promise.resolve({ ids });
++    return auth.finish().then(r => (r ? { signedIn: true, back: r.back } : null), e => ({ wrong: e }));
++  }
++  async function arrived(what) {
++    const got = await what;
++    if (got && got.ids) return ui.offerSetUp(got.ids);
++    if (got && got.wrong) {
++      if (got.wrong.kind === 'stray') { if (!auth.on) toast('The sign-in did not finish. Try once more.'); }
++      else if (got.wrong.kind === 'admin') ui.needsAdmin();
++      else if (got.wrong.kind === 'declined') toast('Not signed in');
++      else sayWrong(got.wrong);
++    }
++    if (got && got.signedIn) {
++      for (const d of await store.listDocs()) if (d.cloud && d.cloud.wait) held.delete(d.id);
++      tell();
++      toast(`Signed in${auth.who.name ? ` as ${auth.who.name}` : ''}`);
++      if (got.back === 'files') ui.showPlace();
++    }
++    wake();
++  }
++  function wake() {
++    if (!auth.set) return;
++    for (const [id, t] of held) if (t - Date.now() < 864e5 / 2 && !files.quietFor) held.delete(id);
++    go();
++    look();
++  }
++  window.addEventListener('hashchange', () => arrived(arrive()));          // the sign-in came back into a page that never went away
++  window.addEventListener('online', wake);
++  document.addEventListener('visibilitychange', () => { if (!document.hidden) { tell(); wake(); } });
++  // A drawing that comes up may have been sent on its way here: what is written down counts.
++  app.on('doc', doc => { if (doc.cloud) setTimeout(look, 600, 0); });
++
++  app.cloud = {
++    get set() { return auth.set; }, get on() { return auth.on; }, get who() { return auth.who; }, get sending() { return sending; },
++    stateOf, save, open, saveInto, decide, signIn, signOut, arrive, arrived, look, send: go, whenSaid, auth, files, sayWrong,
++  };
++  const ui = initCloudUI(app);
++  Object.defineProperties(app.cloud, Object.getOwnPropertyDescriptors(ui));         // place is read anew each time
++}
+diff --git a/app/js/dialogs.js b/app/js/dialogs.js
+index 34fd11c..6be3ca0 100644
+--- a/app/js/dialogs.js
++++ b/app/js/dialogs.js
+@@ -86,7 +86,7 @@ export function initDialogs(app) {
+       if (!app.look.phone) return [];
+       return [
+         { icon: 'files', title: 'Files', text: 'The drawings on this device. Open a PDF.', onclick: () => { closeSheet(); app.ui.showHome(true); } },
+-        app.files.canPick && app.doc ? { icon: 'save', title: 'Save', text: 'Into the file it came from.', onclick: () => { closeSheet(); app.files.save(); } } : null,
++        app.files.canSave && app.doc ? { icon: 'save', title: 'Save', text: app.doc.cloud ? `In OneDrive. Now: ${app.cloud.stateOf(app.doc).text}.` : 'Into the file it came from.', onclick: () => { closeSheet(); app.files.save(); } } : null,
+         app.doc ? { icon: 'share', title: 'Export', text: 'Send it, or save a copy: a PDF with the markups, or the site report.', onclick: () => exportSheet() } : null,
+       ].filter(Boolean).map(item);
+     }
+@@ -121,7 +121,7 @@ export function initDialogs(app) {
+     openSheet('Settings', [
+       ...built(settings),
+       h('p', { class: 'muted' }, 'With a keyboard, the keys are the same as Revu. Press F1 for the list.'),
+-      h('p', { class: 'muted' }, `Redline ${app.version}. ${usage} PDFs, photos and markups stay on this device.`),
++      h('p', { class: 'muted' }, `Redline ${app.version}. ${usage} ${app.cloud.set ? 'Drawings you open from OneDrive are saved back to your OneDrive. Everything else stays on this device.' : 'PDFs, photos and markups stay on this device.'}`),
+     ]);
+   }
+ 
+diff --git a/app/js/files.js b/app/js/files.js
+index 21ccdfb..7750b98 100644
+--- a/app/js/files.js
++++ b/app/js/files.js
+@@ -36,6 +36,7 @@ export function initFiles(app) {
+   async function save({ as = false } = {}) {
+     const doc = app.doc;
+     if (!doc || saving) return;
++    if (doc.cloud && !as) return app.cloud.save();          // it lives in OneDrive, on whatever device this is
+     if (app.editing) app.commitEdit();
+     app.tools.cancelPending();
+     if (!canPick) return app.ui.exportSheet();
+@@ -85,5 +86,5 @@ export function initFiles(app) {
+     });
+   }
+ 
+-  app.files = { canPick, openPicker, openHandle, save };
++  app.files = { canPick, openPicker, openHandle, save, /** Is there a file Save can write into? On the iPad only for a drawing from OneDrive. */ get canSave() { return canPick || !!(app.doc && app.doc.cloud); } };
+ }
+diff --git a/app/js/home.js b/app/js/home.js
+index c3fd850..eeb0f98 100644
+--- a/app/js/home.js
++++ b/app/js/home.js
+@@ -20,28 +20,33 @@ export function initHome(app) {
+     const list = h('div', { class: 'doc-list' });
+     for (const d of docs) {
+       const n = (d.markups || []).length;
+-      list.append(h('div', { class: 'doc', 'aria-current': app.doc && app.doc.id === d.id ? 'true' : null },
++      list.append(h('div', { class: 'doc', 'data-id': d.id, 'aria-current': app.doc && app.doc.id === d.id ? 'true' : null },
+         h('button', { class: 'doc-open', title: d.name, onclick: () => (app.doc && app.doc.id === d.id ? here(d.id) : app.openStored(d.id)) },
+           h('span', { class: 'doc-name' }, d.name),
+-          h('span', { class: 'doc-meta' }, `${d.pageCount || '?'} ${d.pageCount === 1 ? 'page' : 'pages'} · ${n} ${n === 1 ? 'markup' : 'markups'} · ${ago(d.updated)}`)),
++          h('span', { class: 'doc-meta' }, `${d.pageCount || '?'} ${d.pageCount === 1 ? 'page' : 'pages'} · ${n} ${n === 1 ? 'markup' : 'markups'} · ${ago(d.updated)}`),
++          app.cloud.badge(app.doc && app.doc.id === d.id ? app.doc : d)),
+         h('button', {
+           class: 'doc-del', 'aria-label': `Remove ${d.name}`, html: icon('trash', 22),
+           onclick: async () => {
+-            if (!window.confirm(`Remove "${d.name}" and its markups from this device?`)) return;
++            const only = d.cloud && (d.cloud.wait || d.dirty) ? ' Your changes have not gone to OneDrive yet and will be lost.' : d.cloud ? ' It stays in OneDrive.' : '';
++            if (!window.confirm(`Remove "${d.name}" and its markups from this device?${only}`)) return;
+             await app.removeStored(d.id);
+             again();
+           },
+         })));
+     }
+-    return docs.length ? list : null;
++    return Object.assign(docs.length ? list : h('p', { class: 'muted empty' }, NONE), { docs });
+   }
++  /** The drawings on this device, or the folders of OneDrive: whichever place is open. */
++  const inPlace = list => (app.cloud.place === 'drive' ? app.cloud.pane(list.docs) : list);
+   const NONE = 'Nothing here yet. PDFs you open are kept on this device with their markups, so they are ready when there is no signal.';
+ 
+   async function showHome(show) {
+     home.hidden = !show;
+     if (!show) return;
+     closePop();
+-    const list = await drawings(() => showHome(true));
++    const list = await drawings(() => showHome(true)), places = app.cloud.places();
++    app.cloud.redraw(() => showHome(true));
+     const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+     const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+     home.textContent = '';
+@@ -51,8 +56,8 @@ export function initHome(app) {
+         h('h1', {}, 'Redline'),
+         app.doc ? h('button', { class: 'tb icon', 'aria-label': 'Back to drawing', html: icon('close'), onclick: () => showHome(false) }) : null),
+       h('button', { class: 'big', html: `${icon('plus')}<span>Open a PDF</span>`, onclick: () => app.files.openPicker() }),
+-      h('h2', {}, 'On this device'),
+-      list || h('div', { class: 'empty' }, NONE),
++      places || h('h2', {}, 'On this device'),
++      inPlace(list),
+       h('button', { class: 'home-link', onclick: () => app.backup.open() }, 'Back up or restore everything on this device'),
+       ios && !standalone ? h('div', { class: 'note', html: '<b>Install it:</b> tap the Share button in Safari, then <b>Add to Home Screen</b>. Redline then opens full screen and works offline.' }) : null));
+   }
+@@ -64,12 +69,25 @@ export function initHome(app) {
+     if (app.editing) app.commitEdit();
+     await app.saveNow();                       // the list tells how many markups there are now
+     const list = await drawings(filesPanel, () => {});
++    app.cloud.redraw(filesPanel);
+     app.ui.openSheet('Files', h('div', { class: 'files-panel' },
+       h('button', { class: 'btn primary', html: `${icon('plus')}<span>Open a PDF</span>`, onclick: () => app.files.openPicker() }),
+-      list || h('p', { class: 'muted' }, NONE),
++      app.cloud.places(),
++      inPlace(list),
+       h('button', { class: 'home-link', onclick: () => app.backup.open() }, 'Back up or restore')), { panel: 'files' });
+   }
+ 
++  // How a drawing stands in OneDrive changes while the list is up: only the marks are drawn again, so that nothing moves under a finger.
++  app.on('cloud', async () => {
++    const there = [...document.querySelectorAll('.doc[data-id]')];
++    if (!there.length) return;
++    const docs = new Map((await store.listDocs().catch(() => [])).map(d => [d.id, d]));
++    for (const row of there) {
++      const id = row.dataset.id, d = app.doc && app.doc.id === id ? app.doc : docs.get(id), was = row.querySelector('.cl-state'), now = d && app.cloud.badge(d);
++      if (was && now) was.replaceWith(now); else if (was) was.remove(); else if (now) row.querySelector('.doc-open').append(now);
++    }
++  });
++
+   app.ui.showHome = showHome;
+   app.ui.registerPanel('files', { title: 'Files', icon: 'files', open: filesPanel });
+ }
+diff --git a/app/js/icons.js b/app/js/icons.js
+index 19f6188..6e302f9 100644
+--- a/app/js/icons.js
++++ b/app/js/icons.js
+@@ -50,6 +50,9 @@ const P = {
+   path: '<path d="M4 18l5-9 6 6 5-10"/><circle cx="4" cy="18" r="1.200" fill="currentColor"/><circle cx="20" cy="5" r="1.200" fill="currentColor"/>',
+   area: '<path d="M5 5h10l4 6-3 8H6z"/>',
+   list: '<path d="M8.500 6h11.500M8.500 12h11.500M8.500 18h11.500"/><circle cx="4.500" cy="6" r="1" fill="currentColor"/><circle cx="4.500" cy="12" r="1" fill="currentColor"/><circle cx="4.500" cy="18" r="1" fill="currentColor"/>',
++  drive: '<path d="M4.500 18.500h13.500a3 3 0 0 0 .8-5.900 4 4 0 0 0-5.300-3.700A5 5 0 0 0 4 11.500a3.600 3.600 0 0 0 .5 7z"/>',
++  driveup: '<path d="M8.500 18.500h-4a3.600 3.600 0 0 1-.5-7 5 5 0 0 1 9.500-2.600 4 4 0 0 1 5.300 3.700 3 3 0 0 1-.8 5.900h-2.500"/><path d="M12 20.500v-8M8.800 15.500l3.200-3.200 3.200 3.200"/>',
++  tablet: '<rect x="4.500" y="3" width="15" height="18" rx="2"/><path d="M10.500 18h3"/>',
+   search: '<circle cx="10.500" cy="10.500" r="6"/><path d="M15 15l5 5"/>',
+   star: '<path d="M12 3.800l2.500 5.200 5.700.8-4.100 4 1 5.700-5.100-2.700-5.100 2.700 1-5.700-4.100-4 5.700-.8z"/>',
+   turn: '<path d="M19.500 12a7.500 7.500 0 1 1-2.400-5.500"/><path d="M19.500 4v4.500H15"/>',
+diff --git a/app/js/layout.js b/app/js/layout.js
+index 63c09f1..bf025e4 100644
+--- a/app/js/layout.js
++++ b/app/js/layout.js
+@@ -12,14 +12,13 @@ const PLACES = {
+     away: ['btn-more'],
+   },
+   pad: {
+-    'side-files': ['btn-files'], 'tabs-first': ['btn-more'], tab: ['doc-name'], 'tabs-last': ['btn-export'], 'bar-undo': ['btn-undo', 'btn-redo'],
++    'side-files': ['btn-files'], 'tabs-first': ['btn-more'], tab: ['doc-name'], 'tabs-last': ['btn-save', 'btn-export'], 'bar-undo': ['btn-undo', 'btn-redo'],
+     'status-sheet': ['btn-prev', 'btn-pages', 'btn-next'], 'status-fit': ['btn-fit'], 'status-prompt': ['hint'], 'status-markups': ['btn-list'],
+-    away: ['btn-save'],
+   },
+   phone: {
+-    'bar-first': ['btn-more', 'btn-pages'], heading: ['doc-name'], 'bar-undo': ['btn-undo', 'btn-redo', 'btn-list'],
++    'bar-first': ['btn-more', 'btn-pages'], heading: ['doc-name'], 'bar-undo': ['btn-save', 'btn-undo', 'btn-redo', 'btn-list'],
+     'stage-sheets': ['btn-prev', 'btn-next'], 'stage-fit': ['btn-fit'], 'stage-prompt': ['hint'],
+-    away: ['btn-files', 'btn-save', 'btn-export'],
++    away: ['btn-files', 'btn-export'],
+   },
+ };
+ 
+diff --git a/app/js/main.js b/app/js/main.js
+index 85cc3dc..8cc3cd2 100644
+--- a/app/js/main.js
++++ b/app/js/main.js
+@@ -20,6 +20,8 @@ import { initPages } from './pages.js';
+ import { initSearch } from './search.js';
+ import { initReport } from './report.js';
+ import { initFiles } from './files.js';
++import { initCloud } from './cloud.js';
++import { baseOf } from './cloud-merge.js';
+ import { initKeys } from './keys.js';
+ import { initBackup } from './backup.js';
+ import { initCompare } from './compare.js';
+@@ -174,6 +176,7 @@ const metaOf = () => ({
+   fp: app.doc.fp || undefined, changedAt: app.doc.changedAt || undefined,
+   vps: app.doc.vps || undefined, layers: app.doc.layers || undefined, lost: app.doc.lost || undefined, revu: app.doc.revu || undefined, carried: app.doc.carried || undefined,
+   synced: app.doc.synced || undefined, apart: app.doc.apart || undefined,
++  cloud: app.doc.cloud || undefined,
+ });
+ let held = null;          // a drawing whose stored copy is newer than what is on screen (a backup is coming in): not to be written over
+ app.holdSave = id => { held = id; };
+@@ -196,6 +199,8 @@ app.touch = () => { touched(); app.ui.refresh(); scheduleSave(); };
+ /** The drawing as it stands has just been written to a file or exported. */
+ app.markSaved = bytes => { if (!app.doc) return; app.doc.dirty = false; if (bytes) { app.doc.srcSize = bytes.length; app.doc.srcSum = sumOf(bytes); } app.ui.refresh(); saveNow(); };
+ app.saveNow = saveNow;
++/** Write the open drawing down together with the PDF that has to go to OneDrive (cloud.js). Throws if there is no room. */
++app.keepUp = blob => { clearTimeout(saveTimer); return store.saveUp(metaOf(), blob); };
+ app.sumOf = sumOf;
+ /** The file behind the open drawing was read just now: Save asks if somebody else changes it after this. With the copy here carried on instead of that file, it asks in any case (1). */
+ app.sawFile = (handle, bytes, time) => { if (!handle || !app.doc || app.doc.handle !== handle) return; app.doc.fileTime = app.sameFile(bytes) ? time : 1; saveNow(); };
+@@ -650,6 +655,7 @@ async function showDoc(meta, bytes, pdf) {
+     carried: meta.carried || null,  // markups brought over from an earlier revision and still to be looked at
+     synced: meta.synced || null,    // the states of this drawing that have been in a backup (backup.js)
+     apart: meta.apart || null,      // those of them that came in as a second copy
++    cloud: meta.cloud || null,      // its file in OneDrive (cloud.js)
+   };
+   doc.pdf = pdf || await loadPdfjs(bytes, doc);
+   doc.pageCount = doc.pdf.numPages;
+@@ -701,7 +707,7 @@ const inTurn = fn => { const p = opening.then(fn, fn); opening = p.catch(() => {
+  *   - a different version that is older than the last change made here: carry on with the copy here
+  *   - otherwise the file is the newer one and takes the place of the copy here
+  */
+-app.openBytes = (name, bytes, { handle = null, modified = 0 } = {}) => inTurn(async () => {
++app.openBytes = (name, bytes, { handle = null, modified = 0, cloud = null } = {}) => inTurn(async () => {
+   // What is half done in a sheet (a note, an answer, a photo being drawn on) belongs to the drawing on screen: it is kept there first.
+   app.ui.closeSheet({ soft: true });
+   await app.pins.kept();
+@@ -712,12 +718,14 @@ app.openBytes = (name, bytes, { handle = null, modified = 0 } = {}) => inTurn(as
+   try {
+     // What is on screen may have changed a moment ago: put it on record first, so the check below sees it.
+     await saveNow();
+-    const named = (await store.listDocs().catch(() => [])).filter(d => d.name === name);
++    // From OneDrive the file itself is known, whatever it is called now. The same drawing in two of its folders is two drawings.
++    const its = d => !!(cloud && d.cloud && d.cloud.id === cloud.id);
++    const named = (await store.listDocs().catch(() => [])).filter(d => its(d) || (d.name === name && !(cloud && d.cloud)));
+     let replaces = null;
+     if (named.length) {
+       pdf = await loadPdfjs(bytes, probe);
+       const fp = (pdf.fingerprints || [])[0] || null;
+-      const mine = named.filter(d => (d.fp ? d.fp === fp : d.srcSize === bytes.length));
++      const linked = named.filter(its), mine = linked.length ? linked : named.filter(d => (d.fp ? d.fp === fp : d.srcSize === bytes.length));
+       const twin = mine.find(d => (d.srcSum ? d.srcSum === sum : d.srcSize === bytes.length));
+       const old = twin || mine[0];
+       let keep = !!twin;
+@@ -730,12 +738,13 @@ app.openBytes = (name, bytes, { handle = null, modified = 0 } = {}) => inTurn(as
+           if (pick !== 0 && pick !== 1) { closePdf(pdf); return; }
+           keep = pick === 1;
+           app.ui.busy('Opening…');
+-        } else if (modified && old.changedAt && modified < old.changedAt) keep = true;
++        } else if (modified && old.changedAt && modified < old.changedAt && !its(old)) keep = true;
+         else replaces = old;
+       }
+       if (keep) {
+         closePdf(pdf);
+-        await openStoredNow(old.id, handle);
++        // Going on with a copy that is not the file there: without its tag, Save asks before it replaces anything.
++        await openStoredNow(old.id, handle, { cloud: cloud && { ...cloud, base: (its(old) && old.cloud.base) || null, tag: twin ? cloud.tag : null } });
+         if (!twin) app.ui.toast('Carried on with the copy on this device');
+         return;
+       }
+@@ -767,6 +776,7 @@ app.openBytes = (name, bytes, { handle = null, modified = 0 } = {}) => inTurn(as
+       meta.markups = all.sort((a, b) => a.page - b.page || (at.get(a.id) ?? 1e9) - (at.get(b.id) ?? 1e9));
+       meta.revu = imp.foreign.registry;
+     }
++    if (cloud) meta.cloud = { ...cloud, base: baseOf(meta.markups) };
+     await store.saveFile(meta.id, imp.baseBytes.buffer.slice(imp.baseBytes.byteOffset, imp.baseBytes.byteOffset + imp.baseBytes.byteLength)).catch(err => console.warn('could not keep a copy', err));
+     if (changed) { closePdf(pdf); await showDoc(meta, imp.baseBytes); }
+     else await showDoc(meta, imp.baseBytes, pdf);
+@@ -785,21 +795,30 @@ app.openBytes = (name, bytes, { handle = null, modified = 0 } = {}) => inTurn(as
+   } finally { app.ui.busy(null); }
+ });
+ 
+-async function openStoredNow(id, handle = null, { replaced = false } = {}) {
++async function openStoredNow(id, handle = null, { replaced = false, cloud = null } = {}) {
+   app.ui.busy('Opening…');
+   try {
+     if (app.doc && app.doc.id === id && !replaced) await saveNow();        // it is open already: what was done to it a moment ago counts
+     const [meta, buf] = await Promise.all([store.getDoc(id), store.loadFile(id)]);
+     if (!meta || !buf) throw new Error('missing');
+     if (handle) meta.handle = handle;
++    if (cloud) meta.cloud = cloud;
+     await showDoc(meta, new Uint8Array(buf));
+-    if (handle) saveNow();
++    if (handle || cloud) saveNow();
+   } catch (e) {
+     console.error(e);
+     app.ui.alert('That file would not open', 'It is no longer stored on this device.');
+     app.ui.showHome(true);
+   } finally { app.ui.busy(null); }
+ }
++/** Read a PDF without opening it: what is on it, and its pages without that. The caller closes `pdf` (app.closePdf). */
++app.readCopy = async (bytes, password) => {
++  const imp = await importPdf(PDFLib, bytes, password, new Set(await store.assetKeys().catch(() => [])));
++  for (const a of imp.assets || []) await assets.put(a);
++  const at = (imp.foreign && imp.foreign.order) || new Map();
++  const markups = [...(imp.foreign ? imp.foreign.markups : []), ...imp.markups].sort((a, b) => a.page - b.page || (at.get(a.id) ?? 1e9) - (at.get(b.id) ?? 1e9));
++  return { markups, baseBytes: imp.baseBytes, vps: imp.vps, lost: imp.lost, revu: imp.foreign ? imp.foreign.registry : null, writable: imp.writable, pdf: await loadPdfjs(imp.baseBytes, { password }) };
++};
+ /** Open a drawing kept on this device. `replaced`: what is stored is newer than what is on screen (a backup was brought in). */
+ app.openStored = (id, how) => inTurn(() => openStoredNow(id, null, how));
+ 
+@@ -926,6 +945,7 @@ async function start() {
+   initSearch(app);
+   initReport(app);
+   initFiles(app);
++  initCloud(app);
+   initBackup(app);
+   initCompare(app);
+   initToolsets(app);
+@@ -967,6 +987,7 @@ async function start() {
+   window.addEventListener('pagehide', saveNow);
+   store.keepStorage();
+ 
++  const arriving = app.cloud.arrive();                            // back from Microsoft? The address is cleaned at once, the rest takes its time
+   const q = new URLSearchParams(location.search).get('open');     // for testing: ?open=some.pdf on this site
+   try {
+     if (q && new URL(q, location.href).origin === location.origin) {
+@@ -982,6 +1003,7 @@ async function start() {
+     console.error(e);
+     app.ui.showHome(true);
+   }
++  app.cloud.arrived(arriving);
+ 
+   if ('serviceWorker' in navigator && location.protocol === 'https:') keepUpToDate();
+ }
+diff --git a/app/js/store.js b/app/js/store.js
+index 6075706..924cdbe 100644
+--- a/app/js/store.js
++++ b/app/js/store.js
+@@ -45,7 +45,17 @@ export const saveBoth = (meta, buffer) => run(['docs', 'files'], 'readwrite', t
+ export const removeDoc = id => run(['docs', 'files'], 'readwrite', t => {
+   t.objectStore('docs').delete(id);
+   t.objectStore('files').delete(id);
++  t.objectStore('files').delete(upKey(id));
+ });
++/** Change some fields of a stored drawing, whatever else happens to it at the same time. */
++export const patchDoc = (id, fn) => run(['docs'], 'readwrite', t => { const s = t.objectStore('docs'), r = s.get(id); r.onsuccess = () => { if (r.result) s.put(fn(r.result)); }; });
++
++// A PDF that was saved here and has still to go to OneDrive. As a blob: it is sent piece by piece, and never has to be in memory whole.
++const upKey = id => `up:${id}`;
++/** The PDF and the note that it waits, together. */
++export const saveUp = (meta, blob) => run(['docs', 'files'], 'readwrite', t => { t.objectStore('files').put(blob, upKey(meta.id)); t.objectStore('docs').put(meta); });
++export const loadUp = id => run(['files'], 'readonly', t => t.objectStore('files').get(upKey(id)));
++export const removeUp = id => run(['files'], 'readwrite', t => { t.objectStore('files').delete(upKey(id)); });
+ 
+ // ---- pictures, symbols and the tray ---------------------------------------
+ export const getAsset = id => run(['assets'], 'readonly', t => t.objectStore('assets').get(id));
+diff --git a/app/js/ui.js b/app/js/ui.js
+index 41965ee..e4f0826 100644
+--- a/app/js/ui.js
++++ b/app/js/ui.js
+@@ -327,12 +327,18 @@ export function initUI(app) {
+     $('btn-next').disabled = !d || d.pageIndex >= d.pageCount - 1;
+     $('btn-undo').disabled = !app.undoStack.length;
+     $('btn-redo').disabled = !app.redoStack.length;
+-    // Save shows only where the browser can write files (a PC). A dot marks changes that are not in the file yet.
+-    const saveBtn = $('btn-save'), canSave = !!(app.files && app.files.canPick);
+-    saveBtn.hidden = !canSave;
++    // Save shows where the browser can write files (a PC), and on the touch looks for a drawing from OneDrive. A dot marks changes that are not in the file yet.
++    const saveBtn = $('btn-save'), canSave = !!(app.files && app.files.canSave);
++    saveBtn.hidden = app.look && !app.look.pc ? !(d && d.cloud) : !canSave;
+     saveBtn.disabled = !d;
+     saveBtn.classList.toggle('unsaved', !!(d && d.dirty));
+     saveBtn.title = d && d.handle ? `Save to ${d.name}   Ctrl+S` : 'Save   Ctrl+S';
++    // A drawing from OneDrive: the button also says how it stands there.
++    const st = d && d.cloud ? app.cloud.stateOf(d) : null;
++    if (st) saveBtn.dataset.cloud = st.kind; else delete saveBtn.dataset.cloud;
++    saveBtn.style.setProperty('--part', st && st.part !== undefined ? st.part : 0);
++    if (st) saveBtn.title = `Save in OneDrive   Ctrl+S\nNow: ${st.text}`;
++    saveBtn.setAttribute('aria-label', st ? `Save in OneDrive. Now: ${st.text}` : 'Save');
+   }
+ 
+   // ---- the parts ----------------------------------------------------------
+diff --git a/tests/cloud-drive.mjs b/tests/cloud-drive.mjs
+new file mode 100644
+index 0000000..0574c06
+--- /dev/null
++++ b/tests/cloud-drive.mjs
+@@ -0,0 +1,130 @@
++// Runs Redline against the pretend OneDrive (fake-graph.mjs) on one or more devices at once. Not drive.mjs: signing in leaves
++// the page and comes back, and that ends a script that runs inside the page. Here the script runs outside and lives on.
++//
++//   const w = await world();                        the app's server, the pretend OneDrive, one headless browser
++//   const pad = await w.device({ look: 'ipad' });   a device of its own: own storage, own sign-in
++//   await pad.run(fn, ...args)   await pad.until(fn, what)   await pad.press('Save')   await pad.shot('name')   await pad.offline(true)
++import { spawn } from 'node:child_process';
++import fs from 'node:fs';
++import os from 'node:os';
++import net from 'node:net';
++import path from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { fakeGraph, CLIENT, TENANT } from './fake-graph.mjs';
++
++export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
++const LOOKS = { ipad: [1180, 820, true], phone: [390, 844, true], pc: [1440, 900, false] };
++const freePort = () => new Promise(res => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => res(port)); }); });
++export const wait = ms => new Promise(r => setTimeout(r, ms));
++
++export async function world({ limit = 90, rechecks = false } = {}) {
++  const browser = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(p => fs.existsSync(p));
++  const port = await freePort(), cdp = await freePort(), home = `http://localhost:${port}/`;
++  const g = await fakeGraph({ redirects: [home], rechecks });
++  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'redline-cloud-'));
++  const server = spawn(process.execPath, [path.join(root, 'tools/serve.mjs'), '--port', String(port)], { stdio: 'ignore' });
++  const chrome = spawn(browser, ['--headless=new', `--remote-debugging-port=${cdp}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-background-networking', '--hide-scrollbars', '--mute-audio', '--enable-precise-memory-info', 'about:blank'], { stdio: 'ignore' });
++  let failed = 0, over = false;
++  const errors = [];
++  const ok = (c, what) => { console.log(`${c ? 'ok   ' : 'FAIL '} ${what}`); if (!c) failed++; return !!c; };
++  async function end() {
++    if (over) return failed;
++    over = true;
++    clearTimeout(dog);
++    chrome.kill(); server.kill(); await g.close();
++    for (let i = 0; i < 12; i++) { await wait(250); try { fs.rmSync(profile, { recursive: true, force: true }); break; } catch { /* still letting go */ } }
++    console.log(failed ? `${failed} FAILED` : 'all good');
++    return failed;
++  }
++  const dog = setTimeout(async () => { console.log(`FAIL  gave up after ${limit} s`); failed++; await end(); process.exit(1); }, limit * 1000);
++
++  let ver = null;
++  for (let i = 0; i < 80 && !ver; i++) { await wait(150); try { ver = await (await fetch(`http://127.0.0.1:${cdp}/json/version`)).json(); } catch { /* not up yet */ } }
++  const ws = new WebSocket(ver.webSocketDebuggerUrl);
++  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
++  let n = 0;
++  const waiting = new Map(), hears = new Map();
++  const send = (method, params = {}, sessionId) => new Promise((res, rej) => { const id = ++n; waiting.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params, sessionId })); });
++  ws.onmessage = e => {
++    const m = JSON.parse(e.data);
++    if (m.id) { const w = waiting.get(m.id); waiting.delete(m.id); if (m.error) w.rej(new Error(m.error.message)); else w.res(m.result); } else if (hears.has(m.sessionId)) hears.get(m.sessionId)(m);
++  };
++
++  /** A device with a storage of its own. */
++  async function device({ look = 'ipad', dark = false, name = look, size = null } = {}) {
++    const [W, H, touch] = size ? [...size, LOOKS[look][2]] : LOOKS[look];
++    const { browserContextId } = await send('Target.createBrowserContext');
++    const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId, width: W, height: H });
++    const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
++    const s = (m, p) => send(m, p, sessionId), asked = [];
++    let quiet = false;
++    hears.set(sessionId, m => {
++      if (m.method === 'Runtime.exceptionThrown') { const d = m.params.exceptionDetails; errors.push(`${name}: ${(d.exception && d.exception.description) || d.text}`); if (!quiet) console.log('  page error:', errors.at(-1)); }
++      if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') { errors.push(`${name}: ${m.params.args.map(a => a.value ?? a.description ?? '').join(' ')}`); if (!quiet) console.log('  console error:', errors.at(-1).slice(0, 400)); }
++      if (m.method === 'Network.requestWillBeSent') asked.push(m.params.request.url);
++    });
++    await s('Runtime.enable'); await s('Page.enable'); await s('Network.enable');
++    await s('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: touch ? 2 : 1, mobile: touch });
++    if (touch) await s('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
++    await s('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
++    // A touch device has no way to write into a picked file; Chrome on this PC does, so it is taken away.
++    await s('Page.addScriptToEvaluateOnNewDocument', { source: `if (location.port === '${port}') { localStorage.setItem('redline.cloud.test', JSON.stringify({ auth: '${g.url}', graph: '${g.url}/v1.0' })); ${touch ? 'delete window.showOpenFilePicker; delete window.showSaveFilePicker; delete Navigator.prototype.share; delete Navigator.prototype.canShare;' : ''} }` });
++    const d = {
++      name, asked, send: s,
++      quiet(on) { quiet = on; },
++      async run(fn, ...args) {
++        const r = await s('Runtime.evaluate', { expression: `(${fn})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true, userGesture: true });
++        if (r.exceptionDetails) throw new Error((r.exceptionDetails.exception && r.exceptionDetails.exception.description) || r.exceptionDetails.text);
++        return r.result.value;
++      },
++      /** Until the function gives something true; says what it waited for if it never does. */
++      async until(fn, what = String(fn), ms = 12000, ...args) {
++        for (const t = Date.now(); Date.now() - t < ms; await wait(80)) { const v = await d.run(fn, ...args).catch(() => null); if (v) return v; }
++        ok(false, `${name}: never came: ${what}`);
++        await d.shot(`stuck-${name}`);
++        throw new Error('stuck');
++      },
++      async open(at = '') { await s('Page.navigate', { url: home + at }); await d.ready(); },
++      async reload() { await s('Page.reload'); await wait(200); await d.ready(); },
++      ready: () => d.until(() => !!(window.redline && window.redline.cloud && window.redline.ui && document.getElementById('busy').hidden && (window.redline.doc || !document.getElementById('home').hidden)), 'the app'),
++      /** Press what bears this name, the topmost one. */
++      press: (label, within = 'body') => d.run((l, q) => {
++        const box = document.querySelector('#sheet[data-dock="box"]:not([hidden])') || document.querySelector(q);
++        const all = [...box.querySelectorAll('button, a')].filter(b => b.offsetParent !== null && !b.disabled);
++        const say = b => (b.getAttribute('aria-label') || b.textContent).replace(/\s+/g, ' ').trim();
++        const b = all.find(x => say(x) === l) || all.find(x => say(x).startsWith(l)) || all.find(x => say(x).includes(l));
++        if (!b) throw new Error(`nothing called "${l}" among: ${all.map(say).slice(0, 40).join(' | ')}`);
++        b.click();
++      }, label, within),
++      say: () => d.run(() => { const t = document.getElementById('toast'), s = document.getElementById('sheet'); return { toast: t.hidden ? '' : t.textContent, box: s.hidden || s.dataset.dock !== 'box' ? '' : s.innerText.replace(/\s+/g, ' ') }; }),
++      async shot(file) { await wait(250); const { data } = await s('Page.captureScreenshot', { format: 'png' }); fs.mkdirSync(path.join(root, 'tests/out'), { recursive: true }); const out = path.join(root, 'tests/out', `${file}.png`); fs.writeFileSync(out, Buffer.from(data, 'base64')); return out; },
++      offline: on => s('Network.emulateNetworkConditions', { offline: on, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }),
++      /** A rectangle on the sheet, the way a person's hand leaves it: through the app's own list. */
++      mark: (x = 100, text = null) => d.run((x0, t) => {
++        const app = window.redline, m = t ? { id: `t${Date.now()}${x0}`, type: 'text', page: app.doc.pageIndex, box: { x: x0, y: 200, w: 160, h: 40 }, text: t, color: '#e11d2a', textColor: '#e11d2a', fontSize: 14, width: 1, border: true, opacity: 1 } : { id: `r${Date.now()}${x0}`, type: 'rect', page: app.doc.pageIndex, rect: { x: x0, y: 120, w: 80, h: 50 }, color: '#e11d2a', fill: null, fillOpacity: 0.25, width: 2, opacity: 1 };
++        app.pushUndo(); app.markups.push(m); app.changed(); return m.id;
++      }, x, text),
++      /** Set up and sign in, all the way through the pretend page. */
++      async signIn() {
++        await d.run(link => { window.redline.cloud.setUp(); const i = document.getElementById('cl-client'); i.value = link; i.dispatchEvent(new Event('input')); }, `${home}#onedrive=${CLIENT}.${TENANT}`);
++        await d.press('Connect and sign in');
++        await d.until(() => !!document.getElementById('yes'), 'the sign-in page');
++        await d.run(() => document.getElementById('yes').click());
++        await d.until(() => window.redline && window.redline.cloud && window.redline.cloud.on, 'signed in');
++        await d.ready();
++      },
++      /** The drawing in this folder, opened by hand: folder after folder. */
++      async fetch(...names) {
++        await d.run(() => window.redline.cloud.showPlace());
++        for (const nm of names) { await d.until(t => [...document.querySelectorAll('.cl-row')].some(b => b.querySelector('.doc-name').textContent === t), nm, 12000, nm); await d.run(t => [...document.querySelectorAll('.cl-row')].find(b => b.querySelector('.doc-name').textContent === t).click(), nm); }
++        await d.until(t => window.redline.doc && window.redline.doc.name === t && document.getElementById('busy').hidden, `${names.at(-1)} open`, 30000, names.at(-1));
++      },
++      state: () => d.run(() => { const a = window.redline, c = a.doc && a.doc.cloud; return { kind: c ? a.cloud.stateOf(a.doc).kind : null, text: c ? a.cloud.stateOf(a.doc).text : null, dirty: !!(a.doc && a.doc.dirty), name: a.doc && a.doc.name, markups: a.markups.map(m => m.id) }; }),
++      /** Until the open drawing stands so. */
++      stands: (kind, ms) => d.until(k => { const a = window.redline; return a.doc && a.doc.cloud && a.cloud.stateOf(a.doc).kind === k; }, `state "${kind}"`, ms, kind),
++      wake: () => d.run(() => window.dispatchEvent(new Event('online'))),
++    };
++    return d;
++  }
++  return { g, home, device, ok, end, errors, chrome, port, cdp, send };
++}
+diff --git a/tests/cloud-merge-test.mjs b/tests/cloud-merge-test.mjs
+new file mode 100644
+index 0000000..70a07e5
+--- /dev/null
++++ b/tests/cloud-merge-test.mjs
+@@ -0,0 +1,39 @@
++// node tests/cloud-merge-test.mjs   the sums behind "Put my markups on the newer copy", and the fingerprint of a file.
++import crypto from 'node:crypto';
++import { mergeMarkups, baseOf, printOf } from '../app/js/cloud-merge.js';
++import { createXor } from '../app/js/cloud-files.js';
++import { idsIn, returnIn } from '../app/js/cloud-auth.js';
++import { slowXor } from './fake-graph.mjs';
++let bad = 0;
++const ok = (c, what) => { console.log(`${c ? 'ok   ' : 'FAIL '} ${what}`); if (!c) bad++; };
++const M = (id, x, more = {}) => ({ id, type: 'rect', page: 0, x, ...more });
++let k = 0; const fresh = m => ({ ...m, id: `new${++k}` });
++const ids = r => r.markups.map(m => `${m.id}:${m.x}`).join(' ');
++
++const base = [M('a', 1), M('b', 2), M('c', 3)], b = baseOf(base);
++ok(ids(mergeMarkups(b, [...base, M('m', 9)], [...base, M('t', 8)], fresh)) === 'a:1 b:2 c:3 t:8 m:9', 'each side added one: both are there');
++ok(ids(mergeMarkups(b, [M('a', 5), M('b', 2), M('c', 3)], base, fresh)) === 'a:5 b:2 c:3', 'moved here only: mine');
++ok(ids(mergeMarkups(b, base, [M('a', 5), M('b', 2), M('c', 3)], fresh)) === 'a:5 b:2 c:3', 'moved there only: theirs');
++{ const r = mergeMarkups(b, [M('a', 5), M('b', 2), M('c', 3)], [M('a', 6), M('b', 2), M('c', 3)], fresh); ok(ids(r) === 'a:6 new1:5 b:2 c:3' && r.twice.length === 1 && r.mine === 1, 'moved on both sides: both are there, and it is told'); }
++ok(ids(mergeMarkups(b, [M('b', 2), M('c', 3)], base, fresh)) === 'b:2 c:3', 'deleted here, untouched there: gone');
++ok(ids(mergeMarkups(b, [M('b', 2), M('c', 3)], [M('a', 7), M('b', 2), M('c', 3)], fresh)) === 'a:7 b:2 c:3', 'deleted here, changed there: stays');
++ok(ids(mergeMarkups(b, base, [M('b', 2), M('c', 3)], fresh)) === 'b:2 c:3', 'deleted there, untouched here: gone');
++ok(ids(mergeMarkups(b, [M('a', 7), M('b', 2), M('c', 3)], [M('b', 2), M('c', 3)], fresh)) === 'b:2 c:3 a:7', 'deleted there, changed here: stays');
++ok(ids(mergeMarkups(null, [M('a', 1), M('m', 4)], [M('a', 2)], fresh)).startsWith('a:2 new'), 'nothing known of the past: differing ones are both kept');
++{ const pin = (id, n) => ({ id, type: 'pin', page: 0, n }), r = mergeMarkups(baseOf([pin('p', 1)]), [pin('p', 1), pin('q', 2)], [pin('p', 1), pin('r', 2)], fresh); ok(r.markups.map(m => m.n).join() === '1,2,3', 'two new pins with the same number: mine gets the next one'); }
++ok(printOf({ id: 'a', x: 1.00001, y: 2 }) === printOf({ y: 2, id: 'a', x: 1.00002 }), 'order of keys and the fifth decimal do not count');
++
++// These were worked out by hand from the description of the quickXorHash.
++const q = bytes => createXor().add(new Uint8Array(bytes)).done();
++ok(q([]) === 'AAAAAAAAAAAAAAAAAAAAAAAAAAA=', 'fingerprint of nothing');
++ok(q(Buffer.from('Sg==', 'base64')) === 'SgAAAAAAAAAAAAAAAQAAAAAAAAA=', 'fingerprint of 1 byte');
++ok(q(Buffer.from('tbQ=', 'base64')) === 'taAFAAAAAAAAAAAAAgAAAAAAAAA=', 'fingerprint of 2 bytes');
++for (const n of [159, 160, 161, 1000, 65537]) { const r = crypto.randomBytes(n); ok(q(r) === slowXor(r), `fingerprint of ${n} bytes, quick way and slow way`); }
++{ const r = crypto.randomBytes(50001), x = createXor(); for (let i = 0; i < r.length; i += 777) x.add(new Uint8Array(r.subarray(i, i + 777))); ok(x.done() === slowXor(r), 'fingerprint piece by piece, pieces of an odd length'); }
++{ const r = new Uint8Array(200 * 1048576); for (let i = 0; i < r.length; i += 65536) crypto.getRandomValues(r.subarray(i, i + 65536)); const t = performance.now(); createXor().add(r).done(); console.log(`      200 MB in ${Math.round(performance.now() - t)} ms`); }
++
++const A = '11111111-2222-4333-8444-555555555555', B = '99999999-8888-4777-8666-555555555555';
++ok(idsIn(`https://x.test/redline/#onedrive=${A}.${B}`).tenant === B && idsIn(`  ${A.toUpperCase()} `).client === A && idsIn('hello').client === null, 'ids out of a link, a pasted id, and nonsense');
++ok(returnIn('#code=1&state=2').code === '1' && returnIn('#error=access_denied&error_description=x&state=2').error === 'access_denied' && returnIn('#page=2') === null, 'what comes back from the sign-in');
++console.log(bad ? `${bad} FAILED` : 'all good');
++process.exit(bad ? 1 : 0);
+diff --git a/tests/cloud-size.mjs b/tests/cloud-size.mjs
+new file mode 100644
+index 0000000..a854571
+--- /dev/null
++++ b/tests/cloud-size.mjs
+@@ -0,0 +1,25 @@
++// node tests/cloud-size.mjs drawing.pdf   how long a drawing takes from and to the pretend OneDrive, and the memory the page needs for
++// it (Windows only: the private memory of the page's process and its peak, in MB). A fresh browser each time.
++import fs from 'node:fs';
++import { execFileSync } from 'node:child_process';
++import { world, wait } from './cloud-drive.mjs';
++const w = await world({ limit: 110 }), { g } = w, bytes = fs.readFileSync(process.argv[2]);
++g.put('big.pdf', bytes, 'Kim Example');
++const d = await w.device({ look: 'ipad' }); await d.open(); await d.signIn();
++const { processInfo } = await w.send('SystemInfo.getProcessInfo');
++const pids = processInfo.filter(p => p.type === 'renderer').map(p => p.id);
++const mem = () => { const o = execFileSync('powershell', ['-NoProfile', '-Command', `Get-Process -Id ${pids.join(',')} -ErrorAction SilentlyContinue | % { "$($_.Id) $([int]($_.PrivateMemorySize64/1MB)) $([int]($_.PeakPagedMemorySize64/1MB))" }; exit 0`]).toString().trim().split(/\r?\n/).map(l => l.split(' ').map(Number)); const m = o.sort((a, b) => b[2] - a[2])[0]; return { now: m[1], peak: m[2] }; };
++const out = { mb: +(bytes.length / 1048576).toFixed(1), start: mem() };
++const T = async (name, fn) => { const t = Date.now(); await fn(); out[name] = { ms: Date.now() - t, ...mem() }; };
++await T('open', () => d.fetch('big.pdf'));
++await wait(1500);
++out.rest = mem();
++await d.mark(100);
++await T('kept', async () => { await d.press('Save in OneDrive'); await d.until(() => { const c = window.redline.doc.cloud; return c.wait || (window.redline.cloud.stateOf(window.redline.doc).kind === 'saved'); }, 'kept', 60000); });
++await T('sent', () => d.stands('saved', 60000));
++await d.mark(200);
++await T('again', async () => { await d.press('Save in OneDrive'); await d.stands('saved', 60000); });
++out.pieces = g.log.filter(l => l.what.startsWith('PUT /up')).length;
++await wait(1500); out.end = mem();
++console.log(JSON.stringify(out));
++await w.end();
+diff --git a/tests/cloud-test.mjs b/tests/cloud-test.mjs
+new file mode 100644
+index 0000000..b9a6581
+--- /dev/null
++++ b/tests/cloud-test.mjs
+@@ -0,0 +1,416 @@
++// node tests/cloud-test.mjs [part ...]   the whole of the OneDrive side against the pretend one: signing in, opening, saving, and
++// everything that can go wrong on the way. Parts: basics offline others tokens faults out. Without any: all of them.
++import fs from 'node:fs';
++import path from 'node:path';
++import crypto from 'node:crypto';
++import * as PDFLib from '../app/vendor/pdf-lib/pdf-lib.esm.min.js';
++import { world, wait, root } from './cloud-drive.mjs';
++const only = process.argv.slice(2).filter(a => !a.startsWith('--')), does = p => !only.length || only.includes(p);
++const w = await world({ limit: 240 }), { g, ok } = w;
++const a1 = fs.readFileSync(path.join(root, 'tests/test-a1.pdf')), two = fs.readFileSync(path.join(root, 'tests/test-2page.pdf'));
++const DIR = 'Jobs/2411 Example Street/Electrical', F = 'E101 Ground floor lighting.pdf', P = `${DIR}/${F}`, STEPS = ['Jobs', '2411 Example Street', 'Electrical', F];
++/** A drawing with enough in it to go up in several pieces. */
++async function big(bytes, mb) { const d = await PDFLib.PDFDocument.load(bytes); d.catalog.set(PDFLib.PDFName.of('Filler'), d.context.register(d.context.stream(crypto.randomBytes(mb * 1048576)))); return Buffer.from(await d.save()); }
++const marksIn = async bytes => { const d = await PDFLib.PDFDocument.load(bytes); return d.getPages().reduce((n, p) => n + (p.node.Annots() ? p.node.Annots().size() : 0), 0); };
++const part = async (name, fn) => { if (!does(name)) return; console.log(`---- ${name}`); try { await fn(); } catch (e) { ok(false, `${name} stopped: ${e.message}`); if (pad) await pad.offline(false); } g.faults.length = 0; g.speed.up = g.speed.down = 0; };
++g.put(P, a1, 'Kim Example');
++g.put(`${DIR}/E102 First floor lighting.pdf`, two);
++g.put(`${DIR}/Schedules/E501 Switchboards.pdf`, two);
++g.put(`${DIR}/Notes.docx`, Buffer.from('x'));
++
++let pad;
++const ready = async () => { if (pad) return; pad = await w.device({ look: 'ipad' }); await pad.open(); await pad.signIn(); };
++/** The drawing as good as new, there and here. */
++const anew = async (bytes = a1) => { await ready(); g.faults.length = 0; for (const d of await pad.run(async () => (await (await import('/js/store.js')).listDocs()).map(x => x.id))) await pad.run(id => window.redline.removeStored(id), d); await pad.run(() => { window.redline.ui.closeSheet({ soft: true }); window.redline.cloud.auth.note({ trail: [] }); }); g.put(P, bytes, 'Kim Example'); await pad.reload(); await pad.fetch(...STEPS); };
++
++await part('basics', async () => {
++  pad = await w.device({ look: 'ipad' });
++  await pad.open();
++  await pad.run(async () => { const r = await fetch('/tests/test-a1.pdf'); await window.redline.openBytes('mine.pdf', new Uint8Array(await r.arrayBuffer())); });
++  await pad.mark(100);
++  await pad.run(async () => { await window.redline.saveNow(); window.redline.ui.settingsSheet(); });
++  await pad.shot('cloud-settings-before');
++  await pad.run(() => window.redline.ui.closeSheet());
++  ok(!pad.asked.some(u => !u.startsWith(w.home) && !/^(blob|data|about):/.test(u)) && !g.log.length, 'before it is set up nothing but the app itself is asked for');
++  ok(await pad.run(() => document.getElementById('btn-save').hidden && !document.querySelector('.cl-places')), 'before it is set up Files and the bar look as before');
++
++  // A link with the two ids: shown first, taken only when the person says so.
++  await pad.open('?x#onedrive=11111111-2222-4333-8444-555555555555.99999999-8888-4777-8666-555555555555');
++  await pad.until(() => /OneDrive/.test(document.querySelector('#sheet[data-dock="box"]:not([hidden])')?.textContent || ''), 'the link shown');
++  await pad.shot('cloud-link-ipad');
++  ok(await pad.run(() => !localStorage['redline.cloud'] && !location.hash) && !g.log.length, 'a link with the ids is shown and not taken unasked; it is gone from the address');
++  await pad.run(() => window.redline.ui.closeSheet());
++  await pad.open();
++  await pad.run(() => window.redline.cloud.setUp());
++  await pad.shot('cloud-setup-ipad');
++  ok(await pad.run(() => [...document.querySelectorAll('#sheet button')].find(b => b.textContent === 'Connect and sign in').disabled), 'no going on without the two ids');
++  ok(!g.log.length, 'typing the ids asks nobody anything');
++  await pad.signIn();
++  const at = await pad.run(() => ({ url: location.href, n: history.length, ls: Object.keys(localStorage).sort(), prefs: localStorage['redline.prefs'] }));
++  ok(at.url === w.home, `back at the app with a clean address (${at.url.replace(w.home, './')})`);
++  ok(!/code|token|refresh/i.test(at.prefs) && at.ls.includes('redline.cloud.session') && !at.ls.includes('redline.cloud.trip'), 'the tokens stand apart from the preferences, the trip is forgotten');
++  ok(await pad.run(() => window.redline.doc.name) === 'mine.pdf' && (await pad.state()).markups.length === 1, 'the drawing that was open is open again, with its markup');
++  const auth = g.log.find(l => l.what.includes('/authorize'));
++  ok(auth && g.calls(/token$/).length === 1, 'one visit, one exchange');
++
++  await pad.until(() => document.querySelectorAll('.cl-row').length === 1, 'the top folder');
++  await pad.shot('cloud-top-ipad');
++  await pad.fetch(...STEPS);
++  ok((await pad.state()).kind === 'saved', 'a fetched drawing counts as saved');
++  ok(!g.log.some(l => /^GET \/dl/.test(l.what) && l.auth), 'the file is fetched without the token');
++  ok(await pad.run(() => !document.getElementById('btn-save').hidden && !!document.getElementById('btn-save').offsetParent), 'the iPad has a Save button now');
++  await pad.mark(100);
++  ok((await pad.state()).kind === 'edited', 'a markup makes it "changes not saved"');
++  const t = Date.now();
++  await pad.press('Save in OneDrive');
++  await pad.stands('saved');
++  console.log(`      saved after ${Date.now() - t} ms, ${(g.file(P).bytes.length / 1024).toFixed(0)} KB`);
++  ok(await pad.run(() => document.getElementById('home').hidden), 'the drawing stays in front');
++  const it = g.file(P);
++  ok(it.content === 2 && it.versions.length === 1 && it.by === 'Sam Test', 'the same file has a second version now');
++  ok(await marksIn(it.bytes) === 1, 'the markup is in it as an annotation');
++  const post = g.calls(/createUploadSession/).at(-1);
++  ok(post.ifMatch && post.ifMatch.startsWith('"c:'), 'it was sent with the tag it was made from');
++  ok(!g.log.some(l => l.what.startsWith('PUT /up') && l.auth), 'the pieces go without the token');
++  await pad.shot('cloud-saved-ipad');
++
++  // Another device opens it and can move the markup.
++  const phone = await w.device({ look: 'phone' });
++  await phone.open(); await phone.signIn(); await phone.fetch(...STEPS);
++  const on = await phone.run(() => { const a = window.redline, m = a.markups[0]; return { n: a.markups.length, type: m && m.type, ghost: m && a.revu.isGhost(m) }; });
++  ok(on.n === 1 && on.type === 'rect' && !on.ghost, 'on the second device the markup can be edited');
++  await phone.run(() => window.redline.cloud.showPlace());
++  await phone.until(() => document.querySelectorAll('.cl-row').length > 2, 'the folder on the phone');
++  await phone.shot('cloud-folder-phone');
++  await phone.run(() => window.redline.ui.showHome(false));
++  await phone.shot('cloud-drawing-phone');
++  await phone.send('Page.close').catch(() => {});
++
++  const ups = g.calls(/createUploadSession/).length;
++  await pad.press('Save in OneDrive'); await wait(300);
++  ok(g.calls(/createUploadSession/).length === ups && (await pad.say()).toast === 'Already saved in OneDrive', 'Save with nothing new sends nothing');
++  const before = g.calls(/^GET \/dl/).length;
++  await pad.fetch(F);
++  ok(g.calls(/^GET \/dl/).length === before, 'opening it again when nothing changed fetches nothing');
++  // Search, and a drawing that is not there yet.
++  await pad.run(() => { window.redline.cloud.showPlace(); const f = document.querySelector('.cl-find'); f.value = 'e50'; f.dispatchEvent(new Event('change')); });
++  await pad.until(() => [...document.querySelectorAll('.cl-row .doc-name')].some(n => n.textContent.startsWith('E501')), 'the search');
++  await pad.shot('cloud-search-ipad');
++  await pad.run(async () => { const d = (await (await import('/js/store.js')).listDocs()).find(x => x.name === 'mine.pdf'); await window.redline.openStored(d.id); });
++  await pad.run(() => { const f = document.querySelector('.cl-find'); f.value = ''; f.dispatchEvent(new Event('change')); });
++  await pad.until(() => [...document.querySelectorAll('.cl-put')].length === 1 && document.querySelectorAll('.cl-row').length > 2, 'the place to put it');
++  await pad.shot('cloud-put-ipad');
++  await pad.press('Save mine.pdf here');
++  await pad.stands('saved');
++  ok(g.file(`${DIR}/mine.pdf`) && (await pad.state()).name === 'mine.pdf', 'a drawing from this device was put into the folder');
++  // The promise is kept by the browser too.
++  const shut = await pad.run(async () => { const e = new Promise(r => document.addEventListener('securitypolicyviolation', x => r(x.violatedDirective), { once: true })); const f = await fetch('http://127.0.0.1:9/').then(() => 'went', () => 'refused'); return `${f} by ${await Promise.race([e, new Promise(r => setTimeout(() => r('nobody'), 800))])}`; });
++  ok(shut === 'refused by connect-src', `an address that is not on the list is refused (${shut})`);
++});
++
++await part('offline', async () => {
++  await anew();
++  await pad.mark(100);
++  await pad.offline(true);
++  await pad.press('Save in OneDrive');
++  await pad.stands('waiting');
++  await wait(300);
++  const s = await pad.say();
++  ok(/^Saved on this iPad\. It goes to OneDrive when there is a connection\./.test(s.toast), `says: ${s.toast}`);
++  await pad.shot('cloud-offline-ipad');
++  await pad.mark(200);
++  await pad.press('Save in OneDrive');
++  await wait(400);
++  await pad.mark(300);                                       // drawn after the last Save: must not go along
++  await pad.run(() => window.redline.cloud.showPlace());
++  await pad.run(() => [...document.querySelectorAll('.cl-places button')][0].click());
++  await pad.until(() => !!document.querySelector('.cl-state.waiting'), 'the mark in the list');
++  await pad.shot('cloud-waiting-list-ipad');
++  ok(g.file(P).content === g.file(P).versions.length + 1 && g.file(P).by === 'Kim Example', 'nothing went up without a connection');
++  const had = g.file(P).content;
++  await pad.offline(false);
++  await pad.until(() => !window.redline.doc.cloud.wait, 'sent when the connection is back');
++  ok(g.file(P).content === had + 1 && await marksIn(g.file(P).bytes) === 2, 'both saves went up once, as they were at the last Save');
++  ok((await pad.state()).kind === 'edited', 'what was drawn after that still counts as not saved');
++  await pad.press('Save in OneDrive');
++  await pad.stands('saved');
++  // Saved without a connection, closed, opened later.
++  await pad.mark(400);
++  await pad.offline(true);
++  await pad.press('Save in OneDrive');
++  await pad.stands('waiting');
++  await pad.offline(false);
++  g.fault({ on: 'POST /v1.0', drop: true, times: 3 });       // "connected", but nothing gets through
++  await wait(300);
++  await pad.reload();
++  await pad.until(() => window.redline.doc && !window.redline.doc.cloud.wait, 'sent after a restart', 20000).catch(() => {});
++  await pad.wake();
++  await pad.stands('saved', 15000);
++  ok(await marksIn(g.file(P).bytes) === 4, 'what waited went up after the app was closed and opened');
++  ok(!(await pad.run(async () => { const s2 = await import('/js/store.js'); return !!(await s2.loadUp(window.redline.doc.id)); })), 'the copy that waited is gone from the device');
++  // With no connection the list says so.
++  await pad.offline(true);
++  await pad.run(() => { window.redline.cloud.showPlace(); });
++  await pad.until(() => !!document.querySelector('.cl-head [aria-label="Look again"]'), 'the place in Files');
++  await pad.run(() => document.querySelector('.cl-head [aria-label="Look again"]').click());
++  await pad.until(() => /No connection/.test(document.querySelector('.cl-list').textContent), 'the list without a connection');
++  await pad.shot('cloud-nosignal-ipad');
++  await pad.offline(false);
++});
++
++await part('others', async () => {
++  // Somebody moved on from the same file. Three answers, none of them replaces anything unasked.
++  const other = async (x, by = 'Kim Example') => {          // the file as another Redline would leave it
++    const d2 = await w.device({ look: 'pc', name: 'other' });
++    await d2.open(); await d2.signIn(); await d2.fetch(...STEPS); await d2.mark(x); await d2.press('Save in OneDrive'); await d2.stands('saved');
++    g.file(P).by = by;
++    return d2;
++  };
++  await anew();
++  const mine = await pad.mark(100);
++  const d2 = await other(500);
++  const theirs = (await d2.state()).markups[0], n = g.file(P).content;
++  await pad.press('Save in OneDrive');
++  await pad.until(() => /changed in OneDrive/.test(document.querySelector('#sheet[data-dock="box"]:not([hidden])')?.textContent || ''), 'the question');
++  await pad.shot('cloud-changed-ipad');
++  ok(g.file(P).content === n && g.file(P).by === 'Kim Example', 'the newer file was not touched');
++  console.log(`      says: ${(await pad.say()).box}`);
++  await pad.press('Decide later');
++  await pad.stands('there');
++  await pad.shot('cloud-there-ipad');
++  await pad.press('Save in OneDrive');
++  await pad.until(() => /changed in OneDrive/.test(document.querySelector('#sheet[data-dock="box"]:not([hidden])')?.textContent || ''), 'the question again');
++  await pad.press('Put my markups on the newer copy');
++  await pad.until(() => window.redline.markups.length === 2 && document.getElementById('busy').hidden, 'both markups');
++  let s = await pad.state();
++  ok(s.markups.includes(mine) && s.markups.includes(theirs) && s.kind === 'edited', 'both markups are on the newer copy, still to be saved');
++  ok(g.file(P).content === n, 'putting them together changed nothing in OneDrive');
++  console.log(`      says: ${(await pad.say()).toast}`);
++  await pad.press('Save in OneDrive');
++  await pad.stands('saved');
++  ok(await marksIn(g.file(P).bytes) === 2, 'one more Save and both are in the file');
++
++  // The second device now has the older one, unchanged: it is told, and takes the newer.
++  await d2.run(() => window.redline.openStored(window.redline.doc.id));
++  await d2.until(() => /newer copy/.test(document.querySelector('#sheet[data-dock="box"]:not([hidden])')?.textContent || ''), 'told on the other device');
++  await d2.shot('cloud-newer-pc');
++  await d2.press('Open the newer copy');
++  await d2.until(() => window.redline.markups.length === 2, 'the newer copy on the other device');
++  ok(true, 'the other device takes the newer copy');
++
++  // The same markup moved on both sides.
++  await d2.run(id => { const a = window.redline, m = a.getMarkup(id); a.pushUndo(); m.rect.x = 700; a.changed(); }, mine);
++  await d2.press('Save in OneDrive'); await d2.stands('saved');
++  await pad.run(id => { const a = window.redline, m = a.getMarkup(id); a.pushUndo(); m.rect.x = 30; a.changed(); }, mine);
++  await pad.press('Save in OneDrive');
++  await pad.until(() => !!document.querySelector('#sheet[data-dock="box"]:not([hidden])'), 'the question');
++  await pad.press('Put my markups on the newer copy');
++  await pad.until(() => window.redline.markups.length === 3, 'the one that was moved twice is there twice');
++  await wait(200);
++  ok(/changed twice/.test((await pad.say()).box), 'and that is said');
++  await pad.shot('cloud-twice-ipad');
++  await pad.press('OK');
++
++  // A copy beside it.
++  const c = g.file(P).content;
++  await pad.run(() => { window.redline.doc.cloud.tag = '"c:{old},1"'; });
++  await pad.press('Save in OneDrive');
++  await pad.until(() => !!document.querySelector('#sheet[data-dock="box"]:not([hidden])'), 'the question');
++  await pad.press('Save mine as a copy beside it');
++  await pad.stands('saved');
++  s = await pad.state();
++  ok(s.name === 'E101 Ground floor lighting (my copy).pdf' && !!g.file(`${DIR}/${s.name}`) && g.file(P).content === c, 'the copy lies beside it, the other is as it was');
++  // A PDF that is another set of sheets under the same name: the check of each sheet that "Bring markups" has.
++  await anew(two);
++  await pad.mark(100);
++  g.put(P, a1, 'Kim Example');
++  await pad.press('Save in OneDrive');
++  await pad.until(() => !!document.querySelector('#sheet[data-dock="box"]:not([hidden])'), 'the question');
++  await pad.press('Put my markups on the newer copy');
++  await pad.until(() => /Bring markups to a new revision/.test(document.querySelector('#sheet')?.textContent || ''), 'asked which sheet is which');
++  ok(true, 'another set of sheets goes through "Bring markups to a new revision"');
++  await pad.run(() => window.redline.ui.closeSheet());
++
++  // Changed while it is being sent, after the tag was looked at.
++  await anew(await big(a1, 11));
++  await pad.mark(100);
++  g.fault({ on: 'PUT /up', after: 1, delay: 1, does: () => g.put(P, a1, 'Kim Example') });
++  await pad.press('Save in OneDrive');
++  await pad.until(() => /changed in OneDrive/.test(document.querySelector('#sheet[data-dock="box"]:not([hidden])')?.textContent || ''), 'the question', 20000);
++  ok(g.file(P).by === 'Kim Example' && g.file(P).bytes.length === a1.length, 'a change in the middle of the sending is noticed before the last piece');
++  await pad.press('Decide later');
++});
++
++await part('tokens', async () => {
++  await anew();
++  await pad.mark(100);
++  g.pass(3700);                                              // an hour later the token is refused, though this device thinks it is good
++  let n = g.calls(/token$/).length;
++  await pad.press('Save in OneDrive'); await pad.stands('saved');
++  ok(g.calls(/token$/).length === n + 1, 'a token that ran out is renewed without a word');
++  await pad.mark(200);
++  g.pass(86400);                                             // the next day
++  await pad.press('Save in OneDrive');
++  await pad.until(() => /Sign in to send it/.test(document.querySelector('#sheet[data-dock="box"]:not([hidden])')?.textContent || ''), 'asked to sign in');
++  await pad.shot('cloud-signin-ipad');
++  ok((await pad.state()).kind === 'waiting' && await pad.run(() => document.getElementById('home').hidden), 'what was saved waits, the drawing stays in front');
++  n = g.calls(/authorize$/).length;
++  await pad.press('Sign in');
++  await pad.until(() => window.redline && window.redline.cloud && window.redline.cloud.on && window.redline.doc && !window.redline.doc.cloud.wait, 'sent after the sign-in', 20000);
++  ok(g.calls(/authorize$/).length === n + 1 && await marksIn(g.file(P).bytes) === 2, 'one tap, no password, back at the drawing, and it went up');
++  // The sign-in page comes up over a page that stays: only the part behind # changes.
++  await pad.run(() => { window.__same = 1; });
++  g.pass(90000);
++  await pad.run(async () => { await window.redline.cloud.auth.token({ fresh: true }).catch(() => {}); });
++  ok(!(await pad.run(() => window.redline.cloud.on)), 'a sign-in that is over is known to be');
++  const url = await pad.run(async () => { const { createAuth } = await import('/js/cloud-auth.js'); return new Promise(r => createAuth({ leave: r }).go({})); });
++  const back = (await fetch(url + '&pick=yes', { redirect: 'manual' })).headers.get('location');
++  await pad.run(u => { location.href = u; }, back);
++  await pad.until(() => window.redline.cloud.on, 'signed in without a restart');
++  ok(await pad.run(() => window.__same === 1 && !location.hash), 'the answer also counts when the page was never left');
++  // An answer nobody asked for.
++  await pad.run(() => { location.hash = 'code=stolen&state=made-up'; });
++  await wait(400);
++  ok(await pad.run(() => window.redline.cloud.on && !location.hash), 'an answer to a question nobody asked is thrown away');
++  // Refused, and "ask your administrator".
++  g.revoke();
++  await pad.run(async () => { await window.redline.cloud.auth.token({ fresh: true }).catch(() => {}); window.redline.cloud.showPlace(); });
++  await pad.until(() => /ends the sign-in after a day/.test(document.querySelector('.cl-box')?.textContent || ''), 'the box to sign in again');
++  await pad.shot('cloud-again-ipad');
++  g.policy.consent = 'admin';
++  await pad.press('Sign in as');
++  await pad.until(() => !!document.getElementById('yes'), 'the sign-in page');
++  await pad.run(() => document.getElementById('yes').click());
++  await pad.until(() => /administrator/.test(document.querySelector('#sheet[data-dock="box"]:not([hidden])')?.textContent || ''), 'told about the administrator');
++  await pad.shot('cloud-admin-ipad');
++  g.policy.consent = 'user';
++  await pad.press('OK');
++  await pad.run(() => window.redline.cloud.signIn());
++  await pad.until(() => !!document.getElementById('no'), 'the sign-in page');
++  await pad.run(() => document.getElementById('no').click());
++  await pad.until(() => window.redline && window.redline.cloud && document.getElementById('toast').textContent === 'Not signed in', 'cancelled');
++  ok(!(await pad.run(() => window.redline.cloud.on)), 'Cancel at Microsoft leads back, not signed in');
++  await pad.run(() => window.redline.cloud.signIn());
++  await pad.until(() => !!document.getElementById('yes'), 'the sign-in page');
++  await pad.run(() => document.getElementById('yes').click());
++  await pad.until(() => window.redline && window.redline.cloud && window.redline.cloud.on, 'signed in');
++});
++
++await part('faults', async () => {
++  await anew();
++  const again = async (what, fault, kind, ms) => { await pad.mark(100 + Math.random() * 400 | 0); const n = g.file(P).content; g.fault(fault); await pad.press('Save in OneDrive'); await pad.stands(kind, ms); if (kind === 'waiting') await pad.until(() => !!window.redline.doc.cloud.wait.why, 'why it waits'); ok(kind !== 'saved' || g.file(P).content === n + 1, what); return n; };
++  await again('429 "wait 1 second" while the upload is begun: waited, then sent', { on: 'POST /v1.0', status: 429, headers: { 'retry-after': '1' } }, 'saved');
++  await again('503 on a piece with "wait 1 second": waited, then sent', { on: 'PUT /up', status: 503, headers: { 'retry-after': '1' } }, 'saved');
++  await again('500 on a piece: tried again', { on: 'PUT /up', status: 500, times: 2 }, 'saved', 15000);
++  await again('the upload session is gone: begun again', { on: 'PUT /up', status: 404 }, 'saved');
++  await again('401 in the middle: renewed and sent', { on: 'POST /v1.0', status: 401 }, 'saved');
++  let n = await again('423 locked: waits', { on: 'POST /v1.0', status: 423, times: 1 }, 'waiting');
++  await wait(300);
++  console.log(`      says: ${(await pad.say()).toast}`);
++  ok(/locked/.test((await pad.state()).text), 'the list says it is locked');
++  await pad.wake(); await pad.stands('saved');
++  ok(g.file(P).content === n + 1, 'and goes up when it is free');
++  n = await again('429 "wait 60 seconds": waits here instead of hammering', { on: 'POST /v1.0', status: 429, headers: { 'retry-after': '60' } }, 'waiting');
++  const asked = g.log.length;
++  await pad.wake(); await wait(700);
++  ok(g.log.length === asked, `nothing at all is asked before the time is up ${g.log.slice(asked).map(l => l.what).join(', ')}`);
++  await pad.run(() => { const t = Date.now; Date.now = () => t() + 61000; });
++  await pad.run(() => window.redline.cloud.send()); await pad.stands('saved');
++  await pad.reload();
++  await again('507 full: kept here', { on: 'POST /v1.0', status: 507 }, 'waiting');
++  await pad.until(() => /OneDrive is full/.test(document.querySelector('#sheet')?.textContent || ''), 'told that it is full'); await pad.press('OK');
++  await pad.press('Save in OneDrive'); await pad.stands('saved');
++  await again('403: kept here', { on: 'POST /v1.0', status: 403 }, 'waiting');
++  await pad.until(() => /did not take it/.test(document.querySelector('#sheet')?.textContent || ''), 'told that it was not allowed'); await pad.shot('cloud-denied-ipad'); await pad.press('OK');
++  await pad.press('Save in OneDrive'); await pad.stands('saved');
++
++  // Four pieces, the last a small one, and what can happen to them.
++  await anew(await big(a1, 11));
++  n = g.file(P).content;
++  await pad.mark(100);
++  g.fault({ on: 'PUT /up', after: 1, half: true });
++  let from = g.log.length;
++  await pad.press('Save in OneDrive'); await pad.stands('saved', 20000);
++  const sent = g.log.slice(from).filter(l => l.what.startsWith('PUT /up')).map(l => l.range.replace(/^bytes /, '').split('/')[0].split('-')[0]);
++  ok(g.file(P).content === n + 1 && new Set(sent).size === 4 && sent.length === 5, `the line broke in the second of four pieces: only that one was sent again (from ${sent.join(', ')})`);
++  await pad.mark(200);
++  g.fault({ on: 'PUT /up', after: 3, lose: true });
++  await pad.press('Save in OneDrive'); await pad.stands('saved', 20000);
++  ok(g.file(P).content === n + 2, 'the last answer got lost: known as ours, not taken for somebody else\'s change');
++  // The app is closed in the middle of it.
++  await pad.mark(300);
++  g.fault({ on: 'PUT /up', after: 1, delay: 60000 });
++  await pad.press('Save in OneDrive');
++  await pad.until(() => window.redline.cloud.sending && window.redline.cloud.sending.part > 0.4, 'half of it up');
++  await pad.shot('cloud-sending-ipad');
++  from = g.log.length; g.faults.length = 0;
++  await pad.reload();
++  await pad.stands('saved', 25000);
++  const rest = g.log.slice(from).filter(l => l.what.startsWith('PUT /up'));
++  ok(g.file(P).content === n + 3 && rest.length === 3 && await marksIn(g.file(P).bytes) === 3, `closed in the middle: the other ${rest.length} pieces went up after the restart`);
++  // Fetching breaks off.
++  await pad.run(id => window.redline.removeStored(id), await pad.run(() => window.redline.doc.id));
++  g.faults.push({ on: 'GET body', bytes: 4e6, times: 1 });
++  from = g.log.length;
++  await pad.fetch(F);
++  const got = g.log.slice(from).filter(l => l.what.startsWith('GET /dl'));
++  ok(got.length === 2 && got[1].range && Number(got[1].range.replace(/\D/g, '')) > 1e6 && (await pad.state()).markups.length === 3, `fetching broke off and went on where it was (${got[1] && got[1].range})`);
++  // Fetching breaks off and the browser is not allowed to ask for the rest: the whole again.
++  await pad.run(id => window.redline.removeStored(id), await pad.run(() => window.redline.doc.id));
++  g.faults.push({ on: 'GET body', bytes: 4e6, times: 1 });
++  from = g.log.length;
++  await pad.run(() => { const f = window.fetch; window.fetch = (u, o) => (o && o.headers && o.headers.range ? Promise.reject(new TypeError('Failed to fetch')) : f(u, o)); });
++  await pad.fetch(F);
++  ok(g.log.slice(from).filter(l => /^GET \/dl/.test(l.what) && !l.range).length === 2 && (await pad.state()).markups.length === 3, 'where the rest cannot be asked for, the whole is fetched again');
++  await pad.reload();
++  // Deleted there.
++  await pad.mark(400);
++  g.remove(P);
++  await pad.press('Save in OneDrive');
++  await pad.until(() => /no longer in OneDrive/.test(document.querySelector('#sheet[data-dock="box"]:not([hidden])')?.textContent || ''), 'told that it is gone');
++  await pad.shot('cloud-gone-ipad');
++  await pad.press('Put it back');
++  await pad.stands('saved', 20000);
++  ok(await marksIn(g.file(P).bytes) === 4, 'put back where it was, with the markups');
++  const many = g.items.size;
++  g.fault({ on: 'PUT /up', after: 3, lose: true });
++  await pad.run(async () => { const a = window.redline, c = a.doc.cloud; await a.cloud.saveInto({ drive: c.drive, id: c.parent }); });
++  ok(g.items.size === many + 1, 'the last answer of a new file got lost: found again, not made twice');
++  g.remove(`${DIR}/${(await pad.state()).name}`); await pad.run(async () => { await window.redline.removeStored(window.redline.doc.id); }); await pad.run(() => window.redline.cloud.auth.note({ trail: [] })); await pad.reload(); await pad.fetch(...STEPS);
++  // Renamed there while open here.
++  g.file(P).name = 'E101 Ground floor lighting rev B.pdf';
++  await pad.mark(420);
++  await pad.press('Save in OneDrive'); await pad.stands('saved', 20000);
++  ok((await pad.state()).name === 'E101 Ground floor lighting rev B.pdf', 'renamed there: saved into it all the same, and the new name shows here');
++  g.items.forEach(i => { if (/rev B/.test(i.name)) i.name = F; });
++});
++
++await part('out', async () => {
++  await anew();
++  await pad.mark(100);
++  await pad.press('Save in OneDrive'); await pad.stands('saved');
++  // What a backup carries.
++  const zip = await pad.run(async () => { let out = null; const a = window.redline, was = a.ui.deliver; a.ui.deliver = b => { out = b; }; a.backup.make(); for (let i = 0; i < 100 && !out; i++) await new Promise(r => setTimeout(r, 100)); a.ui.deliver = was; const t = new TextDecoder('latin1').decode(await out.arrayBuffer()), s = JSON.parse(localStorage['redline.cloud.session']), c = JSON.parse(localStorage['redline.cloud']); a.ui.closeSheet(); return { access: t.includes(s.access), refresh: t.includes(s.refresh), client: t.includes(c.client), tenant: t.includes(c.tenant), size: t.length }; });
++  ok(zip.size > 1000 && !zip.access && !zip.refresh && !zip.client && !zip.tenant, 'no token and no id of the registration in a backup');
++  await pad.run(() => window.redline.ui.settingsSheet());
++  await pad.shot('cloud-settings-ipad');
++  await pad.run(() => window.redline.ui.closeSheet());
++  await pad.run(() => { window.redline.cloud.signOut(); });
++  await pad.until(() => /Sign out of OneDrive/.test(document.querySelector('#sheet')?.textContent || ''), 'the question');
++  await pad.shot('cloud-out-ipad');
++  await pad.press('Sign out');
++  await wait(800); await pad.ready();
++  const left = await pad.run(() => ({ s: localStorage['redline.cloud.session'] || null, on: window.redline.cloud.on, doc: window.redline.doc && window.redline.doc.name }));
++  ok(!left.s && !left.on && g.calls(/logout$/).length > 0 && left.doc === F, 'signed out here and at Microsoft; the drawing is still on the device');
++  const n = g.log.length;
++  await pad.mark(200); await pad.run(() => window.redline.cloud.look()); await pad.wake(); await wait(500);
++  ok(g.log.length === n, 'signed out: nothing is asked any more');
++  await pad.press('Save in OneDrive');
++  await pad.until(() => /Sign in to send it/.test(document.querySelector('#sheet[data-dock="box"]:not([hidden])')?.textContent || ''), 'Save asks to sign in');
++  await pad.press('Later');
++  ok((await pad.state()).kind === 'waiting', 'and keeps it until then');
++});
++
++const real = w.errors.filter(e => !/CloudError/.test(e));
++ok(!real.length, `no errors in the console${real.length ? `: ${real.slice(0, 3).join(' | ').slice(0, 500)}` : ''}`);
++process.exit(await w.end() ? 1 : 0);
+diff --git a/tests/fake-graph.mjs b/tests/fake-graph.mjs
+new file mode 100644
+index 0000000..fb75fe3
+--- /dev/null
++++ b/tests/fake-graph.mjs
+@@ -0,0 +1,270 @@
++// A pretend OneDrive and a pretend Microsoft sign-in, for trying Redline's OneDrive part on this PC. It listens on 127.0.0.1
++// only, keeps everything in memory, knows no password and never talks to anybody. It behaves the way Microsoft's pages say
++// the real ones do (addresses beside each part), and strictly where the real ones are strict: what it refuses, they refuse.
++//
++//   import { fakeGraph } from './fake-graph.mjs';   const g = await fakeGraph({ redirects: ['http://localhost:5173/'] });
++//   g.url, g.put(path, bytes, by), g.file(path), g.fault({ on: 'PUT /up', status: 423, times: 1 }), g.log, g.lives, g.close()
++//
++//   node tests/fake-graph.mjs --port 5290 --app http://localhost:5173/   runs it by itself, with a few made-up drawings
++import http from 'node:http';
++import crypto from 'node:crypto';
++import fs from 'node:fs';
++import path from 'node:path';
++import { fileURLToPath } from 'node:url';
++
++export const CLIENT = '11111111-2222-4333-8444-555555555555', TENANT = '99999999-8888-4777-8666-555555555555';
++const PIECE = 327680, id = () => crypto.randomBytes(12).toString('hex'), wait = ms => new Promise(r => setTimeout(r, ms));
++const b64url = b => Buffer.from(b).toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
++
++/** The fingerprint OneDrive gives for a file, written as in the description, one byte after the other (the app has a quicker way). https://learn.microsoft.com/onedrive/developer/code-snippets/quickxorhash */
++export function slowXor(bytes) {
++  const out = Buffer.alloc(20), acc = new Uint8Array(160);
++  for (let i = 0; i < bytes.length; i++) acc[i % 160] ^= bytes[i];
++  for (let i = 0; i < 160; i++) for (let b = 0; b < 8; b++) if ((acc[i] >> b) & 1) { const at = (i * 11 + b) % 160; out[at >> 3] ^= 1 << (at & 7); }
++  const len = Buffer.alloc(8); len.writeBigUInt64LE(BigInt(bytes.length));
++  for (let i = 0; i < 8; i++) out[12 + i] ^= len[i];
++  return out.toString('base64');
++}
++
++export async function fakeGraph({ port = 0, redirects = [], rechecks = false } = {}) {
++  // Lives in seconds. The end of a refresh token does not move when it is renewed: 24 hours for a page like Redline.
++  const lives = { access: 3599, refresh: 86400, code: 60, download: 3600 };
++  const codes = new Map(), access = new Map(), refresh = new Map(), sessions = new Map(), downs = new Map(), ups = new Map();
++  const log = [], faults = [];
++  const speed = { up: 0, down: 0 };          // bytes a second, 0 = as fast as it goes
++  let clock = 0;                             // seconds this server's clock is ahead: lets a day pass
++  const now = () => Date.now() / 1000 + clock;
++  const DRIVE = 'b!fakedrive', ME = 'Sam Test', items = new Map(), policy = { consent: 'user' };
++  const made = (parent, name, extra) => { const it = { id: id(), parent, name, ver: 1, content: 1, by: ME, at: new Date(now() * 1000).toISOString(), ...extra }; items.set(it.id, it); return it; };
++  const root = made(null, 'root', { folder: true });
++  const kids = p => [...items.values()].filter(i => i.parent === p.id).sort((a, b) => a.name.localeCompare(b.name));
++  const find = p => p.split('/').filter(Boolean).reduce((at, n) => at && kids(at).find(k => k.name.toLowerCase() === n.toLowerCase()), root);
++  function put(p, bytes, by = ME) {
++    const parts = p.split('/').filter(Boolean), name = parts.pop();
++    const dir = parts.reduce((at, n) => kids(at).find(k => k.name === n) || made(at.id, n, { folder: true }), root);
++    const old = kids(dir).find(k => k.name === name);
++    if (!old) return made(dir.id, name, { bytes: Buffer.from(bytes), by, versions: [] });
++    return replace(old, bytes, by);
++  }
++  function replace(it, bytes, by) {
++    it.versions.push({ bytes: it.bytes, by: it.by, at: it.at });
++    Object.assign(it, { bytes: Buffer.from(bytes), by, at: new Date(now() * 1000).toISOString(), ver: it.ver + 1, content: it.content + 1 });
++    return it;
++  }
++  const eTag = i => `"{${i.id}},${i.ver}"`, cTag = i => `"c:{${i.id}},${i.content}"`;
++  const pathOf = i => (i.parent === root.id || !i.parent ? '' : `${pathOf(items.get(i.parent))}/${items.get(i.parent).name}`);
++  const show = (i, want) => {
++    const o = {
++      id: i.id, name: i.name, eTag: eTag(i), cTag: cTag(i), size: i.bytes ? i.bytes.length : 0, lastModifiedDateTime: i.at,
++      lastModifiedBy: { user: { displayName: i.by } }, parentReference: { driveId: DRIVE, id: i.parent, path: `/drive/root:${pathOf(i)}` },
++      ...(i.folder ? { folder: { childCount: kids(i).length } } : { file: { mimeType: 'application/pdf', hashes: { quickXorHash: slowXor(i.bytes) } } }),
++    };
++    if (i.id === root.id) o.root = {};
++    if (!i.folder && (!want || want.includes('@microsoft.graph.downloadUrl'))) { const t = id(); downs.set(t, { item: i.id, until: now() + lives.download }); o['@microsoft.graph.downloadUrl'] = `${url}/dl/${t}`; }
++    return want ? Object.fromEntries(Object.entries(o).filter(([k]) => want.includes(k))) : o;
++  };
++
++  const server = http.createServer((req, res) => { handle(req, res).catch(e => { console.error('fake server', e); try { res.writeHead(500).end(); } catch { /* gone */ } }); });
++  await new Promise(r => server.listen(port, '127.0.0.1', r));
++  const url = `http://localhost:${server.address().port}`;
++
++  const body = req => new Promise((res, rej) => { const all = []; req.on('data', c => all.push(c)); req.on('end', () => res(Buffer.concat(all))); req.on('error', rej); req.on('aborted', () => rej(new Error('aborted'))); });
++  const json = (res, status, o, headers = {}) => { res.writeHead(status, { 'content-type': 'application/json', ...headers }); res.end(o ? JSON.stringify(o) : ''); };
++  const fail = (res, status, code, message, headers) => json(res, status, { error: { code, message, innerError: { date: new Date().toISOString() } } }, headers);
++
++  async function handle(req, res) {
++    const u = new URL(req.url, url), p = decodeURIComponent(u.pathname), what = `${req.method} ${p}`;
++    const cors = o => { for (const [k, v] of Object.entries({ 'access-control-allow-origin': '*', 'access-control-expose-headers': 'Retry-After, Location, WWW-Authenticate', ...o })) res.setHeader(k, v); };
++    if (p.startsWith('/__fake')) { cors(); return res.end('here'); }
++    if (req.method !== 'OPTIONS') log.push({ what, at: Date.now(), auth: !!req.headers.authorization, ifMatch: req.headers['if-match'] || null, range: req.headers['content-range'] || req.headers.range || null, origin: req.headers.origin || null });
++
++    if (req.method === 'OPTIONS') {
++      // The address a file is fetched from is meant for simple requests: no question beforehand is answered there.
++      if (p.startsWith('/dl/')) return res.writeHead(405).end();
++      cors({ 'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE', 'access-control-allow-headers': req.headers['access-control-request-headers'] || '' });
++      return res.writeHead(204).end();
++    }
++    const f = faults.find(x => x.times !== 0 && what.startsWith(x.on) && (!x.after || x.after-- <= 0));
++    if (f) {
++      if (f.times > 0) f.times--;
++      if (f.does) f.does();
++      if (f.delay) await wait(f.delay);
++      if (f.drop) { req.socket.destroy(); return; }
++      if (f.half) { req.once('data', () => req.socket.destroy()); return; }                 // breaks off in the middle of being sent
++      if (f.lose) return handleGood(req, { writeHead: () => ({ end() {} }), setHeader() {}, end: () => req.socket.destroy() }, u, p);    // done, but the answer never arrives
++      if (f.status) { if (req.method !== 'GET') await body(req).catch(() => {}); cors(); return fail(res, f.status, f.code || 'fault', f.message || 'as asked', f.headers); }
++    }
++    return handleGood(req, res, u, p, cors);
++  }
++
++  async function handleGood(req, res, u, p, cors = () => {}) {
++    const m = req.method, q = u.searchParams;
++    let x;
++
++    // ---- signing in: https://learn.microsoft.com/entra/identity-platform/v2-oauth2-auth-code-flow ----
++    if ((x = /^\/([^/]+)\/oauth2\/v2\.0\/(authorize|token|logout)$/.exec(p))) {
++      const [, tenant, part] = x;
++      const cookie = (/fakesession=(\w+)/.exec(req.headers.cookie || '') || [])[1], known = sessions.get(cookie);
++      const page = (status, inner) => { res.writeHead(status, { 'content-type': 'text/html; charset=utf-8' }); res.end(`<!doctype html><meta name=viewport content="width=device-width"><title>Pretend sign-in</title><body style="font:16px system-ui;max-width:420px;margin:60px auto;padding:0 20px"><h1 style="font-size:20px">Pretend sign-in</h1><p style="color:#666">A test page on this PC. This is not Microsoft.</p>${inner}`); };
++      if (part === 'logout') {
++        sessions.delete(cookie);
++        const to = q.get('post_logout_redirect_uri');
++        if (to && !redirects.includes(to)) return page(400, `<p>AADSTS50011: ${to} is not a registered address.</p>`);
++        res.writeHead(302, { location: to || '/', 'set-cookie': 'fakesession=; Path=/; Max-Age=0' });
++        return res.end();
++      }
++      if (part === 'authorize') {
++        const to = q.get('redirect_uri');
++        if (q.get('client_id') !== CLIENT || tenant !== TENANT) return page(400, '<p>AADSTS700016: no such application in this directory.</p>');
++        if (!redirects.includes(to)) return page(400, `<p id=err>AADSTS50011: the address ${to} does not match the ones registered.</p>`);
++        const mode = q.get('response_mode') === 'fragment' ? '#' : '?';
++        const back = o => { const s = new URLSearchParams({ ...o, state: q.get('state') || '' }); res.writeHead(302, { location: `${to}${mode}${s}`, ...(o.cookie ? {} : {}) }); res.end(); };
++        if (q.get('response_type') !== 'code' || q.get('code_challenge_method') !== 'S256' || !q.get('code_challenge')) return back({ error: 'invalid_request', error_description: 'AADSTS9002325: Proof Key for Code Exchange is required.' });
++        const give = user => { const code = id(); codes.set(code, { to, challenge: q.get('code_challenge'), scope: q.get('scope') || '', until: now() + lives.code, user, nonce: q.get('nonce') }); back({ code, session_state: id() }); };
++        if (q.get('pick') === 'no') return back({ error: 'access_denied', error_description: 'AADSTS65004: User declined to consent to access the app.' });
++        if (q.get('pick') === 'yes') {
++          if (policy.consent === 'admin') return back({ error: 'access_denied', error_description: 'AADSTS90094: An administrator has to agree first.' });
++          const s = id(); sessions.set(s, { user: ME, agreed: true }); res.setHeader('set-cookie', `fakesession=${s}; Path=/; HttpOnly`); return give(ME);
++        }
++        if (known && known.agreed && q.get('prompt') !== 'select_account') return give(known.user);          // still signed in at Microsoft: nothing to see
++        if (q.get('prompt') === 'none') return back({ error: 'login_required', error_description: 'AADSTS50058: no signed-in user.' });
++        const go = v => `/${tenant}/oauth2/v2.0/authorize?${new URLSearchParams([...q, ['pick', v]])}`;
++        return page(200, `<p><b>${ME}</b><br>sam@example.test</p><h2 style="font-size:17px">Permissions requested</h2><ul><li>Have full access to your files</li><li>View your basic profile</li><li>Maintain access to data you have given it access to</li></ul><p><a id=yes href="${go('yes')}">Accept</a> &nbsp; <a id=no href="${go('no')}">Cancel</a></p>`);
++      }
++      // The token address answers a page only from the origin of a registered single-page address.
++      const from = req.headers.origin, fine = redirects.some(r => new URL(r).origin === from), form = new URLSearchParams((await body(req)).toString());
++      if (fine) cors({ 'access-control-allow-origin': from });
++      const no = (error, d, code) => json(res, 400, { error, error_description: `${code}: ${d}`, error_codes: [Number(code.replace(/\D/g, ''))] });
++      if (!fine) return no('invalid_request', 'Cross-origin token redemption is permitted only for the \'Single-Page Application\' client-type.', 'AADSTS9002326');
++      if (form.get('client_id') !== CLIENT) return no('unauthorized_client', 'Unknown application.', 'AADSTS700016');
++      const grant = (user, scope, end, nonce) => {
++        const a = id(), r = id();
++        access.set(a, { user, until: now() + lives.access, scope });
++        const o = { token_type: 'Bearer', scope, expires_in: lives.access, access_token: a };
++        if (scope.includes('offline_access')) { refresh.set(r, { user, scope, end }); o.refresh_token = r; o.refresh_token_expires_in = Math.max(0, Math.floor(end - now())); }
++        if (scope.includes('openid')) o.id_token = `${b64url('{"alg":"none"}')}.${b64url(JSON.stringify({ aud: CLIENT, tid: TENANT, oid: 'oid-sam', name: user, preferred_username: 'sam@example.test', nonce }))}.x`;
++        return json(res, 200, o);
++      };
++      if (form.get('grant_type') === 'authorization_code') {
++        const c = codes.get(form.get('code'));
++        codes.delete(form.get('code'));
++        if (!c || c.until < now()) return no('invalid_grant', 'The code has expired or was used before.', 'AADSTS70008');
++        if (c.to !== form.get('redirect_uri')) return no('invalid_grant', 'The redirect address is another one.', 'AADSTS50011');
++        if (b64url(crypto.createHash('sha256').update(form.get('code_verifier') || '').digest()) !== c.challenge) return no('invalid_grant', 'The verifier does not match.', 'AADSTS501481');
++        return grant(c.user, c.scope, now() + lives.refresh, c.nonce);
++      }
++      const r = refresh.get(form.get('refresh_token'));
++      if (!r || r.end < now()) return no('invalid_grant', 'The refresh token has expired or was revoked. Tokens issued to single page apps last a fixed time.', 'AADSTS700084');
++      return grant(r.user, r.scope, r.end);
++    }
++
++    cors();
++    // ---- the bytes of a file: https://learn.microsoft.com/graph/api/driveitem-get-content ----
++    if ((x = /^\/dl\/(\w+)$/.exec(p))) {
++      if (req.headers.authorization) return fail(res, 401, 'unauthenticated', 'This address must be asked without a token.');
++      const d = downs.get(x[1]), it = d && items.get(d.item);
++      if (!it || d.until < now()) return fail(res, 404, 'itemNotFound', 'The address has run out.');
++      const r = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || ''), a = r ? Number(r[1]) : 0, z = r && r[2] ? Number(r[2]) + 1 : it.bytes.length, part = it.bytes.subarray(a, z);
++      res.writeHead(r ? 206 : 200, { 'content-type': 'application/pdf', 'content-length': part.length, ...(r ? { 'content-range': `bytes ${a}-${z - 1}/${it.bytes.length}` } : {}) });
++      const cut = faults.find(y => y.times !== 0 && y.on === 'GET body');
++      if (cut) { cut.times--; res.write(part.subarray(0, Math.min(part.length, cut.bytes))); await wait(150); req.socket.destroy(); return; }
++      if (!speed.down) return res.end(part);
++      const step = Math.max(16384, Math.floor(speed.down / 10));
++      for (let i = 0; i < part.length && !res.destroyed; i += step) { res.write(part.subarray(i, i + step)); await wait(100); }
++      return res.end();
++    }
++
++    // ---- an upload in pieces: https://learn.microsoft.com/graph/api/driveitem-createuploadsession ----
++    if ((x = /^\/up\/(\w+)$/.exec(p))) {
++      const s = ups.get(x[1]);
++      if (req.headers.authorization) { await body(req).catch(() => {}); return fail(res, 401, 'unauthenticated', 'This address must be asked without a token.'); }
++      if (!s || s.until < now()) { await body(req).catch(() => {}); return fail(res, 404, 'itemNotFound', 'The upload session was not found.'); }
++      const missing = () => ({ expirationDateTime: new Date(s.until * 1000).toISOString(), nextExpectedRanges: [`${s.have}-`] });
++      if (m === 'GET') return json(res, 200, missing());
++      if (m === 'DELETE') { ups.delete(x[1]); return res.writeHead(204).end(); }
++      const r = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(req.headers['content-range'] || '');
++      const data = await body(req);
++      if (speed.up) await wait((data.length / speed.up) * 1000);
++      if (!r) return fail(res, 400, 'invalidRequest', 'Content-Range is missing.');
++      const [a, z, total] = r.slice(1).map(Number);
++      if (data.length !== z - a + 1) return fail(res, 400, 'invalidRequest', 'The piece is not as long as it says.');
++      if (z + 1 !== total && data.length % PIECE) return fail(res, 400, 'invalidRequest', 'A piece must be a multiple of 320 KiB.');
++      if (data.length >= 60 * 1048576) return fail(res, 413, 'invalidRequest', 'A piece must be under 60 MiB.');
++      if (a !== s.have) return fail(res, 416, 'invalidRange', 'The piece does not fit on what is here.');
++      s.parts.push(data); s.have = z + 1;
++      if (s.have < total) return json(res, 202, missing());
++      ups.delete(x[1]);
++      const all = Buffer.concat(s.parts);
++      if (s.item) {
++        const it = items.get(s.item);
++        if (!it) return fail(res, 404, 'itemNotFound', 'The file is gone.');
++        // Whether If-Match is looked at once more at the end is not written anywhere. Both ways can be tried: rechecks.
++        if (rechecks && s.tag && ![eTag(it), cTag(it)].includes(s.tag)) return fail(res, 412, 'preconditionFailed', 'ETag does not match current item\'s value');
++        replace(it, all, ME);
++        return json(res, 200, show(it));
++      }
++      const dir = items.get(s.parent);
++      let name = s.name;
++      for (let n = 1; kids(dir).some(k => k.name.toLowerCase() === name.toLowerCase()); n++) {
++        if (s.clash !== 'rename') return fail(res, 409, 'nameAlreadyExists', 'Another file exists with the same name');
++        name = s.name.replace(/(\.\w+)?$/, ` ${n}$1`);
++      }
++      return json(res, 201, show(made(dir.id, name, { bytes: all, versions: [] })));
++    }
++
++    // ---- Graph itself ----
++    if (!p.startsWith('/v1.0/')) return fail(res, 404, 'notFound', p);
++    const tok = access.get((req.headers.authorization || '').replace(/^Bearer /, ''));
++    if (!tok || tok.until < now()) { await body(req).catch(() => {}); return fail(res, 401, 'InvalidAuthenticationToken', 'Lifetime validation failed, the token is expired.', { 'www-authenticate': 'Bearer error="invalid_token"' }); }
++    if (!/Files\.ReadWrite/.test(tok.scope)) return fail(res, 403, 'accessDenied', 'No permission for files.');
++    let rest = p.slice(5).replace(/^\/me\/drive/, `/drives/${DRIVE}`);
++    if (!rest.startsWith(`/drives/${DRIVE}`)) return fail(res, 403, 'accessDenied', 'Somebody else\'s files.');
++    rest = rest.slice(`/drives/${DRIVE}`.length).replace(/^\/root(?=\/|$|:)/, `/items/${root.id}`);
++    const want = q.get('$select') ? q.get('$select').split(',') : null;
++    const paged = list => {
++      const from = Number(q.get('$skiptoken') || 0), top = Math.min(200, Number(q.get('$top') || 200)), o = { value: list.slice(from, from + top).map(i => show(i, want)) };
++      if (from + top < list.length) { const n = new URL(u); n.searchParams.set('$skiptoken', String(from + top)); o['@odata.nextLink'] = n.href; }
++      return json(res, 200, o);
++    };
++    if ((x = /^\/items\/(\w+)\/search\(q='(.*)'\)$/.exec(rest))) { const w = x[2].replace(/''/g, '\'').toLowerCase(); return paged([...items.values()].filter(i => i !== root && i.name.toLowerCase().includes(w))); }
++    if (!(x = /^\/items\/(\w+)(?::\/([^:]+):)?(\/\w+)?$/.exec(rest))) return fail(res, 400, 'invalidRequest', rest);
++    const it = items.get(x[1]), name = x[2], act = x[3] || '';
++    if (!it) { await body(req).catch(() => {}); return fail(res, 404, 'itemNotFound', 'The resource could not be found.'); }
++    if (m === 'GET' && !act && !name) return json(res, 200, show(it, want));
++    if (m === 'GET' && act === '/children') return paged(kids(it).sort((a, b) => (b.folder ? 1 : 0) - (a.folder ? 1 : 0)));
++    if (m === 'GET' && act === '/content') { const t = id(); downs.set(t, { item: it.id, until: now() + 60 }); return res.writeHead(302, { location: `${url}/dl/${t}` }).end(); }
++    if (m === 'GET' && act === '/versions') return json(res, 200, { value: [{ id: `${it.content}.0`, size: it.bytes.length }, ...it.versions.map((v, i) => ({ id: `${i + 1}.0`, size: v.bytes.length })).reverse()] });
++    if (m === 'POST' && act === '/createUploadSession') {
++      const o = JSON.parse((await body(req)).toString() || '{}'), tag = req.headers['if-match'];
++      if (!name && tag && ![eTag(it), cTag(it)].includes(tag)) return fail(res, 412, 'preconditionFailed', 'ETag does not match current item\'s value');
++      const t = id(), s = { item: name ? null : it.id, parent: name ? it.id : null, name, clash: ((o.item || {})['@microsoft.graph.conflictBehavior']) || 'fail', tag, parts: [], have: 0, until: now() + 3 * 86400 };
++      ups.set(t, s);
++      return json(res, 200, { uploadUrl: `${url}/up/${t}`, expirationDateTime: new Date(s.until * 1000).toISOString(), nextExpectedRanges: ['0-'] });
++    }
++    return fail(res, 400, 'invalidRequest', `${m} ${rest}`);
++  }
++
++  return {
++    url, put, log, lives, speed, policy, ups, redirects,
++    file: p => find(p), items, root,
++    remove: p => items.delete(find(p).id),
++    /** Something goes wrong: { on: 'PUT /up', status, headers, delay, drop, half, lose, does, after, times }. `after` = let so many through first. */
++    fault(o) { faults.push({ times: 1, ...o }); }, faults,
++    /** Let so many seconds pass. */
++    pass(s) { clock += s; },
++    /** "Revoke sessions" by an administrator. */
++    revoke() { refresh.clear(); sessions.clear(); },
++    /** Tokens and answers of a day gone by. */
++    calls: re => log.filter(l => re.test(l.what)),
++    close: () => new Promise(r => { server.closeAllConnections(); server.close(r); }),
++  };
++}
++
++if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
++  const arg = n => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : null; };
++  const g = await fakeGraph({ port: Number(arg('--port') || 5290), redirects: [arg('--app') || 'http://localhost:5173/'] });
++  const here = path.dirname(fileURLToPath(import.meta.url)), pdf = n => fs.readFileSync(path.join(here, n));
++  g.put('Jobs/2411 Example Street/Electrical/E101 Ground floor lighting.pdf', pdf('test-a1.pdf'), 'Kim Example');
++  g.put('Jobs/2411 Example Street/Electrical/E102 First floor lighting.pdf', pdf('test-2page.pdf'));
++  console.log(`Pretend OneDrive at ${g.url}  client ${CLIENT}  tenant ${TENANT}`);
++}
+diff --git a/tools/serve.mjs b/tools/serve.mjs
+index c39b320..2b34feb 100644
+--- a/tools/serve.mjs
++++ b/tools/serve.mjs
+@@ -45,6 +45,8 @@ http.createServer((req, res) => {
+   if (!file.startsWith(base)) { res.writeHead(403).end(); return; }
+   fs.readFile(file, (err, data) => {
+     if (err) { res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found'); return; }
++    // For trying OneDrive against the pretend one (tests/fake-graph.mjs): the page may talk to this PC as well. Never in the app itself.
++    if (rel.endsWith('/index.html') && isLocal(req)) data = Buffer.from(data.toString().replace("connect-src 'self'", "connect-src 'self' http://localhost:*"));
+     res.writeHead(200, { 'content-type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream', 'cache-control': 'no-store' });
+     res.end(data);
+   });

@@ -1,0 +1,2026 @@
+diff --git a/app/css/find-count.css b/app/css/find-count.css
+new file mode 100644
+index 0000000..01e6156
+--- /dev/null
++++ b/app/css/find-count.css
+@@ -0,0 +1,67 @@
++/* Count a symbol: the marks on the drawing and the panel beside it (find-count.js). */
++#alike .al { fill: none; stroke-width: 2.5px; vector-effect: non-scaling-stroke; }
++#alike .yes { stroke: #16a34a; fill: rgba(22, 163, 74, .16); }
++#alike .ask { stroke: #c2410c; stroke-dasharray: 5 3; fill: rgba(234, 88, 12, .12); }
++#alike .no { stroke: #6b7280; stroke-width: 1.5px; stroke-dasharray: 2 3; }
++#alike .now { stroke-width: 5px; stroke-dasharray: none; }
++#alike .al-ask { fill: #c2410c; font: 700 8px var(--ui); paint-order: stroke; stroke: #fff; stroke-width: 1px; }
++#alike .al-pick { fill: none; stroke: #16a34a; stroke-width: 3px; stroke-linecap: round; vector-effect: non-scaling-stroke; opacity: .75; }
++
++.alike { display: flex; flex-direction: column; gap: 10px; font-size: 13px; line-height: 18px; }
++:is([data-look="pad"], [data-look="phone"]) .alike { font-size: 15px; line-height: 20px; }
++.alike p, .alike ul, .alike h3 { margin: 0; }
++.alike h3 { margin: 4px 0 -4px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
++.al-head { display: flex; align-items: center; gap: 12px; }
++.al-pic { flex: none; width: 44px; height: 44px; display: grid; place-items: center; background: #fff; color: #14201c; border-radius: var(--r2); box-shadow: inset 0 0 0 1px var(--rule); }
++.al-pic path { fill: none; stroke: #14201c; stroke-width: 1.4; stroke-linecap: round; }
++.al-pic text { fill: #14201c; font-family: var(--ui); }
++.al-sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
++.al-sum strong { font: 600 26px/30px var(--num); position: relative; top: .06em; }
++.al-sum em { flex-basis: 100%; font-style: normal; font-weight: 600; color: var(--al-ask); }
++:root { --al-ask: #b23c0a; }
++:root[data-theme="dark"] { --al-ask: #ffa071; }
++.al-note { padding: 8px 10px; border-radius: var(--r2); background: var(--bar-2); }
++.al-name { display: flex; align-items: center; gap: 10px; }
++.al-name > span { flex: none; color: var(--ink-2); }
++.al-name .line-in { flex: 1; min-width: 0; margin: 0; }
++.alike .seg.wide { display: flex; }
++.alike .seg.wide button { flex: 1; padding: 0 6px; }
++.al-list { list-style: none; padding: 0; }
++.al-list li { padding: 7px 0; border-bottom: 1px solid var(--rule-2); }
++.al-list li:last-child { border-bottom: 0; }
++.al-line { display: flex; gap: 8px; }
++.al-line > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
++.al-line b { flex: none; font-variant-numeric: tabular-nums; }
++.al-key { flex: none; width: 12px; height: 12px; margin-top: 3px; border-radius: 50%; border: 2px solid #16a34a; background: rgba(22, 163, 74, .25); }
++.al-key.ask { border: 2px dashed var(--al-ask); background: none; }
++.al-key.no { border: 2px dotted var(--ink-2); background: none; }
++.al-do { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0 20px; }
++.al-do.flat { margin-left: 0; }
++.al-head > .btn { flex: none; margin-left: auto; white-space: nowrap; }
++.al-do .btn.slim { flex: none; width: auto; padding: 0 10px; }
++.alike .btn[aria-pressed="true"]:not(.primary) { background: var(--lit); color: var(--lit-ink); border-color: var(--lit-ink); }
++:is(.al-sheets, .al-more) summary { cursor: pointer; min-height: var(--least); display: flex; align-items: center; gap: 9px; list-style: none; font-weight: 600; color: var(--ink-2); }
++:is(.al-sheets, .al-more) summary::-webkit-details-marker { display: none; }
++:is(.al-sheets, .al-more) summary::before { content: ""; width: 6px; height: 6px; margin: 0 2px 0 3px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
++:is(.al-sheets, .al-more)[open] summary::before { transform: rotate(45deg); }
++.al-sheets ul { list-style: none; padding: 0; }
++.al-sheets li button { display: flex; gap: 8px; width: 100%; min-height: var(--least); align-items: center; padding: 0; border: 0; background: none; text-align: left; }
++.al-sheets li span { flex: 1; min-width: 0; }
++.al-old { display: flex; gap: 8px; align-items: center; min-height: var(--least); }
++.al-old input { width: 18px; height: 18px; margin: 0; accent-color: var(--hand); }
++.al-end { position: sticky; bottom: -14px; margin-bottom: -14px; padding: 10px 0 14px; background: var(--paper); border-top: 1px solid var(--rule); }
++.alike > .btn.slim { flex: none; align-self: flex-start; }
++.al-end .btn { flex: none; width: 100%; }
++.al-help { color: var(--ink-2); }
++.al-ask-text { font-weight: 600; }
++.al-yn { display: grid; grid-template-columns: 1fr 1.6fr; gap: 8px; }
++.al-yn .btn { width: 100%; }
++
++/* On the phone it stands on the lower part of the drawing, as the layers do. */
++#alikepanel { grid-area: stage; z-index: 7; align-self: end; justify-self: stretch; display: flex; flex-direction: column; max-height: 52%; background: var(--paper); border-top: 1px solid var(--rule); }
++#alikepanel[hidden] { display: none; }
++#alikepanel > .alike { overflow-y: auto; padding: 0 12px 14px; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
++.al-top { flex: none; display: flex; align-items: center; padding-left: 12px; }
++.al-top h2 { flex: 1; margin: 0; font-size: 17px; line-height: 24px; font-weight: 600; }
++:root:not([data-tall]) #alikepanel { align-self: stretch; justify-self: start; width: min(340px, 50%); max-height: none; border: 0; border-right: 1px solid var(--rule); }
++:root:not([data-tall]) #app:has(> #alikepanel:not([hidden])) #hint { display: none; }        /* it would lie half under the panel */
+diff --git a/app/index.html b/app/index.html
+index 1359764..cee964e 100644
+--- a/app/index.html
++++ b/app/index.html
+@@ -26,6 +26,7 @@
+ <link rel="stylesheet" href="css/table.css">
+ <link rel="stylesheet" href="css/overlay.css">
+ <link rel="stylesheet" href="css/snap.css">
++<link rel="stylesheet" href="css/find-count.css">
+ <link rel="stylesheet" href="css/revu-panel.css">
+ <link rel="stylesheet" href="css/toolsets.css">
+ <link rel="stylesheet" href="css/menus.css">
+@@ -64,7 +65,7 @@
+       <canvas id="base"></canvas>
+       <canvas id="detail"></canvas>
+       <div id="over"></div>
+-      <svg id="overlay" xmlns="http://www.w3.org/2000/svg"><defs></defs><g id="fields"></g><g id="found"></g><g id="marks"></g><g id="draft"></g><g id="sel"></g></svg>
++      <svg id="overlay" xmlns="http://www.w3.org/2000/svg"><defs></defs><g id="fields"></g><g id="found"></g><g id="alike"></g><g id="marks"></g><g id="draft"></g><g id="sel"></g></svg>
+     </div>
+     <textarea id="editor" spellcheck="false" autocomplete="off" autocorrect="off" aria-label="Markup text"></textarea>
+     <div class="slot" data-slot="stage-sheets"></div>
+diff --git a/app/js/alike-picture.js b/app/js/alike-picture.js
+new file mode 100644
+index 0000000..0e208dd
+--- /dev/null
++++ b/app/js/alike-picture.js
+@@ -0,0 +1,83 @@
++// Finding a symbol again in a picture: for scans and for symbols that are pictures, where there are no strokes to compare.
++// Slides a cut-out of the symbol over the sheet, turned in quarter turns and mirrored, and says how alike each place is.
++// Much weaker than alike.js: it can tell shapes apart, not a letter from another. Its hits are to be looked at, never counted unseen.
++//
++// A picture here is { w, h, ink }: ink is one byte per dot, 0 for white paper, 255 for black or any full colour.
++
++/** Dots of a canvas picture as ink: the lowest of red, green and blue, so that yellow counts like black. */
++export function inkOf(data, w, h) {
++  const ink = new Uint8Array(w * h);
++  for (let i = 0, k = 0; i < ink.length; i++, k += 4) ink[i] = 255 - Math.min(data[k], data[k + 1], data[k + 2]);
++  return { w, h, ink };
++}
++/** Half, a third … of the size, by the mean of the dots. */
++function smaller({ w, h, ink }, f) {
++  const W = Math.floor(w / f), H = Math.floor(h / f), out = new Uint8Array(W * H);
++  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
++    let s = 0; for (let v = 0; v < f; v++) for (let u = 0, k = (y * f + v) * w + x * f; u < f; u++) s += ink[k + u];
++    out[y * W + x] = s / (f * f);
++  }
++  return { w: W, h: H, ink: out };
++}
++/** The cut-out, as differences from its mean, in one of eight positions: turn 0 to 3 quarter turns, mirrored or not. */
++function cutOut({ w, ink }, x0, y0, n, m, turn, flip) {
++  const W = turn & 1 ? m : n, H = turn & 1 ? n : m, d = new Float32Array(W * H); let sum = 0;
++  for (let y = 0; y < m; y++) for (let x = 0; x < n; x++) {
++    const v = ink[(y0 + y) * w + x0 + x], u = flip ? n - 1 - x : x;
++    const [X, Y] = turn === 0 ? [u, y] : turn === 1 ? [m - 1 - y, u] : turn === 2 ? [n - 1 - u, m - 1 - y] : [y, n - 1 - u];
++    d[Y * W + X] = v; sum += v;
++  }
++  const mean = sum / d.length; let sq = 0;
++  for (let i = 0; i < d.length; i++) { d[i] -= mean; sq += d[i] * d[i]; }
++  return { W, H, d, mean, norm: Math.sqrt(sq), turn, flip };
++}
++/** How alike the picture is at (x, y): 1 the same, 0 nothing in common. */
++function score({ w, h, ink }, t, x, y) {
++  if (x < 0 || y < 0 || x + t.W > w || y + t.H > h) return 0;
++  let s = 0, sq = 0, c = 0;
++  for (let v = 0, k = 0; v < t.H; v++) for (let u = 0, i = (y + v) * w + x; u < t.W; u++, k++, i++) { const a = ink[i]; s += a; sq += a * a; c += a * t.d[k]; }
++  const spread = sq - s * s / t.d.length;
++  return spread > 1 ? c / (t.norm * Math.sqrt(spread)) : 0;
++}
++const tick = () => new Promise(r => setTimeout(r));
++
++/**
++ * Every place that looks like the cut-out [x0, y0, x1, y1] of the picture, best first: { x, y, w, h, score }.
++ * coarse: how many times smaller the first look is. need: from which likeness on a place is given back.
++ */
++export async function findPicture(pic, [x0, y0, x1, y1], { coarse = 2, need = 0.6, stop = null, slice = 12 } = {}) {
++  x0 = Math.max(0, Math.round(x0)); y0 = Math.max(0, Math.round(y0)); const n = Math.min(pic.w, Math.round(x1)) - x0, m = Math.min(pic.h, Math.round(y1)) - y0;
++  if (n < 5 || m < 5) return [];
++  const small = coarse > 1 ? smaller(pic, coarse) : pic, sn = Math.max(3, Math.round(n / coarse)), sm = Math.max(3, Math.round(m / coarse)), sx = Math.min(small.w - sn, Math.round(x0 / coarse)), sy = Math.min(small.h - sm, Math.round(y0 / coarse));
++  // Sums over any rectangle in one go: most of a sheet is white and needs no look
++  const { w, h, ink } = small, sums = new Float64Array((w + 1) * (h + 1));
++  for (let y = 0; y < h; y++) { let s = 0; for (let x = 0; x < w; x++) { s += ink[y * w + x]; sums[(y + 1) * (w + 1) + x + 1] = sums[y * (w + 1) + x + 1] + s; } }
++  const spots = []; let t0 = performance.now(), seen = new Set();
++  for (const flip of [false, true]) for (const turn of [0, 1, 2, 3]) {
++    const s = cutOut(small, sx, sy, sn, sm, turn, flip), key = s.d.map(v => Math.round(v / 40)).join();
++    if (!s.norm || seen.has(key)) continue; seen.add(key);                                // looks the same turned: no need to look twice
++    const f = cutOut(pic, x0, y0, n, m, turn, flip), ink0 = s.mean * s.d.length, W = w + 1;
++    let row = new Float32Array(w), above = new Float32Array(w), top = new Float32Array(w);
++    for (let y = 0; y + s.H <= h; y++) {
++      if ((y & 15) === 0 && performance.now() - t0 > slice) { if (stop && stop()) return []; await tick(); t0 = performance.now(); }
++      [top, above, row] = [above, row, top]; row.fill(0);
++      for (let x = 0; x + s.W <= w; x++) {
++        const a = sums[(y + s.H) * W + x + s.W] - sums[y * W + x + s.W] - sums[(y + s.H) * W + x] + sums[y * W + x];
++        if (a < ink0 * 0.6 || a > ink0 * 2.6) continue;
++        row[x] = score(small, s, x, y);
++      }
++      if (y > 0) for (let x = 1; x < w - 1; x++) { const v = above[x]; if (v > need * 0.72 && v >= above[x - 1] && v > above[x + 1] && v >= row[x] && v >= row[x - 1] && v >= row[x + 1] && v > top[x] && v > top[x - 1] && v > top[x + 1]) spots.push([v, x, y - 1, f]); }
++    }
++  }
++  // A second look at full size, a dot or two around
++  const found = [];
++  for (const [, x, y, f] of spots) {
++    let best = 0, X = 0, Y = 0;
++    for (let v = -coarse; v <= coarse; v++) for (let u = -coarse; u <= coarse; u++) { const s = score(pic, f, x * coarse + u, y * coarse + v); if (s > best) { best = s; X = x * coarse + u; Y = y * coarse + v; } }
++    if (best >= need) found.push({ x: X + f.W / 2, y: Y + f.H / 2, w: f.W, h: f.H, score: best });
++  }
++  found.sort((a, b) => b.score - a.score);
++  const out = [], near = Math.min(n, m) * 0.5;
++  for (const q of found) if (!out.some(o => Math.abs(o.x - q.x) < near && Math.abs(o.y - q.y) < near)) out.push(q);
++  return out;
++}
+diff --git a/app/js/alike.js b/app/js/alike.js
+new file mode 100644
+index 0000000..5647e35
+--- /dev/null
++++ b/app/js/alike.js
+@@ -0,0 +1,682 @@
++// Finding a symbol again: given the strokes of one downlight, where else on the sheet are the same strokes, moved, turned
++// or mirrored? Works on the pieces of strokes.js, knows nothing of the app.
++//
++// How: the rarest of the symbol's pieces is looked up on the sheet by its size. Each place it is found gives a guess where
++// the whole symbol would be; the guess is then checked piece by piece, brought to its best fit and checked again. What is
++// left over inside the symbol's outline is looked at as well: a batten with an emergency light in it has all the strokes
++// of a plain batten, and one more circle.
++
++import { SEG, ARC, RING, FILL, TEXT, PIC } from './strokes.js';
++
++const N = 8, TAU = Math.PI * 2;
++const TOL = 0.45;                     // how far an end may be off, in points: a plot at 600 dots an inch rounds every end to 0.12
++
++/** Weight of a piece in the count of what matches: about how much ink there is to see. */
++const weigh = (kind, s, e) => kind === FILL ? Math.min(60, 4 * Math.sqrt(s)) : kind === TEXT ? Math.max(4, s * 1.2) : kind === PIC ? 0 : Math.max(0.05, s);
++const isGrey = c => { const v = /^#(..)(..)(..)$/.exec(c || ''); if (!v) return false; const [r, g, b] = v.slice(1).map(x => parseInt(x, 16)), hi = Math.max(r, g, b), lo = Math.min(r, g, b); return hi - lo < 26 && lo > 85; };
++export const looksGrey = isGrey;
++
++/** Pieces of one sheet in a grid by their middle, so that "what is here" is quick to ask. */
++export class Sheet {
++  constructor(P, cell = 6) {
++    const { n, at } = P, nx = Math.ceil(P.W / cell) + 2, ny = Math.ceil(P.H / cell) + 2, head = new Int32Array(nx * ny + 1);
++    const of = i => { const x = Math.floor(at[i * N + 4] / cell) + 1, y = Math.floor(at[i * N + 5] / cell) + 1; return Math.max(0, Math.min(ny - 1, y)) * nx + Math.max(0, Math.min(nx - 1, x)); };
++    for (let i = 0; i < n; i++) head[of(i) + 1]++;
++    for (let i = 0; i < nx * ny; i++) head[i + 1] += head[i];
++    const list = new Int32Array(n), put = head.slice();
++    for (let i = 0; i < n; i++) list[put[of(i)]++] = i;
++    Object.assign(this, { P, cell, nx, ny, head, list });
++  }
++  /** Calls f(i) for every piece whose middle lies in the box. f may return true to stop. */
++  each(x0, y0, x1, y1, f) {
++    const { cell, nx, ny, head, list, P: { at } } = this, c = (v, n) => Math.max(0, Math.min(n - 1, Math.floor(v / cell) + 1));
++    for (let j = c(y0, ny), je = c(y1, ny); j <= je; j++) for (let i = c(x0, nx), ie = c(x1, nx); i <= ie; i++) {
++      const k = j * nx + i;
++      for (let q = head[k], e = head[k + 1]; q < e; q++) { const p = list[q], x = at[p * N + 4], y = at[p * N + 5]; if (x >= x0 && x <= x1 && y >= y0 && y <= y1 && f(p)) return; }
++    }
++  }
++}
++
++/** Piece i of a sheet as a part of a symbol, around (cx, cy). */
++function part(P, i, cx, cy) {
++  const k = i * N, a = P.at, st = P.styles[P.style[i]], p = { kind: P.kind[i], ax: a[k] - cx, ay: a[k + 1] - cy, bx: a[k + 2] - cx, by: a[k + 3] - cy, mx: a[k + 4] - cx, my: a[k + 5] - cy, s: a[k + 6], e: a[k + 7], color: st.color, width: st.width, layer: st.layer, dash: st.dash };
++  if (P.word[i] >= 0) p.word = P.words[P.word[i]];
++  p.w = weigh(p.kind, p.s, p.e);
++  return p;
++}
++const span = parts => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const p of parts) { const r = p.kind === RING ? p.e : p.kind === FILL ? Math.min(Math.hypot(p.bx - p.ax, p.by - p.ay) * 1.7, Math.sqrt(p.s)) : p.kind === TEXT ? p.e / 2 : 0; for (const [x, y] of [[p.ax, p.ay], [p.bx, p.by], [p.mx, p.my]]) { if (p.kind === FILL && x === p.bx && x !== p.ax) continue; x0 = Math.min(x0, x - r); x1 = Math.max(x1, x + r); y0 = Math.min(y0, y - r); y1 = Math.max(y1, y + r); } } return [x0, y0, x1, y1]; };
++
++/** A symbol made of pieces `ids` of sheet P. */
++export function symbolOf(P, ids, tag = null) {
++  const parts = [];
++  for (const i of ids) {
++    if (P.kind[i] === PIC) continue;
++    const p = part(P, i, 0, 0);
++    const k = parts.findIndex(q => same(q, p, 0.12, 1));                                // the same stroke drawn twice: the upper one is the one to be seen
++    if (k < 0) parts.push(p); else parts[k] = p;
++  }
++  const b = span(parts), cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2;
++  for (const p of parts) { p.ax -= cx; p.bx -= cx; p.mx -= cx; p.ay -= cy; p.by -= cy; p.my -= cy; }
++  return finish({ parts, cx, cy, box: [b[0] - cx, b[1] - cy, b[2] - cx, b[3] - cy], tag, ids: Int32Array.from(ids) });
++}
++function finish(sym) {
++  sym.total = sym.parts.reduce((t, p) => t + p.w, 0);
++  sym.size = Math.hypot(sym.box[2] - sym.box[0], sym.box[3] - sym.box[1]) / 2;
++  sym.parts.sort((p, q) => q.w - p.w);
++  return sym;
++}
++/** The same symbol at another scale: a view drawn at 1:50 beside one at 1:100. */
++export function scaled(sym, f) {
++  const parts = sym.parts.map(p => { const q = { ...p }; for (const k of ['ax', 'ay', 'bx', 'by', 'mx', 'my', 'e']) q[k] = p[k] * f; q.s = p.s * (p.kind === FILL ? f * f : f); q.w = weigh(q.kind, q.s, q.e); return q; });
++  return finish({ ...sym, parts, box: sym.box.map(v => v * f), scale: f });
++}
++
++/** Could piece (kind, s, e, word) be part p by its size alone? */
++const alikeSize = (p, kind, s, e) => {
++  if (kind !== p.kind) return false;
++  if (kind === SEG) return Math.abs(s - p.s) < 0.4 + 0.012 * p.s;
++  if (kind === ARC) return Math.abs(s - p.s) < 0.6 + 0.03 * p.s && Math.abs(e - p.e) < 0.4 + 0.03 * p.e;
++  if (kind === RING) return Math.abs(e - p.e) < 0.13 + 0.015 * p.e;
++  if (kind === FILL) return Math.abs(s - p.s) < 0.35 + 0.14 * p.s && Math.abs(e - p.e) < 0.25 + 0.12 * p.e;
++  if (kind === TEXT) return Math.abs(s - p.s) < 0.6 + 0.06 * p.s && Math.abs(e - p.e) < 0.4 + 0.08 * p.e;
++  return false;
++};
++/** Are parts p and q (same coordinates) the same stroke? */
++function same(p, q, tol, f = 1) {
++  if (!alikeSize(p, q.kind, q.s, q.e)) return false;
++  if (p.kind === TEXT) return p.word === q.word && Math.hypot(p.mx - q.mx, p.my - q.my) < tol * 2 * f;
++  if (Math.hypot(p.mx - q.mx, p.my - q.my) > tol * f) return false;
++  if (p.kind === RING || p.kind === FILL) return true;
++  const d1 = Math.max(Math.hypot(p.ax - q.ax, p.ay - q.ay), Math.hypot(p.bx - q.bx, p.by - q.by)), d2 = Math.max(Math.hypot(p.ax - q.bx, p.ay - q.by), Math.hypot(p.bx - q.ax, p.by - q.ay));
++  return Math.min(d1, d2) < tol * 1.3 * f;
++}
++
++/** Does stroke q lie on stroke p, so that there is nothing more to see: half a line on the whole one, an arc on its circle? */
++function covers(p, q) {
++  if (q.kind !== SEG && q.kind !== ARC) return false;
++  const ends = [[q.ax, q.ay], [q.mx, q.my], [q.bx, q.by]];
++  if (p.kind === RING) return ends.every(([x, y]) => Math.abs(Math.hypot(x - p.mx, y - p.my) - p.e) < 0.35);
++  if (p.kind !== SEG || q.kind !== SEG) return false;
++  const dx = p.bx - p.ax, dy = p.by - p.ay, l = dx * dx + dy * dy;
++  return l > 0 && ends.every(([x, y]) => { const t = Math.max(0, Math.min(1, ((x - p.ax) * dx + (y - p.ay) * dy) / l)); return Math.hypot(x - p.ax - t * dx, y - p.ay - t * dy) < 0.35; });
++}
++
++// A place: x' = c·x − f·s·y + tx, y' = s·x + f·c·y + ty, with f = −1 for a mirrored one.
++const place = (rot, flip, tx, ty) => ({ c: Math.cos(rot), s: Math.sin(rot), f: flip ? -1 : 1, tx, ty });
++const px = (T, x, y) => T.c * x - T.f * T.s * y + T.tx, py = (T, x, y) => T.s * x + T.f * T.c * y + T.ty;
++
++/** Every part of the symbol looked for at this place. */
++function check(sheet, sym, T, tol, need) {
++  const { P } = sheet, { at, kind, word, words } = P, got = new Int32Array(sym.parts.length).fill(-1);
++  let lost = 0, w = 0, k = -1;
++  const allow = sym.total * (1 - need) + 1e-6;
++  for (const p of sym.parts) {
++    k++;
++    const mx = px(T, p.mx, p.my), my = py(T, p.mx, p.my), t = p.kind === TEXT ? tol * 2.2 : p.kind === FILL ? tol * 1.3 : tol;
++    let best = Infinity, id = -1, ax = 0, ay = 0, bx = 0, by = 0;
++    if (p.kind === SEG || p.kind === ARC) { ax = px(T, p.ax, p.ay); ay = py(T, p.ax, p.ay); bx = px(T, p.bx, p.by); by = py(T, p.bx, p.by); }
++    sheet.each(mx - t, my - t, mx + t, my + t, i => {
++      const q = i * N;
++      if (kind[i] !== p.kind || !alikeSize(p, kind[i], at[q + 6], at[q + 7])) return false;
++      let d = Math.hypot(at[q + 4] - mx, at[q + 5] - my);
++      if (d > t) return false;
++      if (p.kind === TEXT) { if (words[word[i]] !== p.word) return false; }
++      else if (p.kind === SEG || p.kind === ARC) {
++        const d1 = Math.max(Math.hypot(at[q] - ax, at[q + 1] - ay), Math.hypot(at[q + 2] - bx, at[q + 3] - by)), d2 = Math.max(Math.hypot(at[q] - bx, at[q + 1] - by), Math.hypot(at[q + 2] - ax, at[q + 3] - ay));
++        d = Math.max(d, Math.min(d1, d2)); if (d > t * 1.3) return false;
++      }
++      if (P.styles[P.style[i]].color !== p.color) d += 0.2;                              // two on top of each other: the one in the right colour
++      if (d < best) { best = d; id = i; }
++      return false;
++    });
++    got[k] = id;
++    if (id < 0) { lost += p.w; if (lost > allow) return null; } else w += p.w;
++  }
++  return { T, got, w, score: w / sym.total };
++}
++
++/** The best fit of the symbol on the pieces it was matched with. */
++function settle(sheet, sym, m) {
++  const { P: { at } } = sheet, S = [], D = [], W = [], T = m.T;
++  sym.parts.forEach((p, k) => {
++    const i = m.got[k]; if (i < 0) return;
++    const q = i * N, w = Math.sqrt(p.w);
++    if (p.kind === TEXT) { S.push([p.mx, p.my]); D.push([at[q + 4], at[q + 5]]); W.push(w * 0.1); return; }
++    S.push([p.mx, p.my]); D.push([at[q + 4], at[q + 5]]); W.push(w);
++    if (p.kind === SEG || p.kind === ARC) {
++      const ax = px(T, p.ax, p.ay), ay = py(T, p.ax, p.ay), turn = Math.hypot(at[q] - ax, at[q + 1] - ay) > Math.hypot(at[q + 2] - ax, at[q + 3] - ay) ? 2 : 0;
++      S.push([p.ax, p.ay], [p.bx, p.by]); D.push([at[q + turn], at[q + 1 + turn]], [at[q + 2 - turn], at[q + 3 - turn]]); W.push(w, w);
++    }
++  });
++  let sw = 0, sx = 0, sy = 0, dx = 0, dy = 0;
++  for (let i = 0; i < S.length; i++) { const w = W[i]; sw += w; sx += w * S[i][0]; sy += w * S[i][1] * T.f; dx += w * D[i][0]; dy += w * D[i][1]; }
++  sx /= sw; sy /= sw; dx /= sw; dy /= sw;
++  let a = 0, b = 0;
++  for (let i = 0; i < S.length; i++) { const w = W[i], x = S[i][0] - sx, y = S[i][1] * T.f - sy, u = D[i][0] - dx, v = D[i][1] - dy; a += w * (x * u + y * v); b += w * (x * v - y * u); }
++  const r = Math.hypot(a, b), c = r > 1e-6 ? a / r : T.c, s = r > 1e-6 ? b / r : T.s;
++  return { c, s, f: T.f, tx: dx - (c * sx - s * sy), ty: dy - (s * sx + c * sy) };
++}
++
++/**
++ * Every place on the sheet where the symbol, or most of it, is drawn.
++ *   need   how much of it has to be there (0 to 1)
++ *   enough stop as soon as it was found at so many places
++ * Gives [{ x, y, T, got, score, off }], best first, no two on the same strokes.
++ */
++export function findAll(sheet, sym, { need = 0.6, stop = null, enough = Infinity } = {}) {
++  const { P } = sheet, { at, kind, n, word, words } = P, parts = sym.parts;
++  if (!parts.length) return [];
++  // Which pieces of the sheet could be which part, by size
++  const flag = [0, 1, 2, 3, 4, 5, 6].map(() => null), Q = 5;
++  for (const p of parts) {
++    const f = flag[p.kind] || (flag[p.kind] = new Uint8Array(Q * 400)), s = p.kind === RING ? p.e : p.s, t = p.kind === FILL ? 0.35 + 0.14 * s : p.kind === ARC ? 0.6 + 0.03 * s : p.kind === TEXT ? 0.6 + 0.06 * s : 0.4 + 0.015 * s;
++    f.fill(1, Math.max(0, Math.floor((s - t) * Q)), Math.min(f.length, Math.ceil((s + t) * Q) + 1));
++  }
++  const could = parts.map(() => []), cap = 60000;
++  for (let i = 0; i < n; i++) {
++    const k = kind[i], f = flag[k]; if (!f) continue;
++    const s = at[i * N + 6], e = at[i * N + 7]; if (!f[Math.floor((k === RING ? e : s) * Q)]) continue;
++    for (let j = 0; j < parts.length; j++) if (could[j].length < cap && alikeSize(parts[j], k, s, e) && (k !== TEXT || words[word[i]] === parts[j].word)) could[j].push(i);
++  }
++  // Start from a part that is rare on this sheet and large in the symbol. If a sixth of the symbol may be missing, that
++  // part may be the missing one: start from a second and third as well.
++  // Hatches are made of lines of every length: what fits tens of thousands of them is no place to start from. A short line
++  // tells nothing about the turn, so each of them has to be tried with every neighbour.
++  const starts = [], dear = j => could[j].length * ((parts[j].kind === SEG || parts[j].kind === ARC) && Math.hypot(parts[j].bx - parts[j].ax, parts[j].by - parts[j].ay) > 2.5 ? 1 : parts.length > 1 ? 12 : 1);
++  const order = parts.map((p, j) => j).filter(j => parts[j].w > sym.total * 0.03 && could[j].length).sort((i, j) => dear(i) / Math.sqrt(parts[i].w) - dear(j) / Math.sqrt(parts[j].w));
++  let room = 1 - need, tries = 0;
++  for (const j of order) { if (starts.length > 5 || (starts.length && tries + dear(j) > 40000)) break; starts.push(j); tries += dear(j); room -= parts[j].w / sym.total; if (room < 0) break; }
++  const found = [], tried = new Set(); let places = 0, late = false, made = 0;
++  const attempt = T => {
++    if (late || (stop && (++made & 63) === 0 && stop())) { late = true; return; }
++    const key = `${Math.round(T.tx * 2)},${Math.round(T.ty * 2)},${T.f},${Math.round(Math.atan2(T.s, T.c) * 40)}`;
++    if (tried.has(key)) return;
++    tried.add(key);
++    let m = check(sheet, sym, T, TOL * 2.2 + sym.size * 0.03, need);
++    if (!m) return;
++    m = check(sheet, sym, settle(sheet, sym, m), TOL, need);
++    if (!m) return;
++    m = check(sheet, sym, settle(sheet, sym, m), TOL, need) || m;
++    let off = 0, k = 0; parts.forEach((p, j) => { const i = m.got[j]; if (i >= 0) { off += Math.hypot(at[i * N + 4] - px(m.T, p.mx, p.my), at[i * N + 5] - py(m.T, p.mx, p.my)) + (P.styles[P.style[i]].color !== p.color ? 0.4 : 0); k++; } });   // a stroke of the background that happens to fit comes second
++    if (enough < Infinity && !found.some(h => Math.hypot(h.x - m.T.tx, h.y - m.T.ty) < 1)) places++;
++    found.push({ x: m.T.tx, y: m.T.ty, T: m.T, got: m.got, score: m.score, off: off / k });
++  };
++  for (const j of starts) {
++    const p = parts[j], r0 = Math.hypot(p.mx, p.my);
++    // a second part to tell the angle by: far from the first, and rare
++    const J = parts.map((q, i) => i).filter(i => i !== j && Math.hypot(parts[i].mx - p.mx, parts[i].my - p.my) > 1 && parts[i].w > sym.total * 0.02).sort((a, b) => Math.hypot(parts[b].mx - p.mx, parts[b].my - p.my) * parts[b].w ** 0.3 / (3 + could[b].length) ** 0.3 - Math.hypot(parts[a].mx - p.mx, parts[a].my - p.my) * parts[a].w ** 0.3 / (3 + could[a].length) ** 0.3).slice(0, need < 0.95 ? 2 : 1);
++    const dir = (p.kind === SEG || p.kind === ARC) && Math.hypot(p.bx - p.ax, p.by - p.ay) > 2.5, turns = parts.some(q => q.kind === SEG || q.kind === ARC);
++    let count = 0;
++    for (const i of could[j]) {
++      if (late || places >= enough || (stop && (++count & 255) === 0 && stop())) return found;
++      const q = i * N, x = at[q + 4], y = at[q + 5];
++      const from = (rot, flip) => { const c = Math.cos(rot), s = Math.sin(rot), f = flip ? -1 : 1; attempt({ c, s, f, tx: x - (c * p.mx - f * s * p.my), ty: y - (s * p.mx + f * c * p.my) }); };
++      if (dir) {
++        const a0 = Math.atan2(p.by - p.ay, p.bx - p.ax), a1 = Math.atan2(at[q + 3] - at[q + 1], at[q + 2] - at[q]);
++        from(a1 - a0, false); from(a1 - a0 + Math.PI, false); from(a1 + a0, true); from(a1 + a0 + Math.PI, true);
++      } else if (J.length) {
++        for (const l of J) {
++          const o = parts[l], d = Math.hypot(o.mx - p.mx, o.my - p.my), a0 = Math.atan2(o.my - p.my, o.mx - p.mx), t = TOL * 1.6;
++          sheet.each(x - d - t, y - d - t, x + d + t, y + d + t, k => {
++            const u = k * N;
++            if (kind[k] !== o.kind || Math.abs(Math.hypot(at[u + 4] - x, at[u + 5] - y) - d) > t || !alikeSize(o, kind[k], at[u + 6], at[u + 7])) return false;
++            const a1 = Math.atan2(at[u + 5] - y, at[u + 4] - x); from(a1 - a0, false); from(a1 + a0, true);
++            return false;
++          });
++        }
++      } else {
++        // Everything sits on one point (a cross in a circle): turn it by its longest line, or not at all if there is none.
++        const l = turns ? parts.find(q => q.kind === SEG || q.kind === ARC) : null;
++        if (!l) { from(0, false); continue; }
++        const a0 = Math.atan2(l.by - l.ay, l.bx - l.ax);
++        sheet.each(x - 2, y - 2, x + 2, y + 2, k => { const u = k * N; if (kind[k] === l.kind && alikeSize(l, kind[k], at[u + 6], at[u + 7])) { const a1 = Math.atan2(at[u + 3] - at[u + 1], at[u + 2] - at[u]); from(a1 - a0, false); from(a1 - a0 + Math.PI, false); from(a1 + a0, true); } return false; });
++      }
++    }
++  }
++  // The same strokes belong to one symbol only: the better fit keeps them.
++  found.sort((a, b) => Math.round((b.score - a.score) * 50) || a.T.f === b.T.f && a.off - b.off || b.T.f - a.T.f);
++  const taken = new Map(), out = [], near = Math.max(1, sym.size * 0.3);
++  // Two of them back to back share a line, but each has drawn it: take the other one of the two.
++  const twin = i => { let t = -1; const q = i * N, x = at[q + 4], y = at[q + 5]; sheet.each(x - 0.5, y - 0.5, x + 0.5, y + 0.5, k => { if (k !== i && t < 0 && kind[k] === kind[i] && !taken.has(k) && same(part(P, i, 0, 0), part(P, k, 0, 0), TOL)) t = k; return false; }); return t; };
++  for (const m of found) {
++    const twins = m.got.map(i => i >= 0 && taken.has(i) ? twin(i) : -1), both = twins.reduce((t, i, k) => t + (i >= 0 ? parts[k].w : 0), 0);
++    if (both > 0.5 * m.score * sym.total) { if (m.score > 0.95) { const o = taken.get(m.got.find(i => taken.has(i))); o.twice = (o.twice || 1) + 1; } continue; }   // all of it drawn twice
++    twins.forEach((t, k) => { if (t >= 0 && !m.got.includes(t)) m.got[k] = t; });
++    let shared = 0; m.got.forEach((i, k) => { if (i >= 0 && taken.has(i)) shared += parts[k].w; });
++    if (shared > 0.3 * m.score * sym.total) continue;
++    if (out.some(o => Math.abs(o.x - m.x) < near && Math.abs(o.y - m.y) < near)) { const o = out.find(o => Math.abs(o.x - m.x) < near && Math.abs(o.y - m.y) < near); if (m.score > 0.95) o.twice = (o.twice || 1) + 1; continue; }
++    out.push(m); m.got.forEach(i => { if (i >= 0) taken.set(i, m); });
++  }
++  return out;
++}
++
++/** The pieces wholly inside a box on the sheet. */
++export function inBox(sheet, [x0, y0, x1, y1], slack = 0.4) {
++  const ids = [];
++  sheet.each(x0, y0, x1, y1, i => { const b = sheet.P.box(i); if (b[0] >= x0 - slack && b[1] >= y0 - slack && b[2] <= x1 + slack && b[3] <= y1 + slack) ids.push(i); return false; });
++  return ids.sort((a, b) => a - b);
++}
++export { px, py, part, same, span };
++
++// ---- what the person picked ----
++
++const TAGLIKE = /^(?=.{1,14}$)[A-Za-z0-9][A-Za-z0-9+\-/.*]{0,7}( [A-Za-z0-9][A-Za-z0-9+\-/.*]{0,5}){0,2}$/;
++// Heights and areas are written beside symbols too (900AFFL, 2700 AFFL, 12.5 sq m); they are not what the symbol is called.
++const NOTE = /AFFL|^\d{3,}|\.\d|^sq$|^m[m2]?$/i;
++const nameOf = t => { const w = t.trim().split(/\s+/).filter(x => !NOTE.test(x)); return w.some(x => /[A-Za-z0-9]/.test(x)) ? w.join(' ') : ''; };
++const gap = (a, b) => Math.hypot(Math.max(0, a[0] - b[2], b[0] - a[2]), Math.max(0, a[1] - b[3], b[1] - a[3]));
++const join = (a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
++const inside = (a, b, s = 0) => a[0] >= b[0] - s && a[1] >= b[1] - s && a[2] <= b[2] + s && a[3] <= b[3] + s;
++
++/** The symbol under a tap: the piece nearest to it, and what was drawn just before and after it and hangs together with it. */
++export function atPoint(sheet, x, y, reach = 6, biggest = 70) {
++  const { P } = sheet, { at } = P;
++  const near = [];
++  sheet.each(x - biggest, y - biggest, x + biggest, y + biggest, i => {
++    if (P.kind[i] === PIC) return false;
++    const b = P.box(i), w = Math.max(b[2] - b[0], b[3] - b[1]);
++    if (w > biggest || w < 0.6 || gap([x, y, x, y], b) > reach) return false;
++    const q = i * N, k = P.kind[i];
++    let d;
++    if (k === RING) { d = Math.abs(Math.hypot(x - at[q], y - at[q + 1]) - at[q + 7]); if (Math.hypot(x - at[q], y - at[q + 1]) < at[q + 7]) d = Math.min(d, 1 + at[q + 7] * 0.05); }
++    else if (k === FILL || k === TEXT) d = gap([x, y, x, y], b) + (k === TEXT ? 1.5 : 0.5);
++    else { const dx = at[q + 2] - at[q], dy = at[q + 3] - at[q + 1], l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((x - at[q]) * dx + (y - at[q + 1]) * dy) / l)) : 0; d = Math.min(Math.hypot(x - at[q] - t * dx, y - at[q + 1] - t * dy), Math.hypot(x - at[q + 4], y - at[q + 5])); }
++    if (d > reach) return false;
++    d += (isGrey(P.styles[P.style[i]].color) ? reach * 0.8 : 0) + (k === SEG ? 1.4 : 0) + w * 0.02;                    // the grey background only when nothing else is there
++    near.push([d, i]);
++    return false;
++  });
++  if (!near.length) return [];
++  near.sort((a, b) => Math.round((a[0] - b[0]) * 10) || b[1] - a[1]);                                // drawn twice: the upper one, which is the one to be seen
++  // A line all by itself is a cable, not a symbol: then what is next to it, if that is almost as near.
++  const first = grow(sheet, near[0][1], biggest);
++  if (loneLine(P, first)) for (const [d, i] of near.slice(1, 9)) {
++    if (d > near[0][0] + reach * 0.5) break;
++    const ids = grow(sheet, i, biggest); if (!loneLine(P, ids)) return ids;
++  }
++  return first;
++}
++/** One stroke that is no closed shape. */
++export const loneLine = (P, ids) => ids.length === 1 && (P.kind[ids[0]] === SEG || P.kind[ids[0]] === ARC);
++
++/** The strokes that belong to this one: what was drawn just before and after, as long as it hangs together. */
++function grow(sheet, seed, biggest) {
++  const { P } = sheet, { at } = P;
++  let box = P.box(seed);
++  const ids = [seed], own = new Set(ids), grey = isGrey(P.styles[P.style[seed]].color), styles = new Set([P.style[seed]]);
++  for (let on = true; on;) {
++    on = false;
++    for (let i = Math.max(0, seed - 80); i < Math.min(P.n, seed + 80); i++) {
++      if (own.has(i) || P.kind[i] === PIC) continue;
++      // Not past a word outside of it: that is the tag, and what follows is the next symbol.
++      let near = false; for (const dir of [-1, 1]) for (let d = 1; d <= 4 && !near; d++) { if (own.has(i + dir * d)) near = true; else if (P.kind[i + dir * d] === TEXT) break; }
++      if (!near) continue;
++      const b = P.box(i);
++      if (P.kind[i] === TEXT) { const k = i * N; if (inside([at[k + 4], at[k + 5], at[k + 4], at[k + 5]], box)) { ids.push(i); own.add(i); on = true; } continue; }
++      if (isGrey(P.styles[P.style[i]].color) !== grey) continue;
++      const u = join(box, b), reach = ((own.has(i - 1) || own.has(i + 1)) && styles.has(P.style[i]) ? 2.6 : 1.3) + 0.3 * Math.hypot(box[2] - box[0], box[3] - box[1]);
++      if (gap(box, b) > reach || Math.max(u[2] - u[0], u[3] - u[1]) > biggest) continue;
++      ids.push(i); own.add(i); styles.add(P.style[i]); box = u; on = true;
++    }
++  }
++  ids.sort((a, b) => a - b); ids.seed = seed;
++  return ids;
++}
++
++/** Words that can be a tag beside a symbol (D1, EM1, WP), from the text of the sheet and from the notes AutoCAD leaves for lettering drawn as lines. */
++export function tagsOf(P, notes = []) {
++  const out = [], put = (word, t) => { const text = TAGLIKE.test(word.trim()) ? nameOf(word) : ''; if (text) out.push({ text, ...t }); };
++  for (let i = 0; i < P.n; i++) if (P.kind[i] === TEXT) { const k = i * N, a = P.at, st = P.styles[P.style[i]]; put(P.words[P.word[i]], { x: a[k + 4], y: a[k + 5], box: P.box(i), h: a[k + 7], color: st.color, layer: st.layer, grey: isGrey(st.color), i }); }
++  for (const w of notes) put(w.text, { x: w.x + w.w / 2, y: w.y + w.h / 2, box: [w.x, w.y, w.x + w.w, w.y + w.h], h: Math.min(w.w, w.h), color: '', layer: '', grey: false, i: -1 });
++  return out;
++}
++/** Lines of words long enough to say what something is, for finding a legend. */
++export function linesOf(P, notes = []) {
++  const out = [], put = (text, box, look) => { if (text.length >= 9 && /[A-Za-z]{3}.*\s/.test(text) && box[2] - box[0] > (box[3] - box[1]) * 2) out.push({ x: box[0], y: (box[1] + box[3]) / 2, h: box[3] - box[1], look }); };
++  for (let i = 0; i < P.n; i++) if (P.kind[i] === TEXT) put(P.words[P.word[i]].trim(), P.box(i), P.style[i]);
++  for (const w of notes) put(w.text.trim(), [w.x, w.y, w.x + w.w, w.y + w.h], -1);
++  return out;
++}
++/** Is this the symbol in a legend? A line of words right beside it, in a list of such lines: written alike, starting at the same x, one under the other. */
++function inLegend(box, size, lines) {
++  const y = (box[1] + box[3]) / 2;
++  for (const l of lines) {
++    if (l.x < box[2] || l.x > box[2] + 5 * size + 20 || Math.abs(l.y - y) > Math.max(size * 0.8, l.h)) continue;
++    const row = lines.filter(m => m.look === l.look && Math.abs(m.x - l.x) < Math.max(1, 0.15 * l.h) && Math.abs(m.h - l.h) < l.h * 0.15).map(m => m.y).sort((a, b) => a - b), at = row.indexOf(l.y), step = 5 * l.h + 2 * size;
++    let n = 1; for (let i = at; i > 0 && row[i] - row[i - 1] < step; i--) n++; for (let i = at; i < row.length - 1 && row[i + 1] - row[i] < step; i++) n++;
++    if (n >= 3) return true;
++  }
++  return false;
++}
++
++/**
++ * Learn the symbol from what was picked. `ids`: pieces on the sheet. The strokes of the background that happen to lie in
++ * the box are told from the symbol's own by whether they come back at the other places.
++ */
++export function learn(sheet, ids, budget = 1500) {
++  const { P } = sheet, until = performance.now() + budget, late = () => performance.now() > until, dropped = [], word = i => P.kind[i] === TEXT;
++  if (ids.seed !== undefined) { const run = trim(sheet, ids, late); dropped.push(...ids.filter(i => !run.includes(i) && !word(i))); ids = Object.assign([...run, ...within(sheet, run)].sort((a, b) => a - b), { run }); }
++  const strokes = ids.filter(i => P.kind[i] !== PIC && !word(i)), letters = ids.filter(word);
++  if (!strokes.length) return { sym: symbolOf(P, letters), dropped: [], tagIds: [] };
++  // Runs: strokes drawn one after the other. The heaviest one is the symbol, unless it was tapped.
++  const ink = r => r.reduce((t, i) => t + weigh(P.kind[i], P.at[i * N + 6], P.at[i * N + 7]), 0), greyOf = i => isGrey(P.styles[P.style[i]].color), value = r => (ink(r) - ink(r.filter(greyOf)) * 0.8) * (1 + 0.3 * r[0] / P.n);
++  let runs = [];
++  for (const i of strokes) {
++    const r = runs.at(-1); let near = r && i - r.at(-1) < 6;
++    if (near) for (let k = r.at(-1) + 1; k < i; k++) if (P.kind[k] !== PIC && !word(k)) near = false;
++    if (near) r.push(i); else runs.push([i]);
++  }
++  runs.sort((a, b) => value(b) - value(a));
++  const tapped = ids.run && ids.run.filter(i => !word(i)), main = tapped && tapped.length ? tapped : runs[0], mainGrey = value(main) < 0.35 * ink(main), keep = main.slice();
++  runs = runs.map(r => r.filter(i => !main.includes(i))).filter(r => r.length);
++  const core = symbolOf(P, main), others = runs.length ? findAll(sheet, core, { need: 0.8, stop: late }).slice(0, 400).filter(h => Math.hypot(h.x - core.cx, h.y - core.cy) > 1) : [];
++  const comesBack = i => { let k = 0; const p = part(P, i, core.cx, core.cy); for (const h of others) if (there(sheet, p, h.T) >= 0) k++; return k; };
++  for (const r of runs) {
++    const grey = value(r) < 0.35 * ink(r), close = Math.min(...main.map(i => Math.min(Math.abs(i - r[0]), Math.abs(i - r.at(-1))))) < 8;
++    for (const i of r) {
++      const k = comesBack(i);
++      const own = others.length ? (grey && !mainGrey ? k >= Math.max(2, others.length * 0.5) : k >= Math.max(2, others.length * 0.03) || (close && k >= 1) || (others.length < 3 && !grey)) : !grey || mainGrey;
++      if (own) keep.push(i); else dropped.push(i);
++    }
++  }
++  // Letters inside the strokes are part of it (MD, S) if they sit at the same place every time; a word that moves about is its tag.
++  const b = keep.map(i => P.box(i)).reduce(join), tagIds = [];
++  if (letters.length) {
++    const core2 = symbolOf(P, keep), all = findAll(sheet, core2, { need: 0.9, stop: late });
++    for (const i of letters) {
++      const k = i * N, x = P.at[k + 4], y = P.at[k + 5], text = P.words[P.word[i]];
++      let own = inside([x, y, x, y], b, 0.3) && !(isGrey(P.styles[P.style[i]].color) && !mainGrey);
++      if (own) {
++        const p = part(P, i, core2.cx, core2.cy), r = core2.size + 1; let there0 = 0, near = 0;
++        for (const h of all) { if (there(sheet, p, h.T) >= 0) there0++; else sheet.each(h.x - r, h.y - r, h.x + r, h.y + r, j => { if (P.kind[j] === TEXT && P.words[P.word[j]] === text) { near++; return true; } return false; }); }
++        own = near ? there0 > 2 * near : there0 > 1 || Math.hypot(p.mx, p.my) < 0.45 * core2.size;
++      }
++      if (own) keep.push(i); else tagIds.push(i);
++    }
++  }
++  return { sym: symbolOf(P, keep.sort((a, c) => a - c)), dropped, tagIds };
++}
++/** What else stands wholly inside a run of strokes though it was drawn at another time: a plot can be sorted by layer. */
++function within(sheet, run) {
++  const { P } = sheet, { at } = P, own = new Set(run), box = run.map(i => P.box(i)).reduce(join), w = box[2] - box[0], h = box[3] - box[1], out = [];
++  const grey = i => isGrey(P.styles[P.style[i]].color), allGrey = run.every(grey);
++  if (Math.max(w, h) > 4) sheet.each(box[0], box[1], box[2], box[3], i => {
++    if (own.has(i) || P.kind[i] === PIC || grey(i) !== allGrey) return false;
++    const k = i * N;
++    if (P.kind[i] === TEXT ? inside([at[k + 4], at[k + 5], at[k + 4], at[k + 5]], [box[0] + w * 0.2, box[1] + h * 0.2, box[2] - w * 0.2, box[3] - h * 0.2]) : inside(P.box(i), box, 0.3)) out.push(i);
++    return out.length > 300;
++  });
++  return out;
++}
++/** A run of strokes drawn one after the other, cut down to the one symbol that was tapped. */
++function trim(sheet, ids, late) {
++  const { P } = sheet, { at } = P, seed = ids.seed, word = i => P.kind[i] === TEXT; let l = ids.slice();
++  if (l.length < 2 || word(seed)) return l;
++  const size = r => { const b = r.map(i => P.box(i)).reduce(join); return Math.max(b[2] - b[0], b[3] - b[1]); };
++  const count = (r, enough = Infinity) => { const f = findAll(sheet, symbolOf(P, r), { need: 0.97, stop: late, enough }); return f.filter((h, i) => !f.slice(0, i).some(g => Math.hypot(h.x - g.x, h.y - g.y) < 1)).length; };
++  const shape = r => r.length >= 3 || r.some(i => P.kind[i] === RING || P.kind[i] === FILL);
++  // A cable drawn right after the symbol hangs on to it, and at its other end the next symbol.
++  const long = l.filter(i => P.kind[i] === SEG).sort((a, c) => at[c * N + 6] - at[a * N + 6])[0];
++  if (long !== undefined) {
++    const on = i => P.step[i] === P.step[long] && P.style[i] === P.style[long], line = l.filter(on), rest = l.filter(i => !on(i) && !word(i));
++    const u = line[0] * N, v = line.at(-1) * N, closed = line.length > 2 && Math.hypot(at[u] - at[v + 2], at[u + 1] - at[v + 3]) < 0.3, own = touching(P, rest).find(r => r.includes(seed)) || [];
++    const tint = i => P.styles[P.style[i]].color, longer = own.some(i => tint(i) === tint(long)) ? 2.5 : 0.8;
++    if (!closed && shape(own) && at[long * N + 6] > longer * size(own)) { const bare = count(own); if (bare >= 3 && bare >= 2 * count(l.filter(i => !word(i)))) l = l.filter(i => own.includes(i) || (word(i) && i - Math.max(...own) < 3)); }
++  }
++  // Symbols side by side, drawn one after the other: apart, each of them is there more often than all of them together.
++  const n = l.length, times = repeats(P, l), all = times(0, n), at0 = l.indexOf(seed), apart = r => r.length < n && !touchAny(P, r, l);
++  if (n < 2) return l;
++  /** What pieces i to j cost: 1 for something that is there again, 2 for a stroke or two in between, Infinity for the rest. */
++  const cost = (i, j) => {
++    const r = l.slice(i, j);
++    if (r.every(word)) return 0.5;
++    if (!shape(r)) return r.includes(seed) ? Infinity : 2;
++    return times(i, j) >= (all < 2 ? 2 : all < 3 ? 6 : Math.max(6, 2 * all)) && (all < 3 || apart(r)) ? 1 : Infinity;
++  };
++  const next = Array(n + 1).fill(0), sum = Array(n + 1).fill(Infinity); sum[n] = 0;
++  for (let i = n - 1; i >= 0; i--) for (let j = n; j > i; j--) if (sum[j] < Infinity && !(i === 0 && j === n) && sum[j] + 0.5 < sum[i]) { const c = cost(i, j) + sum[j]; if (c < sum[i]) { sum[i] = c; next[i] = j; } }
++  if (sum[0] === Infinity) return l;
++  const cut = []; for (let i = 0; i < n; i = next[i]) cut.push(l.slice(i, next[i]));
++  // Something drawn in or around another thing is one symbol with it (an emergency light in its box), however often both are there.
++  const own = cut.find(r => r.includes(seed)), mine = own.map(i => P.box(i)).reduce(join), area = b => Math.max(0.1, b[2] - b[0]) * Math.max(0.1, b[3] - b[1]);
++  const overlaps = r => { const b = r.map(i => P.box(i)).reduce(join), w = Math.min(b[2], mine[2]) - Math.max(b[0], mine[0]), h = Math.min(b[3], mine[3]) - Math.max(b[1], mine[1]); return w > 0 && h > 0 && w * h > 0.6 * Math.min(area(b), area(mine)); };
++  return touching(P, l.filter(i => !own.includes(i) && !word(i))).some(overlaps) ? l : own;
++}
++/**
++ * How often is a stretch of the run l drawn on the sheet? Counts by the order of drawing alone: the same strokes one after
++ * the other, the same distance from each to the next. Quick, and does not mind how the symbol is turned.
++ */
++function repeats(P, l) {
++  const { at, kind, word, words, n } = P, m = l.length, far = (i, j) => Math.hypot(at[i * N + 4] - at[j * N + 4], at[i * N + 5] - at[j * N + 5]);
++  const like = (i, j) => alikeSize({ kind: kind[i], s: at[i * N + 6], e: at[i * N + 7] }, kind[j], at[j * N + 6], at[j * N + 7]) && (kind[i] !== TEXT || words[word[i]] === words[word[j]]);
++  const step = l.map((i, k) => k + 1 < m ? [l[k + 1] - i, far(i, l[k + 1])] : null), long = l.map(() => []);
++  for (let k = 0; k < m; k++) for (let q = 0; q < n; q++) {
++    if (kind[q] !== kind[l[k]] || !like(l[k], q)) continue;
++    let e = k, p = q;
++    while (e + 1 < m) { const [d, r] = step[e], t = p + d; if (t >= n || !like(l[e + 1], t) || Math.abs(far(p, t) - r) > 0.3) break; e++; p = t; }
++    if (e > k || m === 1) long[k].push(e - k + 1);
++  }
++  return (i, j) => { let c = 0; for (const x of long[i]) if (x >= j - i) c++; return c; };
++}
++const touchAny = (P, r, l) => { const own = new Set(r), box = r.map(i => P.box(i)); return l.some(i => !own.has(i) && P.kind[i] !== TEXT && box.some(b => gap(b, P.box(i)) < 0.3)); };
++/** Pieces that hang together, apart from those that do not. */
++function touching(P, ids) {
++  const out = [];
++  for (const i of ids) { const b = P.box(i), on = out.filter(l => l.some(j => gap(P.box(j), b) < 1.3)), one = [i, ...on.flat()]; for (const l of on) out.splice(out.indexOf(l), 1); out.push(one); }
++  return out.map(l => l.sort((a, b) => a - b));
++}
++/** Does a point of the sheet lie in the symbol's own outline, which is turned as the symbol is? */
++const within0 = (sym, T, x, y, s = 0) => { const u = x - T.tx, v = y - T.ty, a = T.c * u + T.s * v, b = T.f * (-T.s * u + T.c * v), [x0, y0, x1, y1] = sym.box; return a > x0 - s && b > y0 - s && a < x1 + s && b < y1 + s; };
++/** The piece that is part p at the place T, or −1. */
++function there(sheet, p, T, home = null, tol = TOL) {
++  const { P } = sheet, { at } = P;
++  let id = -1;
++  const mx = px(T, p.mx, p.my), my = py(T, p.mx, p.my), q = { ...p, mx, my, ax: px(T, p.ax, p.ay), ay: py(T, p.ax, p.ay), bx: px(T, p.bx, p.by), by: py(T, p.bx, p.by) };
++  sheet.each(mx - 1, my - 1, mx + 1, my + 1, i => { const r = part(P, i, 0, 0); if (r.kind === p.kind && r.color === p.color && same(q, r, tol)) { id = i; return true; } return false; });
++  return id;
++}
++
++/**
++ * The whole search on one sheet, sorted into what is sure and what is not.
++ *   sym     from learn()
++ *   tags    from tagsOf()
++ *   at0     { x, y } where the picked one is on this sheet, so that its tag is known; on another sheet give `tag` instead
++ * Gives { tag, hits: [{ x, y, box, T, score, kind, tag, lost, more }] }; kind is
++ *   'same'    every stroke is there, in the same colours, with the same tag
++ *   'tag'     the same symbol with another tag
++ *   'untag'   the same symbol, but no tag beside it although the picked one has one
++ *   'more'    has something else drawn in it
++ *   'less'    something is missing
++ *   'colour'  the same strokes in another colour
++ *   'legend'  stands beside a line of words in a list of such lines
++ */
++export function search(sheet, sym, { tag, tags = [], lines = [], need = 0.62, stop = null, at0 = null, odds = [] } = {}) {
++  const { P } = sheet, { at, words } = P, raw = findAll(sheet, sym, { need, stop }), mine = new Set();
++  for (const h of raw) if (h.score > 0.9) for (const i of h.got) if (i >= 0) mine.add(i);
++  const symGrey = sym.parts.filter(p => isGrey(p.color)).reduce((t, p) => t + p.w, 0) > sym.total / 2;
++  const hits = raw.map(h => {
++    const got = new Set(h.got), lost = sym.parts.filter((p, k) => h.got[k] < 0), looks = new Set(), low = Math.min(...[...got].filter(i => i >= 0)), high = Math.max(...got);
++    let other = 0;
++    h.got.forEach((i, k) => { if (i < 0) return; const s = P.styles[P.style[i]]; looks.add(`${s.color}|${s.width}|${s.layer}`); if (s.color !== sym.parts[k].color) other += sym.parts[k].w; });
++    // What else is drawn inside its outline?
++    const [x0, y0, x1, y1] = sym.box, corner = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([x, y]) => [px(h.T, x, y), py(h.T, x, y)]), box = [Math.min(...corner.map(c => c[0])), Math.min(...corner.map(c => c[1])), Math.max(...corner.map(c => c[0])), Math.max(...corner.map(c => c[1]))];
++    const r = sym.size + 4, more = [], known = sym.parts.map(p => ({ ...p, mx: px(h.T, p.mx, p.my), my: py(h.T, p.mx, p.my), ax: px(h.T, p.ax, p.ay), ay: py(h.T, p.ax, p.ay), bx: px(h.T, p.bx, p.by), by: py(h.T, p.bx, p.by) }));
++    sheet.each(h.x - r, h.y - r, h.x + r, h.y + r, i => {
++      if (got.has(i) || mine.has(i) || P.kind[i] === PIC) return false;
++      const b = P.box(i), s = P.styles[P.style[i]], next = i >= low - 12 && i <= high + 12;
++      if (P.kind[i] === TEXT) { const k = i * N; if (within0(sym, h.T, at[k + 4], at[k + 5], -0.3) && !(isGrey(s.color) && !symGrey) && (next || at[k + 7] < sym.size * 1.6)) more.push(i); return false; }
++      const k8 = i * N, within = inside(b, box, 0.5) && within0(sym, h.T, at[k8 + 4], at[k8 + 5], 0.6), big = weigh(P.kind[i], at[i * N + 6], at[i * N + 7]);
++      if (big < 1.2) return false;
++      const kin = looks.has(`${s.color}|${s.width}|${s.layer}`);
++      if (!(within ? kin || next || (!isGrey(s.color) && big > 0.2 * sym.total) : P.kind[i] === RING && !(isGrey(s.color) && !symGrey) ? inside(box, b, 0.5) && at[k8 + 7] < sym.size * 2.2 : next && kin && gap(b, box) < 0.8 && Math.max(b[2] - b[0], b[3] - b[1]) < sym.size * 3.8)) return false;
++      const q = part(P, i, 0, 0);
++      if (known.some(p => same(p, q, TOL * 1.2) || covers(p, q))) return false;             // the same stroke drawn twice
++      if (within && !next && reachesOut(P, i, box, got)) return false;                          // the corner of a neighbour that overlaps
++      more.push(i);
++      return false;
++    });
++    return { x: h.x, y: h.y, box, T: h.T, score: h.score, off: h.off, lost, more, other: other / sym.total, got: h.got, twice: h.twice || 0 };
++  });
++  tagHits(sheet, sym, hits, tags);
++  const home = at0 && hits.reduce((b, h) => { const d = Math.hypot(h.x - at0.x, h.y - at0.y); return d < 2 && (!b || d < b.d) ? { h, d } : b; }, null), own = tag !== undefined ? tag : home ? home.h.tag : '';
++  for (const h of hits) {
++    const lost = h.lost.reduce((t, p) => t + p.w, 0);
++    h.home = !!home && home.h === h;
++    const bits = h.more.reduce((t, i) => t + weigh(P.kind[i], at[i * N + 6], at[i * N + 7]), 0), solid = h.more.every(i => P.kind[i] === FILL);
++    if (bits < (solid ? Math.max(2.5, sym.total * 0.05) : Math.max(1.2, sym.total * 0.03))) h.more = [];
++    const first = h.got.find(i => i >= 0), c = P.styles[P.style[first]].color;
++    h.look = h.other > 0.2 ? c : ''; h.grey = !symGrey && h.other > 0.2 && isGrey(c);
++    h.kind = inLegend(h.box, sym.size, lines) ? 'legend' : lost > Math.max(1.2, sym.total * 0.03) ? 'less' : h.more.length ? 'more' : h.other > 0.2 ? 'colour' : h.tag === own ? 'same' : h.tag ? 'tag' : 'untag';
++  }
++  // What makes it different, in a word: which strokes are too many or missing
++  const size = (kind, s, e, w) => kind === TEXT ? [kind, 0, w] : [kind, kind === RING ? e * 3 : s, ''];
++  for (const h of hits) {
++    h.odd = '';
++    const list = (h.kind === 'more' ? h.more.map(i => size(P.kind[i], at[i * N + 6], at[i * N + 7], words[P.word[i]])) : h.kind === 'less' ? h.lost.map(p => size(p.kind, p.s, p.e, p.word)) : []).sort((a, b) => a[0] - b[0] || a[1] - b[1] || (a[2] < b[2] ? -1 : 1));
++    if (!list.length) continue;
++    let k = odds.findIndex(o => o.kind === h.kind && o.list.length === list.length && o.list.every((p, i) => p[0] === list[i][0] && p[2] === list[i][2] && Math.abs(p[1] - list[i][1]) < 0.5 + 0.03 * p[1]));
++    if (k < 0) k = odds.push({ kind: h.kind, list }) - 1;
++    h.odd = `#${k + 1}`;
++  }
++  // Half a match in the wrong colour, or of two strokes, is chance.
++  const out = hits.filter(h => h.kind !== 'less' || (h.other < 0.2 && sym.parts.length - h.lost.length >= Math.max(3, sym.parts.length * 0.5)));
++  return { hits: out, tag: own };
++}
++
++/** Tags of the picked symbol that stand beside none of the hits: the cross-check of the count. */
++export function looseTags(tags, hits, own, { lines = [], size = 5 } = {}) {
++  if (own.length < 2) return [];                                                      // N for new, S: said of many things
++  const used = new Set(hits.flatMap(h => h.words || [])), words = own.split(' ');
++  const out = [];
++  for (const t of tags) {
++    if (used.has(t) || t.grey || !words.every(w => t.text.split(' ').includes(w))) continue;
++    if (hits.some(h => Math.hypot(h.x - t.x, h.y - t.y) < size * 1.5 && h.tag === own) || inLegend(t.box, size, lines)) continue;
++    out.push(t);
++  }
++  return out;
++}
++
++/** Does the stroke belong to something that is not in the box: do the strokes drawn just before or after it run on from it to the outside? */
++function reachesOut(P, i, box, got) {
++  for (const dir of [-1, 1]) for (let j = i + dir, last = i, k = 0; k < 6 && j >= 0 && j < P.n; j += dir, k++) {
++    if (got.has(j) || P.style[j] !== P.style[i] || P.kind[j] === TEXT || gap(P.box(j), P.box(last)) > 0.3) break;
++    if (!inside(P.box(j), box, 0.8)) return true;
++    last = j;
++  }
++  return false;
++}
++
++/** Which word is whose tag. A word written right after the symbol (an attribute of its block) is its own; other words go to the nearest. */
++function tagHits(sheet, sym, hits, tags) {
++  const { P } = sheet, grey = sym.parts.every(p => isGrey(p.color)), byPiece = new Map(tags.filter(t => t.i >= 0 && t.grey === grey).map(t => [t.i, t])), reach = Math.max(10, sym.size * 1.2), letters = sym.parts.some(p => p.kind === TEXT);
++  const used = new Set(), look = new Map(), styleOf = t => `${t.color}|${t.layer}|${Math.round(t.h * 2)}`;
++  for (const h of hits) {
++    const last = Math.max(...h.got), first = Math.min(...h.got.filter(i => i >= 0)), words = [];
++    for (const [from, dir] of [[last, 1], [first, -1]]) {
++      for (let i = from + dir, k = 0; k < 5; i += dir, k++) {
++        const t = byPiece.get(i);
++        if (!t) { if (P.kind[i] === TEXT && !NOTE.test(P.words[P.word[i]].trim())) break; if (P.kind[i] === TEXT) continue; if (P.kind[i] === PIC || h.more.includes(i)) continue; break; }
++        if (gap(h.box, t.box) > reach * 1.6 || used.has(t) || within0(sym, h.T, t.x, t.y, -0.5)) break;
++        // A word written before the symbol may be the tag of the one before that.
++        if (dir < 0) { let j = i - 1; while (j >= 0 && (P.kind[j] === TEXT || P.kind[j] === PIC)) j--; if (j >= 0 && gap(P.box(j), t.box) < gap(h.box, t.box)) break; }
++        words.push(t);
++      }
++      if (words.length) break;
++    }
++    if (!words.length) continue;
++    for (const t of words) used.add(t);
++    h.words = words; h.tag = words.map(t => t.text).join(' ');
++    for (const t of words) look.set(styleOf(t), (look.get(styleOf(t)) || 0) + 1);
++  }
++  if (!letters) {
++    const bare = hits.filter(h => !h.tag), pairs = [];
++    // Tags of one symbol are written alike: go by the hand most of them have.
++    const count = new Map(look);
++    if (!count.size) for (const h of bare) { let b = null, d = reach; for (const t of tags) { if (used.has(t) || t.grey !== grey) continue; const g = gap(h.box, t.box); if (g < d) { d = g; b = t; } } if (b) count.set(styleOf(b), (count.get(styleOf(b)) || 0) + 1); }
++    const top = [...count].sort((a, b) => b[1] - a[1])[0];
++    if (top && (look.size || top[1] >= Math.max(2, bare.length * 0.15))) {
++      for (const h of bare) for (const t of tags) { if (used.has(t) || (t.i >= 0 && styleOf(t) !== top[0])) continue; const g = gap(h.box, t.box); if (g < reach) pairs.push([g, h, t]); }
++      // Where symbols crowd, the nearest word may be the neighbour's. If most of them have their word at one and the same place, that is the place.
++      const votes = new Map(), spot = (h, t) => [t.box[0] - h.x, (t.box[1] + t.box[3]) / 2 - h.y];
++      for (const [, h, t] of pairs) { const [u, v] = spot(h, t); for (const a of [0, 1]) for (const b of [0, 1]) { const k = `${Math.floor(u / 2 + a / 2)},${Math.floor(v / 2 + b / 2)},${a}${b}`; if (!votes.has(k)) votes.set(k, []); votes.get(k).push([u, v]); } }
++      const best = [...votes.values()].sort((a, b) => b.length - a.length)[0];
++      if (best && best.length >= Math.max(3, new Set(pairs.map(p => p[1])).size * 0.35)) { const u = best.reduce((s, x) => s + x[0], 0) / best.length, v = best.reduce((s, x) => s + x[1], 0) / best.length; for (const p of pairs) { const [a, b] = spot(p[1], p[2]), d = Math.hypot(a - u, b - v); if (d < 1.5) p[0] = d - 100; } }
++      pairs.sort((a, b) => a[0] - b[0]);
++      for (const [, h, t] of pairs) if (!h.tag && !used.has(t)) { h.tag = t.text; h.words = [t]; used.add(t); }
++    }
++  }
++  for (const h of hits) h.tag ||= '';
++}
++
++/** From the pieces that were picked to the sorted hits on the same sheet. */
++export function findLike(sheet, ids, { tags = [], lines = [], budget = 6000, odds = [] } = {}) {
++  const { P } = sheet, until = performance.now() + budget; let cut = false; const stop = () => cut = performance.now() > until;
++  let { sym, dropped } = learn(sheet, ids);
++  if (!sym.parts.length) return null;
++  const go = () => search(sheet, sym, { tags, lines, stop, odds, at0: { x: sym.cx, y: sym.cy } });
++  let r = go();
++  // The picked one has something in it that learn() left out: then that is part of what was picked, or the wrong ones are counted.
++  for (let k = 0; k < 3; k++) {
++    const home = r.hits.find(h => h.home);
++    if (!home || !home.more.length || home.kind !== 'more') break;
++    sym = symbolOf(P, [...new Set([...sym.ids, ...home.more])].sort((a, b) => a - b)); r = go();
++  }
++  return { sym, dropped, cut, ...r };                                                   // cut: not all of the sheet was searched
++}
++
++// ---- the same symbol at another size: a view at 1:50 beside the plan at 1:100 ----
++
++export const SIZES = [2, 0.5, 2.5, 0.4, 4, 0.25, 1.25, 0.8, 1.333, 0.75, 1.5, 0.667, 5, 0.2];
++/**
++ * Places where the symbol is drawn at another scale. They are often the same fittings again in an enlarged part of the
++ * plan, so they are never counted without asking. A plain circle fits any circle at some size: it needs its tag.
++ */
++export function otherSizes(sheet, sym, { tag = '', tags = [], lines = [], known = [], budget = 3000, sizes = SIZES } = {}) {
++  const until = performance.now() + budget, stop = () => performance.now() > until;
++  const out = [], plain = sym.parts.length < 4, taken = known.map(h => [h.x, h.y]);
++  if (plain && !tag) return out;
++  for (const f of sizes) {
++    if (stop()) break;
++    if (sym.size * f < 1.5 || sym.size * f > 90) continue;
++    const { hits } = search(sheet, scaled(sym, f), { tag, tags, lines, need: 0.97, stop }), good = hits.filter(h => h.kind === 'same' && !taken.some(([x, y]) => Math.hypot(x - h.x, y - h.y) < sym.size));
++    if (good.length < (sym.parts.length < 2 ? 2 : 1)) continue;
++    for (const h of good) { taken.push([h.x, h.y]); out.push({ ...h, kind: 'size', times: f }); }
++  }
++  return out;
++}
++
++// ---- sorting for the person ----
++
++/**
++ * Hits sorted into what is counted, what has to be looked at, and what is something else.
++ * Gives [{ key, kind, state, tag, times, hits }], state 'sure' | 'ask' | 'other'.
++ *   'sure'   counted
++ *   'ask'    one tap decides for each of them, or for all of the group
++ *   'other'  told, not counted: another tag, another symbol, a legend
++ */
++export function sortHits(hits, own) {
++  const groups = new Map(), words = own ? own.split(' ') : [];
++  // Words that are different at nearly every one are not types but names (L2S1, L2S2 … or OVEN, TV, HEATER): one question for all.
++  const said = hits.filter(h => h.kind === 'same' || h.kind === 'tag').map(h => h.tag).filter(Boolean), kinds = new Set(said), ofOwn = said.filter(t => t === own).length;
++  const names = own ? ofOwn === 1 && kinds.size > 3 && kinds.size > 0.6 * said.length : kinds.size > 1;
++  const akin = t => { const w = t.split(' '); return !own || !t || words.every(x => w.includes(x)) || w.every(x => words.includes(x)); };
++  // The same stroke more or less at three or more of them: that is another symbol, not a doubt.
++  const often = new Map(); for (const h of hits) if ((h.kind === 'more' || h.kind === 'less') && !(own && h.tag === own)) { const k = `${h.kind} ${h.odd}`; often.set(k, (often.get(k) || 0) + 1); }
++  for (const h of hits) {
++    const kind = h.kind;
++    let state = 'ask', key = kind;
++    if (kind === 'same') state = 'sure';
++    else if (kind === 'legend') state = 'other';
++    else if (kind === 'size') key = `size ${h.times} ${h.page ?? ''}`;                    // a sheet at another scale is a question of its own
++    else if (kind === 'tag' && names) key = 'named';
++    else if (kind === 'tag') { key = `tag ${h.tag}`; state = akin(h.tag) ? 'ask' : 'other'; }
++    else if (kind === 'colour') { key = `colour ${h.look}`; state = h.grey || !own || h.tag === own ? h.grey ? 'other' : 'ask' : 'other'; }
++    else if (kind === 'more') { key = own && h.tag && h.tag !== own ? `more ${h.tag}` : 'more'; state = !own || h.tag === own || !h.tag ? 'ask' : 'other'; if (state === 'ask' && often.get(`more ${h.odd}`) > 2) { key = `more ${h.odd}`; state = 'other'; } }
++    else if (kind === 'less' && h.more.length && !(own && h.tag === own)) { key = 'else'; state = 'other'; }
++    else if (kind === 'less') { key = own && h.tag && h.tag !== own ? `less ${h.tag}` : 'less'; state = !own || h.tag === own || !h.tag ? 'ask' : 'other'; if (state === 'ask' && often.get(`less ${h.odd}`) > 2) { key = `less ${h.odd}`; state = 'other'; } }
++    if (!groups.has(key)) groups.set(key, { key, kind, state, tag: key === `${kind} ${h.tag}` ? h.tag : '', look: h.look, times: h.times || 1, hits: [] });
++    groups.get(key).hits.push(h);
++  }
++  const rank = { sure: 0, ask: 1, other: 2 };
++  return [...groups.values()].sort((a, b) => rank[a.state] - rank[b.state] || b.hits.length - a.hits.length);
++}
+diff --git a/app/js/find-count.js b/app/js/find-count.js
+new file mode 100644
+index 0000000..7bb62f0
+--- /dev/null
++++ b/app/js/find-count.js
+@@ -0,0 +1,441 @@
++// Count a symbol: tap one downlight, and Redline finds every other one on the sheet or in the whole drawing. The sure ones
++// are counted, the doubtful ones are asked about, and what comes out is a Count like any other (ticks, total, legend, report).
++//
++//   strokes.js        the lines of a sheet, from the drawing steps of the PDF
++//   alike.js          the same strokes again, moved, turned or mirrored
++//   alike-picture.js  places that look alike, for scans: never counted unseen
++//
++//   app.alike = { start(), tap(p), box(rect), showing, close() }
++import { icon } from './icons.js';
++import { el } from './render-svg.js';
++import { newId } from './tools.js';
++import { madeNow } from './shapes.js';
++import { COLORS } from './tooldefs.js';
++import { readPieces, SEG, ARC, RING, FILL, TEXT } from './strokes.js';
++import { Sheet, atPoint, loneLine, inBox, findLike, search, otherSizes, looseTags, sortHits, tagsOf, linesOf, SIZES } from './alike.js';
++import { findPicture, inkOf } from './alike-picture.js';
++
++const r2 = v => Math.round(v * 100) / 100;
++const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
++const MOST = 2.5e6;                   // drawing steps of a sheet: with more, an iPad runs out of memory
++
++/** The steps pdf.js kept when it drew the sheet. No need to ask for them again: that takes seconds on a large one. */
++function keptSteps(page) {
++  const states = page && page._intentStates;
++  if (states && typeof states.values === 'function') for (const s of states.values()) if (s && s.operatorList && s.operatorList.lastChunk && s.operatorList.fnArray.length) return s.operatorList;
++  return null;
++}
++const TIMES = f => (f === 2 ? 'Twice the size' : f === 0.5 ? 'Half the size' : f > 1 ? `${r2(f)} times the size` : `${Math.round(f * 100)}% of the size`);
++
++export function initFindCount(app) {
++  const { h } = app.ui, g = document.getElementById('alike');
++  let kept = null;          // the sheet read last: { doc, page, set, S, tags, lines, … }
++  let run = null;           // what is being counted now
++  let job = 0;              // goes up with every new search: an older one that is still at work stops
++  let walk = null;          // { list, i } while the doubtful ones are gone through
++  const body = h('div', { class: 'alike' }), panel = h('div', { id: 'alikepanel', hidden: true });
++
++  // ---- reading a sheet ------------------------------------------------------
++  async function read(i, my) {
++    const doc = app.doc, set = doc.layers || null;
++    if (kept && kept.doc === doc && kept.page === i && kept.set === set) return kept;
++    const page = await doc.pdf.getPage(i + 1), own = app.layers.renderOptions(doc.pdf).optionalContentConfigPromise;
++    const had = keptSteps(page), steps = had || await page.getOperatorList({ annotationMode: 0 }), oc = await (own || doc.pdf.getOptionalContentConfig());
++    if (my !== job) return null;
++    if (steps.fnArray.length > MOST) return { heavy: true, page: i };
++    const vp = page.getViewport({ scale: 1 }), T = vp.transform, at = (x, y) => [T[0] * x + T[2] * y + T[4], T[1] * x + T[3] * y + T[5]];
++    const P = await readPieces({ steps, OPS: app.pdfjs.OPS, vp, shows: what => oc.isVisible(what), stop: () => my !== job });
++    if (!P || my !== job) return null;
++    // Words that AutoCAD drew as lines stand in notes nobody sees
++    const notes = (await page.getAnnotations()).filter(a => a.subtype === 'Square' && a.titleObj && a.titleObj.str === 'AutoCAD SHX Text').map(a => {
++      const [x1, y1] = at(a.rect[0], a.rect[1]), [x2, y2] = at(a.rect[2], a.rect[3]);
++      return { text: (a.contentsObj && a.contentsObj.str) || '', x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) };
++    });
++    if (!had && i !== doc.pageIndex) page.cleanup();
++    const lines = P.n - P.words.length;
++    const now = { doc, page: i, set, P, S: new Sheet(P), tags: tagsOf(P, notes), lines: linesOf(P, notes), scan: lines < 400 && P.picArea > 0.35 * vp.width * vp.height };
++    if (my === job) kept = now;
++    return now;
++  }
++
++  // ---- picking and searching ------------------------------------------------
++  const armed = () => app.tool === 'alike';
++  function start() { if (!app.doc) return; app.setTool('alike'); }
++
++  function tap(p) {
++    if (walk) return;
++    if (run && run.groups) return touchMark(p);
++    begin(s => atPoint(s.S, p.x, p.y, Math.max(3, 14 / app.viewer.view.scale)), { x0: p.x - 9, y0: p.y - 9, x1: p.x + 9, y1: p.y + 9 }, p);
++  }
++  function box(r) {
++    if (!r || walk || (run && run.groups)) return;
++    begin(s => inBox(s.S, [r.x, r.y, r.x + r.w, r.y + r.h], 0.6), { x0: r.x, y0: r.y, x1: r.x + r.w, y1: r.y + r.h }, null);
++  }
++
++  async function begin(pick, area, p) {
++    const my = ++job, doc = app.doc, i = doc.pageIndex, slow = setTimeout(() => app.ui.busy('Reading the lines of this sheet…'), 250);
++    let s = null;
++    try { s = await read(i, my); } catch (e) { console.error(e); } finally { clearTimeout(slow); app.ui.busy(null); }
++    if (my !== job || app.doc !== doc) return;
++    if (!s) return app.ui.toast('The lines of this sheet could not be read');
++    if (s.heavy) return app.ui.alert('Too many lines to search', 'This sheet has millions of lines. Count on it one by one, or turn off the layers of the background in the PDF first.');
++    if (s.scan) return scanned(s, area, p);
++    const ids = pick(s);
++    if (!ids.length) return app.ui.toast(p ? 'No lines there. Tap the symbol itself, or drag a box round it.' : 'No lines in that box.');
++    if (p && loneLine(s.P, ids)) return app.ui.toast('That is a single line. Tap the symbol itself, or drag a box round it.');
++    if (s.P.n > 200000) { app.ui.busy('Searching this sheet…'); await new Promise(q => setTimeout(q, 40)); }
++    const odds = [], r = findLike(s.S, ids, { tags: s.tags, lines: s.lines, odds });
++    app.ui.busy(null);
++    if (my !== job || app.doc !== doc) return;
++    if (!r) return app.ui.toast('Nothing there to look for. Drag a box round the symbol.');
++    run = { doc, from: i, sym: r.sym, own: r.tag, odds, all: false, sheets: new Map(), groups: null, name: r.tag || '', replace: true };
++    const home = r.hits.find(q => q.home), taken = r.cut;
++    run.color = freeColour(); if (home) home.home = true;
++    keep(s, r.hits, taken);
++    group(); if (r.tag.length < 2 || /^\d+$/.test(r.tag) || run.groups.some(q => q.key === 'named')) run.name = '';       // the name of that one, not of its kind
++    show();
++    // Enlarged views last: the count is there already
++    await new Promise(q => setTimeout(q, 30));
++    if (my !== job) return;
++    await more(s, my); if (my === job && run) paint();
++  }
++  /** What was found on a sheet, and the words of our kind that stand beside nothing. */
++  function keep(s, hits, cut = false) {
++    for (const q of hits) q.page = s.page;
++    run.sheets.set(s.page, { hits, loose: [], cut, s: { tags: s.tags, lines: s.lines } });
++    if (!run.groups) run.groups = [];
++    alone(s.page);
++  }
++  function alone(i) {
++    const k = run.sheets.get(i), size = run.sym.size;
++    k.loose = looseTags(k.s.tags, k.hits, run.own, { lines: k.s.lines, size }).map(t => ({ kind: 'loose', page: i, x: t.x, y: t.y, box: t.box, tag: t.text, words: [t] }));
++  }
++  /** The same symbol larger or smaller: size by size, so that the screen stays alive on a heavy sheet. */
++  async function more(s, my) {
++    const k = run.sheets.get(s.page), until = performance.now() + (app.look.pc ? 4000 : 2500); if (!k) return;
++    for (const f of SIZES) {
++      const big = otherSizes(s.S, run.sym, { tag: run.own, tags: s.tags, lines: s.lines, known: k.hits, budget: Math.min(400, until - performance.now()), sizes: [f] });
++      for (const q of big) q.page = s.page;
++      k.hits.push(...big);
++      if (s.P.n > 60000) { await new Promise(q => setTimeout(q)); if (my !== job || !run) return; }
++      if (performance.now() > until) break;
++    }
++    alone(s.page);
++  }
++
++  /** The other sheets, one after the other. */
++  async function wholeDrawing() {
++    const my = ++job, doc = app.doc, n = doc.pageCount;
++    run.all = true; run.busy = 0;
++    for (let i = 0; i < n; i++) {
++      if (run.sheets.has(i)) continue;
++      run.busy = i + 1; paint();
++      let s = null;
++      try { s = await read(i, my); } catch (e) { console.error(e); }
++      if (my !== job || app.doc !== doc || !run) return;
++      if (!s || s.heavy || s.scan) { run.sheets.set(i, { hits: [], loose: [], skipped: !s ? 'could not be read' : s.scan ? 'a scan' : 'too many lines', s: { tags: [], lines: [] } }); continue; }
++      const until = performance.now() + 6000, r = search(s.S, run.sym, { tag: run.own, tags: s.tags, lines: s.lines, odds: run.odds, stop: () => performance.now() > until });
++      keep(s, r.hits, performance.now() > until);
++      await more(s, my);
++      await new Promise(q => setTimeout(q));
++      if (my !== job || !run) return;
++    }
++    run.busy = 0; paint(); draw();
++  }
++
++  // ---- a scan ---------------------------------------------------------------
++  async function scanned(s, area, p) {
++    if (p) return app.ui.toast('This sheet is a picture, not lines. Drag a box round one symbol: Redline looks for places that look like it, and you check each one.');
++    const my = ++job, doc = app.doc, page = await doc.pdf.getPage(s.page + 1), vp1 = page.getViewport({ scale: 1 });
++    // About 150 dots an inch, but no more than Safari can draw in one picture
++    const z = Math.min(150 / 72, Math.sqrt(16e6 / (vp1.width * vp1.height)), 60 / Math.max(6, Math.min(area.x1 - area.x0, area.y1 - area.y0)));
++    app.ui.busy('Looking for places that look alike…');
++    let hits = [];
++    try {
++      const vp = page.getViewport({ scale: z }), c = document.createElement('canvas'); c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
++      const x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
++      await page.render({ canvasContext: x, viewport: vp, annotationMode: 0 }).promise;
++      const pic = inkOf(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height); c.width = c.height = 0;
++      hits = await findPicture(pic, [area.x0 * z, area.y0 * z, area.x1 * z, area.y1 * z], { need: 0.68, stop: () => my !== job });
++    } catch (e) { console.error(e); app.ui.toast('This sheet could not be searched'); } finally { app.ui.busy(null); }
++    if (my !== job || app.doc !== doc) return;
++    if (hits.length > 400) return app.ui.alert('Too much looks like that', 'Drag the box a little wider, so that more of the symbol is in it.');
++    run = { doc, from: s.page, sym: { size: Math.hypot(area.x1 - area.x0, area.y1 - area.y0) / 2.6, parts: [] }, own: '', odds: [], all: false, scan: true, sheets: new Map(), groups: [], name: '', replace: true, color: freeColour() };
++    const list = hits.map(q => ({ kind: 'looks', page: s.page, x: q.x / z, y: q.y / z, box: [(q.x - q.w / 2) / z, (q.y - q.h / 2) / z, (q.x + q.w / 2) / z, (q.y + q.h / 2) / z], score: q.score }));
++    const mine = list.find(q => q.x > area.x0 && q.x < area.x1 && q.y > area.y0 && q.y < area.y1); if (mine) { mine.said = true; mine.home = true; }
++    run.sheets.set(s.page, { hits: list, loose: [], s: { tags: [], lines: [] } });
++    show();
++  }
++
++  // ---- what counts ----------------------------------------------------------
++  const pagesOn = () => (run.all ? [...run.sheets.keys()].sort((a, b) => a - b) : [run.from]);
++  function group() {
++    const hits = [], loose = [];
++    for (const i of pagesOn()) { const k = run.sheets.get(i); if (k) { hits.push(...k.hits); loose.push(...k.loose); } }
++    const list = sortHits(hits.filter(q => q.kind !== 'looks' && q.kind !== 'hand'), run.own);
++    const looks = hits.filter(q => q.kind === 'looks'), hand = hits.filter(q => q.kind === 'hand');
++    if (looks.length) list.push({ key: 'looks', kind: 'looks', state: 'ask', hits: looks });
++    if (loose.length) list.push({ key: 'loose', kind: 'loose', state: 'ask', hits: loose });
++    if (hand.length) list.push({ key: 'hand', kind: 'hand', state: 'sure', hits: hand });
++    for (const q of list) for (const x of q.hits) x.state = q.state;
++    run.groups = list;
++  }
++  const counts = q => (q.said === undefined ? q.state === 'sure' : q.said);
++  const open = q => q.state === 'ask' && q.said === undefined;
++  const all = () => run.groups.flatMap(q => q.hits);
++
++  /** What a group of finds is called on screen. */
++  function words(q) {
++    const own = run.own, names = [...new Set(q.hits.map(x => x.tag).filter(Boolean))], few = `${names.slice(0, 3).join(', ')}${names.length > 3 ? ' …' : ''}`;
++    if (q.kind === 'looks') return 'Looks alike';
++    if (q.kind === 'hand') return 'Added by you';
++    if (q.kind === 'loose') return `${own} is written there, but no such symbol is beside it`;
++    if (q.key === 'named') return `The same symbol, with words beside it: ${few}`;
++    if (q.key === 'same') return own ? `Marked ${own}` : 'The same symbol';
++    if (q.key === 'untag') return `The same symbol, without ${own} beside it`;
++    if (q.kind === 'tag') return `The same symbol, marked ${q.tag}`;
++    if (q.kind === 'legend') return 'In the legend';
++    if (q.kind === 'colour') return 'In another colour';
++    if (q.kind === 'size') return q.hits[0].page === run.from ? `${TIMES(q.times)}. An enlarged view may show the same ones again` : `${TIMES(q.times)} on ${app.sheets.nameOf(q.hits[0].page)}. A plan at another scale, or an enlarged view of the same ones`;
++    if (q.key === 'else') return 'Only a part is alike';
++    const with0 = q.kind === 'more' ? 'With something more in it' : 'With something missing';
++    return q.tag || (own && names.length === 1 && names[0] !== own) ? `${with0}, marked ${few}` : with0;
++  }
++
++  /** The first of the usual colours that no other count of this drawing has. */
++  function freeColour() {
++    const used = new Set(app.markups.filter(m => m.type === 'count').map(m => m.color)), mine = app.optionsOf('count').color;
++    return !used.has(mine) ? mine : (COLORS.map(c => c[0]).find(c => !used.has(c) && !/^#(000000|ffffff|facc15)$/i.test(c)) || mine);
++  }
++
++  // ---- on the drawing -------------------------------------------------------
++  function draw() {
++    g.textContent = '';
++    if (!run || !app.doc || run.doc !== app.doc) return;
++    const i = app.doc.pageIndex, k = run.sheets.get(i); if (!k) return;
++    const now = walk && walk.list[walk.i], out = [], r = Math.max(4, run.sym.size * 1.3);
++    for (const q of [...k.hits, ...k.loose]) {
++      const on = counts(q), ask = open(q);
++      if (q.state === 'other' && !on && !run.others && q.said === undefined && q !== now && !(walk && walk.list.includes(q))) continue;     // what only looks like it: when asked for
++      const a = { cx: r2(q.x), cy: r2(q.y), r: r2(q.kind === 'size' ? r * q.times : r), class: `al ${ask ? 'ask' : on ? 'yes' : 'no'}${q === now ? ' now' : ''}` };
++      out.push(el('circle', a));
++      if (ask) { const t = el('text', { x: r2(q.x + a.r * 0.72), y: r2(q.y - a.r * 0.72), class: 'al-ask', 'font-size': r2(Math.max(5, r * 0.9)) }); t.textContent = '?'; out.push(t); }
++    }
++    if (run.from === i && run.sym.parts.length) out.push(el('path', { d: strokesOf(run.sym, run.sym.cx, run.sym.cy, 1), class: 'al-pick' }));
++    g.append(...out);
++  }
++  /** The strokes that are looked for, as a path: on the sheet and small in the panel. */
++  function strokesOf(sym, cx, cy, f) {
++    const X = x => r2(cx + x * f), Y = y => r2(cy + y * f);
++    return sym.parts.map(p => {
++      if (p.kind === SEG) return `M${X(p.ax)} ${Y(p.ay)}L${X(p.bx)} ${Y(p.by)}`;
++      if (p.kind === RING) { const r = r2(p.e * f); return `M${X(p.mx - p.e)} ${Y(p.my)}a${r} ${r} 0 1 0 ${r2(2 * r)} 0a${r} ${r} 0 1 0 ${r2(-2 * r)} 0`; }
++      if (p.kind === ARC) { const qx = 2 * p.mx - (p.ax + p.bx) / 2, qy = 2 * p.my - (p.ay + p.by) / 2; return `M${X(p.ax)} ${Y(p.ay)}Q${X(qx)} ${Y(qy)} ${X(p.bx)} ${Y(p.by)}`; }
++      if (p.kind === FILL) { const d = Math.sqrt(p.s) / 4; return `M${X(p.mx - d)} ${Y(p.my - d)}L${X(p.mx + d)} ${Y(p.my + d)}M${X(p.mx + d)} ${Y(p.my - d)}L${X(p.mx - d)} ${Y(p.my + d)}`; }
++      return '';
++    }).join('');
++  }
++  function sample() {
++    const s = run.sym, W = 44;
++    if (!s.parts.length) return h('span', { class: 'al-pic', html: icon('tag', 24) });
++    const f = (W - 8) / Math.max(4, s.box[2] - s.box[0], s.box[3] - s.box[1]);
++    const letters = s.parts.filter(p => p.kind === TEXT).map(p => `<text x="${r2(W / 2 + p.mx * f)}" y="${r2(W / 2 + p.my * f)}" font-size="${r2(Math.min(20, p.e * f * 1.35))}" text-anchor="middle" dominant-baseline="central">${p.word.replace(/[<&>]/g, '')}</text>`).join('');
++    return h('span', { class: 'al-pic', html: `<svg width="${W}" height="${W}" viewBox="0 0 ${W} ${W}" aria-hidden="true"><path d="${strokesOf(s, W / 2, W / 2, f)}"/>${letters}</svg>` });
++  }
++
++  /** A tap while the result is up: takes a mark in or out, or adds one that was missed. */
++  function touchMark(p) {
++    const i = app.doc.pageIndex, k = run.sheets.get(i), reach = Math.max(run.sym.size * 1.3, 14 / app.viewer.view.scale);
++    if (!k || (!run.all && i !== run.from)) return app.ui.toast(run.all ? 'This sheet has not been searched yet' : 'Only the first sheet has been searched. Choose the whole drawing to go on here.');
++    const list = [...k.hits, ...k.loose], near = list.map(q => [Math.hypot(q.x - p.x, q.y - p.y), q]).filter(q => q[0] < reach).sort((a, b) => a[0] - b[0])[0];
++    if (near) {
++      const q = near[1];
++      if (q.kind === 'hand') k.hits.splice(k.hits.indexOf(q), 1); else q.said = !counts(q);
++    } else {
++      // In the middle of what is drawn there, if that is about as large as the symbol
++      let x = p.x, y = p.y;
++      if (kept && kept.page === i && kept.S) {
++        const ids = atPoint(kept.S, p.x, p.y, 3);
++        if (ids.length) { const b = ids.map(n => kept.P.box(n)).reduce((a, c) => [Math.min(a[0], c[0]), Math.min(a[1], c[1]), Math.max(a[2], c[2]), Math.max(a[3], c[3])]), d = Math.hypot(b[2] - b[0], b[3] - b[1]) / 2; if (d < run.sym.size * 1.6 && d > run.sym.size * 0.5) { x = (b[0] + b[2]) / 2; y = (b[1] + b[3]) / 2; } }
++      }
++      k.hits.push({ kind: 'hand', page: i, x, y, box: [x - 3, y - 3, x + 3, y + 3], said: true });
++    }
++    paint(); draw();
++  }
++
++  // ---- the panel ------------------------------------------------------------
++  function show() {
++    if (!app.look.phone) {
++      if (!panel.hidden) { panel.hidden = true; app.ui.panelStands('alike'); }
++      app.ui.openSheet('Count a symbol', body, { panel: 'alike', onClose: () => { if (run) close(true); } });
++    } else {
++      app.ui.closeSheet({ soft: true });
++      panel.replaceChildren(h('div', { class: 'al-top' }, h('h2', {}, 'Count a symbol'), h('button', { class: 'tb icon', 'aria-label': 'Close', html: icon('close'), onclick: () => close() })), body);
++      if (panel.hidden) { panel.hidden = false; app.ui.panelStands('alike', close); }
++    }
++    tell();
++    paint(); inSight();
++  }
++  function tell() {
++    if (armed()) app.ui.hint(app.look.pc ? 'Click a mark to take it out or in. Click anywhere else to add one that was missed.' : 'Tap a mark to take it out or in. Tap anywhere else to add one that was missed.');
++  }
++  /** On the phone the panel stands on the drawing: at the bottom, or at the left when it lies down. What it leaves free: */
++  function free() {
++    const w = app.el.stage.clientWidth, h1 = app.el.stage.clientHeight, side = !panel.hidden && panel.offsetWidth < w ? panel.offsetWidth : 0;
++    return { left: side, width: w - side, height: h1 - (panel.hidden || side ? 0 : panel.offsetHeight) };
++  }
++  /** Keep the picked symbol out from under it. */
++  function inSight() {
++    const q = !panel.hidden && all().find(x => x.home); if (!q || q.page !== app.doc.pageIndex) return;
++    const v = app.viewer.view, f = free(), x = v.tx + q.x * v.scale, y = v.ty + q.y * v.scale, dx = x < f.left + 40 ? f.left + f.width / 2 - x : 0, dy = y > f.height - 40 ? f.height / 2 - y : 0;
++    if (dx || dy) app.viewer.setView({ scale: v.scale, tx: v.tx + dx, ty: v.ty + dy }, { settle: true });
++  }
++  function close(gone = false) {
++    if (!run && panel.hidden) return;
++    job++; run = null; walk = null; kept = null;                     // the lines of a large sheet take up a lot of room
++    g.textContent = ''; body.textContent = '';
++    if (!panel.hidden) { panel.hidden = true; app.ui.panelStands('alike'); } else if (!gone && app.ui.panel === 'alike') app.ui.dropPanel('alike');
++    if (app.doc && armed()) app.ui.hint(null);
++    app.emit('state');
++  }
++  const btn = (label, onclick, cls = '', more0 = {}) => h('button', { class: `btn slim ${cls}`, onclick, ...more0 }, label);
++
++  function paint() {
++    if (!run) return;
++    group();
++    const had = document.activeElement && body.contains(document.activeElement) ? document.activeElement.dataset.k : null;
++    body.replaceChildren(...(walk ? question() : overview()).filter(Boolean));
++    if (had) { const e = body.querySelector(`[data-k="${CSS.escape(had)}"]`); if (e) e.focus({ preventScroll: true }); }
++    draw();
++  }
++
++  function overview() {
++    const list = all(), n = list.filter(counts).length, ask = list.filter(open).length, sure = run.groups.filter(q => q.state === 'sure'), doubt = run.groups.filter(q => q.state === 'ask'), other = run.groups.filter(q => q.state === 'other');
++    const name = h('input', { type: 'text', class: 'line-in', value: run.name, placeholder: 'Downlight', 'aria-label': 'Name of the count', 'data-k': 'name', oninput: e => { run.name = e.target.value; } });
++    const setAll = (q, yes) => { for (const x of q.hits) x.said = yes; paint(); };
++    const row = q => {
++      const on = q.hits.filter(counts).length, left = q.hits.filter(open).length, text = words(q);
++      const line = h('div', { class: 'al-line' }, h('i', { class: `al-key ${left ? 'ask' : on ? 'yes' : 'no'}` }), h('span', {}, text), h('b', {}, q.state === 'sure' || !on || on === q.hits.length ? String(q.hits.length) : `${on} of ${q.hits.length}`));
++      if (q.state === 'sure') return h('li', {}, line);
++      if (q.state === 'other') return h('li', {}, line, h('div', { class: 'al-do' }, btn('Look', () => go(q.hits), '', { 'aria-label': `Look at: ${text}`, 'data-k': `look ${q.key}` }), btn(on ? 'Leave out' : 'Count too', () => setAll(q, !on), '', { 'aria-label': `${on ? 'Leave out' : 'Count too'}: ${text}`, 'data-k': `too ${q.key}` })));
++      return h('li', {}, line, h('div', { class: 'al-do' },
++        btn(left ? 'Check' : 'Check again', () => go(q.hits), '', { 'aria-label': `Check one by one: ${text}`, 'data-k': `check ${q.key}` }),
++        q.kind === 'looks' || q.hits.length < 2 ? null : btn('All yes', () => setAll(q, true), '', { 'aria-pressed': String(on === q.hits.length), 'aria-label': `Count all: ${text}`, 'data-k': `yes ${q.key}` }),
++        q.hits.length < 2 ? null : btn('All no', () => setAll(q, false), '', { 'aria-pressed': String(!left && !on), 'aria-label': `Count none: ${text}`, 'data-k': `no ${q.key}` })));
++    };
++    const old = oldOnes(), part = (title, rows0) => rows0.length ? [h('h3', {}, title), h('ul', { class: 'al-list' }, rows0.map(row))] : [];
++    const pages = app.doc.pageCount, cut = pagesOn().some(i => run.sheets.get(i) && run.sheets.get(i).cut), skipped = run.all ? pagesOn().filter(i => run.sheets.get(i).skipped) : [];
++    return [
++      h('div', { class: 'al-head' }, sample(), h('div', { class: 'al-sum', role: 'status' }, h('strong', {}, String(n)), h('span', {}, 'counted'), ask ? h('em', {}, `${ask} to check`) : null), ask ? btn(`Check ${ask}`, () => go(list.filter(open)), 'primary', { 'data-k': 'check' }) : null),
++      run.scan && h('p', { class: 'al-note' }, 'This sheet is a picture. Redline only sees what looks alike and can take one symbol for another: check each one.'),
++      cut && h('p', { class: 'al-note' }, 'This sheet has so many lines that not all of it was searched. The number may be too low.'),
++      h('label', { class: 'al-name' }, h('span', {}, 'Name'), name),
++      pages > 1 && !run.scan && h('div', { class: 'seg wide', role: 'group', 'aria-label': 'Where' },
++        h('button', { 'aria-pressed': String(!run.all), 'data-k': 'one', onclick: () => { if (run.busy) job++; run.busy = 0; run.all = false; paint(); if (app.doc.pageIndex !== run.from) app.goPage(run.from); } }, 'This sheet'),
++        h('button', { 'aria-pressed': String(run.all), 'data-k': 'all', onclick: () => { if (!run.all) wholeDrawing(); } }, `All ${pages} sheets`)),
++      run.busy ? h('p', { class: 'al-note', role: 'status' }, `Searching sheet ${run.busy} of ${pages}…`) : null,
++      ...(sure.length > 1 || (run.own && run.own !== run.name) ? part('Counted', sure) : []), ...part(ask ? 'To check' : 'Checked', doubt),
++      other.length ? h('details', { class: 'al-more', open: run.others, ontoggle: e => { if (!!run.others !== e.target.open) { run.others = e.target.open; draw(); } } },
++        h('summary', { 'data-k': 'others' }, `Not counted: ${other.reduce((t, q) => t + q.hits.filter(x => !counts(x)).length, 0)} that look like it`), h('ul', { class: 'al-list' }, other.map(row))) : null,
++      skipped.length ? h('p', { class: 'al-note' }, `Not searched: ${skipped.map(i => `${app.sheets.nameOf(i)} (${run.sheets.get(i).skipped})`).join(', ')}.`) : null,
++      run.all && !run.busy && h('details', { class: 'al-sheets' }, h('summary', {}, 'By sheet'), h('ul', {}, pagesOn().map(i => { const k = run.sheets.get(i), c = [...k.hits, ...k.loose]; return h('li', {}, h('button', { onclick: () => app.goPage(i) }, h('span', {}, app.sheets.nameOf(i)), h('b', {}, k.skipped ? 'not searched' : String(c.filter(counts).length)))); }))),
++      old.length ? h('label', { class: 'al-old' }, h('input', { type: 'checkbox', checked: run.replace, onchange: e => { run.replace = e.target.checked; } }), h('span', {}, `Take away the old count ${old[0].label ? `“${old[0].label}”` : ''} (${old.reduce((t, m) => t + m.pts.length, 0)})`)) : null,
++      btn('Pick another symbol', () => { close(); start(); }, '', { 'data-k': 'again' }),
++      h('div', { class: 'al-end' }, h('button', { class: 'btn primary', 'data-k': 'make', disabled: !n || !!run.busy, onclick: make }, ask ? `Count ${n}, leave out ${ask}` : `Count ${n}`)),
++    ].flat();
++  }
++  /** Counts of the same name on the sheets in question: made by hand before, or from the drawing as it was. */
++  const oldOnes = () => { const on = new Set(pagesOn()), name = run.name.trim().toLowerCase(); return name ? app.markups.filter(m => m.type === 'count' && on.has(m.page) && (m.label || '').trim().toLowerCase() === name) : []; };
++
++  // ---- one by one -----------------------------------------------------------
++  function go(list) {
++    const from = Math.max(0, list.findIndex(open));
++    const v = app.viewer.view;
++    walk = { list, i: from, back: { page: app.doc.pageIndex, scale: v.scale, tx: v.tx, ty: v.ty } };
++    app.ui.hint('Is the marked one to be counted? Answer in the panel.');
++    visit();
++  }
++  async function visit() {
++    const w = walk, q = w.list[w.i];
++    paint();
++    if (q.page !== app.doc.pageIndex) await app.goPage(q.page);
++    if (walk !== w || !app.doc) return;
++    const f = free(), r = run.sym.size * (q.times || 1), scale = Math.min(Math.max(app.viewer.fitScale * 2, Math.min(f.width, f.height) / (r * 18)), 12)      // near enough to see it, far enough to see where it is;
++    app.viewer.setView({ scale, tx: f.left + f.width / 2 - q.x * scale, ty: f.height / 2 - q.y * scale }, { settle: true });
++    draw();
++  }
++  function step(by) {
++    if (!walk) return;
++    walk.i += by;
++    if (walk.i < 0) walk.i = 0;
++    if (walk.i >= walk.list.length) return stopWalk();
++    visit();
++  }
++  function answer(yes) { if (!walk) return; walk.list[walk.i].said = yes; step(1); }
++  /** Back to the overview, and to where the person was looking. */
++  async function stopWalk() {
++    const { back } = walk; walk = null; tell(); paint();
++    if (back.page !== app.doc.pageIndex) await app.goPage(back.page);
++    if (!run || walk) return;
++    app.viewer.setView({ scale: back.scale, tx: back.tx, ty: back.ty }, { settle: true });
++    const e = body.querySelector('[data-k="make"]'); if (e && app.look.pc) e.focus({ preventScroll: true });
++  }
++  function question() {
++    const q = walk.list[walk.i], of = run.groups.find(x => x.hits.includes(q)), said = q.said;
++    return [
++      h('div', { class: 'al-head' }, sample(), h('div', { class: 'al-sum' }, h('strong', {}, `${walk.i + 1}`), h('span', {}, `of ${walk.list.length}`))),
++      h('p', { class: 'al-ask-text', role: 'status' }, of ? words(of) : ''),
++      h('div', { class: 'al-yn' },
++        h('button', { class: 'btn', 'data-k': 'no', 'aria-pressed': String(said === false), onclick: () => answer(false) }, 'No'),
++        h('button', { class: 'btn primary', 'data-k': 'yes', 'aria-pressed': String(said === true), onclick: () => answer(true) }, 'Yes, count it')),
++      h('div', { class: 'al-do flat' }, btn('Back', () => step(-1), '', { disabled: walk.i === 0, 'data-k': 'back' }), btn('Skip', () => step(1), '', { 'data-k': 'skip' }), btn('Done', stopWalk, '', { 'data-k': 'done' })),
++      app.look.pc ? h('p', { class: 'al-help' }, 'Keys: Y yes, N no, Backspace back.') : null,
++    ];
++  }
++
++  // ---- the count itself -----------------------------------------------------
++  function make() {
++    const list = all().filter(counts), byPage = new Map(), d = app.optionsOf('count'), label = run.name.trim();
++    for (const q of list) { if (!byPage.has(q.page)) byPage.set(q.page, []); byPage.get(q.page).push(q); }
++    const old = run.replace ? new Set(oldOnes().map(m => m.id)) : new Set(), made = [], sheets = byPage.size;
++    const namesake = label && app.markups.find(m => m.type === 'count' && (m.label || '').trim().toLowerCase() === label.toLowerCase()), color = namesake ? namesake.color : run.color;       // one kind, one colour, on every sheet
++    app.pushUndo();
++    if (old.size) app.markups = app.markups.filter(m => !old.has(m.id));
++    for (const [page, hits] of byPage) {
++      // From top to bottom: the total stands beside the last one
++      const pts = hits.sort((a, b) => Math.round((a.y - b.y) / 20) || a.x - b.x).map(q => [r2(q.x), r2(q.y)]);
++      made.push({ id: newId(), made: madeNow(), page, type: 'count', color, size: d.size ?? 1, opacity: d.opacity ?? 1, label, ...(d.also || {}), pts });
++    }
++    return Promise.all(made.map(async m => { m.k = d.k || (await app.viewer.pageInfo(m.page)).k; })).then(() => {
++      app.markups.push(...made);
++      close();
++      app.changed();                                       // and the tool stays: the next kind is one tap away
++      app.ui.toast(`${list.length} counted${label ? ` as ${label}` : ''}${sheets > 1 ? ` on ${many(sheets, 'sheet')}` : ''}`);
++    });
++  }
++
++  // ---- wiring ---------------------------------------------------------------
++  panel.addEventListener('pointerdown', e => e.stopPropagation());
++  body.addEventListener('click', () => { if (run && !armed()) { app.setTool('alike'); if (!walk) tell(); } }, true);       // back from another tool
++  document.getElementById('app').append(panel);
++  window.addEventListener('keydown', e => {
++    if (!walk || e.ctrlKey || e.metaKey || e.altKey || app.ui.boxOpen() || (e.target.closest && e.target.closest('input, textarea'))) return;
++    const k = e.key.toLowerCase();
++    if (k === 'y') answer(true); else if (k === 'n') answer(false); else if (k === 'backspace') step(-1); else if (k === 'escape') stopWalk(); else return;
++    e.preventDefault(); e.stopImmediatePropagation();
++  }, true);
++  app.keys?.onEsc(35, () => { if (!run) return false; close(); return true; });
++  app.on('page', draw);
++  app.on('doc', () => close());
++  app.on('close', () => close());
++  app.on('layers', () => { kept = null; });
++  app.on('pages', () => close());
++  app.on('look', () => { if (run) show(); });
++
++  app.ui.registerPanel('alike', { title: 'Count a symbol', icon: 'tag', strip: false, open: () => { if (run) show(); } });
++  app.ui.addMore('drawing', {
++    order: 14, icon: 'tag', title: 'Count a symbol', text: 'Tap one downlight and Redline finds and counts the rest, on this sheet or in the whole drawing.', onclick: () => { app.ui.closeSheet({ soft: true }); start(); },
++    menu: 'measure', menuTitle: 'Count all alike', part: 1, menuOrder: 45,
++  });
++  app.alike = { start, tap, box, close, get showing() { return !!(run && run.groups); }, get run() { return run; } };
++}
+diff --git a/app/js/main.js b/app/js/main.js
+index 85cc3dc..4370e19 100644
+--- a/app/js/main.js
++++ b/app/js/main.js
+@@ -35,6 +35,7 @@ import { initRevuPanel } from './revu-panel.js';
+ import { initMenu } from './menu.js';
+ import { initMenus } from './menus.js';
+ import { initSnap } from './snap.js';
++import { initFindCount } from './find-count.js';
+ import { initOverlay } from './overlay.js';
+ import { initTabs } from './tabs.js';
+ import { initTable } from './table.js';
+@@ -932,6 +933,7 @@ async function start() {
+   initLegend(app);
+   initCarry(app);
+   initSnap(app);
++  initFindCount(app);
+   initOverlay(app);
+   initTabs(app);
+   initTable(app);
+diff --git a/app/js/strokes.js b/app/js/strokes.js
+new file mode 100644
+index 0000000..ef1105b
+--- /dev/null
++++ b/app/js/strokes.js
+@@ -0,0 +1,369 @@
++// What a sheet is drawn with, taken apart into pieces that can be compared: lines, arcs, circles, filled areas and
++// letters, each with its place, its colour and when it was drawn.
++//
++// It reads the same list of drawing steps as the snaps do (see snap-lines.js), but for another purpose. A snap wants the
++// drafting put back together; to find a symbol again every stroke has to stay as the CAD program wrote it, in the order
++// it wrote them, because a block comes out as the same few strokes in the same order wherever it stands.
++//
++// Everything is in page points as displayed: top left, y down.
++
++export const SEG = 1, ARC = 2, RING = 3, FILL = 4, TEXT = 5, PIC = 6;
++const TAU = Math.PI * 2;
++const mul = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
++const N = 8;      // numbers kept for a piece
++
++/**
++ * The pieces of one sheet. `at` holds 8 numbers a piece:
++ *   SEG, ARC   both ends, the middle of it, its length, how far the middle is off the straight line
++ *   RING       centre, centre, centre, once round, radius
++ *   FILL       centre of area, the longer way it spreads (as a point one spread off), centre, area, how much it spreads the other way
++ *   TEXT       both ends of the baseline, the middle of the word, its length, height of the letters
++ *   PIC        two corners, the middle, its diagonal, 0
++ */
++export class Pieces {
++  constructor(W, H) {
++    this.W = W; this.H = H; this.n = 0;
++    this.at = new Float32Array(N * 4096); this.kind = new Uint8Array(4096); this.style = new Uint16Array(4096); this.step = new Int32Array(4096); this.word = new Int32Array(4096);
++    this.styles = []; this.styleOf = new Map(); this.words = [];
++    this.pics = 0; this.picArea = 0; this.dropped = 0;
++  }
++  add(kind, ax, ay, bx, by, mx, my, s, e, style, step, word = -1) {
++    if (this.n === this.kind.length) {
++      const grow = (a, T) => { const b = new T(a.length * 2); b.set(a); return b; };
++      this.at = grow(this.at, Float32Array); this.kind = grow(this.kind, Uint8Array); this.style = grow(this.style, Uint16Array); this.step = grow(this.step, Int32Array); this.word = grow(this.word, Int32Array);
++    }
++    const i = this.n++, a = this.at; let k = i * N;
++    a[k++] = ax; a[k++] = ay; a[k++] = bx; a[k++] = by; a[k++] = mx; a[k++] = my; a[k++] = s; a[k] = e;
++    this.kind[i] = kind; this.style[i] = style; this.step[i] = step; this.word[i] = word;
++    return i;
++  }
++  look(color, width, layer, dash) {
++    const key = `${color}|${width}|${layer}|${dash}`;
++    let k = this.styleOf.get(key);
++    if (k === undefined) { k = this.styles.length; if (k > 65000) return 0; this.styles.push({ color, width, layer, dash }); this.styleOf.set(key, k); }
++    return k;
++  }
++  /** The box round a piece: [x0, y0, x1, y1]. */
++  box(i) {
++    const a = this.at, k = i * N;
++    if (this.kind[i] === RING) { const r = a[k + 7]; return [a[k] - r, a[k + 1] - r, a[k] + r, a[k + 1] + r]; }
++    if (this.kind[i] === FILL) { const b = this.fills.get(i); return b; }
++    if (this.kind[i] === TEXT) { const h = a[k + 7] * 0.5; return [Math.min(a[k], a[k + 2], a[k + 4] - h), Math.min(a[k + 1], a[k + 3], a[k + 5] - h), Math.max(a[k], a[k + 2], a[k + 4] + h), Math.max(a[k + 1], a[k + 3], a[k + 5] + h)]; }
++    return [Math.min(a[k], a[k + 2], a[k + 4]), Math.min(a[k + 1], a[k + 3], a[k + 5]), Math.max(a[k], a[k + 2], a[k + 4]), Math.max(a[k + 1], a[k + 3], a[k + 5])];
++  }
++  fills = new Map();
++}
++
++/** The circle through three points, or null. */
++function through(ax, ay, mx, my, bx, by) {
++  const x1 = mx - ax, y1 = my - ay, x2 = bx - ax, y2 = by - ay, d = 2 * (x1 * y2 - y1 * x2);
++  if (Math.abs(d) < 1e-9) return null;
++  const s1 = x1 * x1 + y1 * y1, s2 = x2 * x2 + y2 * y2, x = (y2 * s1 - y1 * s2) / d, y = (x1 * s2 - x2 * s1) / d;
++  return { x: x + ax, y: y + ay, r: Math.hypot(x, y) };
++}
++
++/** The circle that corners i to j of a line lie on, with how far it runs round, or null: within a grid step of a plot at 600 dots an inch. */
++function round(p, i, j) {
++  const n = j - i + 1; let mx = 0, my = 0;
++  for (let q = i; q <= j; q++) { mx += p[q * 2]; my += p[q * 2 + 1]; }
++  mx /= n; my /= n;
++  let uu = 0, vv = 0, uv = 0, uz = 0, vz = 0, zz = 0;
++  for (let q = i; q <= j; q++) { const u = p[q * 2] - mx, v = p[q * 2 + 1] - my, z = u * u + v * v; uu += u * u; vv += v * v; uv += u * v; uz += u * z; vz += v * z; zz += z; }
++  const den = uu * vv - uv * uv; if (den < 1e-9 * zz * zz) return null;
++  const a = (uz * vv - vz * uv) / den / 2, b = (vz * uu - uz * uv) / den / 2, r = Math.sqrt(a * a + b * b + zz / n), x = mx + a, y = my + b;
++  if (r > 60 || r < 0.6) return null;
++  let sweep = 0, back = 0, last = Math.atan2(p[i * 2 + 1] - y, p[i * 2] - x);
++  for (let q = i; q <= j; q++) {
++    if (Math.abs(Math.hypot(p[q * 2] - x, p[q * 2 + 1] - y) - r) > 0.13) return null;
++    const t = Math.atan2(p[q * 2 + 1] - y, p[q * 2] - x); let d = t - last; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU;
++    sweep += d; back += Math.abs(d); last = t;
++  }
++  return Math.abs(sweep) > 1.2 && back < Math.abs(sweep) * 1.15 ? { x, y, r, sweep } : null;
++}
++
++/**
++ * Read the pieces of a page from its drawing steps.
++ *   steps   { fnArray, argsArray }
++ *   OPS     pdfjs.OPS
++ *   vp      page.getViewport({ scale: 1 })
++ *   shows   (what) => boolean: is this layer on?
++ *   slice   longest time in ms to work at a stretch (0: all at once)
++ *   stop    () => true to give up
++ *   longest strokes longer than this are of no use for a symbol and are left out
++ */
++export async function readPieces({ steps, OPS, vp, shows = () => true, slice = 8, stop = null, longest = 160 }) {
++  const out = new Pieces(vp.width, vp.height), F = steps.fnArray, G = steps.argsArray, n = F.length;
++  let m = vp.transform.slice(), clip = [0, 0, vp.width, vp.height], pend = false, hidden = 0, skip = 0, t0 = performance.now();
++  let g = { stroke: '#000000', fill: '#000000', width: 1, dash: '', clear: false, clearFill: false, size: 1, hscale: 1, space: 0, wspace: 0, mode: 0, rise: 0, lead: 0, vertical: false };
++  let tm = [1, 0, 0, 1, 0, 0], tl = tm;
++  const stack = [], layers = [];
++  let layer = '';
++  const STROKE = new Set([OPS.stroke, OPS.closeStroke, OPS.fillStroke, OPS.eoFillStroke, OPS.closeFillStroke, OPS.closeEOFillStroke]);
++  const FILLS = new Set([OPS.fill, OPS.eoFill, OPS.fillStroke, OPS.eoFillStroke, OPS.closeFillStroke, OPS.closeEOFillStroke]);
++  const save = () => { stack.push([m, clip, { ...g }]); };
++  const restore = () => { const s = stack.pop(); if (s) [m, clip, g] = s; };
++  const cut = b => {
++    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
++    for (const [u, v] of [[b[0], b[1]], [b[2], b[1]], [b[0], b[3]], [b[2], b[3]]]) { const x = m[0] * u + m[2] * v + m[4], y = m[1] * u + m[3] * v + m[5]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
++    clip = [Math.max(clip[0], x0), Math.max(clip[1], y0), Math.min(clip[2], x1), Math.min(clip[3], y1)];
++  };
++  const seen = (x, y) => x >= clip[0] - 0.5 && x <= clip[2] + 0.5 && y >= clip[1] - 0.5 && y <= clip[3] + 0.5;
++
++  // ---- filled areas: a solid hatch comes as a run of slivers. They are gathered into the one area they make up. ----
++  let blob = null;
++  const endBlob = () => {
++    const b = blob; blob = null;
++    if (!b || b.a < 0.02) return;
++    const x = b.sx / b.a, y = b.sy / b.a, xx = Math.max(0, b.xx / b.a - x * x), yy = Math.max(0, b.yy / b.a - y * y), xy = b.xy / b.a - x * y;
++    const t = (xx + yy) / 2, d = Math.hypot((xx - yy) / 2, xy), big = Math.sqrt(Math.max(0, t + d)), low = Math.sqrt(Math.max(0, t - d)), w = 0.5 * Math.atan2(2 * xy, xx - yy);
++    if (Math.max(b.x1 - b.x0, b.y1 - b.y0) > longest) return;
++    const i = out.add(FILL, x, y, x + big * Math.cos(w), y + big * Math.sin(w), x, y, b.a, low, b.style, b.step);
++    out.fills.set(i, [b.x0, b.y0, b.x1, b.y1]);
++  };
++  const fillPath = (d, step) => {
++    const style = out.look(g.fill, 0, layer, 'fill'), [a, b, c, e, tx, ty] = m;
++    // one path: its area and spread, corner by corner (curves by their three inner points)
++    let A = 0, SX = 0, SY = 0, XX = 0, YY = 0, XY = 0, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, px = 0, py = 0, ox = 0, oy = 0, first = true, pa = 0, psx = 0, psy = 0, pxx = 0, pyy = 0, pxy = 0;
++    const to = (x, y) => {
++      const u = px - ox, v = py - oy, s = x - ox, t = y - oy, z = u * t - s * v;
++      pa += z / 2; psx += z * (u + s) / 6; psy += z * (v + t) / 6; pxx += z * (u * u + u * s + s * s) / 12; pyy += z * (v * v + v * t + t * t) / 12; pxy += z * (u * t + 2 * u * v + 2 * s * t + s * v) / 24;
++      px = x; py = y; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
++    };
++    const done = () => {
++      if (first || !pa) { pa = psx = psy = pxx = pyy = pxy = 0; return; }
++      if (pa < 0) { pa = -pa; psx = -psx; psy = -psy; pxx = -pxx; pyy = -pyy; pxy = -pxy; }
++      A += pa; SX += psx + ox * pa; SY += psy + oy * pa; XX += pxx + 2 * ox * psx + ox * ox * pa; YY += pyy + 2 * oy * psy + oy * oy * pa; XY += pxy + ox * psy + oy * psx + ox * oy * pa;
++      pa = psx = psy = pxx = pyy = pxy = 0;
++    };
++    for (let i = 0; i < d.length;) {
++      const op = d[i++];
++      if (op === 0) { done(); const u = d[i++], v = d[i++]; px = ox = a * u + c * v + tx; py = oy = b * u + e * v + ty; first = false; if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py; }
++      else if (op === 1) { const u = d[i++], v = d[i++]; to(a * u + c * v + tx, b * u + e * v + ty); }
++      else if (op === 2 || op === 3) {
++        const q = []; for (let k = 0; k < (op === 2 ? 3 : 2); k++) { const u = d[i++], v = d[i++]; q.push([a * u + c * v + tx, b * u + e * v + ty]); }
++        const sx = px, sy = py;
++        for (let k = 1; k <= 4; k++) { const t = k / 4, r = 1 - t; if (op === 2) to(r * r * r * sx + 3 * r * r * t * q[0][0] + 3 * r * t * t * q[1][0] + t * t * t * q[2][0], r * r * r * sy + 3 * r * r * t * q[0][1] + 3 * r * t * t * q[1][1] + t * t * t * q[2][1]); else to(r * r * sx + 2 * r * t * q[0][0] + t * t * q[1][0], r * r * sy + 2 * r * t * q[0][1] + t * t * q[1][1]); }
++      } else if (op === 4) { to(ox, oy); } else break;
++    }
++    done();
++    if (!(A > 0) || !seen((x0 + x1) / 2, (y0 + y1) / 2)) return;
++    endRun(); endArc();
++    if (blob && (blob.style !== style || x0 > blob.x1 + 3 || x1 < blob.x0 - 3 || y0 > blob.y1 + 3 || y1 < blob.y0 - 3)) endBlob();
++    if (!blob) blob = { style, step, a: 0, sx: 0, sy: 0, xx: 0, yy: 0, xy: 0, x0, y0, x1, y1 };
++    blob.a += A; blob.sx += SX; blob.sy += SY; blob.xx += XX; blob.yy += YY; blob.xy += XY;
++    blob.x0 = Math.min(blob.x0, x0); blob.y0 = Math.min(blob.y0, y0); blob.x1 = Math.max(blob.x1, x1); blob.y1 = Math.max(blob.y1, y1);
++  };
++
++  // ---- strokes ----
++  let arc = null;                                   // an arc being put together from curves that run on from one another
++  const endArc = () => {
++    const w = arc; arc = null;
++    if (!w) return;
++    const { cx, cy, r, a0, sweep, style, step } = w;
++    if (Math.abs(sweep) > TAU - 0.05) { if (seen(cx, cy) && r * 2 <= longest) out.add(RING, cx, cy, cx, cy, cx, cy, TAU * r, r, style, step); return; }
++    const p = t => [cx + r * Math.cos(a0 + sweep * t), cy + r * Math.sin(a0 + sweep * t)], [ax, ay] = p(0), [mx, my] = p(0.5), [bx, by] = p(1), len = Math.abs(sweep) * r;
++    if (len <= longest && seen(mx, my)) out.add(ARC, ax, ay, bx, by, mx, my, len, Math.hypot(mx - (ax + bx) / 2, my - (ay + by) / 2), style, step);
++  };
++  const line = (ax, ay, bx, by, style, step) => {
++    const l = Math.hypot(bx - ax, by - ay);
++    if (l > longest) { out.dropped++; return; }
++    if (l < 0.01 || !seen((ax + bx) / 2, (ay + by) / 2)) return;
++    out.add(SEG, ax, ay, bx, by, (ax + bx) / 2, (ay + by) / 2, l, 0, style, step);
++  };
++  /** Lines that run on from one another and bend evenly are a curve plotted as short pieces: give back the arc or circle. */
++  let run = [], runStyle = 0, runStep = 0;
++  const endRun = () => {
++    const p = run, k = p.length / 2, style = runStyle, step = runStep; run = [];
++    if (k < 2) return;
++    let i = 0;
++    while (i < k - 1) {
++      let j = i;
++      // Pieces so short that the plotter's grid bends them at random: judged by whether all their corners lie on one circle.
++      if (k - i > 9) {
++        let q = i; while (q < k - 1 && Math.hypot(p[q * 2 + 2] - p[q * 2], p[q * 2 + 3] - p[q * 2 + 1]) < 1.3) q++;
++        const c = q - i >= 9 ? round(p, i, q) : null;
++        if (c) {
++          const shut = Math.hypot(p[i * 2] - p[q * 2], p[i * 2 + 1] - p[q * 2 + 1]) < 0.2 || Math.abs(c.sweep) > TAU * 0.97;
++          if (!shut) { arc = { cx: c.x, cy: c.y, r: c.r, a0: Math.atan2(p[i * 2 + 1] - c.y, p[i * 2] - c.x), sweep: c.sweep, style, step }; endArc(); }
++          else if (seen(c.x, c.y)) out.add(RING, c.x, c.y, c.x, c.y, c.x, c.y, TAU * c.r, c.r, style, step);
++          i = q; continue;
++        }
++      }
++      if (k - i > 6) {
++        // how far on does it bend the same way in small steps?
++        let ax = p[i * 2 + 2] - p[i * 2], ay = p[i * 2 + 3] - p[i * 2 + 1], way = 0; j = i + 1;
++        while (j < k - 1) {
++          const bx = p[j * 2 + 2] - p[j * 2], by = p[j * 2 + 3] - p[j * 2 + 1], cr = ax * by - ay * bx, t = Math.atan2(cr, ax * bx + ay * by), la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
++          if (Math.abs(t) > 0.7 || Math.abs(t) < 0.01 || (way && Math.sign(t) !== way && Math.abs(cr) > 0.15 * Math.max(la, lb)) || lb > la * 2.2 + 0.3 || lb < la * 0.45 - 0.3) break;
++          if (Math.abs(cr) > 0.1 * Math.max(la, lb)) way = Math.sign(t);
++          j++; ax = bx; ay = by;
++        }
++      }
++      if (j - i >= 6) {
++        const h = Math.floor((i + j) / 2), shut = Math.hypot(p[i * 2] - p[j * 2], p[i * 2 + 1] - p[j * 2 + 1]) < 0.2, e = shut ? i + Math.floor((j - i) * 2 / 3) : j, mid = shut ? i + Math.floor((j - i) / 3) : h;
++        const c = through(p[i * 2], p[i * 2 + 1], p[mid * 2], p[mid * 2 + 1], p[e * 2], p[e * 2 + 1]);
++        let off = 0; if (c) for (let q = i; q <= j; q++) off = Math.max(off, Math.abs(Math.hypot(p[q * 2] - c.x, p[q * 2 + 1] - c.y) - c.r));
++        if (c && c.r < 400 && off < 0.16) {
++          if (shut) { if (seen(c.x, c.y)) out.add(RING, c.x, c.y, c.x, c.y, c.x, c.y, TAU * c.r, c.r, style, step); }
++          else {
++            const a = Math.atan2(p[i * 2 + 1] - c.y, p[i * 2] - c.x), b = Math.atan2(p[j * 2 + 1] - c.y, p[j * 2] - c.x), mm = Math.atan2(p[h * 2 + 1] - c.y, p[h * 2] - c.x), turn = (u, v) => { let d = v - u; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; return d; };
++            arc = { cx: c.x, cy: c.y, r: c.r, a0: a, sweep: turn(a, mm) + turn(mm, b), style, step }; endArc();
++          }
++          i = j; continue;
++        }
++        j = i;
++      }
++      line(p[i * 2], p[i * 2 + 1], p[i * 2 + 2], p[i * 2 + 3], style, step); i++;
++    }
++  };
++  const curve = (ax, ay, bx, by, cx, cy, dx, dy, style, step) => {
++    const t1x = bx - ax, t1y = by - ay, t2x = dx - cx, t2y = dy - cy, den = t1x * t2y - t1y * t2x, l1 = Math.hypot(t1x, t1y), l2 = Math.hypot(t2x, t2y);
++    const mx = (ax + 3 * bx + 3 * cx + dx) / 8, my = (ay + 3 * by + 3 * cy + dy) / 8;
++    const c = through(ax, ay, mx, my, dx, dy), q = (u, v) => Math.abs(Math.hypot(u - c.x, v - c.y) - c.r);
++    if (c && c.r < 2000 && Math.abs(den) > 1e-6 * l1 * l2) {
++      const p = t => { const u = 1 - t; return [u * u * u * ax + 3 * u * u * t * bx + 3 * u * t * t * cx + t * t * t * dx, u * u * u * ay + 3 * u * u * t * by + 3 * u * t * t * cy + t * t * t * dy]; }, tol = Math.max(0.08, c.r * 0.01);
++      if (q(...p(0.25)) < tol && q(...p(0.75)) < tol) {
++        const a0 = Math.atan2(ay - c.y, ax - c.x), am = Math.atan2(my - c.y, mx - c.x), a1 = Math.atan2(dy - c.y, dx - c.x), turn = (u, v) => { let d = v - u; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; return d; }, sweep = turn(a0, am) + turn(am, a1);
++        const w = arc, near = Math.max(0.25, c.r * 0.03), more = [...p(0.25), mx, my, ...p(0.75), dx, dy];
++        if (w && w.style === style && step - w.last < 9 && Math.sign(w.sweep) === Math.sign(sweep) && Math.abs(w.sweep) < TAU - 0.05) {
++          // Runs on from the one before. A small circle on the grid of a plotter is four curves with four centres: judged as a whole.
++          const k = w.p.length, runs = Math.abs(w.p[k - 2] - ax) < 0.03 && Math.abs(w.p[k - 1] - ay) < 0.03, all = runs && c.r < 60 && [...w.p, ...more], fit = all && round(all, 0, all.length / 2 - 1);
++          if (fit && Math.abs(fit.sweep) < TAU * 1.02) { w.cx = fit.x; w.cy = fit.y; w.r = fit.r; w.a0 = Math.atan2(all[1] - fit.y, all[0] - fit.x); w.sweep = fit.sweep; w.p = all; w.last = step; return; }
++          if (Math.abs(w.cx - c.x) < near && Math.abs(w.cy - c.y) < near && Math.abs(w.r - c.r) < near && Math.abs(Math.sin((a0 - w.a0 - w.sweep) / 2)) < 0.03) { w.sweep += sweep; w.p.push(...more); w.last = step; return; }
++        }
++        endArc(); arc = { cx: c.x, cy: c.y, r: c.r, a0, sweep, style, step, last: step, p: [ax, ay, ...more] };
++        return;
++      }
++    }
++    endArc();
++    // neither: kept whole, by its ends and its middle
++    const len = (Math.hypot(mx - ax, my - ay) + Math.hypot(dx - mx, dy - my));
++    if (len > 0.01 && len <= longest && seen(mx, my)) out.add(ARC, ax, ay, dx, dy, mx, my, len, Math.hypot(mx - (ax + dx) / 2, my - (ay + dy) / 2), style, step);
++  };
++  const strokePath = (d, step, shut) => {
++    const [a, b, c, e, tx, ty] = m, style = out.look(g.stroke, Math.round(g.width * Math.sqrt(Math.abs(a * e - b * c)) * 20) / 20, layer, g.dash);
++    let x = 0, y = 0, sx = 0, sy = 0, open = false;
++    // Lines and curves that start where the one before ended are followed from one path into the next: Revit writes a circle as twenty strokes.
++    const go = (u, v) => {
++      const k = run.length;
++      if (k && (runStyle !== style || Math.abs(run[k - 2] - x) > 0.03 || Math.abs(run[k - 1] - y) > 0.03 || k > 800)) endRun();
++      if (!run.length) { run.push(x, y); runStyle = style; runStep = step; }
++      run.push(u, v); x = u; y = v;
++    };
++    for (let i = 0; i < d.length;) {
++      const op = d[i++];
++      if (op === 0) {
++        if (shut && open && (x !== sx || y !== sy)) go(sx, sy);
++        const u = d[i++], v = d[i++]; x = sx = a * u + c * v + tx; y = sy = b * u + e * v + ty; open = false;
++      } else if (op === 1) { endArc(); const u = d[i++], v = d[i++]; go(a * u + c * v + tx, b * u + e * v + ty); open = true; }
++      else if (op === 2 || op === 3) {
++        endRun();
++        const q = []; for (let k = 0; k < (op === 2 ? 3 : 2); k++) { const u = d[i++], v = d[i++]; q.push(a * u + c * v + tx, b * u + e * v + ty); }
++        const [ax, ay, bx, by, dx, dy] = op === 2 ? q : [x + (q[0] - x) * 2 / 3, y + (q[1] - y) * 2 / 3, q[2] + (q[0] - q[2]) * 2 / 3, q[3] + (q[1] - q[3]) * 2 / 3, q[2], q[3]];
++        curve(x, y, ax, ay, bx, by, dx, dy, style, step); x = dx; y = dy; open = true;
++      } else if (op === 4) { if (Math.hypot(x - sx, y - sy) > 0.02) { endArc(); go(sx, sy); } x = sx; y = sy; open = false; } else break;
++    }
++    if (shut && open && Math.hypot(x - sx, y - sy) > 0.02) { endArc(); go(sx, sy); }
++  };
++
++  const endAll = () => { endBlob(); endRun(); endArc(); };
++  const isWhite = v => typeof v === 'string' && v.toLowerCase() === '#ffffff';
++  /** One word, or one line of words, from w0 to w1 along the baseline of the matrix q. */
++  const say = (word, q, w0, w1, step) => {
++    const h = g.size * Math.hypot(q[2], q[3]) * 0.72, ux = q[0], uy = q[1], v = Math.hypot(q[2], q[3]) || 1, at = out.at;
++    if (h < 1) return;                                                                  // facts of furniture out of a BIM file, written 0.005 points high
++    let ax = q[4] + ux * w0, ay = q[5] + uy * w0; const bx = q[4] + ux * w1, by = q[5] + uy * w1, style = out.look(g.fill, 0, layer, 'text');
++    // Some plots write a word letter by letter: put it together again.
++    const last = out.n - 1, k = last * 8;
++    if (last >= 0 && out.kind[last] === TEXT && out.style[last] === style && step - out.step[last] < 9 && Math.abs(at[k + 7] - h) < 0.05 * h) {
++      const l = Math.hypot(ux, uy) || 1, dx = ax - at[k + 2], dy = ay - at[k + 3], along = (dx * ux + dy * uy) / l, off = Math.abs(dx * uy - dy * ux) / l, len = Math.hypot(at[k + 2] - at[k], at[k + 3] - at[k + 1]) || 1, turn = ((at[k + 2] - at[k]) * ux + (at[k + 3] - at[k + 1]) * uy) / len / l;
++      if (off < 0.12 * h && turn > 0.995 && along > -0.12 * h && along < (out.words[out.word[last]].length > 1 && word.length > 1 ? 0.55 : 0.15) * h) { word = out.words[out.word[last]] + (along > 0.2 * h ? ' ' : '') + word; ax = at[k]; ay = at[k + 1]; out.n--; }
++    }
++    const mx = (ax + bx) / 2 + q[2] / v * h / 2, my = (ay + by) / 2 + q[3] / v * h / 2;
++    if (!seen(mx, my)) return;
++    out.words.push(word);
++    out.add(TEXT, ax, ay, bx, by, mx, my, Math.hypot(bx - ax, by - ay), h, style, step, out.words.length - 1);
++  };
++  const show = (glyphs, step) => {
++    const q = mul(m, tm), quiet = hidden || g.mode === 3 || g.mode === 7 || isWhite(g.fill);
++    let w = 0, s = '', from = 0;
++    const put = to => { const word = s.trim(); if (word && !quiet) say(word, q, from, to, step); s = ''; };
++    for (const c of glyphs) {
++      if (typeof c === 'number') {
++        const d = -c / 1000 * g.size * g.hscale;
++        if (Math.abs(d) > 0.5 * g.size * g.hscale) { put(w); from = w + d; }                        // a leap, on or back: two words of two places in one go
++        else if (d > 0.18 * g.size * g.hscale && s && !s.endsWith(' ')) s += ' ';
++        w += d; continue;
++      }
++      if (!c) continue;
++      s += c.unicode || ''; w += ((c.width || 0) / 1000 * g.size + g.space + (c.isSpace ? g.wspace : 0)) * g.hscale;
++      if (c.isSpace && !s.trim()) { s = ''; from = w; }
++    }
++    put(w);
++    tm = mul(tm, [1, 0, 0, 1, w, 0]);
++  };
++
++  for (let i = 0; i < n; i++) {
++    if (slice && (i & 255) === 0 && performance.now() - t0 > slice) { if (stop && stop()) return null; await tick(); t0 = performance.now(); }
++    const f = F[i], a = G[i];
++    if (skip) { if (f === OPS.endAnnotation) skip--; else if (f === OPS.beginAnnotation) skip++; continue; }
++    switch (f) {
++      case OPS.constructPath: {
++        const how = a[0], d = a[1] && a[1][0];
++        if (d && !hidden) {
++          const s = STROKE.has(how) && !g.clear && !isWhite(g.stroke), fl = FILLS.has(how) && !g.clearFill && !isWhite(g.fill);
++          if (fl) fillPath(d, i); else if (STROKE.has(how) || !isWhite(g.fill)) endBlob();
++          // A solid that is also outlined with no width is only a solid.
++          if (s && !(fl && g.width * Math.hypot(m[0], m[1]) < 0.02)) { endBlob(); strokePath(d, i, how === OPS.closeStroke || how === OPS.closeFillStroke || how === OPS.closeEOFillStroke); }
++        }
++        if (pend) { pend = false; if (a[2]) cut(a[2]); }
++        break;
++      }
++      case OPS.clip: case OPS.eoClip: pend = true; break;
++      case OPS.save: save(); break;
++      case OPS.restore: restore(); break;
++      case OPS.transform: m = mul(m, a); break;
++      case OPS.setLineWidth: g.width = a[0]; break;
++      case OPS.setDash: g.dash = a[0] && a[0].length ? Array.from(a[0], v => Math.round(v * 10) / 10).join(' ') : ''; break;
++      case OPS.setGState: for (const [k, v] of a[0]) { if (k === 'CA') g.clear = v < 0.05; else if (k === 'ca') g.clearFill = v < 0.05; else if (k === 'LW') g.width = v; else if (k === 'Font') g.size = v[1]; } break;
++      case OPS.setStrokeRGBColor: g.stroke = a[0]; g.clear = false; break;
++      case OPS.setFillRGBColor: g.fill = a[0]; g.clearFill = false; break;
++      case OPS.setStrokeColorN: g.stroke = 'pattern'; break;
++      case OPS.setFillColorN: g.fill = 'pattern'; break;
++      case OPS.setStrokeTransparent: g.clear = true; break;
++      case OPS.setFillTransparent: g.clearFill = true; break;
++      case OPS.paintFormXObjectBegin: save(); if (a[0]) m = mul(m, a[0]); if (a[1]) cut(a[1]); break;
++      case OPS.paintFormXObjectEnd: restore(); break;
++      case OPS.beginGroup: save(); break;
++      case OPS.endGroup: restore(); break;
++      case OPS.beginMarkedContent: layers.push([layer, true]); break;
++      case OPS.beginMarkedContentProps: { const oc = a[0] === 'OC', on = !oc || shows(a[1]); layers.push([layer, on]); if (!on) hidden++; if (oc && a[1]) layer = a[1].id || a[1].ids && a[1].ids[0] || layer; break; }
++      case OPS.endMarkedContent: { const l = layers.pop(); if (l) { layer = l[0]; if (!l[1]) hidden--; } break; }
++      case OPS.beginText: tm = tl = [1, 0, 0, 1, 0, 0]; break;
++      case OPS.setFont: g.size = a[1]; break;
++      case OPS.setCharSpacing: g.space = a[0]; break;
++      case OPS.setWordSpacing: g.wspace = a[0]; break;
++      case OPS.setHScale: g.hscale = a[0] / 100; break;
++      case OPS.setLeading: g.lead = a[0]; break;
++      case OPS.setTextRenderingMode: g.mode = a[0]; break;
++      case OPS.setTextMatrix: tm = tl = Array.from(a[0] && a[0].length ? a[0] : a); break;
++      case OPS.moveText: tm = tl = mul(tl, [1, 0, 0, 1, a[0], a[1]]); break;
++      case OPS.setLeadingMoveText: g.lead = -a[1]; tm = tl = mul(tl, [1, 0, 0, 1, a[0], a[1]]); break;
++      case OPS.nextLine: tm = tl = mul(tl, [1, 0, 0, 1, 0, -g.lead]); break;
++      case OPS.showText: endAll(); show(a[0], i); break;
++      case OPS.paintImageXObject: case OPS.paintInlineImageXObject: case OPS.paintImageMaskXObject: case OPS.paintSolidColorImageMask: {
++        if (hidden) break;
++        const x = m[4] + (m[0] + m[2]) / 2, y = m[5] + (m[1] + m[3]) / 2, dg = Math.hypot(m[0] + m[2], m[1] + m[3]), w = Math.hypot(m[0], m[1]) * Math.hypot(m[2], m[3]);
++        out.pics++; out.picArea += w;                                                       // a scan often comes in strips
++        if (dg <= longest && seen(x, y)) endAll(), out.add(PIC, m[4], m[5], m[4] + m[0] + m[2], m[5] + m[1] + m[3], x, y, dg, 0, out.look('picture', 0, layer, ''), i);
++        break;
++      }
++      case OPS.beginAnnotation: skip = 1; break;
++    }
++  }
++  endAll();
++  out.time = performance.now() - t0;
++  return out;
++}
++
++const tick = () => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); });
+diff --git a/app/js/tooldefs.js b/app/js/tooldefs.js
+index abd98f2..ee22217 100644
+--- a/app/js/tooldefs.js
++++ b/app/js/tooldefs.js
+@@ -30,7 +30,7 @@ export const TOOLS = [
+   { id: 'path', icon: 'path', group: 4, name: 'Run', revu: 'Polylength', key: 'Alt+Shift+Q', tools: ['path'] },
+   { id: 'area', icon: 'area', group: 4, name: 'Area', revu: null, key: 'Alt+Shift+A', tools: ['area'] },
+   { id: 'dim', icon: 'dim', group: 4, name: 'Length', revu: null, key: 'Alt+Shift+L', tools: ['dim'] },
+-  { id: 'count', icon: 'tag', group: 4, name: 'Count', revu: null, key: 'Alt+Shift+C', tools: ['count'] },
++  { id: 'count', icon: 'tag', group: 4, name: 'Count', revu: null, key: 'Alt+Shift+C', tools: ['count', 'alike'] },
+   { id: 'sketch', icon: 'sketch', group: 4, name: 'To scale', revu: 'Sketch to Scale', key: null, tools: ['sketch'] },
+   { id: 'pin', icon: 'pin', group: 4, name: 'Pin', revu: 'Note', key: 'N', tools: ['pin'] },
+ ];
+@@ -84,13 +84,14 @@ export const PROMPT = {
+   area: { click: 'Click the first corner.', tap: 'Tap the first corner.' },
+   dim: same('Drag from one end to the other.'),
+   count: { click: 'Click each one to count it', tap: 'Tap each one to count it' },
++  alike: { click: 'Click one symbol to count all like it, or drag a box round it', tap: 'Tap one symbol to count all like it, or drag a box round it' },
+   sketch: { click: 'Click to place one at its true size, or drag out a size.', tap: 'Tap to place one at its true size, or drag out a size.' },
+   pin: { click: 'Click where the photo or note belongs.', tap: 'Tap where the photo or note belongs.' },
+ };
+ 
+ /** Two tools behind one button, told apart by words in the bar: tool → [[tool, word]]. */
+ export const MODES = {};
+-for (const set of [[['text', 'New text'], ['retype', 'Retype']]]) for (const [t] of set) MODES[t] = set;
++for (const set of [[['text', 'New text'], ['retype', 'Retype']], [['count', 'One by one'], ['alike', 'Find all alike']]]) for (const [t] of set) MODES[t] = set;
+ 
+ /** On a phone the row of tools is short, so a tool's relatives stand as words in the bar: one step, without All tools. */
+ export const RELATIVES = [
+diff --git a/app/js/tools.js b/app/js/tools.js
+index a169f8b..3c479ba 100644
+--- a/app/js/tools.js
++++ b/app/js/tools.js
+@@ -537,6 +537,7 @@ export function initTools(app) {
+     else if (fingerPans) startSelect(e, true);
+     else if (app.tool === 'lasso') startLasso(e);
+     else if (app.tool === 'eraser') { g = { kind: 'erase', sx: e.clientX, sy: e.clientY, hit: false, last: null }; eraseTo(e); }
++    else if (app.tool === 'alike') g = { kind: 'alike', sx: e.clientX, sy: e.clientY, held: pagePt(e), start: onPage(pagePt(e)), pans: app.alike.showing || (e.pointerType === 'touch' && fingerPans), moved: false };
+     else if (app.tool === 'count' || tapsPoints(app.tool)) g = { kind: app.tool === 'count' ? 'counttap' : 'polytap', sx: e.clientX, sy: e.clientY, held: pagePt(e), moved: false };
+     else startDraw(e, app.tool);
+   }
+@@ -590,6 +591,11 @@ export function initTools(app) {
+         if (g.pts.length >= 3) app.renderDraft(selectDraft({ type: 'polygon', pts: g.pts }));
+         break;
+       }
++      case 'alike':
++        if (!g.moved && Math.hypot(dxs, dys) < 8) return;
++        g.moved = true;
++        if (g.pans) { const r = stage.getBoundingClientRect(), s = view().scale; app.viewer.setView({ tx: e.clientX - r.left - g.held.x * s, ty: e.clientY - r.top - g.held.y * s }); break; }
++        // falls through: a box round the symbol
+       case 'box':
+         g.rect = normRect(g.start, onPage(pagePt(e)));
+         app.renderDraft(selectDraft({ type: 'rect', rect: g.rect }));
+@@ -649,6 +655,10 @@ export function initTools(app) {
+       case 'counttap':
+         if (done.moved) app.viewer.settle(); else addCount(e);
+         break;
++      case 'alike':
++        app.clearDraft();
++        if (!done.moved) app.alike.tap(onPage(pagePt(e))); else if (done.pans) app.viewer.settle(); else app.alike.box(done.rect);
++        break;
+       case 'move':
+         app.clearDraft();
+         if (done.moved) { app.rescale(done.list); app.changed(); }              // it may now sit in a view at another scale
+diff --git a/app/js/ui.js b/app/js/ui.js
+index 41965ee..ef99ea2 100644
+--- a/app/js/ui.js
++++ b/app/js/ui.js
+@@ -85,7 +85,7 @@ export function initUI(app) {
+   // #sheet shows one of two things. A box stands in the middle over a veil and waits for an answer. A panel (Sheets, Layers,
+   // Symbols ...) stands beside the drawing where there is room and stays there while one works; where there is none, it is a
+   // box like any other. A box that opens while a panel is docked makes the panel wait in #waiting, and gives it back.
+-  const PANELS = ['files', 'sheets', 'layers', 'symbols', 'props', 'measure', 'find'];
++  const PANELS = ['files', 'sheets', 'layers', 'symbols', 'props', 'measure', 'find', 'alike'];
+   const panels = new Map();
+   let shown = null;           // what is in #sheet: { card, panel, docked, onClose }
+   let waiting = null;         // the docked panel under an open box, with where it was scrolled to
+@@ -102,7 +102,7 @@ export function initUI(app) {
+    * it. It gets { again: true } when nobody asked just now: after a restart, or to show the drawing that has come up. Then it
+    * takes no cursor and asks nothing.
+    */
+-  function registerPanel(name, { title, short = title, icon: pic, order = PANELS.indexOf(name), open }) { panelOf(name); panels.set(name, { name, title, short, icon: pic, order, open }); }
++  function registerPanel(name, { title, short = title, icon: pic, order = PANELS.indexOf(name), strip = true, open }) { panelOf(name); panels.set(name, { name, title, short, icon: pic, order, strip, open }); }
+   /** The panel that is open, or null. */
+   const panelNow = () => (shown && shown.panel) || (waiting && waiting.panel) || (standing && standing.panel) || null;
+   const boxOpen = () => !!shown && !shown.docked;
+@@ -340,7 +340,7 @@ export function initUI(app) {
+     refresh, toast, hint, busy, alert, choose, openPop, closePop, polyBar, addMore, moreEntries, icon, h,
+     openSheet, closeSheet, boxOpen, registerPanel, togglePanel, panelStands, get panel() { return panelNow(); },
+     /** The panels there are, in the order of the strip. */
+-    get panels() { return [...panels.values()].sort((a, b) => a.order - b.order); },
++    get panels() { return [...panels.values()].filter(p => p.strip).sort((a, b) => a.order - b.order); },
+     /** Is there room to dock this panel beside the drawing? */
+     docks: () => !app.look.phone,
+     /** Take a panel away because the program has to, wherever it is. The person's choice of what is open stays. */
+diff --git a/tests/features/find-count.js b/tests/features/find-count.js
+new file mode 100644
+index 0000000..ced6823
+--- /dev/null
++++ b/tests/features/find-count.js
+@@ -0,0 +1,90 @@
++// Count a symbol: tap one, and the rest is found.   node tests/drive.mjs tests/features/find-count.js [--phone | --ipad] [--dark]
++await T.fresh('/tests/test-symbols.pdf'); await T.wait(600);
++const { E101: t, E102: t2 } = await (await fetch('/tests/test-symbols.json')).json(), touch = !app.look.pc;
++const tap = (x, y) => (touch ? T.touch(x, y) : T.tap(x, y)), panel = () => document.querySelector('.alike'), marks = c => document.querySelectorAll(`#alike .al.${c}`).length;
++const press = k => { const b = panel().querySelector(`[data-k="${k}"]`); if (!b) throw new Error(`no button "${k}"`); b.click(); };
++const until = async (f, ms = 8000) => { for (let n = 0; n < ms; n += 50) { if (f()) return true; await T.wait(50); } return false; };
++const near = ([x, y], list, d = 3.5) => list.some(p => Math.hypot(p[0] - x, p[1] - y) < d), sure = () => app.alike.run.groups.filter(q => q.state === 'sure').flatMap(q => q.hits);
++const pick = async (p, d = [0, 0]) => { app.alike.close(); app.alike.start(); await T.wait(30); const v = app.viewer.view; if (v.scale < 1.2) app.viewer.setView({ scale: 1.6, tx: 200 - p[0] * 1.6, ty: 200 - p[1] * 1.6 }); await T.wait(30); tap(p[0] + d[0], p[1] + d[1]); await until(() => app.alike.showing); await T.wait(700); };
++const zoomTo = p => app.viewer.setView({ scale: 1.6, tx: 200 - p[0] * 1.6, ty: 200 - p[1] * 1.6 });
++const counts = () => app.markups.filter(m => m.type === 'count');
++
++// ---- every kind on its own, none mixed up with the one that looks like it ----
++for (const [name, d, own] of [['D1', [1, 1], 'D1'], ['D2', [1, 1], 'D2'], ['EM1', [1, 1], 'EM1'], ['EX1', [0, 0], 'EX1'], ['EX1 with arrow', [0, 0], 'EX1'], ['1G', [3, -3], '1G'], ['2G', [-3, 3], '2G'], ['single', [0, -3], ''], ['double', [2, -2], '']]) {
++  zoomTo(t[name][0]); await pick(t[name][0], name === 'double' ? [0, 0] : d);
++  const s = app.alike.showing ? sure() : [], all = t[name];
++  ok(s.length === all.length && all.every(p => near(p, s.map(q => [q.x, q.y]), 5)) && app.alike.run.own === own, `${name}: all ${all.length} and no other (${s.length})`);
++}
++
++// ---- what is said apart ----
++zoomTo(t.D1[7]); await pick(t.D1[7], [1, 1]);
++const by = k => app.alike.run.groups.filter(q => q.kind === k).reduce((n, q) => n + q.hits.length, 0);
++ok(by('legend') === 1, 'the one in the legend is told apart');
++ok(by('size') === 2, 'the two in the enlarged view are asked about');
++ok(by('loose') === 1, 'a D1 with no light beside it is asked about');
++ok(![[300, 520], [360, 560], [420, 600]].some(p => near(p, app.alike.run.groups.flatMap(q => q.hits).map(q => [q.x, q.y]))), 'what is on a hidden layer is not there');
++ok(/^24/.test(panel().querySelector('.al-sum').textContent) && /3 to check/.test(panel().textContent), 'the panel says how many, and how many to check');
++ok(marks('yes') === 24 && marks('ask') === 3 && marks('no') === 0, 'marks on the drawing: counted and to check');
++panel().querySelector('.al-more').open = true; await T.wait(100);
++ok(marks('no') > 9, 'what only looks like it is marked when asked for'); panel().querySelector('.al-more').open = false; await T.wait(100);
++
++// ---- one by one ----
++const was = app.viewer.view; press('check'); await T.wait(700);
++ok(/^1\s*of 3/.test(panel().querySelector('.al-sum').textContent.trim()) && document.querySelector('#alike .now'), 'the doubtful ones come up one after the other');
++if (touch) { press('no'); await T.wait(400); press('no'); await T.wait(400); press('back'); await T.wait(300); press('no'); await T.wait(300); press('yes'); }
++else for (const k of ['n', 'n', 'Backspace', 'n', 'y']) { window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })); await T.wait(300); }
++await T.wait(500);
++ok(/^25/.test(panel().querySelector('.al-sum').textContent) && !/to check/.test(panel().querySelector('.al-sum').textContent), 'no, no, yes: 25 and nothing left to check');
++ok(Math.abs(app.viewer.view.scale - was.scale) < 0.01 && Math.abs(app.viewer.view.tx - was.tx) < 2, 'and back where the person was looking');
++
++// ---- by hand ----
++zoomTo(t.D1[7]); await T.wait(100);
++tap(...t.D1[7]); await T.wait(100); ok(/^24/.test(panel().querySelector('.al-sum').textContent), 'a tap on a mark takes it out');
++tap(...t.D1[7]); await T.wait(100); ok(/^25/.test(panel().querySelector('.al-sum').textContent), 'and in again');
++tap(t.D1[7][0] + 31, t.D1[7][1] + 30); await T.wait(100); ok(/^26/.test(panel().querySelector('.al-sum').textContent), 'a tap elsewhere adds one that was missed');
++tap(t.D1[7][0] + 31, t.D1[7][1] + 30); await T.wait(100); ok(/^25/.test(panel().querySelector('.al-sum').textContent), 'and a tap on that takes it away');
++
++// ---- the whole drawing ----
++press('all'); await until(() => !app.alike.run.busy); await T.wait(200);
++ok(/^40/.test(panel().querySelector('.al-sum').textContent), `${t2.D1.length} more on the second sheet`);
++ok(/Not searched: .*scan/.test(panel().textContent), 'the scan is named as not searched');
++const steps = app.undoStack.length; press('make'); await T.wait(500);
++ok(counts().length === 2 && counts().every(m => m.label === 'D1') && counts().map(m => m.pts.length).join() === '25,15', 'one count on each sheet, by its name');
++ok(app.undoStack.length === steps + 1, 'one step to undo');
++ok(!app.alike.showing && !document.querySelector('#alike').childElementCount, 'the marks of the search are gone');
++app.undo(); await T.wait(200); ok(!counts().length, 'undo takes both away'); app.redo(); await T.wait(200); ok(counts().length === 2, 'and redo brings them back');
++
++// ---- counted before ----
++zoomTo(t.D1[7]); await pick(t.D1[7], [1, 1]);
++ok(/Take away the old count/.test(panel().textContent), 'an older count of the same name is offered to go');
++press('make'); await T.wait(300); ok(counts().length === 2 && counts().filter(m => m.page === 0).length === 1 && counts().find(m => m.page === 0).pts.length === 24, 'and is replaced, on this sheet only');
++zoomTo(t.EM1[0]); await pick(t.EM1[0], [1, 1]); press('make'); await T.wait(300);
++ok(counts().length === 3 && new Set(counts().map(m => m.color)).size === 2, 'the next kind gets a colour of its own');
++
++// ---- it is one of today's counts: legend, export, opened again ----
++const rows = app.legend.rowsFor ? await app.legend.rowsFor(0) : null;
++if (rows) ok(/D1/.test(JSON.stringify(rows)) && /EM1/.test(JSON.stringify(rows)), 'the legend lists both');
++const bytes = await app.buildPdf({}); await fetch('/__save?name=find-count.pdf', { method: 'POST', body: bytes });
++await app.openBytes('Counted.pdf', bytes); await until(() => app.doc && app.doc.name === 'Counted.pdf' && counts().length === 3); await T.wait(500);
++ok(counts().length === 3 && counts().map(m => `${m.label} ${m.pts.length}`).sort().join() === 'D1 15,D1 24,EM1 7', 'saved in the PDF and opened again: the same counts');
++zoomTo(t.D1[7]); await pick(t.D1[7], [1, 1]); ok(sure().length === 24, 'ticks on the drawing do not get in the way of the next search');
++
++// ---- a box, and what is no symbol ----
++app.alike.close(); app.alike.start(); await T.wait(50); zoomTo(t.EM1[1]); await T.wait(50);
++const [bx, by0] = t.EM1[1]; if (touch) await T.slide([[bx - 7, by0 - 7], [bx, by0], [bx + 7, by0 + 7]]); else T.drag(bx - 7, by0 - 7, bx + 7, by0 + 7);
++await until(() => app.alike.showing); ok(app.alike.showing && sure().length === t.EM1.length, 'a box round one finds the same ones');
++app.alike.close(); app.alike.start(); zoomTo([1500, 600]); await T.wait(50); tap(1500, 600); await T.wait(400);
++ok(!app.alike.showing && /No lines there/.test(document.getElementById('toast').textContent), 'a tap on empty paper says so');
++const [w1, w2] = t.D1; zoomTo(w1); await T.wait(50); tap((w1[0] + w2[0]) / 2, w1[1]); await T.wait(400);
++ok(!app.alike.showing && /single line/.test(document.getElementById('toast').textContent), 'a cable is not a symbol');
++tap(w1[0] + 3.6, w1[1]); await until(() => app.alike.showing); ok(app.alike.showing && sure().length === t.D1.length, 'where cable and ring meet, the ring is meant');
++
++// ---- a scan ----
++app.alike.close(); await app.goPage(2); await T.wait(400); app.alike.start(); const e = t2.EM1[1]; zoomTo(e); await T.wait(200);
++tap(...e); await T.wait(500); ok(/picture, not lines/.test(document.getElementById('toast').textContent), 'on a scan a tap asks for a box');
++if (touch) await T.slide([[e[0] - 7, e[1] - 4], [e[0], e[1] + 4], [e[0] + 7, e[1] + 10]]); else T.drag(e[0] - 7, e[1] - 4, e[0] + 7, e[1] + 10);
++await until(() => app.alike.showing, 20000); await T.wait(200);
++const looks = app.alike.showing ? app.alike.run.groups.flatMap(q => q.hits) : [];
++ok(looks.length >= t2.EM1.length && t2.EM1.every(p => near(p, looks.map(q => [q.x, q.y]), 8)), `places that look alike (${looks.length}), all ${t2.EM1.length} among them`);
++ok(app.alike.showing && looks.filter(q => q.said).length === 1 && /check each one/.test(panel().textContent), 'none of them counted unseen');
++app.alike.close();
+diff --git a/tests/make-symbols.mjs b/tests/make-symbols.mjs
+new file mode 100644
+index 0000000..d8413ec
+--- /dev/null
++++ b/tests/make-symbols.mjs
+@@ -0,0 +1,116 @@
++// Makes tests/test-symbols.pdf, a made-up lighting and power plan for "Count a symbol":
++//   E101  downlights D1 and D2 (the same ring), emergency lights EM1, exit signs EX1 with and without an arrow, switches
++//         1G and 2G, single and double outlets turned and mirrored, cables through everything, a legend, three D1 on a
++//         layer that is off, two D1 in a view at twice the size, one D1 nobody drew the ring of
++//   E102  the same kinds once more, other numbers
++//   E103  E102 as a scan: one picture, no lines
++// What is on them is in tests/test-symbols.json.       node tests/make-symbols.mjs
++import fs from 'node:fs';
++import path from 'node:path';
++import zlib from 'node:zlib';
++import { fileURLToPath } from 'node:url';
++import { PDFDocument, StandardFonts, PDFName, PDFString } from '../app/vendor/pdf-lib/pdf-lib.esm.min.js';
++
++const here = path.dirname(fileURLToPath(import.meta.url)), W = 1684, H = 1191;
++const f = v => String(Math.round(v * 8.3333) / 8.3333).slice(0, 9);           // the grid of a 600 dots an inch plot
++const hex = c => [1, 3, 5].map(i => (parseInt(c.slice(i, i + 2), 16) / 255).toFixed(3)).join(' ');
++
++/** One sheet as strokes: { c colour, w width, d: [[kind, …]] } and words. */
++class Plan {
++  strokes = []; words = []; truth = {};
++  line(pts, c = '#000000', w = 0.7, layer = '') { this.strokes.push({ pts, c, w, layer }); }
++  ring(x, y, r, c, w = 0.7, layer = '') { this.strokes.push({ ring: [x, y, r], c, w, layer }); }
++  word(x, y, s, size = 7, layer = '') { this.words.push({ x, y, s, size, layer, after: this.strokes.length }); }
++  add(kind, x, y) { (this.truth[kind] ||= []).push([Math.round(x), Math.round(y)]); }
++}
++const turn = (x, y, a, flip = 1) => (u, v) => [x + Math.cos(a) * u * flip - Math.sin(a) * v, y + Math.sin(a) * u * flip + Math.cos(a) * v];
++
++const DRAW = {
++  D1(p, x, y, { tag = 'D1', k = 1, layer = '', ring = true } = {}) { if (ring) p.ring(x, y, 3.6 * k, '#1d6fb8', 0.85, layer); if (tag) p.word(x + 5 * k, y + 9 * k, tag, 6.5 * k, layer); },
++  D2(p, x, y) { DRAW.D1(p, x, y, { tag: 'D2' }); },
++  EM1(p, x, y, { a = 0 } = {}) { const t = turn(x, y, a), r = 5, q = r * Math.SQRT1_2; p.ring(x, y, r, '#0f8a3c'); p.line([t(-q, -q), t(q, q)], '#0f8a3c'); p.line([t(-q, q), t(q, -q)], '#0f8a3c'); p.word(x + 7, y + 10, 'EM1', 6.5); },
++  EX1(p, x, y, { arrow = false, a = 0 } = {}) { const t = turn(x, y, a); p.line([t(-9, -4), t(9, -4), t(9, 4), t(-9, 4), t(-9, -4)], '#0f8a3c'); p.line([t(-3, -2.5), t(0, 0), t(-3, 2.5)], '#0f8a3c'); p.line([t(0, 0), t(3.5, -2)], '#0f8a3c'); if (arrow) { p.line([t(4, 1.5), t(8, 1.5)], '#0f8a3c'); p.line([t(6.5, 0.2), t(8, 1.5), t(6.5, 2.8)], '#0f8a3c'); } p.word(x + 11, y + 12, 'EX1', 6.5); },
++  switch(p, x, y, { gang = 1, a = 0, flip = 1 } = {}) { const t = turn(x, y, a, flip); p.ring(x, y, 1.9, '#000000'); p.line([t(1.4, -1.4), t(5.5, -5.5), t(7.6, -3.4)]); if (gang === 2) p.line([t(4, -4), t(6.1, -1.9)]); p.word(x + 9, y + 3, `${gang}G`, 6.5); },
++  outlet(p, x, y, { double = false, a = 0, flip = 1 } = {}) {
++    const t = turn(x, y, a, flip), arc = []; for (let i = 0; i <= 12; i++) arc.push(t(-5 * Math.cos(Math.PI * i / 12), -5 * Math.sin(Math.PI * i / 12)));
++    p.line([t(-5, 0), t(5, 0)], '#c98a00'); p.line(arc, '#c98a00'); p.line([t(0, -5), t(0, -9.5)], '#c98a00'); if (double) p.line([t(3, -3), t(6, -6)], '#c98a00');
++  },
++};
++function rooms(p, seed) {
++  const grey = '#808080';
++  for (const [x, y, w, h] of [[90, 90, 420, 330], [510, 90, 380, 330], [90, 420, 420, 300], [510, 420, 380, 300], [890, 90, 330, 630]]) p.line([[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]], grey, 1.4);
++  // Desks back to back with their chairs: grey rings as large as a downlight
++  for (let i = 0; i < 34; i++) {
++    const x = 118 + (i % 9) * 122 + (seed * 13) % 40, y = 112 + Math.floor(i / 9) * 158;
++    for (const d of [0, 32]) p.line([[x + d, y], [x + d + 32, y], [x + d + 32, y + 32], [x + d, y + 32], [x + d, y]], '#bababa', 0.35);
++    p.line([[x, y + 16], [x + 64, y + 16]], '#bababa', 0.35);
++    for (const [u, v] of [[16, -7], [48, -7], [16, 39], [48, 39]]) p.ring(x + u, y + v, 3.6, '#bababa', 0.35);
++  }
++}
++function sheet1() {
++  const p = new Plan(); rooms(p, 1);
++  const d1 = []; for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) d1.push([140 + c * 62, 140 + r * 74]);
++  for (let i = 1; i < d1.length; i++) if (i % 6) p.line([[d1[i - 1][0] + 3.6, d1[i - 1][1]], [d1[i][0] - 3.6, d1[i][1]]], '#000000', 0.5);
++  for (const [x, y] of d1) { DRAW.D1(p, x, y); p.add('D1', x, y); }
++  for (let i = 0; i < 9; i++) { const x = 560 + (i % 3) * 110, y = 150 + Math.floor(i / 3) * 90; DRAW.D2(p, x, y); p.add('D2', x, y); }
++  for (let i = 0; i < 7; i++) { const x = 170 + i * 150, y = i % 2 ? 460 : 395; DRAW.EM1(p, x, y, { a: i * 0.3 }); p.add('EM1', x, y); }
++  for (let i = 0; i < 5; i++) { const x = 130 + i * 90, y = 690, arrow = i > 2; DRAW.EX1(p, x, y, { arrow, a: i === 1 ? Math.PI / 2 : 0 }); p.add(arrow ? 'EX1 with arrow' : 'EX1', x, y); }
++  for (let i = 0; i < 6; i++) { const x = 560 + (i % 3) * 100, y = 520 + Math.floor(i / 3) * 70, gang = i % 3 === 2 ? 2 : 1; DRAW.switch(p, x, y, { gang, a: i * Math.PI / 2, flip: i > 3 ? -1 : 1 }); p.add(`${gang}G`, x, y); }
++  for (let i = 0; i < 22; i++) { const x = 920 + (i % 5) * 58, y = 130 + Math.floor(i / 5) * 105, double = i % 4 === 1; DRAW.outlet(p, x, y, { double, a: [0, Math.PI / 2, Math.PI, 0.5236][i % 4 === 1 ? i % 3 : i % 4], flip: i % 7 === 3 ? -1 : 1 }); p.add(double ? 'double' : 'single', x, y); }
++  for (const [x, y] of [[300, 520], [360, 560], [420, 600]]) DRAW.D1(p, x, y, { layer: 'OFF' });
++  p.word(700, 690, 'D1', 6.5);                                                         // a word, and nobody drew the light
++  p.line([[960, 790], [1220, 790], [1220, 1000], [960, 1000], [960, 790]], '#000000', 1); p.word(970, 1016, 'ENLARGED WC, 1:50', 9);
++  for (const x of [1030, 1140]) { DRAW.D1(p, x, 890, { k: 2 }); p.add('D1 at twice the size', x, 890); }
++  const row = (y, draw, text) => { draw(1300, y); p.word(1330, y + 3, text, 9); };
++  p.word(1290, 130, 'LEGEND', 12);
++  row(170, (x, y) => DRAW.D1(p, x, y, { tag: '' }), 'RECESSED DOWNLIGHT'); row(200, (x, y) => { DRAW.EM1(p, x, y); p.words.pop(); }, 'EMERGENCY DOWNLIGHT'); row(230, (x, y) => { DRAW.EX1(p, x, y); p.words.pop(); }, 'EXIT SIGN'); row(260, (x, y) => { DRAW.switch(p, x, y); p.words.pop(); }, 'ONE GANG SWITCH'); row(290, (x, y) => DRAW.outlet(p, x, y), 'SINGLE OUTLET'); row(320, (x, y) => DRAW.outlet(p, x, y, { double: true }), 'DOUBLE OUTLET');
++  return p;
++}
++function sheet2() {
++  const p = new Plan(); rooms(p, 5);
++  for (let i = 0; i < 15; i++) { const x = 150 + (i % 5) * 70, y = 150 + Math.floor(i / 5) * 80; DRAW.D1(p, x, y); p.add('D1', x, y); }
++  for (let i = 0; i < 4; i++) { const x = 570 + i * 80, y = 200; DRAW.EM1(p, x, y); p.add('EM1', x, y); }
++  for (let i = 0; i < 9; i++) { const x = 930 + (i % 3) * 90, y = 160 + Math.floor(i / 3) * 120, double = i > 5; DRAW.outlet(p, x, y, { double, a: i * Math.PI / 2 }); p.add(double ? 'double' : 'single', x, y); }
++  return p;
++}
++const circle = ([x, y, r]) => { const k = 0.5523 * r, Y = v => H - v; return `${f(x + r)} ${f(Y(y))} m ${f(x + r)} ${f(Y(y + k))} ${f(x + k)} ${f(Y(y + r))} ${f(x)} ${f(Y(y + r))} c ${f(x - k)} ${f(Y(y + r))} ${f(x - r)} ${f(Y(y + k))} ${f(x - r)} ${f(Y(y))} c ${f(x - r)} ${f(Y(y - k))} ${f(x - k)} ${f(Y(y - r))} ${f(x)} ${f(Y(y - r))} c ${f(x + k)} ${f(Y(y - r))} ${f(x + r)} ${f(Y(y - k))} ${f(x + r)} ${f(Y(y))} c h S`; };
++function steps(p, name) {
++  const out = ['1 J 1 j'];
++  const say = w => `${w.layer ? '/OC /MCoff BDC ' : ''}BT /F1 ${w.size} Tf 0 0 0 rg 1 0 0 1 ${f(w.x)} ${f(H - w.y)} Tm (${w.s}) Tj ET${w.layer ? ' EMC' : ''}`;
++  let i = 0;
++  for (const s of p.strokes) {
++    for (const w of p.words.filter(w => w.after === i)) out.push(say(w));
++    out.push(`${s.layer ? '/OC /MCoff BDC ' : ''}${hex(s.c)} RG ${s.w} w ${s.ring ? circle(s.ring) : `${s.pts.map(([x, y], k) => `${f(x)} ${f(H - y)} ${k ? 'l' : 'm'}`).join(' ')} S`}${s.layer ? ' EMC' : ''}`);
++    i++;
++  }
++  for (const w of p.words.filter(w => w.after >= i)) out.push(say(w));
++  out.push(say({ x: 1400, y: 1130, s: name, size: 30 }));
++  return out.join('\n');
++}
++/** The same sheet as a scanner sees it: grey dots, a little crooked, a little dirty. */
++function scan(p, z = 2.0833) {
++  const w = Math.round(W * z), h = Math.round(H * z), px = new Uint8Array(w * h).fill(250), a = 0.004, dot = (x, y, r, v) => { const X = (x + a * y) * z, Y = (y - a * x + 4) * z, R = Math.max(0.7, r * z / 2); for (let j = Math.floor(Y - R); j <= Y + R; j++) for (let i = Math.floor(X - R); i <= X + R; i++) if (i >= 0 && j >= 0 && i < w && j < h && Math.hypot(i - X, j - Y) <= R) px[j * w + i] = Math.min(px[j * w + i], v); };
++  const grey = c => { const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); return Math.round(0.3 * r + 0.59 * g + 0.11 * b); };
++  for (const s of p.strokes) { const v = grey(s.c), pts = s.ring ? Array.from({ length: 41 }, (_, i) => [s.ring[0] + s.ring[2] * Math.cos(i * Math.PI / 20), s.ring[1] + s.ring[2] * Math.sin(i * Math.PI / 20)]) : s.pts; for (let i = 1; i < pts.length; i++) { const [x, y] = pts[i - 1], [u, q] = pts[i], n = Math.ceil(Math.hypot(u - x, q - y) * 3); for (let k = 0; k <= n; k++) dot(x + (u - x) * k / n, y + (q - y) * k / n, s.w, v); } }
++  let seed = 7; for (let i = 0; i < px.length; i++) { seed = (seed * 1103515245 + 12345) & 0x7fffffff; px[i] = Math.max(0, Math.min(255, px[i] + (seed >> 16) % 15 - 7)); }
++  const crc = b => { let c = ~0; for (const v of b) { c ^= v; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } return ~c >>> 0; };
++  const chunk = (t, d) => { const b = Buffer.concat([Buffer.from(t), d]), l = Buffer.alloc(4), c = Buffer.alloc(4); l.writeUInt32BE(d.length); c.writeUInt32BE(crc(b)); return Buffer.concat([l, b, c]); };
++  const raw = Buffer.alloc((w + 1) * h); for (let y = 0; y < h; y++) raw.set(px.subarray(y * w, y * w + w), y * (w + 1) + 1);
++  const head = Buffer.alloc(13); head.writeUInt32BE(w); head.writeUInt32BE(h, 4); head[8] = 8;
++  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
++}
++
++const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.Helvetica), cx = doc.context;
++const off = cx.register(cx.obj({ Type: 'OCG', Name: PDFString.of('E-LITE-DEMO') }));
++doc.catalog.set(PDFName.of('OCProperties'), cx.obj({ OCGs: [off], D: { Order: [off], OFF: [off] } }));
++const plans = [['E101', sheet1()], ['E102', sheet2()]];
++for (const [name, p] of plans) {
++  const page = doc.addPage([W, H]);
++  page.node.set(PDFName.of('Resources'), cx.obj({ Font: { F1: font.ref }, Properties: { MCoff: off } }));
++  page.node.set(PDFName.of('Contents'), cx.register(cx.flateStream(steps(p, name))));
++}
++const pic = await doc.embedPng(scan(plans[1][1])), page = doc.addPage([W, H]);
++page.drawImage(pic, { x: 0, y: 0, width: W, height: H });
++fs.writeFileSync(path.join(here, 'test-symbols.pdf'), await doc.save());
++fs.writeFileSync(path.join(here, 'test-symbols.json'), `${JSON.stringify(Object.fromEntries(plans.map(([n, p]) => [n, p.truth])), null, 1).replace(/\n\s+(-?\d+,?)/g, ' $1').replace(/\n\s+\]/g, ' ]')}\n`);
++console.log(Object.fromEntries(plans.map(([n, p]) => [n, Object.fromEntries(Object.entries(p.truth).map(([k, v]) => [k, v.length]))])));
