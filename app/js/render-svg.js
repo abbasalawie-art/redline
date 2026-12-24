@@ -121,9 +121,10 @@ export function drawSelection(g, shapes, px, { editing = false, fine = false } =
   const nw = at('nw'), se = at('se'), rot = at('rot');
   const span = nw && se ? Math.hypot(se.x - nw.x, se.y - nw.y) / px : Infinity;
   const narrow = nw && se && !rot && (se.x - nw.x) / px < 80, short = nw && se && !rot && (se.y - nw.y) / px < 80;
-  // Then the handles also stand clear of it, or they would cover it and a finger on its middle would stretch it instead of moving it.
-  const outX = narrow && short ? Math.max(0, 26 * px - (se.x - nw.x) / 2) : 0, outY = narrow && short ? Math.max(0, 26 * px - (se.y - nw.y) / 2) : 0;
-  const p1 = at('p1'), p2 = at('p2'), run = p1 && p2 ? Math.hypot(p2.x - p1.x, p2.y - p1.y) : 0, outP = p1 && p2 ? Math.max(0, 32 * px - run / 2) : 0;
+  // Then the handles also stand clear of it, or they would cover it and a finger on its middle would stretch it instead of moving it. For a mouse
+  // half of that does, so they stay on the corners of all but the smallest.
+  const clear = (fine ? 13 : 26) * px, outX = narrow && short ? Math.max(0, clear - (se.x - nw.x) / 2) : 0, outY = narrow && short ? Math.max(0, clear - (se.y - nw.y) / 2) : 0;
+  const p1 = at('p1'), p2 = at('p2'), run = p1 && p2 ? Math.hypot(p2.x - p1.x, p2.y - p1.y) : 0, outP = p1 && p2 ? Math.max(0, (fine ? 16 : 32) * px - run / 2) : 0;
   for (const h0 of shapes.handles) {
     if ((narrow && (h0.id === 'n' || h0.id === 's')) || (short && (h0.id === 'w' || h0.id === 'e'))) continue;
     // A small symbol keeps two corners and the turn handle, so there is still room to grab it and move it.

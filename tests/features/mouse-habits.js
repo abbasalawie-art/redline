@@ -28,6 +28,11 @@ app.undo(); await T.wait(40);
   ok(ends() !== was, `a finger has the wide ring, as before (${ends()})`);
 }
 
+// ---- a small box ----
+{ const k = app.viewer.view.scale; app.setTool('rect'); T.drag(1500, 500, 1500 + 34 / k, 500 + 34 / k); await T.wait(60); const id = last().id, box = () => ({ ...app.getMarkup(id).rect }); app.setTool('select'); app.select(id); await T.wait(60);
+  const a = box(); await pull(a.x + a.w, a.y + a.h, 0, 40, 40); const b = box(); ok(near(b.x, a.x) && near(b.y, a.y) && b.w > a.w + 20 / k && b.h > a.h + 20 / k, `its corner is taken where the corner is (${JSON.stringify([a, b])})`);
+  app.undo(); await T.wait(40); app.select(id); await T.wait(60); await pull(a.x + a.w / 2, a.y, 0, 30, 50); const c = box(); ok(near(c.w, a.w) && near(c.h, a.h) && c.y > a.y + 30 / k, `and by the middle of its edge it is moved, not stretched (${JSON.stringify(c)})`); app.select(null); }
+
 // ---- Shift ----
 app.setTool('line');
 await press(1000, 1220, { shiftKey: true }); await press(1400, 1255, { shiftKey: true });
