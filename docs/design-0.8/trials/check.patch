@@ -1,0 +1,1876 @@
+diff --git a/app/css/setcheck.css b/app/css/setcheck.css
+new file mode 100644
+index 0000000..6785ed5
+--- /dev/null
++++ b/app/css/setcheck.css
+@@ -0,0 +1,81 @@
++/* The drawing set check: the box with the findings and the sheets, and the bar on the drawing (js/setcheck.js). */
++#sheet[data-dock="box"] .sheet-card:has(.setcheck) { width: min(1120px, 100%); }
++.setcheck h3 { margin: 18px 0 6px; }
++.setcheck progress { display: block; width: 100%; height: 8px; margin: 0 0 16px; accent-color: var(--hand); }
++.set-problem { font-weight: 600; }
++.set-sum { margin: 0 0 12px; overflow-wrap: anywhere; }
++.set-do .btn { flex: 0 1 auto; }
++
++/* One finding: what and why, the sheets to go to, what to do with it. */
++.set-flags { list-style: none; margin: 0; padding: 0; border: 1px solid var(--rule); border-radius: var(--r2); }
++.set-flags li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px) 168px; align-items: start; gap: 6px 16px; padding: 10px 12px; border-bottom: 1px solid var(--rule-2); }
++.set-flags li:last-child { border-bottom: 0; }
++.set-what { display: flex; flex-direction: column; gap: 1px; min-width: 0; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
++.set-what span { color: var(--ink-2); }
++.set-tos { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
++.set-to {
++  min-height: var(--least); max-width: 100%; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px;
++  border: 1px solid var(--rule); border-radius: var(--r); background: var(--paper); color: var(--lit-ink);
++}
++.set-to .num { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++.set-to .q { flex: 0 2 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); font-size: var(--small); }
++.set-act { display: flex; justify-content: flex-end; gap: 6px; }
++.set-act .btn { white-space: nowrap; }
++.set-pics { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px; }
++.set-pics figure { margin: 0; min-width: 0; }
++.set-pics canvas { display: block; max-width: 100%; height: auto; border: 1px solid var(--rule); background: #fff; }
++.set-pics figcaption { margin-top: 2px; font-size: var(--small); overflow-wrap: anywhere; }
++.set-fine { margin-top: 14px; }
++.set-fine summary { min-height: var(--least); display: flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 600; color: var(--ink-2); }
++.set-fine summary::before { content: ""; width: 7px; height: 7px; margin: 0 4px 0 2px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
++.set-fine[open] summary::before { transform: rotate(45deg); }
++.set-notes { margin-top: 14px; }
++.set-notes p { margin: 0 0 4px; }
++.set-mark { color: var(--carry-warn); }
++
++/* All sheets, on the PC. */
++.set-table { border: 1px solid var(--rule); border-radius: var(--r2); overflow-x: auto; }
++.set-table table { width: 100%; border-collapse: collapse; table-layout: fixed; }
++.set-table th { height: 25px; padding: 0 8px; text-align: left; font-weight: 400; font-size: var(--small); color: var(--ink-2); background: var(--bar-2); white-space: nowrap; }
++.set-table td { height: 26px; padding: 0 8px; border-top: 1px solid var(--rule-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++.set-table tbody tr { cursor: pointer; }
++.set-table tbody tr:hover { background: var(--bar); }
++.set-table td button { max-width: 100%; height: 24px; padding: 0; border: 0; background: transparent; color: inherit; overflow: hidden; text-overflow: ellipsis; text-align: left; }
++.set-table td button:focus-visible { outline-offset: -2px; }
++.set-table th:nth-child(1) { width: 30px; } .set-table th:nth-child(2) { width: 124px; } .set-table th:nth-child(4) { width: 48px; } .set-table th:nth-child(5) { width: 92px; }
++.set-table th:nth-child(6) { width: 136px; } .set-table th:nth-child(7) { width: 116px; } .set-table th:nth-child(8) { width: 44px; } .set-table th:nth-child(9) { width: 52px; }
++.set-table:has(td:nth-child(9)[title]) th:nth-child(9) { width: 22%; }
++.set-table td:first-child { padding: 0 0 0 8px; }
++
++/* The same on touch. */
++.set-list { border: 1px solid var(--rule); border-radius: var(--r2); overflow: hidden; }
++.set-list button {
++  width: 100%; min-height: 56px; padding: 7px 12px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px;
++  border: 0; border-bottom: 1px solid var(--rule-2); background: transparent; text-align: left;
++}
++.set-list button:last-child { border-bottom: 0; }
++.set-list button:active { background: var(--rule-2); }
++.set-list button:focus-visible { outline-offset: -2px; }
++.set-name, .set-more { grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++.set-more { color: var(--ink-2); font-size: var(--small); }
++.set-list .set-mark { grid-area: 1 / 2 / 3 / 3; }
++
++/* Less wide: what it says has a line of its own. */
++:root:is([data-look="phone"], [data-look="pad"][data-tall]) .set-flags li { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
++:root:is([data-look="phone"], [data-look="pad"][data-tall]) .set-what { grid-column: 1 / -1; }
++
++/* On the drawing: the finding the person is at, and on to the next. */
++#setbar {
++  position: absolute; left: 12px; bottom: 12px; z-index: 6; max-width: calc(100% - 84px); display: flex; align-items: center; gap: 6px 12px; padding: 6px 6px 6px 12px;
++  border: 1px solid var(--rule); border-radius: var(--r2); background: var(--paper);
++}
++.set-say { flex: 1 1 auto; min-width: 0; max-width: 560px; display: flex; flex-direction: column; overflow-wrap: anywhere; }
++.set-say span { color: var(--ink-2); font-size: var(--small); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
++#setbar .set-act { flex: none; }
++#stage.stepping :is(#toast, #polybar) { bottom: calc(var(--setbar, 60px) + 24px); }
++/* On the phone its buttons take the place of the ones for turning the sheets, which would lie on the title block. */
++[data-look="phone"] #stage.stepping > .slot > .tb { display: none; }
++[data-look="phone"] #setbar { left: 8px; right: 8px; bottom: 8px; max-width: none; flex-wrap: wrap; }
++[data-look="phone"] #setbar .set-say { flex: 1 1 calc(100% - 60px); }
++[data-look="phone"] #setbar .set-act { order: 3; flex: 1 1 100%; }
++[data-look="phone"] #setbar .set-act .btn { flex: 1 1 auto; }
+diff --git a/app/index.html b/app/index.html
+index 1359764..c273ea1 100644
+--- a/app/index.html
++++ b/app/index.html
+@@ -29,6 +29,7 @@
+ <link rel="stylesheet" href="css/revu-panel.css">
+ <link rel="stylesheet" href="css/toolsets.css">
+ <link rel="stylesheet" href="css/menus.css">
++<link rel="stylesheet" href="css/setcheck.css">
+ </head>
+ <body data-doc="0">
+ 
+diff --git a/app/js/blockread.js b/app/js/blockread.js
+new file mode 100644
+index 0000000..71c3af8
+--- /dev/null
++++ b/app/js/blockread.js
+@@ -0,0 +1,632 @@
++// Reading a whole title block: number, title, revision with its table, status, scale, size, project. Used by the set check
++// (setcheck.js). No two firms draw the same block, so nothing here knows a firm. What does hold is: a caption stands left
++// of or above its value, a revision table has a row of heads with the revisions stacked on one side of it, and on the
++// sheets of one set the same thing stands in the same place. DOM-free; everything works on lists of words in view units.
++import { codeIn, titleSpot, titleAt, spread } from './titleblock.js';
++import { ratiosIn, paperOf } from './scales.js';
++
++// ---- the words, as cells that read left to right ------------------------------
++const clean = s => String(s).normalize('NFKC').replace(/%%[A-Z%]/gi, m => (m === '%%%' ? '%' : '')).replace(/\s+/g, ' ').trim();
++/** For comparing: capitals, "N°" as NO, no colon or stop at the end. */
++const caps = s => clean(s).toUpperCase().replace(/N[°ºO0]\.?(?=[\s:]|$)|№/g, 'NO').replace(/^[\s.:>#-]+(?=[A-Z])|[\s.:;_-]+$/g, '').replace(/’/g, "'");
++
++const NO = '(?:NO|NUMBER|NUM|NBR|NR|#|ID)S?', DWG = '(?:DRAWING|DRAWINGS|DRG|DWG|DRWG|SHEET|PAGE|PLAN|DOCUMENT|DOC)';
++const KINDS = [
++  ['number', `${DWG}\\.? ?${NO}|NUMBER IN SET|${DWG} REF(?:ERENCE)?|SHEET|DWG|DRG`],
++  ['projno', `(?:PROJECT|JOB|CONTRACT|COMMISSION|FILE|OUR|SITE ID (?:&|AND) JOB|PROJ)\\.? ?(?:${NO}|REF(?:ERENCE)?|CODE)|JOB REF|REFERENCE|CAD REF(?:ERENCE)?|FILE NAME|FILE PATH|REF ${NO}`],
++  ['rev', `(?:CURRENT |LATEST )?(?:REV|REVISION|REV'?N|ISSUE|AMENDMENT|AMDT|AMEND)\\.?(?: ?${NO})?|REVISION\\/ISSUE|ISSUE\\/REVISION`],
++  ['desc', '(?:REVISION |ISSUE |AMENDMENT )?(?:DESCRIPTION|NOTE|NOTES|DETAILS|REMARKS)|DESCRIPTION OF (?:REVISION|ISSUE|AMENDMENT)|LAST REVISION TITLE|(?:REASON|PURPOSE)(?: FOR| OF)?(?: ISSUE| REVISION)?|COMMENTS?|ISSUED FOR|REVISION TITLE|REVISION DETAILS'],
++  ['date', '(?:DATE|DATED|(?:ISSUE|REV|REVISION|AMDT|AMENDMENT|PROJECT|DRAWING|PLOT|PRINT|START|PLOTTED|SHEET|SHEET ISSUE|CURRENT)\\.? DATE|DATE (?:STARTED|OF ISSUE|DD.MM.YY(?:YY)?|ISSUED|CREATED|PRINTED|PLOTTED|DRAWN)|START DATE)'],
++  ['title', `${DWG}\\.? ?(?:TITLE|TILE|NAME|CONTENT|DESCRIPTION)S?|DRAWING|DRAWING NAME ?\\/ ?PROJECT|TITLE|CONTENTS|SHEET CONTENTS|SUBJECT`],
++  ['scale', '(?:DRAWING |ORIGINAL |SHEET )?SCALES?(?:[ @(/]+(?:AT|ON|ISO|FULL|ORIGINAL|ORIG|SIZE|SHEET|PAPER|A[0-4])\\)?)*'],
++  ['size', '(?:SHEET|PAPER|DRG|DWG|DRAWING|PAGE|ORIGINAL|ORIG|ORIGINAL SHEET|PLOT)\\.? ?SIZE|SIZE|ORIGINAL SIZE'],
++  ['status', '(?:DRAWING |ISSUE |PROJECT |DOCUMENT |SHEET |REVISION |PRINT )?STATUS|(?:PROJECT |DESIGN )?(?:STAGE|PHASE)|ISSUE TYPE|ISSUE PURPOSE'],
++  ['project', '(?:PROJECT|JOB|DEVELOPMENT)(?: (?:NAME|TITLE|DESCRIPTION|DETAILS))?'],
++  ['address', '(?:SITE |PROJECT |JOB )?(?:ADDRESS|LOCATION)|SITE|AT'],
++  ['by', "BY|MODELLED|DRAWN|DRN|DRAWN BY|DRAFTED|DRAFTSMAN|CHK|CHKD|CHK'D|CHECK|CHECKED|CHECKED BY|APPROVED|APPROVED BY|APPD|APP'D|APP|AUTH|AUTH'D|AUTHORISED|AUTHORISED BY|INITIALS?|INIT|INT|DES|DESIGN|DESIGNED|DESIGNED BY|DESIGNER|VERIFIED|VERIFIED BY|REVIEWED|REVIEWED BY|CO-ORDINATED|COORDINATED|ENGINEER|PROJECT MGR|PROJECT MANAGER|PROJECT LEADER|DP FULL NAME|REG NO|SIGNED|SIGNATURE|NAME"],
++  ['other', "CLIENT|CLIENTS|CLIENT (?:DETAILS|NAME)|CONSENT NO|BODY CORPORATE REG NO|OWNER|ARCHITECTS?|CONSULTANTS?|CONTRACTOR|BUILDER|DEVELOPER|NORTH|NORTH POINT|TRUE NORTH|PROJECT NORTH|COPYRIGHT|NOTES?|GENERAL NOTES|LEGEND|KEY PLAN|DISCIPLINE|SERVICE|SERVICES|PRINTED|PLOTTED|DATUM|GRID|LEVEL DATUM|KEYPLAN|LOCATION PLAN|SUPERSEDES|PROJECT DETAILS|STRUCTURAL ENGINEER|CIVIL ENGINEER|COUNCIL|OWNER|LGA|LOT|DP|ZONE|BUILDING|REFERENCE DRAWINGS?|XREFS?|ASSOCIATED X-REFERENCE\\(S\\)"],
++];
++const WHOLE = KINDS.map(([kind, src]) => [kind, new RegExp(`^(?:${src})$`)]);
++// "CONSULTANT ISSUE" and "DESIGN ISSUE" are what an issue is for, not two captions.
++const PART = KINDS.filter(([kind]) => ['number', 'projno', 'rev', 'desc', 'date', 'scale', 'size', 'by'].includes(kind)).map(([kind, src]) => [kind, new RegExp(`^(?:${src.replace('|DES|DESIGN|', '|DES|')})(?=[ .:]|$)`)]);
++
++/** What a piece of text is the caption of: 'number', 'rev', 'title'... or null for anything that is not a caption. */
++export function captionOf(text) {
++  const t = caps(text);
++  if (!t || t.length > 44) return null;
++  const hit = WHOLE.find(([, re]) => re.test(t));
++  return hit ? hit[0] : null;
++}
++/** "DRAWING NO. REVISION ISSUE" written as one piece of text: the captions in it with where each starts, or null. */
++function severalIn(text) {
++  const t = clean(text).toUpperCase(), out = [];
++  if (t.length > 90 || !/ /.test(t)) return null;
++  for (let at = 0; at < t.length;) {
++    const rest = t.slice(at), skip = /^[ .:|]+/.exec(rest);
++    if (skip) { at += skip[0].length; continue; }
++    let best = null;
++    for (const [kind, re] of PART) { const m = re.exec(rest); if (m && (!best || m[0].length > best.n)) best = { kind, n: m[0].length }; }
++    if (!best) return null;
++    out.push({ kind: best.kind, from: at / t.length, to: (at + best.n) / t.length, t: rest.slice(0, best.n) });
++    at += best.n;
++  }
++  return out.length > 1 ? out : null;
++}
++
++/**
++ * Short text boxes on a page, as words. Many firms type a new revision over the block in a PDF editor and leave it as a mark-up.
++ * `annots`: what pdf.js gives for a page, `m`: PDF space to the view.
++ */
++export function noteItems(annots, m) {
++  const out = [], put = (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
++  for (const a of annots || []) {
++    const str = a && a.subtype === 'FreeText' && a.contentsObj && String(a.contentsObj.str || '').trim(), r = a && a.rect;
++    if (!str || str.length > 60 || /[\r\n]/.test(str) || !Array.isArray(r) || !r.every(Number.isFinite)) continue;
++    const [p, q] = [put(r[0], r[1]), put(r[2], r[3])], x = Math.min(p[0], q[0]), w = Math.abs(p[0] - q[0]), y = Math.max(p[1], q[1]), h = Math.abs(p[1] - q[1]);
++    if (h > w * 1.2 && str.length > 2) continue;                                                          // turned: rare, and which way is not known
++    const size = Math.min((a.defaultAppearanceData && a.defaultAppearanceData.fontSize) || h, h);
++    out.push({ str, x: x + size * 0.2, y: y - (h - size) / 2 - size * 0.2, w: Math.max(1, Math.min(w - size * 0.4, str.length * size * 0.62)), size, ang: 0 });
++  }
++  return out;
++}
++
++const MOST = 12000;          // pieces of text looked at on one sheet
++/**
++ * The words of a page as cells in the direction the title block reads: { W, H, turn, cells: [{ t, x0, x1, y, s, cap, up }] }.
++ * `items` and `shx`: [{ str, x, y, w, size, ang }] in view units, (x, y) the start of the baseline.
++ */
++export function cellsOf({ w, h, items = [], shx = [] }) {
++  const ways = [[], [], [], []];
++  // SHX text is known by its box only: which way a letter or two read cannot be told from that, so they go with the rest,
++  // and what seems to stand on its head is a sheet turned by 180 degrees.
++  const long = [0, 0, 0, 0], way = it => ((Math.round((it.ang || 0) / (Math.PI / 2)) % 4) + 4) % 4;
++  for (const it of shx) if (String(it.str).trim().length > 2) long[way(it)]++;
++  long[0] += long[2]; long[2] = 0;
++  const most = long.indexOf(Math.max(...long));
++  const put = (it, own) => {
++    const quarter = (it.ang || 0) / (Math.PI / 2), t = clean(it.str || '');
++    let q = way(it), { x, y, w: len, size } = it;
++    if (!t || !Number.isFinite(x + y + len + size) || Math.abs(quarter - Math.round(quarter)) > 0.05) return;
++    if (own) {
++      const to = q === 2 ? 0 : t.length <= 2 ? most : q;
++      if (to !== q) {
++        const c = Math.cos(it.ang), n = Math.sin(it.ang), cx = x + c * len / 2 + n * size / 2, cy = y + n * len / 2 - c * size / 2, flat = q % 2 === 0;
++        const bw = flat ? len : size, bh = flat ? size : len;                                             // the box as it lies on the page
++        [len, size] = to % 2 ? [bh, bw] : [bw, bh];
++        [x, y] = to === 0 ? [cx - bw / 2, cy + bh / 2] : to === 1 ? [cx - bw / 2, cy - bh / 2] : [cx + bw / 2, cy + bh / 2];
++        q = to;
++      }
++    }
++    const [u, v] = q === 0 ? [x, y] : q === 1 ? [y, w - x] : q === 2 ? [w - x, h - y] : [h - y, x];
++    ways[q].push({ t, x0: u, x1: u + Math.max(0, len), y: v, s: Math.max(1, size), own });
++  };
++  items.slice(0, MOST).forEach(it => put(it, false)); shx.slice(0, MOST).forEach(it => put(it, true));
++  const read = ways.map(covered).map((list, turn) => {
++    const [W, H] = turn % 2 ? [h, w] : [w, h];
++    return { W, H, turn, cells: join(list.filter(c => c.x0 > -0.02 * W && c.x0 < 1.02 * W && c.y > -0.02 * H && c.y < 1.02 * H)) };
++  });
++  // The block may be turned against the sheet: it reads the way most captions do.
++  const kinds = r => new Set(r.cells.map(c => c.cap).filter(k => k && k !== 'other' && k !== 'by')).size;
++  return read.reduce((a, b) => (kinds(b) > kinds(a) ? b : a));
++}
++/**
++ * Marks what was written over (`hid`). A block changed in a PDF editor has a patch on the old text and the new text on top;
++ * both are still in the file, the later one is what one sees.
++ */
++function covered(list) {
++  const S = 60, grid = new Map(), out = [];
++  for (let i = list.length - 1; i >= 0; i--) {
++    const a = list[i], mid = (a.x0 + a.x1) / 2, top = a.y - 0.4 * a.s, near = [];
++    for (const dx of [-1, 0, 1]) for (const dy of [-1, 0, 1]) near.push(...(grid.get(`${Math.floor(mid / S) + dx},${Math.floor(top / S) + dy}`) || []));
++    const over = near.some(b => b.t !== a.t && !a.own && !b.own && b.s < 2.4 * a.s && a.s < 2.4 * b.s && mid > b.x0 && mid < b.x1 && (b.x0 + b.x1) / 2 > a.x0 && (b.x0 + b.x1) / 2 < a.x1 && Math.abs(b.y - 0.4 * b.s - top) < 0.3 * Math.min(a.s, b.s));
++    out.push(over ? { ...a, hid: true } : a);
++    if (over) continue;
++    const step = Math.max(1, Math.ceil((a.x1 - a.x0) / S));
++    for (let k = 0; k <= Math.min(step, 12); k++) { const key = `${Math.floor((a.x0 + (a.x1 - a.x0) * k / step) / S)},${Math.floor(top / S)}`; if (!grid.has(key)) grid.set(key, []); grid.get(key).push(a); }
++  }
++  return out.reverse();
++}
++/** Letters and words that touch become one cell. Cells of a table stay apart: their gap is wider than a space. */
++function join(list) {
++  list.sort((a, b) => a.y - b.y || a.x0 - b.x0);
++  const rows = [], out = [];
++  for (const c of list) { const r = rows[rows.length - 1]; if (r && c.y - r.y < 0.3 * Math.min(r.s, c.s)) r.list.push(c); else rows.push({ y: c.y, s: c.s, list: [c] }); }
++  for (const r of rows) {
++    r.list.sort((a, b) => a.x0 - b.x0);
++    let last = null;
++    for (const c of r.list) {
++      const gap = last ? c.x0 - last.x1 : 0, S = last ? Math.min(last.s, c.s) : 0;
++      if (last && c.t === last.t && Math.abs(c.x0 - last.x0) < 0.4 * S) continue;                       // printed twice to look bold
++      if (last && !c.own && !last.own && !c.hid === !last.hid && gap < 0.31 * S && gap > -0.5 * S && Math.max(last.s, c.s) < 1.35 * S) { last.t += (gap > 0.14 * S ? ' ' : '') + c.t; last.x1 = Math.max(last.x1, c.x1); }
++      else { last = { ...c }; out.push(last); }
++    }
++  }
++  const done = [];
++  for (const c of out) {
++    c.cap = captionOf(c.t);
++    const many = c.cap ? null : severalIn(c.t), split = !c.cap && !many && /^([^:]{2,26}):\s*(\S.*)$/.exec(c.t), head = split && captionOf(split[1]);
++    const wide = c.x1 - c.x0;
++    if (many) for (const p of many) done.push({ ...c, t: p.t, x0: c.x0 + wide * p.from, x1: c.x0 + wide * p.to, cap: p.kind });
++    else if (head) {                                                                                      // "SCALE: 1:100"
++      const at = c.x0 + wide * (split[1].length + 1) / c.t.length;
++      done.push({ ...c, t: split[1], x1: at, cap: head }); done.push({ ...c, t: split[2], x0: at + 0.3 * c.s, cap: null });
++    } else done.push(c);
++  }
++  return done;
++}
++
++// ---- small readers ------------------------------------------------------------
++const MONTHS = 'JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC'.split(' ');
++const full = y => (y < 100 ? 2000 + y : y);
++/** A date as yyyymmdd (dd 0 when only the month is given), or null. Day first, as here; the other way only if it must be. */
++export function dateOf(text) {
++  const t = clean(text || '').toUpperCase().replace(/(\d)(?:ST|ND|RD|TH)\b/g, '$1');
++  let m = /^(\d{1,2})\s?[./\- ]\s?(\d{1,2})\s?[./\- ]\s?(\d{4}|\d{2})$/.exec(t);
++  if (m) { let [d, mo, y] = [+m[1], +m[2], full(+m[3])]; if (mo > 12 && d <= 12) [d, mo] = [mo, d]; return d >= 1 && d <= 31 && mo >= 1 && mo <= 12 && y > 1990 && y < 2060 ? y * 10000 + mo * 100 + d : null; }
++  m = /^(\d{4})[./-](\d{1,2})[./-](\d{1,2})$/.exec(t);
++  if (m) return +m[2] <= 12 && +m[3] <= 31 && +m[1] > 1990 ? +m[1] * 10000 + +m[2] * 100 + +m[3] : null;
++  m = /^(?:(\d{1,2})[\s./-]*)?([A-Z]{3,9})\.?[\s./',-]*(\d{4}|\d{2})$/.exec(t);
++  const mo = m ? MONTHS.indexOf(m[2].slice(0, 3)) + 1 : 0;
++  return mo && (m[2].length === 3 || /^(JANUARY|FEBRUARY|MARCH|APRIL|JUNE|JULY|AUGUST|SEPT|SEPTEMBER|OCTOBER|NOVEMBER|DECEMBER)$/.test(m[2])) ? full(+m[3]) * 10000 + mo * 100 + (+m[1] || 0) : null;
++}
++// Two letters are a revision only in the ways they are used for one: AA after Z, PA for the first preliminary. "OF" and "IS" are words.
++const PAIR = /^[A-Z]{2}$/i, TWO = /^(?:([A-Z])\1|A[A-HJ-LO-RU-Z]|[PTC][A-F])$/i;
++const REV = /^(?:(?:REV(?:ISION)?|ISSUE)[ .:-]*)?([A-Z]{1,2}|[A-Z]{0,2}\d{1,3}(?:\.\d{1,2})?[A-Z]?)$/i;
++/** A revision as it stands: "P1", "C", "02"; "Issue F" gives "F". Null for anything longer. */
++export const revOf = text => { const m = REV.exec(clean(text || '').replace(/^[[(<]|[\])>]$/g, '')); return m && !(PAIR.test(m[1]) && !TWO.test(m[1])) ? m[1] : null; };
++const NONE = /^(?:N\/?A|NIL|NONE|-|–|--)$/i;
++/** For comparing revisions: "02" and "2", "c" and "C" are the same. */
++export const sameRev = (a, b) => { const n = r => String(r || '').toUpperCase().replace(/^([A-Z]*)0+(?=\d)/, '$1'); return n(a) === n(b); };
++
++const NUM = /^(?=.*\d)[A-Z0-9]+(?:(?:[._/-]| ?- ?|\. ?| )[A-Z0-9]+){0,8}$/i;
++/** Text that may be a sheet number where a caption says so: "ABC-ED-1-01", "101.0", "AR 2.08". */
++function numberIn(text) {
++  const t = clean(text).replace(/^A[0-4] (?=[A-Z]{1,4}[-. ]?\d)/i, '');          // "A3 AR02.01": the sheet size came along
++  if (t.length > 34 || !NUM.test(t) || dateOf(t) || (t.match(/ /g) || []).length > 3 || /^\d+\s*(?:OF|\/)\s*\d+$/i.test(t)) return null;
++  if (t.split(/[^A-Z]+/i).some(p => p.length > 6) || /^(?:0\d|\+?61|1[38]00)[ \d]{7,}$/.test(t)) return null;
++  return t.replace(/ ?- ?/g, '-').replace(/\. /g, '.');
++}
++const NTS = /(^|[^A-Z])N\.?\s?T\.?\s?S\.?(?![A-Z])|\bNOT\s+TO\s+SCALE\b/i, SHOWN = /^(?:AS\s+(?:SHOWN|NOTED|INDICATED|STATED)|INDICATED|SHOWN|NOTED|VARIES|VARIOUS|MULTIPLE)\b/i;
++/** The scale in a cell: { text, ratios: [{ ratio, paper }], nts, shown } or null. */
++export function scaleIn(text) {
++  const t = clean(text), ratios = ratiosIn(t);
++  if (ratios.length) return { text: t, ratios };
++  if (NTS.test(t)) return { text: t, ratios, nts: true };
++  return SHOWN.test(t.replace(/^SCALE\s*/i, '')) ? { text: t, ratios, shown: true } : null;
++}
++export const paperIn = text => { const m = /(?:^|[^A-Z0-9])(?:ISO\s?)?A\s?([0-4])(?![0-9A-Z])/i.exec(clean(text || '')); return m ? `A${m[1]}` : null; };
++
++const STATUS = [
++  ['Not for construction', /\bNOT\s+(?:FOR|TO\s+BE\s+USED\s+FOR)\s+CONSTRUCTION\b/], ['As built', /\bAS[ -]?(?:BUILT|INSTALLED|CONSTRUCTED)\b|\bWORK[- ]AS[- ]EXECUTED\b/],
++  ['For construction', /\bFOR\s+CONSTRUCTION\b(?!\s+CERT)|\bCONSTRUCTION\s+ISSUE\b|^CONSTRUCTION$/], ['For tender', /\b(?:FOR\s+)?TENDER(?:\s+ISSUE)?\b/],
++  ['Building approval', /\b(?:FOR\s+)?BUILDING\s+APPROVAL\b/], ['Construction certificate', /\bCONSTRUCTION\s+CERTIFICATE\b|\bFOR\s+CC\b|\bC\.?C\.?\s+ISSUE\b/], ['Complying development', /\bCOMPLYING\s+DEVELOPMENT\b|\bFOR\s+C\.?D\.?C\b|\bC\.?D\.?C\.?\s+ISSUE\b/],
++  ['Development application', /\bDEVELOPMENT\s+APPLICATION\b|\bFOR\s+DA\b/], ['For approval', /\bFOR\s+(?:DESIGN\s+)?(?:APPROVAL|ACCEPTANCE)\b/],
++  ['For review', /\bFOR\s+(?:REVIEW|COMMENT|CO-?ORDINATION)\b/], ['For information', /\b(?:FOR\s+)?INFORMATION(?:\s+ONLY)?$/], ['For pricing', /\bFOR\s+(?:PRICING|QUOTATION|COSTING)\b/],
++  ['Preliminary', /\bPRELIM(?:INARY)?\b/], ['Concept', /\bCONCEPT(?:\s+DESIGN)?$/], ['Draft', /^DRAFT(?:\s+(?:ISSUE|ONLY))?$/],
++];
++/** What an issue is for, in one of a few plain phrases, or null: "ISSUED FOR CONSTRUCTION" → "For construction". */
++export function statusIn(text) {
++  const t = clean(text || '').toUpperCase();
++  if (t.length > 60) return null;
++  const hit = STATUS.find(([, re]) => re.test(t));
++  return hit ? hit[0] : null;
++}
++
++// ---- which caption a value belongs to -------------------------------------------
++/** The caption that heads this cell: { cap, kind, d } with d in caption heights, or null. */
++function headOf(v, capsList, W) {
++  let best = null;
++  for (const c of capsList) {
++    const s = Math.max(c.s, 0.6 * v.s), dy = v.y - c.y;
++    let d = Infinity;
++    if (Math.abs(dy) < 0.75 * Math.max(c.s, v.s) && v.x0 > c.x1 - 0.6 * c.s) {                          // to the right on the line
++      const gap = Math.max(0, v.x0 - c.x1) / c.s;
++      if (gap < 26 && !c.next?.some(n => n.x0 < v.x0 - 0.1 * c.s)) d = 0.4 + gap * 0.14 + Math.abs(dy) / s * 0.8;
++    }
++    const top = v.y - 0.75 * v.s - c.y;                                                                  // the clear height under the caption
++    if (top > -0.45 * s && dy > 0.5 * c.s && dy < 9 * c.s + 1.2 * v.s) {
++      const right = c.edge ?? c.x0 + 0.24 * W, mid = (v.x0 + v.x1) / 2, flush = Math.abs(v.x1 - c.x1) < 1.5 * c.s || (top < 1.2 * s && v.x1 > c.x0 + c.s && v.x0 < c.x1);   // ends where the caption ends, or lies right under it
++      if (flush || (v.x0 > c.x0 - 1.6 * c.s - (v.x1 - v.x0) * 0.5 && v.x0 < right && mid > c.x0 - 2.5 * c.s)) {
++        const side = Math.min(Math.abs(v.x0 - c.x0), Math.abs(mid - (c.x0 + c.x1) / 2), Math.abs(v.x1 - c.x1)) / c.s;
++        d = Math.min(d, 0.5 + Math.max(0, top) / s * 0.55 + side * 0.12);
++      }
++    }
++    if (d < (best ? best.d : 9)) best = { cap: c, kind: c.cap, d };
++  }
++  return best;
++}
++
++/** Gets a page ready: captions that stand in a title block, and every other cell with the caption that heads it. */
++export function digest(page) {
++  const { W, H, turn } = page, cells = page.cells.filter(c => !c.hid);
++  let all = cells.filter(c => c.cap);
++  // Captions stand together. "DRAWING No." in a list of other people's drawings has fewer kinds round it.
++  for (const c of all) {
++    const near = all.filter(o => (Math.abs(o.x0 - c.x0) < 0.2 * W && Math.abs(o.y - c.y) < 0.16 * H) || (Math.abs(o.y - c.y) < 0.6 * c.s && Math.abs(o.x0 - c.x0) < 0.4 * W));
++    c.crowd = new Set(near.map(o => o.cap)).size;
++    const row = all.filter(o => o !== c && Math.abs(o.y - c.y) < 0.6 * c.s && o.x0 > c.x1 - 0.2 * c.s).sort((a, b) => a.x0 - b.x0);
++    c.next = row; c.edge = row.length ? row[0].x0 - 0.1 * c.s : undefined;
++  }
++  // "LEGEND" and "NOTES" can be the title itself: then they are larger than the captions round them or stand right under one.
++  for (const c of all) {
++    const near = all.filter(o => o !== c && Math.abs(o.x0 - c.x0) < 0.2 * W && Math.abs(o.y - c.y) < 0.16 * H).map(o => o.s).sort((a, b) => a - b);
++    const usual = near[near.length >> 1];
++    if (near.length > 2 && c.s > 1.5 * usual && ['other', 'title', 'address', 'project', 'by', 'desc'].includes(c.cap)) c.cap = null;
++    else if (near.length > 2 && c.s > 2.5 * usual) { c.cap = null; c.logo = true; }                        // the name of a firm that is also a caption
++    else if (['other', 'desc'].includes(c.cap) && all.some(o => o.cap === 'title' && Math.abs(o.x0 - c.x0) < 1.5 * o.s && c.y - o.y > 0.6 * o.s && c.y - o.y < 2.6 * Math.max(o.s, c.s))) c.cap = null;
++  }
++  all = all.filter(c => c.cap);
++  // The design record that New South Wales wants on drawings of apartment buildings: a second block with a number, a title and a
++  // table of its own. It is read only where the real block gives nothing, as it is often left behind.
++  const marks = all.filter(c => /^(?:DP FULL NAME|REG(?:ISTRATION)? NO)$/.test(caps(c.t)));
++  if (marks.length) for (const c of all) c.record = marks.some(o => Math.abs(o.x0 - c.x0) < 0.2 * W && Math.abs(o.y - c.y) < 0.1 * H);
++  const tables = tablesIn({ W, H, cells }, all), inTable = new Set(tables.flatMap(t => t.used));
++  const heads = all.filter(c => !inTable.has(c) && c.crowd >= 3);
++  const lists = listsIn(page.cells), inList = new Set(lists.flatMap(l => l.rows.map(r => r.cell)));
++  const vals = cells.filter(c => !c.cap && !c.logo && !inTable.has(c) && !inList.has(c));
++  for (const v of vals) v.head = heads.length ? headOf(v, heads, W) : null;
++  return { W, H, turn, cells, vals, heads, tables, lists };
++}
++
++// ---- revision tables --------------------------------------------------------------
++const spanGap = (a, b) => Math.max(0, Math.max(a.x0, b.x0) - Math.min(a.x1, b.x1));
++/** Every revision table on the page: [{ rows: [{ rev, desc, date, by, at }], used: cells, up }], rows from the heads outwards. */
++function tablesIn({ W, H, cells }, all) {
++  const isNo = c => /^(?:NO|#|N)$/.test(caps(c.t)), lines = [], out = [];
++  for (const c of cells) {
++    if (!c.cap && !isNo(c)) continue;
++    const ln = lines.find(l => Math.abs(l.y - c.y) < 0.55 * Math.min(l.s, c.s));
++    if (ln) ln.list.push(c); else lines.push({ y: c.y, s: c.s, list: [c] });
++  }
++  for (const ln of lines) {
++    ln.list.sort((a, b) => a.x0 - b.x0);
++    // "REV DATE" over a table is two heads, not the date of a revision.
++    ln.list = ln.list.flatMap((c, i, l) => {
++      const m = c.cap === 'date' && /^(REV|REVISION|ISSUE|AMDT|NO)\.? DATE$/.exec(caps(c.t)), w = c.x1 - c.x0, next = l[i + 1], prev = l[i - 1];
++      if (!m || !next || !(next.cap === 'desc' || /^(?:REVISION|AMENDMENT|ISSUE)$/.test(caps(next.t))) || (prev && prev.cap === 'rev' && c.x0 - prev.x1 < 0.13 * W)) return [c];
++      return [{ ...c, t: m[1], cap: 'rev', x1: c.x0 + w * 0.42, of: c }, { ...c, t: 'DATE', x0: c.x0 + w * 0.5, of: c }];
++    });
++    let T = null; const sets = [];
++    const start = () => { T = { list: [] }; sets.push(T); };
++    ln.list.forEach((c, i) => {
++      let k = c.cap || 'rev';
++      const long = /^(?:REVISION|AMENDMENT|ISSUE|TITLE|REVISIONS|AMENDMENTS)$/.test(caps(c.t)), far = T && T.list.length && c.x0 - T.list[T.list.length - 1].x1 > 0.13 * W;
++      if (!T || far || (T.block && k === 'rev' && c.x0 - T.list[T.list.length - 1].x1 > 0.05 * W)) start();
++      if (k === 'title' && T.rev && !T.desc && /TITLE|DESCRIPTION/.test(caps(c.t))) k = 'desc';
++      const block = ['number', 'projno', 'scale', 'size', 'project', 'address', 'title', 'status'].includes(k) && !(k === 'status' && T.rev);
++      if (block && T.rev && (T.date || T.desc)) start();                                                 // the table ends, the block goes on beside it
++      if (k === 'rev' && T.rev) {
++        const later = ln.list.slice(i + 1), date = later.findIndex(o => o.cap === 'date'), rev = later.findIndex(o => o.cap === 'rev');
++        if (!T.desc && long && caps(c.t) !== caps(T.rev.t) && !(T.date && date >= 0 && (rev < 0 || date < rev))) k = 'desc'; else start();
++      } else if ((k === 'date' && T.date) || (k === 'desc' && T.desc)) start();
++      if (['rev', 'date', 'desc'].includes(k)) T[k] = c;
++      T.list.push(c);
++      if (block) T.block = true;
++    });
++    for (const t of sets) {
++      if (!t.rev || !(t.date || t.desc) || t.block) continue;
++      const got = rowsOf(t, ln, cells, W, H);
++      if (got.rows.length || t.list.length > 2) out.push(got);                                           // two heads and nothing under them are captions: "No. REVISION"
++    }
++  }
++  return out;
++}
++function rowsOf(t, ln, cells, W, H) {
++  const s = ln.s, at = t.list.indexOf(t.rev), before = t.list[at - 1], after = t.list[at + 1];
++  const L = before ? before.x1 : t.rev.x0 - 2.5 * s, R = after ? after.x0 : t.rev.x1 + 4 * s;
++  const left = t.list[0].x0 - 3 * s, right = Math.max(t.list[t.list.length - 1].x1 + 2 * s, t.date ? t.date.x1 + 6 * s : 0, t.desc ? t.desc.x1 + 12 * s : 0);
++  const side = way => {
++    const near = cells.filter(c => { const d = (c.y - ln.y) * way; return d > 0.5 * s && d < 0.34 * H && c.x0 > left && c.x0 < right; });
++    // The table ends at the next caption under or over its revision column.
++    const stop = Math.min(...near.filter(c => c.cap && spanGap(c, { x0: L, x1: R }) === 0 && !/^[A-Z]$/.test(caps(c.t))).map(c => (c.y - ln.y) * way), Infinity);
++    const rows = [], used = [];
++    for (const c of near) {
++      const d = (c.y - ln.y) * way, mid = (c.x0 + c.x1) / 2;
++      if (d >= stop - 0.2 * s || c.s > 3 * s) continue;
++      const whole = /^(\S{1,4})\s+(\S.*)$/.exec(c.t), alone = revOf(c.t);
++      const rev = alone && mid > L - 0.5 * s && mid < R + 0.5 * s && !/^(?:REV|ISSUE)/i.test(c.t) ? alone
++        : whole && revOf(whole[1]) && c.x0 > L - 0.5 * s && c.x0 < R && (c.x1 > R + 2 * s) && !/^\d+$/.test(whole[2]) ? whole[1] : null;
++      if (rev) rows.push({ rev, y: c.y, d, cell: c, more: alone ? '' : whole[2], s: c.s });
++    }
++    rows.sort((a, b) => a.d - b.d);
++    const clean1 = rows.filter((r, i) => !rows.some((o, j) => j < i && Math.abs(o.y - r.y) < 0.4 * s));   // two in the column on one line: the first
++    for (const r of clean1) {
++      const line = near.filter(c => c !== r.cell && Math.abs(c.y - r.y) < 0.55 * Math.max(r.s, c.s, s * 0.8) && c.s < (c.own ? 4 : 2) * r.s && !c.cap).sort((a, b) => a.x0 - b.x0);
++      used.push(r.cell, ...line);
++      const dates = line.filter(c => dateOf(c.t)), aim = t.date ? (t.date.x0 + t.date.x1) / 2 : 0;
++      const date = dates.sort((a, b) => Math.abs((a.x0 + a.x1) / 2 - aim) - Math.abs((b.x0 + b.x1) / 2 - aim))[0];
++      let more = r.more, inDate = null;
++      const tail = /^(.*?)\s*(\d{1,2}[./-]\d{1,2}[./-]\d{2,4})(?:\s+[A-Z/ ]{1,10})?$/.exec(more);
++      if (!date && tail) { more = tail[1]; inDate = tail[2]; }
++      const words = line.filter(c => c !== date && !dateOf(c.t) && /[A-Z]{3}|\d%/i.test(c.t));
++      r.date = date ? date.t : inDate; r.desc = [more, ...words.map(c => c.t)].filter(Boolean).join(' ').slice(0, 120);
++      r.by = line.filter(c => c !== date && !words.includes(c) && /^[A-Z./ ]{1,8}$/i.test(c.t)).map(c => c.t).join(' ');
++    }
++    const dated = clean1.some(r => r.date), kept = clean1.filter(r => (dated ? r.date : r.desc));                // with dates in the column, a row without one is not a row
++    // Rows of one table hang together; the first may be far from the heads, the others follow at a steady step.
++    const step = Math.min(...kept.slice(1).map((r, i) => r.d - kept[i].d), Infinity), end = kept.findIndex((r, i) => i && r.d - kept[i - 1].d > Math.max(3.2 * step, 5 * s));
++    return { rows: end > 0 ? kept.slice(0, end) : kept, used, way };
++  };
++  const down = side(1), up = side(-1), good = r => r.rows.filter(x => x.date).length * 2 + r.rows.length;
++  const best = good(up) > good(down) ? up : down;
++  return { list: t.list, rows: best.rows.map(({ rev, desc, date, by, y, cell }) => ({ rev, desc, date: date || null, by, y, x: cell.x0 })), used: [...t.list.map(c => c.of || c), ...best.used], up: best.way < 0, y: ln.y, x: t.rev.x0 };
++}
++/** The row that counts: the latest by date, and of those the one farthest from the heads. */
++export function lastRow(rows) {
++  if (!rows.length) return null;
++  const days = rows.map(r => dateOf(r.date));
++  let best = rows.length - 1;
++  // Only when every row is dated and they do run one way; otherwise the order on the sheet decides.
++  if (days.every(Boolean)) { const top = Math.max(...days); best = days.lastIndexOf(top); if (days[0] === top && best !== 0 && new Set(days).size === 1) best = rows.length - 1; }
++  return rows[best];
++}
++
++// ---- lists of drawings ------------------------------------------------------------
++const LISTED = /\b(?:DRAWING|SHEET|DWG|DRG|DOCUMENT)S?\s+(?:LIST|INDEX|SCHEDULE|REGISTER|TRANSMITTAL)\b|\bLIST\s+OF\s+(?:DRAWINGS|SHEETS)\b|\bDRAWINGS?\s+(?:NO|NUMBER)\b/i;
++/**
++ * Columns of numbers with words beside them: [{ named: "DRAWING LIST" stands over it, rows: [{ number, title, rev, date, cell }] }].
++ * A legend or a door schedule looks the same; whether it is a list of the drawings shows only against the set (setcheck.js).
++ */
++function listsIn(cells) {
++  const cols = [], out = [];
++  for (const c of cells) {
++    if (c.cap || c.t.length > 30 || !/^(?:[A-Z]{1,6}[-._ ]?)?[A-Z0-9]*\d[A-Z0-9.\-_/ ]*$/i.test(c.t)) continue;
++    const t = numberIn(c.t);
++    if (!t || (/^\d+$/.test(t) && t.length < 2)) continue;
++    const col = cols.find(o => Math.abs(o.x - c.x0) < 0.35 * c.s && Math.abs(o.s - c.s) < 0.15 * c.s);
++    if (col) col.list.push({ c, t }); else cols.push({ x: c.x0, s: c.s, list: [{ c, t }] });
++  }
++  for (const col of cols) {
++    if (col.list.length < 4) continue;
++    col.list.sort((a, b) => a.c.y - b.c.y);
++    let run = [col.list[0]];
++    const runs = [run];
++    for (const r of col.list.slice(1)) { if (r.c.y - run[run.length - 1].c.y > 5 * col.s) runs.push(run = []); run.push(r); }
++    for (const r of runs) {
++      if (r.length < 4) continue;
++      const bottom = r[r.length - 1].c.y, top = r[0].c.y, beside = cells.filter(c => c.x0 > col.x && c.y > top - col.s && c.y < bottom + col.s && c.x0 - col.x < 90 * col.s);
++      const heads = cells.filter(c => c.y < top - 0.5 * col.s && c.y > top - 9 * col.s && c.x0 > col.x - 12 * col.s && c.x0 < col.x + 90 * col.s);
++      const revHead = heads.filter(c => c.cap === 'rev' || /^(?:CURRENT|LATEST) REV/.test(caps(c.t)) || /^REV/.test(caps(c.t))).sort((a, b) => a.x0 - b.x0)[0];
++      const rows = r.map(({ c, t }) => {
++        const line = beside.filter(o => o !== c && Math.abs(o.y - c.y) < 0.5 * col.s).sort((a, b) => a.x0 - b.x0), words = line.find(o => /\p{L}{3}/u.test(o.t) && !dateOf(o.t) && o.x0 - c.x1 < 40 * col.s);
++        const rev = revHead && line.filter(o => revOf(o.t) && o.x1 > revHead.x0 - 2.5 * col.s && o.x0 < revHead.x1 + 2.5 * col.s)[0], date = line.find(o => dateOf(o.t));
++        return { number: t, title: words ? words.t : null, rev: rev ? revOf(rev.t) : null, date: date ? date.t : null, cell: c };
++      });
++      const once = rows.filter((x, i) => rows.findIndex(o => keyOf(o.number) === keyOf(x.number)) === i);
++      if (rows.filter(x => x.title).length < 0.7 * rows.length || once.length < 0.8 * rows.length) continue;
++      out.push({ named: heads.some(c => LISTED.test(c.t) || c.cap === 'number'), rows: once });
++    }
++  }
++  return out;
++}
++
++// ---- the sheets of a set, together ---------------------------------------------
++/** Sheets with the same title block design: arrays of page indexes. Found by the words that repeat in the same place. */
++function designs(pages) {
++  const keys = pages.map(p => { const set = new Set(), size = `${Math.round(p.W / 20)}x${Math.round(p.H / 20)}`; for (const c of p.cells) if (c.cap && c.crowd >= 3) set.add(`${caps(c.t)}@${Math.round(c.x0 / p.W * 60)},${Math.round(c.y / p.H * 60)}/${size}`); return set; });
++  const groups = [];
++  keys.forEach((k, i) => {
++    let best = null, by = 0.55;
++    for (const g of groups) { let n = 0; for (const x of k) if (g.keys.has(x)) n++; const same = k.size && g.keys.size ? n / Math.min(k.size, g.keys.size) : k.size === g.keys.size && g.size === `${Math.round(pages[i].W / 20)}x${Math.round(pages[i].H / 20)}` ? 1 : 0; if (same > by) { by = same; best = g; } }
++    if (best) best.list.push(i); else groups.push({ keys: k, list: [i], size: `${Math.round(pages[i].W / 20)}x${Math.round(pages[i].H / 20)}` });
++  });
++  return groups.map(g => g.list);
++}
++const TOL = 0.006;
++const alignedWith = (c, b, p) => Math.abs(c.y / p.H - b.y) < TOL * 1.4 && (Math.abs(c.x0 / p.W - b.x0) < TOL || Math.abs((c.x0 + c.x1) / 2 / p.W - b.xm) < TOL || Math.abs(c.x1 / p.W - b.x1) < TOL);
++/** Puts candidates of many sheets that stand in one place together: [{ y, x0, xm, x1, on: Map(page → candidate) }]. */
++function spots(lists, pages) {
++  const out = [];
++  lists.forEach((list, i) => {
++    const p = pages[i];
++    for (const c of list) {
++      let b = out.find(o => alignedWith(c.cell, o, p));
++      if (!b) { b = { y: c.cell.y / p.H, x0: c.cell.x0 / p.W, x1: c.cell.x1 / p.W, xm: (c.cell.x0 + c.cell.x1) / 2 / p.W, on: new Map() }; out.push(b); }
++      const had = b.on.get(i);
++      if (!had || c.score > had.score) b.on.set(i, c);
++    }
++  });
++  return out;
++}
++const keyOf = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
++
++/** One field over a design's sheets: the spot that fits best, and what each sheet has there. */
++function pick(lists, pages, judge) {
++  const all = spots(lists, pages).map(b => ({ ...b, score: judge([...b.on.values()], b) })).filter(b => b.score > 0).sort((a, b) => b.score - a.score);
++  // Some blocks say it twice, in the block and in a record table. Where one is left empty the other will do.
++  const [top, ...rest] = all, same = c => JSON.stringify(c.t), twins = top ? rest.filter(b => { const both = [...b.on.keys()].filter(i => top.on.has(i)); return both.length > 2 && both.filter(i => same(b.on.get(i)) === same(top.on.get(i))).length > 0.8 * both.length; }) : [];
++  return lists.map((list, i) => {
++    if (top && top.on.has(i)) return { ...top.on.get(i), sure: top.on.size > 1, spot: top };
++    // Not in the usual place: only a value that a caption claims, or its twin, whichever is better vouched for.
++    const own = list.filter(c => c.capped || c.near).sort((a, b) => b.score - a.score)[0], twin = twins.find(b => b.on.has(i));
++    return twin && !(own && own.score > twin.on.get(i).score) ? { ...twin.on.get(i), sure: true, spot: twin } : own ? { ...own, sure: false } : null;
++  });
++}
++
++function readDesign(pages, hints) {
++  const n = pages.length, avg = (l, f) => l.reduce((t, x) => t + f(x), 0) / Math.max(1, l.length);
++  const margin = (c, p) => { const u = c.x0 / p.W, v = c.y / p.H; return u < 0.2 || u > 0.7 || v < 0.1 || v > 0.8; };
++  const near = d => Math.max(0, 1 - d / 7);
++
++  // Number: what a caption says, what differs from sheet to sheet, and what the file name or a bookmark says.
++  const nums = pages.map((p, i) => {
++    const out = [];
++    for (const c of p.vals) {
++      const h = c.head, capped = !!h && h.kind === 'number' && h.d < 5;
++      if (!capped && !margin(c, p)) continue;
++      const said = /^(.*\d\S*)\s*[[(]?\s*REV(?:ISION)?[ .:]*([A-Z]?\d{0,2})\s*[\])]?$/i.exec(c.t);                // "E-101 [Rev 1]"
++      let t = numberIn(said ? said[1] : c.t), rev = said ? said[2] || null : null;
++      if (!t) continue;
++      const two = /^(\S*\d\S*) +([A-Z]|[A-Z]?\d{1,2})$/i.exec(t);                                       // "AR02.01 a"
++      if (two && !/^\d+$/.test(two[1] + two[2])) { t = two[1]; rev = two[2]; }
++      const hinted = hints[i].some(x => keyOf(x) === keyOf(t)) ? 1 : 0, code = codeIn(t) ? 1 : 0;
++      if (!capped && !hinted && (!code || n < 3)) continue;                                              // one sheet alone: only what a caption or a name vouches for
++      const wrong = h && h.d < 3 && ['projno', 'rev', 'date', 'scale', 'size', 'by', 'address'].includes(h.kind) ? 1 : 0;
++      const sheet = capped && /^(?:SHEET|PAGE)/.test(caps(h.cap.t)) ? 0.5 : 1;                            // "SHEET 2 OF 9" often stands beside the drawing number
++      out.push({ cell: c, t, rev, capped, hinted, code, score: (capped ? 4 * near(h.d) * sheet : 0) + 3 * hinted + code - 3 * wrong - (h && h.cap.record ? 2 : 0) + Math.min(1, c.s / 24) });
++    }
++    return out;
++  });
++  // "12" on every sheet of a form is not what tells them apart.
++  const often = new Map();
++  for (const l of nums) for (const t of new Set(l.filter(c => /^\d+$/.test(c.t)).map(c => c.t))) often.set(t, (often.get(t) || 0) + 1);
++  nums.forEach((l, i) => { nums[i] = l.filter(c => !(often.get(c.t) > 3 && often.get(c.t) > 0.5 * n)); });
++  const number = pick(nums, pages, l => {
++    const cover = l.length / n, diff = new Set(l.map(c => keyOf(c.t))).size / l.length;
++    if (n >= 4 && l.length >= 3 && diff < 0.34) return 0;                                                // the job number
++    if (l.every(c => !c.capped && !c.hinted) && (l.length < 3 || cover < 0.4)) return 0;                 // a grid line's name on a few of them
++    return cover * (avg(l, c => c.score) + (n >= 3 && l.length >= 3 ? 4 * (diff - 0.5) : 0));
++  });
++
++  const away = (a, b, p) => Math.hypot((a.x0 - b.x0) / p.W, (a.y - b.y) / p.H);
++  // A long title can run into the number, and then the two are one piece of text: "LEVEL 3 PLAN - A.120.S1".
++  const spot = (number.find(c => c && c.spot) || {}).spot;
++  if (spot && spot.on.size > 2) pages.forEach((p, i) => {
++    if (number[i]) return;
++    const c = p.vals.find(v => Math.abs(v.y / p.H - spot.y) < TOL * 2 && v.x0 / p.W < spot.x0 && v.x1 / p.W > spot.x0 && / /.test(v.t)), m = c && /^(.*?)[\s-]+([A-Z]{1,5}[-.]?\d[A-Z0-9.-]*)$/i.exec(c.t);
++    if (m && numberIn(m[2])) { number[i] = { cell: { ...c, x0: spot.x0 * p.W, t: m[2] }, t: numberIn(m[2]), rev: null, sure: true }; c.t = m[1]; }
++  });
++  // Revision beside its caption.
++  const revs = pages.map((p, i) => p.vals.flatMap(c => {
++    const h = c.head, r = NONE.test(clean(c.t)) ? '' : revOf(c.t);
++    if (r === null || !h || h.kind !== 'rev' || h.d > 5 || (number[i] && (number[i].cell === c || away(c, number[i].cell, p) > 0.3))) return [];
++    return [{ cell: c, t: r, capped: true, score: near(h.d) * 3 + Math.min(1, c.s / 24) }];
++  }));
++  const rev = pick(revs, pages, l => l.length / n * avg(l, c => c.score));
++
++  const scales = pages.map((p, i) => p.vals.flatMap(c => {
++    const h = c.head, s = scaleIn(c.t);
++    if (!s) return [];
++    if (h && h.kind === 'scale' && h.d <= 6) return [{ cell: c, t: s, capped: true, cap: h.cap.t, score: near(h.d) * 3 }];
++    if (/^SCALES?\s+\S/i.test(c.t) && c.t.length < 40 && number[i] && margin(c, p) && (s.ratios.some(r => r.paper) || away(c, number[i].cell, p) < 0.2)) return [{ cell: c, t: s, capped: false, near: true, cap: '', score: 1 }];
++    // The captions may be lines and not text. A scale alone in its cell, in the margin and with the paper, is still the sheet's.
++    if (s.nts && number[i] && away(c, number[i].cell, p) < 0.14 && /^(?:NOT TO SCALE|N\.?T\.?S)/i.test(c.t)) return [{ cell: c, t: s, capped: false, near: true, cap: '', score: 0.5 }];
++    return s.ratios.length && margin(c, p) && /^1 ?: ?\d+ ?[@(] ?A[0-4]\)?$/i.test(c.t) ? [{ cell: c, t: s, capped: false, cap: '', score: 0.4 }] : [];
++  }));
++  const scale = pick(scales, pages, l => l.length / n * avg(l, c => c.score));
++  const sizes = pages.map(p => p.vals.flatMap(c => (c.head && c.head.kind === 'size' && c.head.d < 5 && paperIn(c.t) ? [{ cell: c, t: paperIn(c.t), capped: true, score: near(c.head.d) }] : [])));
++  const size = pick(sizes, pages, l => l.length / n * avg(l, c => c.score));
++  const dates = pages.map(p => p.vals.flatMap(c => (c.head && c.head.kind === 'date' && c.head.d < 5 && dateOf(c.t) ? [{ cell: c, t: c.t, capped: true, score: near(c.head.d) }] : [])));
++  const date = pick(dates, pages, l => l.length / n * avg(l, c => c.score));
++
++  const at = pages.map((p, i) => (number[i] ? number[i].cell : rev[i] ? rev[i].cell : null)), under = kind => pages.map((p, i) => textUnder(p, kind, at[i]));
++  const title = under('title'), project = under('project'), job = under('projno').map(t => (t && numberIn(t.first.t)) || null);
++  return { number, rev, scale, size, date, title, project, job };
++}
++
++/** The text a caption heads: { cap, first, cells } or null. `at` is the sheet number's cell: of several such captions the one near it counts. */
++function textUnder(p, kind, at) {
++  const own = p.vals.filter(c => c.head && c.head.kind === kind && c.head.d < 8 && !SMALLPRINT.test(c.t) && c.t.length < 90 && (kind === 'projno' || wordy(c.t)));
++  if (!own.length) return null;
++  const far = c => (at ? Math.hypot((c.x0 - at.x0) / p.W, (c.y - at.y) / p.H) * 9 : -c.crowd / 3), cost = c => c.head.d + far(c.head.cap) - Math.min(2.5, c.s / c.head.cap.s) * 0.8;
++  const first = own.reduce((a, b) => (cost(b) < cost(a) ? b : a));
++  // A second line may stick out so far that no caption claims it: it still goes on from the first.
++  const loose = p.vals.filter(c => !c.head && c.y > first.y && c.y < first.y + 7 * first.s && !SMALLPRINT.test(c.t));
++  return { cap: first.head.cap, first, cells: [...own.filter(c => c.head.cap === first.head.cap), ...loose].sort((a, b) => a.y - b.y || a.x0 - b.x0) };
++}
++const SMALLPRINT = /DO NOT SCALE|COPYRIGHT|©|\bREPRODUC|\bDIMENSIONS?\b.*\b(?:ON|SHOWN|SITE|CHECKED|VERIFIED)\b|\bVERIFY\b|WWW\.|@\w+\.\w|\bA\.?[BC]\.?N\b/i;
++const wordy = t => /\p{L}{2}/u.test(t);
++/** Puts the lines of a title together: those that go on from the first one, above and below it, in its size and its column. */
++function titleFrom(got, skip) {
++  if (!got) return null;
++  const fits = c => !skip.has(c) && !statusLike(c.t) && !scaleIn(c.t) && !dateOf(c.t) && !paperOnly(c.t), cells = got.cells.filter(fits);
++  let seed = cells.includes(got.first) && wordy(got.first.t) ? got.first : cells.filter(c => c.head && wordy(c.t)).sort((a, b) => a.head.d - b.head.d)[0];
++  if (!seed) return null;
++  const rows = [{ y: seed.y, list: [seed] }], s = seed.s;
++  const like = c => c.s > 0.68 * s && c.s < 1.5 * s && (c.t.length > 1 || /\d/.test(c.t));                 // not the N of a north point
++  const along = row => { for (const c of cells) if (!row.list.includes(c) && Math.abs(c.y - row.y) < 0.35 * s && c.s > 0.68 * s && row.list.some(o => (c.x0 - o.x1 < 1.6 * s && c.x0 > o.x0) || (o.x0 - c.x1 < 1.6 * s && c.x0 < o.x0))) row.list.push(c); row.list.sort((a, b) => a.x0 - b.x0); return row; };
++  along(rows[0]);
++  const box = r => ({ x0: Math.min(...r.list.map(c => c.x0)), x1: Math.max(...r.list.map(c => c.x1)) });
++  for (const way of [1, -1]) for (let n = 0; n < 4; n++) {
++    const from = way > 0 ? rows[rows.length - 1] : rows[0], b = box(from);
++    const next = cells.filter(c => { const d = (c.y - from.y) * way; return like(c) && d > 0.6 * Math.min(s, c.s) && d < 2.5 * Math.max(s, c.s) && !rows.some(r => r.list.includes(c)) && c.x0 < b.x1 + s && c.x1 > b.x0 - s; }).sort((a, c) => Math.abs(a.y - from.y) - Math.abs(c.y - from.y) || a.x0 - c.x0)[0];
++    if (!next) break;
++    const row = along({ y: next.y, list: [next] });
++    if (way > 0) rows.push(row); else rows.unshift(row);
++  }
++  const t = rows.flatMap(r => r.list.map(c => c.t)).join(' ').replace(/\s+/g, ' ').trim();
++  return wordy(t) ? t.slice(0, 140) : null;
++}
++const paperOnly = t => /^A[0-4]$/i.test(clean(t));
++const statusLike = t => !!statusIn(t) && clean(t).split(' ').length <= 5;
++
++/**
++ * One page got ready for readBlocks, to be handed over as { w, h, ready, hints } in place of its text. What stands out on the
++ * drawing is let go: a plan has thousands of words, and of a set of some hundred sheets they need not all be held.
++ */
++export function shelve(page) {
++  const d = digest(cellsOf(page)), { W, H, heads } = d;
++  const edge = c => c.x1 > 0.6 * W || c.y > 0.66 * H || c.x0 < 0.12 * W || c.y < 0.08 * H;
++  const keep = c => c.cap || edge(c) || (c.t.length < 60 && /1 ?: ?\d/.test(c.t)) || heads.some(h => Math.abs(h.x0 - c.x0) < 0.25 * W && Math.abs(h.y - c.y) < 0.2 * H);
++  return { ...d, cells: d.cells.filter(keep), vals: d.vals.filter(keep) };
++}
++
++/**
++ * Reads the title blocks of a whole set. `pages`: [{ w, h, items, shx, hints: numbers the file name or bookmarks give, name }].
++ * Gives per page { number, title, rev, date, rows, status, scale, size, paper, project, job, group, from, blank }.
++ */
++export function readBlocks(pages) {
++  const ready = pages.map(p => p.ready || digest(cellsOf(p))), out = pages.map(() => null);
++  designs(ready).forEach((list, group) => {
++    const some = list.map(i => ready[i]), got = readDesign(some, list.map(i => pages[i].hints || []));
++    const byWords = !some.some(p => p.heads.some(c => c.cap === 'title')) ? titlesByPlace(some, got.number) : null;
++    list.forEach((i, k) => { out[i] = finish(pages[i], some[k], got, k, group, byWords); });
++  });
++  return out;
++}
++/** Titles without a caption: what stands in the same place near the number and is different on each sheet. */
++function titlesByPlace(some, number) {
++  const words = some.map(p => ({ w: p.W, h: p.H, words: p.cells.filter(c => !c.cap).map(c => ({ text: c.t, x: c.x0, y: c.y, size: c.s })) }));
++  const at = number.map((c, i) => c && { u: c.cell.x0 / some[i].W, v: c.cell.y / some[i].H }).filter(Boolean);
++  if (at.length < 3) return null;
++  const mid = l => l.sort((a, b) => a - b)[l.length >> 1], spot = titleSpot(spread(words.length).map(i => words[i]), { u: mid(at.map(a => a.u)), v: mid(at.map(a => a.v)) });
++  return spot ? words.map(w => titleAt(w, spot)) : null;
++}
++function finish(page, p, got, k, group, byWords) {
++  // An upright A4 page without a title block is a page of a report. Its page number is no sheet number.
++  const prose = page.w < 640 && page.h > 1.2 * page.w && new Set(p.heads.map(h => h.cap)).size < 4;
++  const number = prose ? null : got.number[k], used = new Set([number, got.rev[k], got.scale[k], got.date[k]].filter(Boolean).map(c => c.cell));
++  // The revision table that belongs to this block: the one that ends with the revision in the block, else the fullest.
++  // "n/a" there says as much as a letter would: it has none. A patch with "n/a" may cover the old letter, which is still in the text.
++  let rev = got.rev[k] ? got.rev[k].t : number && number.rev ? number.rev : null;
++  const tables = p.tables.filter(t => t.rows.length).map(t => ({ ...t, last: lastRow(t.rows) }));
++  const home = t => (number && strip(t.list[0], number.cell, p) ? 1 : 0);                                 // not the table of a drawing used as background
++  const own = t => (t.list.some(c => c.record) ? 0 : 1);
++  tables.sort((a, b) => home(b) - home(a) || own(b) - own(a) || (rev ? sameRev(b.last.rev, rev) - sameRev(a.last.rev, rev) : 0) || b.rows.length - a.rows.length);
++  const table = tables[0] || null, last = table && table.last;
++  const row = rev && table && table.rows.find(r => r.date && sameRev(r.rev, rev));                        // the date of the revision in the block
++  const s = got.scale[k], blockPaper = s && (s.t.ratios.find(r => r.paper) || {}).paper;
++  const status = statusOf(p, number && number.cell), titled = titleFrom(got.title[k], used) || (byWords && byWords[k]) || null;
++  return {
++    number: number ? number.t : null, sure: !!(number && (number.hinted || number.capped || number.sure)), title: titled,
++    rev: (rev === '' ? null : rev || (last && last.rev)) || null, inBlock: rev, date: (row && !(dateOf(row.date) < dateOf(last.date)) && row.date) || (rev !== '' && last && last.date) || (got.date[k] && got.date[k].t) || null, desc: rev === '' ? null : (last && last.desc) || null,
++    said: [...new Set(p.cells.filter(c => !(s && c === s.cell) && /1 ?: ?\d/.test(c.t) && c.t.length < 60).flatMap(c => ratiosIn(c.t).map(x => x.ratio)))],
++    rows: table ? table.rows.map(({ rev: r, desc, date, by }) => ({ rev: r, desc, date, by })) : [],
++    status, scale: s ? s.t : null, printed: blockPaper || (s && paperIn(s.cap)) || (s && paperIn(s.t.text)) || (got.size[k] && got.size[k].t) || null,
++    prose, paper: paperOf(page.w, page.h), project: titleFrom(got.project[k], used), job: got.job[k] || null, group,
++    at: number ? place(number.cell, p) : null, area: number ? areaOf(p, number.cell, table) : null, blank: p.cells.length < 5, heads: p.heads.length, lists: p.lists.map(l => ({ named: l.named, rows: l.rows.map(({ cell, ...r }) => r) })),
++  };
++}
++/** Where a cell is on the page as it is seen: { x, y } in parts of it, to show the title block when a flag is opened. */
++function place(c, { W, H, turn }) { const u = c.x0 / W, v = c.y / H; return turn === 1 ? { x: 1 - v, y: u } : turn === 2 ? { x: 1 - u, y: 1 - v } : turn === 3 ? { x: v, y: 1 - u } : { x: u, y: v }; }
++/** The part of the page with the title block, for a picture of it: { x, y, w, h } in parts of the page as it is seen. */
++function areaOf(p, at, table) {
++  const { W, H } = p, near = (c, up = 0.3) => strip(c, at, p) && Math.abs(c.x0 - at.x0) < 0.45 * W && Math.abs(c.y - at.y) < up * H;
++  // Of the table only its last rows and its headings, or an old one with thirty rows would make everything small.
++  const all = [at, ...p.heads.filter(c => near(c)), ...p.vals.filter(c => c.head && c.head.d < 6 && near(c)), ...(table ? table.used.filter(c => near(c, 0.4)) : [])];
++  const pad = 0.012 * W, x0 = Math.min(...all.map(c => c.x0)) - pad, x1 = Math.max(...all.map(c => c.x1)) + pad, y0 = Math.min(...all.map(c => c.y - c.s)) - pad, y1 = Math.max(...all.map(c => c.y)) + pad;
++  const a = place({ x0, y: y0 }, p), b = place({ x0: x1, y: y1 }, p), cut = v => Math.max(0, Math.min(1, v));
++  const x = cut(Math.min(a.x, b.x)), y = cut(Math.min(a.y, b.y));
++  return { x, y, w: cut(Math.max(a.x, b.x)) - x, h: cut(Math.max(a.y, b.y)) - y };
++}
++/** Two cells of one title block: side by side in a strip along an edge, or one over the other in a corner. */
++const strip = (a, b, p) => Math.abs(a.x0 - b.x0) < 0.25 * p.W || Math.abs(a.y - b.y) < 0.14 * p.H;
++/** The status: under its caption or the largest such words, of what stands in the block of the number `at`; never a line of the table. */
++function statusOf(p, at) {
++  const by = p.heads.length ? p.heads.map(h => h.s).sort((a, b) => a - b)[p.heads.length >> 1] : 8;
++  const cost = c => (at ? 6 * Math.hypot((c.x0 - at.x0) / p.W, (c.y - at.y) / p.H) : 0) - (c.head && c.head.kind === 'status' && c.head.d < 6 ? 2 : 0) - Math.min(1.5, 0.4 * c.s / by);
++  const found = p.vals.filter(c => statusIn(c.t) && clean(c.t).split(' ').length <= 6 && (!at || strip(c, at, p)) && ((c.head && c.head.kind === 'status' && c.head.d < 6) || p.heads.some(h => Math.abs(h.x0 - c.x0) < 0.25 * p.W && Math.abs(h.y - c.y) < 0.12 * p.H)));
++  if (!found.length) return null;
++  const c = found.reduce((a, b) => (cost(b) < cost(a) ? b : a)), over = p.vals.find(o => /\bNOT(?: TO BE USED)? FOR$/i.test(o.t) && o.y < c.y && c.y - o.y < 2 * c.s && o.x0 < c.x1 && o.x1 > c.x0);
++  return statusIn(over ? `${over.t} ${c.t}` : c.t);                                                       // "NOT FOR" on the line above "CONSTRUCTION"
++}
+diff --git a/app/js/home.js b/app/js/home.js
+index c3fd850..3149866 100644
+--- a/app/js/home.js
++++ b/app/js/home.js
+@@ -54,6 +54,7 @@ export function initHome(app) {
+       h('h2', {}, 'On this device'),
+       list || h('div', { class: 'empty' }, NONE),
+       h('button', { class: 'home-link', onclick: () => app.backup.open() }, 'Back up or restore everything on this device'),
++      h('button', { class: 'home-link', onclick: () => app.setcheck.open() }, 'Check a set of drawings'),
+       ios && !standalone ? h('div', { class: 'note', html: '<b>Install it:</b> tap the Share button in Safari, then <b>Add to Home Screen</b>. Redline then opens full screen and works offline.' }) : null));
+   }
+ 
+diff --git a/app/js/main.js b/app/js/main.js
+index 85cc3dc..75227eb 100644
+--- a/app/js/main.js
++++ b/app/js/main.js
+@@ -40,6 +40,7 @@ import { initTabs } from './tabs.js';
+ import { initTable } from './table.js';
+ import { initStatus } from './status.js';
+ import { initSide } from './side.js';
++import { initSetCheck } from './setcheck.js';
+ 
+ const VERSION = '0.6.1';
+ const asset = p => new URL(p, import.meta.url).href;
+@@ -615,7 +616,7 @@ function closePdf(pdf) {
+   } catch { /* already closed */ }
+ }
+ 
+-async function loadPdfjs(bytes, doc) {
++async function loadPdfjs(bytes, doc, { ask = true } = {}) {
+   const task = pdfjs.getDocument({
+     data: bytes.slice(),                 // pdf.js takes ownership of the buffer it is given
+     standardFontDataUrl: asset('../vendor/pdfjs/standard_fonts/'),
+@@ -624,6 +625,7 @@ async function loadPdfjs(bytes, doc) {
+     isEvalSupported: false,
+   });
+   task.onPassword = (give, reason) => {
++    if (!ask) { task.destroy(); return; }
+     const pw = window.prompt(reason === 2 ? 'That password did not work. Try again:' : 'This PDF needs a password:');
+     if (pw == null) { task.destroy(); return; }
+     doc.password = pw;
+@@ -631,7 +633,8 @@ async function loadPdfjs(bytes, doc) {
+   };
+   return task.promise;
+ }
+-app.loadPdfjs = bytes => loadPdfjs(bytes, { password: app.doc && app.doc.password });
++/** `ask: false`: one of many files read without the person sitting there; one that wants a password is given up instead. */
++app.loadPdfjs = (bytes, { ask = true } = {}) => loadPdfjs(bytes, { password: app.doc && app.doc.password }, { ask });
+ app.closePdf = closePdf;
+ 
+ async function showDoc(meta, bytes, pdf) {
+@@ -936,6 +939,7 @@ async function start() {
+   initTabs(app);
+   initTable(app);
+   initStatus(app);
++  initSetCheck(app);
+   initMenus(app);
+   initSide(app);           // last: the panels have said by now what they are called
+   app.ui.refresh();
+diff --git a/app/js/office.js b/app/js/office.js
+index a602d1a..ccdca39 100644
+--- a/app/js/office.js
++++ b/app/js/office.js
+@@ -146,23 +146,33 @@ export function docx(blocks, { title = 'Document', author = 'Redline' } = {}) {
+ export const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+ 
+ // ---- Excel ------------------------------------------------------------------
+-/** sheets: [{ name, rows: [[cell, …], …], widths: [chars, …] }]; the first row of each sheet is its header. Numbers stay numbers. */
++/**
++ * sheets: [{ name, rows: [[cell, …], …], widths: [chars, …] }]; the first row of each sheet is its header. Numbers stay numbers.
++ * A list to be read and printed can ask for more: `wrap` (long text goes on in the next line of its cell), `filter` (the arrows in
++ * the header), `print` (landscape A4, all columns on one page, the header on each), `plain` (no header), and a cell may be
++ * { t: value, s: 'flag' | 'bold' | 'title' | 'date' | 'dateHead' }, a date being the days since 30.12.1899.
++ */
+ export function xlsx(sheets) {
++  const STYLES = { flag: 3, bold: 4, title: 5, date: 6, dateHead: 7 };
+   const col = i => { let s = ''; for (i += 1; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + ((i - 1) % 26)) + s; return s; };
+   const sheetXml = sh => {
+     const cols = sh.widths ? `<cols>${sh.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>` : '';
+     const rows = sh.rows.map((r, ri) => `<row r="${ri + 1}">${r.map((c, ci) => {
+-      const ref = `${col(ci)}${ri + 1}`, s = ri === 0 ? ' s="1"' : '';
+-      if (c == null || c === '') return '';
++      const own = c && typeof c === 'object' ? c.s : null, ref = `${col(ci)}${ri + 1}`, n = own ? STYLES[own] : ri === 0 && !sh.plain ? 1 : sh.wrap ? 2 : 0, s = n ? ` s="${n}"` : '';
++      if (own) c = c.t;
++      if (c == null || c === '') return own ? `<c r="${ref}"${s}/>` : '';
+       if (typeof c === 'number' && Number.isFinite(c)) return `<c r="${ref}"${s}><v>${c}</v></c>`;
+       return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${x(c)}</t></is></c>`;
+     }).join('')}</row>`).join('');
+-    return `${XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>${cols}<sheetData>${rows}</sheetData></worksheet>`;
++    return `${XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${sh.print ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' : ''}<sheetViews><sheetView workbookViewId="0">${sh.plain ? '' : '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>'}</sheetView></sheetViews>${cols}<sheetData>${rows}</sheetData>`
++      + `${sh.filter ? `<autoFilter ref="A1:${col(sh.rows[0].length - 1)}${sh.rows.length}"/>` : ''}${sh.print ? '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToHeight="0"/><headerFooter><oddFooter>&amp;L&amp;F&amp;RPage &amp;P of &amp;N</oddFooter></headerFooter>' : ''}</worksheet>`;
+   };
+   const safe = n => String(n).replace(/[\\/?*[\]:]/g, ' ').slice(0, 31) || 'Sheet';
+-  const workbook = `${XML}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s, i) => `<sheet name="${x(safe(s.name))}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`;
++  const ref = s => `'${x(safe(s.name).replace(/'/g, "''"))}'`;
++  const titles = sheets.map((s, i) => (s.filter ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">${ref(s)}!$A$1:$${col(s.rows[0].length - 1)}$${s.rows.length}</definedName>` : '') + (s.print && !s.plain ? `<definedName name="_xlnm.Print_Titles" localSheetId="${i}">${ref(s)}!$1:$1</definedName>` : '')).join('');
++  const workbook = `${XML}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s, i) => `<sheet name="${x(safe(s.name))}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets>${titles ? `<definedNames>${titles}</definedNames>` : ''}</workbook>`;
+   const wbRels = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((s, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
+-  const styles = `${XML}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEEF1F5"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs></styleSheet>`;
++  const styles = `${XML}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEEF1F5"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF0CC"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="8"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="top"/></xf><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="left" vertical="top"/></xf><xf numFmtId="14" fontId="1" fillId="2" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="left"/></xf></cellXfs></styleSheet>`;
+   const types = `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((s, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`;
+   const root = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
+   return zip([
+diff --git a/app/js/setcheck.js b/app/js/setcheck.js
+new file mode 100644
+index 0000000..e0e2ea9
+--- /dev/null
++++ b/app/js/setcheck.js
+@@ -0,0 +1,312 @@
++// Drawing set check: reads every title block of the open drawing, or of many PDFs, and says what does not add up.
++//   app.setcheck.open()              the box: reads the open drawing if it is a set, else asks for the PDFs
++//   app.setcheck.read(files, name)   reads PDFs: [{ name, getFile() → File, handle }]
++//   app.setcheck.now                 what was read last: { rows, check, copies, ... }, or null
++// What it knows is in blockread.js (one title block), setrules.js (the set) and setlist.js (the Excel file), all without a DOM.
++import { icon } from './icons.js';
++import { readScales, shxItems } from './scales.js';
++import { readSheets } from './sheets.js';
++import { noteItems, shelve } from './blockread.js';
++import { readSet, checkSet, withoutCopies, listed } from './setrules.js';
++import { setSheets, scaleText, usualOf, OF_THE_SET } from './setlist.js';
++import { xlsx, XLSX_MIME } from './office.js';
++
++const VIEWS_UP_TO = 12e6;          // bytes: reading the views of CAD takes a second pass over the file, too long for a big one
++const SETS_KEPT = 40;              // so many sets keep what was marked as fine
++const SHEETS_SHOWN = 6;            // buttons for so many sheets of one finding, the rest behind "+ 12"
++const PICTURES = 3;                // title blocks shown side by side
++const n = (k, one, more = `${one}s`) => `${k} ${k === 1 ? one : more}`;
++const small = t => (t ? t.charAt(0) + t.slice(1).toLowerCase() : '');
++
++export function initSetCheck(app) {
++  const { h, toast, openSheet, closeSheet } = app.ui, stage = app.el.stage;
++  let now = null;                  // what was read last
++  let run = 0;                     // goes up with every reading: one that is out of date stops
++  let box = null, stay = false;    // the inside of the box while it is open; `stay`: it goes away on the way to a sheet, not for good
++
++  // ---- reading ------------------------------------------------------------------
++  /** The words of one page, ready for the rules. `pdf` may be the open drawing or one opened only for this. */
++  async function readPage(pdf, i) {
++    const page = await pdf.getPage(i + 1), vp = page.getViewport({ scale: 1 }), t = vp.transform;
++    const [text, annots] = [await page.getTextContent(), await app.annotsOf(i, pdf)];
++    const items = text.items.filter(it => it.str && it.str.trim()).map(it => {
++      const a = it.transform, m = [t[0] * a[0] + t[2] * a[1], t[1] * a[0] + t[3] * a[1], t[0] * a[2] + t[2] * a[3], t[1] * a[2] + t[3] * a[3]];
++      return { str: it.str, x: t[0] * a[4] + t[2] * a[5] + t[4], y: t[1] * a[4] + t[3] * a[5] + t[5], w: it.width, size: Math.hypot(m[2], m[3]), ang: Math.atan2(m[1], m[0]) };
++    });
++    return { w: vp.width, h: vp.height, ready: shelve({ w: vp.width, h: vp.height, items: [...items, ...noteItems(annots, t)], shx: shxItems(annots, t) }) };
++  }
++  /** All pages of one PDF. `tell(page, of)` before each. Gives null if the reading was called off. */
++  async function readPdf(pdf, { file, src, vps }, wanted, tell = () => {}) {
++    const names = await readSheets(pdf, wanted).catch(() => null), single = pdf.numPages === 1, out = [];
++    for (let i = 0; i < pdf.numPages; i++) {
++      tell(i + 1, pdf.numPages);
++      const p = await readPage(pdf, i).catch(e => { console.warn('page not read', e && e.message); return null; });
++      if (!wanted()) return null;
++      if (p) out.push({ ...p, file, src, single, page: i, vps: vps && vps[i], book: names && { code: names.codes[i], name: names.names[i] } });
++    }
++    return out;
++  }
++  const done = (pages, more) => {
++    const { rows, copies } = withoutCopies(readSet(pages));
++    now = { failed: [], files: null, ...more, rows, copies, check: checkSet(rows, copies), at: Date.now() };
++    now.key = keyOf(now);
++    show();
++  };
++
++  async function readOpen() {
++    const doc = app.doc, me = ++run, wanted = () => run === me && app.doc === doc;
++    working('Reading the sheets', doc.pageCount);
++    const pages = await readPdf(doc.pdf, { file: doc.name, src: 0, vps: doc.vps }, wanted, step);
++    if (pages && wanted()) done(pages, { doc: doc.id, source: doc.name.replace(/\.pdf$/i, ''), was: stateOf(doc) });
++  }
++  const stateOf = doc => `${doc.id} ${doc.pageCount} ${doc.srcSum || doc.bytes.length}`;
++
++  /** One PDF after the other: of each only what the title blocks say is kept, so that hundreds of them fit. */
++  async function readFiles(files, source) {
++    const me = ++run, wanted = () => run === me, pages = [], failed = [];
++    files = [...files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
++    working('Reading the PDFs', files.length);
++    for (let src = 0; src < files.length; src++) {
++      step(src + 1, files.length, files[src].name);
++      let pdf = null;
++      try {
++        const bytes = new Uint8Array(await (await files[src].getFile()).arrayBuffer());
++        pdf = await app.loadPdfjs(bytes, { ask: false });
++        const got = await readPdf(pdf, { file: files[src].name, src, vps: await viewsIn(bytes) }, wanted);
++        if (got) pages.push(...got);
++      } catch (e) { console.warn('PDF not read', e && e.message); failed.push(files[src].name); }
++      finally { if (pdf) app.closePdf(pdf); }
++      if (!wanted()) return;
++    }
++    if (!pages.length) return ask(failed.length ? 'None of these PDFs could be read. They may be damaged or need a password.' : 'There is no PDF there.');
++    done(pages, { files, source, failed });
++  }
++  async function viewsIn(bytes) {
++    if (bytes.length > VIEWS_UP_TO) return null;
++    try { return readScales(app.PDFLib, await app.PDFLib.PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true })); } catch { return null; }
++  }
++
++  // ---- choosing the PDFs ----------------------------------------------------------
++  const many = h('input', { type: 'file', id: 'file-set', accept: 'application/pdf,.pdf', multiple: true, hidden: true });
++  document.body.append(many);
++  many.addEventListener('change', () => {
++    const files = [...many.files].filter(f => /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
++    many.value = '';
++    if (files.length) read(files.map(f => ({ name: f.name, getFile: async () => f })), files.length === 1 ? files[0].name.replace(/\.pdf$/i, '') : `${files.length} PDFs`);
++  });
++  const canFolder = typeof window.showDirectoryPicker === 'function';
++  /** The PDFs in a folder. Only if there are none are the folders inside it looked into, without what was put aside as superseded. */
++  async function pickFolder() {
++    let dir;
++    try { dir = await window.showDirectoryPicker(); } catch (e) { if (e && e.name === 'AbortError') return; return ask('The browser was not allowed to read that folder.'); }
++    const found = [], inside = [];
++    const walk = async (d, list, deep) => { for await (const e of d.values()) {
++      if (e.kind === 'file' && /\.pdf$/i.test(e.name)) list.push({ name: e.name, handle: e, getFile: () => e.getFile() });
++      else if (e.kind === 'directory' && deep && !/supers|archive|\bold\b/i.test(e.name)) await walk(e, inside, deep - 1);
++    } };
++    try { await walk(dir, found, 3); } catch (e) { console.warn('folder not read', e && e.message); }
++    if (!found.length && !inside.length) return ask(`There is no PDF in ${dir.name}.`);
++    read(found.length ? found : inside, dir.name);
++  }
++  const read = (files, source) => { ensure(); return readFiles(files, source); };
++
++  // ---- what was marked as fine -------------------------------------------------------
++  // Kept in the preferences by project, not by file: the next issue of the set comes as another PDF, and what was fine still is.
++  const keyOf = set => { const u = usualOf(set.rows); return (u.job || u.project || set.source).toUpperCase().replace(/[^\p{L}\p{N}]/gu, '').slice(0, 60); };
++  const fineNow = () => (now && app.prefs.setFine && app.prefs.setFine[now.key]) || [];
++  const isFine = id => fineNow().includes(id);
++  function setFine(id, on) {
++    const all = { ...(app.prefs.setFine || {}) }, list = fineNow().filter(x => x !== id);
++    delete all[now.key];
++    if (on) list.push(id);
++    if (list.length) all[now.key] = list;                                         // put in last: the oldest go first
++    app.prefs.setFine = Object.fromEntries(Object.entries(all).slice(-SETS_KEPT));
++    app.savePrefs();
++  }
++
++  // ---- the box ------------------------------------------------------------------
++  function ensure() {
++    if (box) return;
++    box = h('div', { class: 'setcheck' });
++    openSheet('Drawing set check', box, { wide: true, onClose: () => { box = null; if (!stay) run++; stay = false; } });
++  }
++  const put = (...kids) => { ensure(); const body = box.parentElement; box.replaceChildren(...kids.flat().filter(Boolean)); if (body) body.scrollTop = 0; };
++  const choices = (first = true) => [
++    h('button', { class: first ? 'btn primary' : 'btn', onclick: () => many.click() }, first ? 'Choose PDFs' : 'Check other PDFs'),
++    canFolder ? h('button', { class: 'btn', onclick: pickFolder }, first ? 'Choose a folder' : 'Check a folder') : null,
++  ];
++  function ask(problem = null) {
++    put(problem ? h('p', { class: 'set-problem' }, problem) : null,
++      h('p', {}, 'Reads the title block of every sheet and shows what does not add up: a number used twice, a sheet that is missing, a revision that differs. At the end there is a list for Excel.'),
++      h('div', { class: 'row' }, choices(), app.doc ? h('button', { class: 'btn', onclick: readOpen }, 'Check the open drawing') : null));
++  }
++  let bar = null, says = null;
++  function working(what, of) {
++    bar = h('progress', { max: of, value: 0, 'aria-label': what }); says = h('p', { class: 'muted', role: 'status' }, `${what}…`);
++    put(says, bar, h('div', { class: 'row' }, h('button', { class: 'btn slim', onclick: () => { run++; if (now) show(); else closeSheet(); } }, 'Stop')));
++  }
++  function step(i, of, name = '') { if (!bar) return; bar.value = i - 1; bar.max = of; says.textContent = name ? `Reading ${name}, ${i} of ${of}` : `Reading sheet ${i} of ${of}`; }
++
++  // ---- what was found ----------------------------------------------------------------
++  const nameOf = i => { const r = now.rows[i]; return r.number || (r.single ? r.file.replace(/\.pdf$/i, '') : `Page ${r.page + 1}`); };
++  const whereOf = i => { const r = now.rows[i]; return r.single ? r.file : `${now.files ? `${r.file}, ` : ''}page ${r.page + 1}`; };
++  const openFlags = () => now.check.flags.filter(f => !isFine(f.id));
++
++  function show() {
++    const flags = openFlags(), fine = now.check.flags.filter(f => isFine(f.id)), sheets = now.rows.map((_, i) => i).filter(i => !now.rows[i].prose);
++    const wrong = flags.filter(f => f.level === 'wrong'), look = flags.filter(f => f.level !== 'wrong'), notes = notesOf(sheets);
++    put(
++      h('p', { class: 'set-sum' }, h('b', {}, flags.length ? `${n(flags.length, 'thing')} to look at` : 'Nothing to look at'), ` in ${n(sheets.length, 'sheet')} of ${now.source}`),
++      h('div', { class: 'row set-do' },
++        h('button', { class: 'btn primary', html: `${icon('download', 20)}<span>Excel list</span>`, onclick: excel }),
++        now.files || !app.doc ? null : h('button', { class: 'btn', onclick: readOpen }, 'Read again'), choices(false)),
++      wrong.length ? [h('h3', {}, 'Wrong or missing'), flagList(wrong)] : null,
++      look.length ? [h('h3', {}, 'Worth a look'), flagList(look)] : null,
++      fine.length ? h('details', { class: 'set-fine' }, h('summary', {}, `Marked as fine: ${fine.length}`), flagList(fine)) : null,
++      notes.length ? h('div', { class: 'set-notes' }, notes.map(t => h('p', { class: 'muted' }, t))) : null,
++      h('h3', {}, 'Sheets'), app.look.pc ? tableOf(sheets, flags) : listOf(sheets, flags));
++  }
++  /** What the person has to know to trust the result: what was left out and what could not be read. */
++  function notesOf(sheets) {
++    const out = [], reports = [...new Set(now.rows.filter(r => r.prose).map(r => r.file))], without = sheets.filter(i => !now.rows[i].rev).length;
++    for (const c of now.copies) out.push(`${c.file} has ${c.count === 1 ? 'one of these sheets' : `${c.count} of these sheets`} once more and was left out.`);
++    if (now.failed.length) out.push(`Could not be read: ${listed(now.failed, 6)}. They may be damaged or need a password.`);
++    if (now.files && reports.length) out.push(`Not drawings, left out: ${listed(reports, 6)}.`);
++    if (without && without < sheets.length) out.push(`${n(without, 'sheet')} without a revision that could be read.`);
++    return out;
++  }
++  const flagList = list => h('ul', { class: 'set-flags' }, list.map(f => {
++    const fine = isFine(f.id), pics = h('div', { class: 'set-pics', hidden: true }), row = h('li', { 'data-level': f.level });
++    const eye = h('button', { class: 'btn slim', 'aria-expanded': 'false', onclick: () => { pics.hidden = !pics.hidden; eye.setAttribute('aria-expanded', String(!pics.hidden)); if (!pics.childElementCount) pictures(f, pics); } }, 'Title block');
++    const chip = i => h('button', { class: 'set-to', title: whereOf(i), 'aria-label': `Go to ${nameOf(i)}, ${whereOf(i)}`, onclick: () => go(i, f) }, h('span', { class: 'num' }, nameOf(i)), sameName(f, i) ? h('span', { class: 'q' }, now.rows[i].single ? now.rows[i].file : `p. ${now.rows[i].page + 1}`) : null);
++    const chips = h('div', { class: 'set-tos' }, f.sheets.slice(0, SHEETS_SHOWN).map(chip));
++    if (f.sheets.length > SHEETS_SHOWN) { const rest = f.sheets.slice(SHEETS_SHOWN), more = h('button', { class: 'set-to more', 'aria-label': `Show ${rest.length} more sheets`, onclick: () => more.replaceWith(...rest.map(chip)) }, `+ ${rest.length}`); chips.append(more); }
++    row.append(h('div', { class: 'set-what' }, h('b', {}, f.text), h('span', {}, f.why)), chips,
++      h('div', { class: 'set-act' }, !OF_THE_SET.has(f.kind) && f.sheets.some(i => now.rows[i].at) ? eye : null,
++        h('button', { class: 'btn slim', 'aria-label': `${fine ? 'Not fine' : 'Fine'}: ${f.text}`, onclick: () => { tick(f, !fine); } }, fine ? 'Not fine' : 'Fine')), pics);
++    return row;
++  }));
++  /** Marked as fine, or no longer: the list stays where it is, and the keyboard goes on from the next one. */
++  function tick(f, on) {
++    const buttons = () => [...box.querySelectorAll('.set-act .btn:last-child')], at = buttons().indexOf(document.activeElement), top = box.parentElement.scrollTop;
++    setFine(f.id, on); show();
++    box.parentElement.scrollTop = top;
++    const left = buttons();
++    if (at >= 0 && left.length) left[Math.min(at, left.length - 1)].focus({ preventScroll: true });
++  }
++  const sameName = (f, i) => f.sheets.some(j => j !== i && nameOf(j) === nameOf(i));
++
++  /** The title blocks of a finding, side by side: enough to judge most of them without opening the sheet. */
++  async function pictures(f, into) {
++    const at = f.sheets.filter(i => now.rows[i].at).slice(0, PICTURES), set = now;
++    into.append(h('p', { class: 'muted' }, 'Reading…'));
++    const out = [];
++    for (const i of at) {
++      const r = set.rows[i];
++      let pdf = null;
++      try {
++        pdf = await pdfOf(set, r);
++        const info = (await pdf.getPage(r.page + 1)).getViewport({ scale: 1 }), area = blockAt(r, info.width, info.height), room = app.look.phone ? 340 : 480, zoom = Math.min(room / area.w, 420 / area.h);
++        const c = await app.viewer.renderRegion(r.page, area, Math.min(4, zoom * Math.min(2, devicePixelRatio || 1)), { source: pdf, background: '#fff' });
++        c.style.width = `${Math.round(area.w * zoom)}px`; c.setAttribute('role', 'img'); c.setAttribute('aria-label', `Title block of ${nameOf(i)}`);
++        out.push(h('figure', {}, c, h('figcaption', { class: 'muted' }, `${nameOf(i)}, ${whereOf(i)}`)));
++      } catch (e) { console.warn('title block not drawn', e && e.message); }
++      finally { if (pdf && !(app.doc && pdf === app.doc.pdf)) app.closePdf(pdf); }
++    }
++    into.replaceChildren(...(out.length ? out : [h('p', { class: 'muted' }, 'It cannot be shown. The file may have been moved.')]));
++  }
++  async function pdfOf(set, r) {
++    if (!set.files) { if (app.doc && app.doc.id === set.doc) return app.doc.pdf; throw new Error('the drawing is no longer open'); }
++    return app.loadPdfjs(new Uint8Array(await (await set.files[r.src].getFile()).arrayBuffer()), { ask: false });
++  }
++  /** Where the title block is, in points. */
++  function blockAt(r, W, H) {
++    const a = r.area || { x: 0.7, y: 0.7, w: 0.3, h: 0.3 }, w = Math.min(W, Math.max(a.w, 0.16) * W), hh = Math.min(H, Math.max(a.h, 0.14) * H);
++    return { x: Math.max(0, Math.min(W - w, (a.x + a.w / 2) * W - w / 2)), y: Math.max(0, Math.min(H - hh, (a.y + a.h / 2) * H - hh / 2)), w, h: hh };
++  }
++
++  // ---- all sheets ----------------------------------------------------------------
++  const bad = (i, flags) => flags.filter(f => !OF_THE_SET.has(f.kind) && f.sheets.includes(i));
++  const revText = r => r.rev || (r.inBlock === '' ? 'n/a' : '');
++  function tableOf(sheets, flags) {
++    const files = !!now.files, head = ['', 'Sheet', 'Title', 'Rev', 'Date', 'Status', 'Scale', 'Size', files ? 'File' : 'Page'];
++    return h('div', { class: 'set-table' }, h('table', {}, h('thead', {}, h('tr', {}, head.map(t => h('th', { scope: 'col' }, t || h('span', { class: 'unseen' }, 'To look at'))))),
++      h('tbody', {}, sheets.map(i => {
++        const r = now.rows[i], b = bad(i, flags);
++        return h('tr', { class: b.length ? 'bad' : null, onclick: () => go(i, b[0]) },
++          h('td', b.length ? { title: b.map(f => f.text).join('\n') } : {}, b.length ? h('span', { class: 'set-mark', role: 'img', 'aria-label': 'To look at', html: icon('warn', 15) }) : null),
++          h('td', {}, h('button', { class: 'num', 'aria-label': `Go to ${nameOf(i)}`, onclick: e => { e.stopPropagation(); go(i, b[0]); } }, nameOf(i))), h('td', { title: r.title }, r.title), h('td', {}, revText(r)), h('td', {}, r.date), h('td', {}, small(r.status)), h('td', {}, scaleText(r)), h('td', {}, r.paper),
++          h('td', files ? { title: r.file } : {}, files ? r.file : r.page + 1));
++      }))));
++  }
++  const listOf = (sheets, flags) => h('div', { class: 'set-list' }, sheets.map(i => {
++    const r = now.rows[i], b = bad(i, flags);
++    return h('button', { class: b.length ? 'bad' : null, onclick: () => go(i, b[0]) }, h('span', { class: 'set-name' }, h('b', { class: 'num' }, nameOf(i)), ' ', r.title || ''),
++      h('span', { class: 'set-more' }, [revText(r) && `Rev ${revText(r)}`, r.date, scaleText(r), small(r.status)].filter(Boolean).join(' · ') || whereOf(i)), b.length ? h('span', { class: 'set-mark', role: 'img', 'aria-label': 'To look at', html: icon('warn', 20) }) : null);
++  }));
++
++  function excel() {
++    const d = new Date(), day = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(), sheets = now.rows.map((_, i) => i).filter(i => !now.rows[i].prose);
++    const bytes = xlsx(setSheets(now.rows, now.check, { fine: isFine, source: now.source, notes: notesOf(sheets), day }));
++    app.ui.deliver(bytes, `${now.source.replace(/[\\/:*?"<>|]/g, ' ')} - drawing list.xlsx`, XLSX_MIME, 'One row for each sheet, a summary, and which revision is dated when.');
++  }
++
++  // ---- on the drawing ---------------------------------------------------------------
++  const strip = h('div', { id: 'setbar', class: 'stage-ui', hidden: true, role: 'group', 'aria-label': 'Drawing set check' });
++  stage.append(strip);
++  let going = false, trips = 0;
++  /** Shows sheet `i`; with a finding its title block, and the bar that goes on to the next. */
++  async function go(i, flag = null) {
++    const set = now, r = set.rows[i], trip = ++trips;                              // of two taps the later one counts
++    going = true; stay = true; closeSheet(); stay = false;
++    try {
++      if (set.files) {
++        const it = set.files[r.src], file = await it.getFile().catch(() => null);
++        if (!file) return toast(`${r.file} is no longer there`);
++        if (!(app.doc && set.shown === r.src && app.doc.id === set.shownId)) {
++          await app.openBytes(it.name, new Uint8Array(await file.arrayBuffer()), { handle: it.handle || null, modified: file.lastModified });
++          if (!app.doc || app.doc.name !== it.name) return;                       // the person was asked something and said no
++          set.shown = r.src; set.shownId = app.doc.id;
++        }
++      } else if (!app.doc || app.doc.id !== set.doc) return toast('That drawing is no longer open');
++      await app.goPage(r.page);
++      if (trip !== trips) return;
++      stepBar(flag, i);
++      if (flag && r.at && !OF_THE_SET.has(flag.kind)) lookAt(r); else app.viewer.fit();
++    } finally { if (trip === trips) going = false; }
++  }
++  function lookAt(r) {
++    const { w: W, h: H } = app.viewer.size, a = blockAt(r, W, H), s = stage.getBoundingClientRect(), under = strip.offsetHeight + 12, scale = Math.min((s.width - 24) / a.w, (s.height - 24 - under) / a.h);
++    app.viewer.setView({ scale, tx: s.width / 2 - (a.x + a.w / 2) * scale, ty: (s.height - under) / 2 - (a.y + a.h / 2) * scale }, { settle: true });
++  }
++  function stepBar(flag, i) {
++    strip.hidden = !flag;
++    stage.classList.toggle('stepping', !!flag);
++    if (!flag) return;
++    const flags = openFlags(), at = flags.findIndex(f => f.id === flag.id), next = flags[(at + 1) % flags.length], k = flag.sheets.indexOf(i), other = flag.sheets[(k + 1) % flag.sheets.length];
++    strip.replaceChildren(
++      h('div', { class: 'set-say' }, h('b', {}, flag.text), h('span', {}, flag.why)),
++      h('div', { class: 'set-act' },
++        flag.sheets.length > 1 ? h('button', { class: 'btn slim', onclick: () => go(other, flag) }, `Sheet ${k + 1} of ${flag.sheets.length}`) : null,
++        h('button', { class: 'btn slim', onclick: () => { setFine(flag.id, true); if (next && next.id !== flag.id) go(next.sheets[0], next); else { stepBar(null); show(); } } }, 'Fine'),
++        next && next.id !== flag.id ? h('button', { class: 'btn slim', onclick: () => go(next.sheets[0], next) }, 'Next') : null,
++        h('button', { class: 'btn slim', onclick: () => show() }, 'List')),
++      h('button', { class: 'tb icon', 'aria-label': 'Close the check', html: icon('close'), onclick: () => stepBar(null) }));
++    stage.style.setProperty('--setbar', `${strip.offsetHeight}px`);
++  }
++  app.on('doc', () => { if (!going) stepBar(null); });
++  app.on('close', () => stepBar(null));
++
++  // ---- the way in ---------------------------------------------------------------------
++  function open() {
++    const doc = app.doc;
++    if (now && (now.files || (doc && now.was === stateOf(doc)))) return show();
++    if (doc && doc.pageCount > 1) return readOpen();
++    ask();
++  }
++  app.ui.addMore('drawing', {
++    order: 40, icon: 'table', title: 'Check the drawing set', text: 'Reads every title block: numbers used twice or missing, revisions that differ. With a list for Excel.', onclick: open,
++    menu: 'document', part: 4, menuOrder: 10,
++  });
++  app.setcheck = { open, read, go, get now() { return now; } };
++}
+diff --git a/app/js/setlist.js b/app/js/setlist.js
+new file mode 100644
+index 0000000..4b3c8b7
+--- /dev/null
++++ b/app/js/setlist.js
+@@ -0,0 +1,56 @@
++// The Excel file of a set check: one row per sheet, a summary, and which revision went out when. No DOM in here.
++import { dateOf } from './blockread.js';
++
++/** Findings about the set as a whole. They hang on the sheet with the drawing list or beside a gap, but say nothing against it. */
++export const OF_THE_SET = new Set(['absent', 'part', 'gap', 'copy', 'nonumber', 'unread']);
++
++const DAY0 = Date.UTC(1899, 11, 30);
++/** A date as Excel keeps it, so that the column sorts; as it stands on the sheet where it cannot be told. */
++export function dateCell(text) {
++  const n = dateOf(text);
++  return n && n % 100 ? { t: (Date.UTC(Math.floor(n / 1e4), Math.floor(n / 100) % 100 - 1, n % 100) - DAY0) / 864e5, s: 'date' } : text || '';
++}
++export const scaleText = r => (!r.scale ? '' : r.scale.nts ? 'NTS' : r.scale.shown ? 'As shown' : r.scale.ratios.map(x => `1:${x.ratio}`).join(', ') + (r.printed ? ` @ ${r.printed}` : ''));
++const sentence = t => (t ? t.charAt(0) + t.slice(1).toLowerCase() : '');
++const most = (rows, f) => { const n = new Map(); for (const r of rows) { const v = f(r); if (v) n.set(v, (n.get(v) || 0) + 1); } return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] || ''; };
++export const usualOf = rows => ({ project: most(rows, r => r.project), job: most(rows, r => r.job) });
++
++/**
++ * Which revision of each sheet is dated when, out of the revision tables: { days: [yyyymmdd…], rows: [[number, title, rev per day…]] },
++ * or null where fewer than half of the sheets have a table with dates.
++ */
++export function issues(rows, atMost = 40) {
++  const by = rows.map(r => { const m = new Map(); for (const x of r.rows || []) { const d = dateOf(x.date); if (d && d % 100 && x.rev) m.set(d, x.rev); } return m; });
++  if (by.filter(m => m.size).length < Math.max(2, rows.length / 2)) return null;
++  const days = [...new Set(by.flatMap(m => [...m.keys()]))].sort((a, b) => a - b).slice(-atMost);
++  return { days, rows: rows.map((r, i) => [r.number || '', r.title || '', ...days.map(d => by[i].get(d) || '')]) };
++}
++
++/**
++ * The sheets for xlsx(). `check`: what checkSet gives; `fine(id)`: was this finding ticked off; `source`: the name of the PDF or
++ * folder; `notes`: lines to add under the summary; `day`: today, yyyymmdd.
++ */
++export function setSheets(rows, check, { fine = () => false, source = '', notes = [], day = 0 } = {}) {
++  const open = check.flags.filter(f => !fine(f.id)), done = check.flags.filter(f => fine(f.id)), many = new Set(rows.map(r => r.src)).size > 1;
++  const name = i => rows[i].number || (rows[i].single ? rows[i].file : `page ${rows[i].page + 1}`), shown = rows.map((_, i) => i).filter(i => !rows[i].prose), on = i => open.filter(f => !OF_THE_SET.has(f.kind) && f.sheets.includes(i));
++  const u = usualOf(rows), issue = issues(shown.map(i => rows[i])), dated = n => dateCell(`${Math.floor(n / 1e4)}-${Math.floor(n / 100) % 100}-${n % 100}`);
++  const list = {
++    name: 'Drawings', wrap: true, filter: true, print: true, widths: [16, 46, 9, 12, 30, 18, 16, 7, many ? 40 : 30, 6, 60],
++    rows: [['Sheet', 'Title', 'Revision', 'Date', 'Last issue', 'Status', 'Scale', 'Size', 'File', 'Page', 'To look at'],
++      ...shown.map(i => { const r = rows[i], f = on(i); return [f.length ? { t: r.number || '', s: 'flag' } : r.number, r.title, r.rev || (r.inBlock === '' ? 'n/a' : ''), dateCell(r.date), r.desc, sentence(r.status), scaleText(r), r.paper, r.file, r.page + 1, f.length ? { t: f.map(x => `${x.text}. ${x.why}`).join('\n'), s: 'flag' } : '']; })],
++  };
++  const flagRows = l => l.map(f => [f.text, f.why, f.sheets.length > 12 ? `${f.sheets.slice(0, 12).map(name).join(', ')} and ${f.sheets.length - 12} more` : f.sheets.map(name).join(', ')]);
++  const head = (...t) => t.map(x => ({ t: x, s: 'bold' }));
++  const summary = {
++    name: 'Summary', plain: true, wrap: true, print: true, widths: [60, 80, 40],
++    rows: [[{ t: 'Drawing set check', s: 'title' }], ['Set', source], ...(u.project ? [['Project', u.project]] : []), ...(u.job ? [['Project number', u.job]] : []), ...(day ? [['Checked on', dated(day)]] : []),
++      ['Drawings', shown.length], ['To look at', open.length], [],
++      ...(open.length ? [head('To look at', 'Why', 'Sheets'), ...flagRows(open), []] : [head('Nothing to look at'), []]),
++      ...(check.missing.length ? [head('In the drawing list, not in the set', 'Title', 'Revision in the list'), ...check.missing.map(x => [x.number, x.title || '', x.rev || '']), []] : []),
++      ...(done.length ? [head('Marked as fine', 'Why it was shown', 'Sheets'), ...flagRows(done), []] : []),
++      ...notes.map(n => [n]), ['Read from the title blocks by Redline. What could not be read is left empty.']],
++  };
++  const sheets = [list, summary];
++  if (issue && issue.days.length) sheets.push({ name: 'Issues', filter: true, print: true, widths: [16, 46, ...issue.days.map(() => 11)], rows: [['Sheet', 'Title', ...issue.days.map(d => ({ ...dated(d), s: 'dateHead' }))], ...issue.rows] });
++  return sheets;
++}
+diff --git a/app/js/setrules.js b/app/js/setrules.js
+new file mode 100644
+index 0000000..acc39e1
+--- /dev/null
++++ b/app/js/setrules.js
+@@ -0,0 +1,355 @@
++// The checks of a drawing set: what does not fit together, said in words with the sheets it is about. DOM-free.
++// A flag that cries wolf makes the list worthless, so every rule here first asks whether the set itself is that regular:
++// a revision that differs says something only where all the others agree.
++import { readBlocks, dateOf, sameRev, statusIn, lastRow } from './blockread.js';
++import { ratiosHere, distinct } from './scales.js';
++
++const flat = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
++/** For comparing numbers: "E-101" is E101, but 10.1 is not 101. */
++const keyOf = s => (/[A-Z]/i.test(s || '') ? flat(s) : String(s || '').replace(/\s/g, ''));
++const words = s => String(s || '').toUpperCase().replace(/&/g, ' AND ').split(/[^A-Z0-9]+/).filter(Boolean);
++const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
++/** "E101, E102 and E104", cut short after `most`. */
++export function listed(names, most = 6) {
++  const l = names.length > most + 1 ? [...names.slice(0, most), `${names.length - most} more`] : names;
++  return l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`;
++}
++
++// ---- the file name ----------------------------------------------------------------
++const stem = name => String(name || '').replace(/\.pdf$/i, '').replace(/(?:\s*\(\d\)|\s+-?\s*copy(?:\s*\(?\d+\)?)?)+$/i, '').trim();
++const pieces = s => [...s.matchAll(/[A-Z]+\d*|\d+[A-Z]?(?![A-Z])|\d+/gi)].map(m => ({ t: m[0].toUpperCase(), at: m.index, end: m.index + m[0].length }));
++/** Where a number stands in a file name, in whole pieces and whatever is between them: [from, to] or null. */
++function findIn(s, number) {
++  const want = flat(number), p = pieces(s);
++  if (!want) return null;
++  for (let i = 0; i < p.length; i++) {
++    let k = '';
++    for (let j = i; j < p.length && k.length < want.length; j++) { k += p[j].t; if (k === want && p[j].end - p[i].at <= want.length + 8) return [p[i].at, p[j].end]; }
++  }
++  return null;
++}
++/** The sheet number a file name seems to begin with, or null: "12345_A.120_WALLS (G)" → "A.120", "E-101_C" → "E-101". */
++export function numberFromName(name) {
++  const s = stem(name).replace(/^\d{4,8}[-_ ]+(?=[A-Z]{1,5}[-._ ]?\d)/i, '');
++  const m = /^(?:\d{4,8}-)?(?:[A-Z]{1,6}\d*[-.]){0,6}(?:[A-Z]{1,6}[-. ]?)?\d[A-Z0-9]*(?:[-.][A-Z]{0,5}\d[A-Z0-9]*|-[A-Z]{2,4}(?=-\d)){0,5}(?=$|[\s_[(,-])/i.exec(s);
++  if (!m || !/[A-Z]/i.test(m[0]) || /^(?:REV|LEVEL|LVL|SHEET|PAGE|UNIT|LOT|STAGE|A[0-4]$)/i.test(m[0])) return null;
++  return m[0].replace(/^(\d{6}-)(?=\d{6}-)/, '');
++}
++/** The revision in a file name: "E101[C]", "E-101_C", "(G)", "Rev C", "-REV P1". `number` helps to find a letter that follows it. */
++export function revFromName(name, number) {
++  const s = stem(name);
++  let m = /\[\s*([A-Z]{0,2}\d{0,3})\s*\]/i.exec(s);
++  if (m && m[1]) return m[1];
++  m = /(?:^|[\s_\-.,(])(?:REV(?:ISION)?|ISSUE)[\s._-]*([A-Z]{0,2}\d{1,3}|[A-Z]{1,2})(?=$|[\s_\-.,)])/i.exec(s);
++  if (m && !/^(?:TO|OF|NO|AS|ON|IN|BY)$/i.test(m[1])) return m[1];
++  const at = number && findIn(s, number), rest = at && s.slice(at[1]);
++  m = rest && /^[_ -]?(?:\(\s*([A-Z]{0,2}\d{1,2}|[A-Z])\s*\)|(?<=[_ -])([A-Z]|[A-Z]\d{1,2})(?=$|[_ ](?!-|\w{1,2}$)))/i.exec(rest);
++  // A lone letter after a space only counts where the title starts at once after it: "E101 J_LIGHTING", not "E101 A WING".
++  if (m && (m[1] || /^[_-]/.test(rest) || /^ [A-Z]\d{0,2}(?:$|_)/i.test(rest))) return m[1] || m[2];
++  m = /[\s_]\(([A-Z])\)(?=$|\s*-)/.exec(s);
++  return m ? m[1] : null;
++}
++/** Numbers a file name may be giving, for the reader to look for in the block. */
++export function hintsFromName(name) {
++  const p = pieces(stem(name)).slice(0, 9), out = new Set(), n = numberFromName(name);
++  if (n) out.add(n);
++  for (let i = 0; i < Math.min(p.length, 3); i++) { let k = ''; for (let j = i; j < Math.min(p.length, i + 7); j++) { k += p[j].t; if (/\d/.test(k) && /[A-Z]/.test(k) && k.length < 30) out.add(k); } }
++  return [...out];
++}
++/** What a file name says about a sheet whose number is read: { has, other } — `other` a number of the same make that is not this one. */
++export function nameAgainst(name, number) {
++  const s = stem(name);
++  if (findIn(s, number)) return { has: true, other: null };
++  const n = numberFromName(name), make = t => keyOf(t).replace(/\d/g, '0');
++  return { has: false, other: n && number && make(n) === make(number) ? n : null };
++}
++
++/** The title in a file name: what is left without the number, the revision and dates. */
++export function titleFromName(name) {
++  const s = stem(name), n = numberFromName(name), at = n && findIn(s, n);
++  const t = (at ? s.slice(at[1]) : s).replace(/\[[^\]]{0,5}\]|\([A-Z]?\d{0,2}\)/gi, ' ').replace(/[\s_-]*\b(?:REV(?:ISION)?|ISSUE)[\s._-]*[A-Z]{0,2}\d{0,3}\b/gi, ' ').replace(/_/g, ' ').replace(/^[\s-]+|[\s-]+$/g, '').replace(/\s+/g, ' ');
++  return /\p{L}{3}/u.test(t) ? t : null;
++}
++/**
++ * Reads a set: one row per sheet. `pages`: [{ file, single, page, w, h, items, shx, vps, book: { code, name } from bookmarks }].
++ * What the title block does not give is taken from the bookmark or the file name, and `fromName` says so.
++ */
++export function readSet(pages) {
++  const got = readBlocks(pages.map(p => ({ w: p.w, h: p.h, items: p.items, shx: p.shx, ready: p.ready, hints: [...(p.book && p.book.code ? [p.book.code] : []), ...(p.book && p.book.name ? hintsFromName(p.book.name) : []), ...(p.single ? hintsFromName(p.file) : [])] })));
++  const rows = got.map((r, i) => {
++    const p = pages[i], row = { ...r, file: p.file, single: !!p.single, page: p.page, src: p.src || 0, vps: p.vps || null, fromName: null };
++    if (!row.number && !row.prose) {
++      const file = p.single ? numberFromName(p.file) : null, n = file || (p.book && (numberFromName(p.book.name) || p.book.code)) || null;
++      if (n) { row.number = n.toUpperCase(); row.fromName = file ? 'file' : 'bookmark'; }
++    }
++    if (!row.title) row.title = (p.single && titleFromName(p.file)) || (p.book && p.book.name && titleFromName(p.book.name)) || null;
++    if (row.title && flat(row.title) === flat(row.number)) row.title = null;
++    if (row.title && row.number && row.title.toUpperCase().startsWith(row.number.toUpperCase())) row.title = row.title.slice(row.number.length).replace(/^[\s\-_:.,]+(?=\S{3})/, '') || row.title;
++    if (!row.rev && row.inBlock !== '' && p.single && !row.heads) row.rev = revFromName(p.file, row.number);
++    return row;
++  });
++  // Names that all begin with the job number say nothing about the single sheet.
++  const taken = rows.filter(r => r.fromName), often = n => taken.filter(r => flat(r.number) === flat(n)).length;
++  for (const r of taken.filter(r => often(r.number) > 2 && often(r.number) > 0.5 * taken.length)) { r.number = null; r.fromName = null; }
++  return rows;
++}
++
++// ---- numbers in a row ---------------------------------------------------------------
++/** "E101" → { head: 'E', n: 101, wide: 3, tail: '' }; "AR02.04" → head 'AR02.', n 4. */
++export function splitNumber(number) {
++  const m = /^(.*?)(\d+)[.-]?([A-Z]?)$/i.exec(String(number || '').trim());
++  return m ? { head: m[1].toUpperCase(), n: +m[2], wide: m[2].length, tail: m[3].toUpperCase() } : null;
++}
++const joinNumber = (head, n, wide) => head + String(n).padStart(wide, '0');
++/** The numbers that seem to be left out: [{ missing: ['E103'], before, after }]. */
++export function gapsIn(numbers) {
++  const rows = new Map(), out = [];
++  for (const x of new Set(numbers)) {
++    const s = splitNumber(x);
++    if (!s) continue;
++    const key = `${s.head}|${s.wide}|${s.wide > 2 ? Math.floor(s.n / 100) : ''}`;                        // a new hundred is a new part of the set
++    if (!rows.has(key)) rows.set(key, new Map());
++    rows.get(key).set(s.n, { ...s, x });
++  }
++  for (const row of rows.values()) {
++    const l = [...row.values()].sort((a, b) => a.n - b.n);
++    if (l.length < 3) continue;
++    // Runs of numbers: a jump to a new ten (E105 → E110 or S01-05 → S01-11) starts one, and so does a jump of more than three.
++    const runs = [[l[0]]];
++    for (const s of l.slice(1)) { const run = runs[runs.length - 1], last = run[run.length - 1], d = s.n - last.n; if (d > 4 || (d > 1 && s.n % 10 < 2 && Math.floor(s.n / 10) > Math.floor(last.n / 10))) runs.push([s]); else run.push(s); }
++    for (const run of runs) {
++      const first = run[0], end = run[run.length - 1];
++      if (run.length < 2 || run.length / (end.n - first.n + 1) < 0.6) continue;                           // only every second or fifth number is used
++      if (run.length === 2 && l.length < 4) continue;
++      if (run.length > 2 && run.every((s, i) => !i || s.n - run[i - 1].n === run[1].n - first.n)) continue;    // E110, E112, E114: that is how they count
++      run.slice(1).forEach((s, i) => { const a = run[i]; if (s.n - a.n > 1) out.push({ missing: Array.from({ length: s.n - a.n - 1 }, (_, k) => joinNumber(a.head, a.n + 1 + k, a.wide)), before: a.x, after: s.x }); });
++    }
++  }
++  return out;
++}
++
++// ---- the rules ------------------------------------------------------------------------
++/** The value most of them have: { value, count, share } by `key`. */
++function usual(list, key) {
++  const by = new Map();
++  for (const x of list) { const k = key(x); if (!by.has(k)) by.set(k, []); by.get(k).push(x); }
++  const top = [...by.values()].sort((a, b) => b.length - a.length)[0];
++  return top ? { value: top[0], count: top.length, share: top.length / list.length, others: by.size - 1 } : null;
++}
++const LEVELS = /\b(?:(BASEMENT|LOWER BASEMENT|UPPER BASEMENT|LEVEL|LVL|L|B|TOWER|BUILDING|BLOCK|STAGE|ZONE|SHEET)[ -]?(\d{1,3})|(GROUND|ROOF|MEZZANINE|PODIUM|PENTHOUSE))\b/g;
++const levels = t => new Set([...String(t || '').toUpperCase().matchAll(LEVELS)].map(m => (m[3] ? m[3] : `${({ LVL: 'LEVEL', L: 'LEVEL', B: 'BASEMENT' })[m[1]] || m[1]} ${+m[2]}`)));
++/** Do two titles speak of different floors or buildings? Only what both name can disagree. */
++function levelsDiffer(a, b) {
++  const A = levels(a), B = levels(b), kind = x => (/^(?:GROUND|ROOF|MEZZANINE|PODIUM|PENTHOUSE|LEVEL|BASEMENT)/.test(x) ? 'floor' : x.split(' ')[0]);
++  for (const k of new Set([...A].map(kind))) {
++    const x = [...A].filter(t => kind(t) === k), y = [...B].filter(t => kind(t) === k);
++    if (x.length && y.length && !x.some(t => y.includes(t))) return [x[0], y[0]];
++  }
++  return null;
++}
++// "8 Smith St" and "8 Smith Street - Electrical services" are one project: other house numbers or none of the names are not.
++const SHORT = { ST: 'STREET', RD: 'ROAD', AVE: 'AVENUE', AV: 'AVENUE', HWY: 'HIGHWAY', PDE: 'PARADE', DR: 'DRIVE', LN: 'LANE', PL: 'PLACE', CRES: 'CRESCENT', CR: 'CRESCENT', BLVD: 'BOULEVARD', TCE: 'TERRACE', CT: 'COURT' };
++function otherProject(a, b) {
++  const list = t => words(t).map(w => SHORT[w] || w), A = list(a), B = new Set(list(b)), short = A.length <= B.size ? A : [...B], long = new Set(A.length <= B.size ? B : A);
++  const got = short.filter(w => long.has(w)).length, house = t => (/^\D{0,8}?(\d[\dA-Z]*(?:\s?[-/]\s?\d[\dA-Z]*)?)/i.exec(String(t).trim()) || [])[1];
++  const bare = l => l.filter(w => !/\d/.test(w)).join(' '), nums = l => l.filter(w => /\d/.test(w)).join(' ');
++  if (bare(A) === bare(list(b))) return nums(A) !== nums(list(b));                                        // the same words, another number
++  return got < 0.6 * short.length || (house(a) && house(b) && flat(house(a)) !== flat(house(b)));
++}
++const likeness = (a, b) => { const A = new Set(words(a)), B = new Set(words(b)); let n = 0; for (const w of A) if (B.has(w)) n++; return n / Math.max(1, Math.min(A.size, B.size)); };
++/** How much two titles have in common, 0 to 1. */
++const union = (a, b) => { const A = new Set(words(a)), B = new Set(words(b)); let n = 0; for (const w of A) if (B.has(w)) n++; return n / Math.max(1, A.size + B.size - n); };
++const sentence = t => t.charAt(0) + t.slice(1).toLowerCase();
++const HARD = new Set(['Preliminary', 'For construction', 'For tender', 'As built', 'Concept', 'Draft', 'Not for construction']);
++
++/** Is b the revision right after a? "B" and "C", "P1" and "P2". */
++function nextRev(a, b) {
++  const p = r => /^([A-Z]*?)(\d+|[A-Z])$/.exec(String(r || '').toUpperCase()), x = p(a), y = p(b);
++  if (!x || !y || x[1] !== y[1] || /\d/.test(x[2]) !== /\d/.test(y[2])) return false;
++  return /\d/.test(x[2]) ? +y[2] === +x[2] + 1 : y[2].charCodeAt(0) === x[2].charCodeAt(0) + 1;
++}
++
++/** The list of the drawings among the lists found on the sheets: { page, rows, hits } or null. */
++export function drawingList(rows) {
++  const have = new Set(rows.map(r => keyOf(r.number)).filter(Boolean));
++  let best = null;
++  rows.forEach((r, page) => (r.lists || []).forEach(l => {
++    const hits = l.rows.filter(x => have.has(keyOf(x.number))).length;
++    if (hits >= 3 && hits >= 0.3 * l.rows.length && (!best || hits > best.hits)) best = { page, rows: l.rows, hits };
++  }));
++  if (!best) return null;
++  // A long list stands in several columns on the same sheet.
++  const all = new Map();
++  for (const l of rows[best.page].lists) if (l.rows.some(x => have.has(keyOf(x.number))) || (l.named && l.rows.length > 3 && sameMake(l.rows[0].number, best.rows[0].number))) for (const x of l.rows) if (!all.has(keyOf(x.number))) all.set(keyOf(x.number), x);
++  return { page: best.page, rows: [...all.values()], hits: [...all.keys()].filter(k => have.has(k)).length };
++}
++const sameMake = (a, b) => keyOf(a).replace(/\d+/g, '0') === keyOf(b).replace(/\d+/g, '0');
++
++/**
++ * A folder often holds the sheets one by one and the whole set once more in one PDF. Such a copy is not checked with them:
++ * every number would be there twice. Gives { rows, copies: [{ file, count, other: [{ row, its }] }] }; `other`: the sheets
++ * whose revision in the copy is another, row being the place in `rows`.
++ */
++export function withoutCopies(all) {
++  const files = new Map();
++  for (const r of all) { if (!files.has(r.src)) files.set(r.src, []); files.get(r.src).push(r); }
++  if (files.size < 2) return { rows: all, copies: [] };
++  const left = new Map(files), out = [];
++  for (const [src, list] of [...files].sort((a, b) => b[1].length - a[1].length)) {
++    const own = list.filter(r => r.number);
++    if (own.length < 3) continue;
++    const rest = new Map([...left].filter(([k]) => k !== src).flatMap(([, l]) => l.filter(r => r.number).map(r => [keyOf(r.number), r])));
++    const both = own.filter(r => rest.has(keyOf(r.number)));
++    if (both.length < 0.8 * own.length) continue;
++    left.delete(src);
++    out.push({ file: list[0].file, count: both.length, pairs: both.map(r => [rest.get(keyOf(r.number)), r]).filter(([a, b]) => a.rev && b.rev && !sameRev(a.rev, b.rev)) });
++  }
++  const rows = all.filter(r => left.has(r.src));
++  return { rows, copies: out.map(({ pairs, ...c }) => ({ ...c, other: pairs.map(([a, b]) => ({ row: rows.indexOf(a), its: b.rev })).filter(o => o.row >= 0) })) };
++}
++
++/**
++ * Checks a set. `rows`: what readBlocks gives for every sheet, plus { file, single: the file is this one sheet, page, vps: the
++ * views CAD wrote }. Gives { flags: [{ id, kind, level: 'wrong' | 'look', sheets: [row indexes], text, why }], list }.
++ * `id` stays the same as long as the finding does: ticking one off as fine is kept by it.
++ */
++export function checkSet(rows, copies = []) {
++  const flags = [], name = i => rows[i].number || (rows[i].single ? stem(rows[i].file) : `sheet ${i + 1}`);
++  const add = (kind, level, sheets, text, why, id = '') => flags.push({ id: `${kind}:${sheets.map(name).sort().join('+').slice(0, 200)}:${id}`, kind, level, sheets, text, why });
++  const idx = rows.map((_, i) => i), numbered = idx.filter(i => rows[i].number && !rows[i].fromName);
++
++  // 1. The same number twice. In different firms' blocks for different jobs it is not the same number.
++  const by = new Map();
++  for (const i of numbered) { const k = keyOf(rows[i].number); if (!by.has(k)) by.set(k, []); by.get(k).push(i); }
++  for (const l of by.values()) {
++    if (l.length < 2) continue;
++    const apart = new Set(l.map(i => rows[i].group)).size === l.length && new Set(l.map(i => keyOf(rows[i].job || rows[i].project))).size === l.length;
++    if (apart) continue;
++    const revs = new Set(l.map(i => String(rows[i].rev || '').toUpperCase())), titles = new Set(l.map(i => keyOf(rows[i].title)));
++    const why = titles.size > 1 ? `The titles differ: ${listed([...new Set(l.map(i => rows[i].title || 'none'))].map(t => `"${t}"`), 3)}.`
++      : revs.size > 1 ? `Same title, revisions ${listed([...revs].map(r => r || 'none'), 4)}. An older one may have been left in.` : 'Same title and same revision.';
++    add('twice', 'wrong', l, `${rows[l[0]].number} is there ${l.length === 2 ? 'twice' : `${l.length} times`}`, why);
++  }
++
++  // 6 comes before 2: a list of the drawings knows better than any guess about gaps.
++  const taken = new Set(), misnamed = new Set(), list = drawingList(rows), listing = list && new Map(list.rows.map(x => [keyOf(x.number), x]));
++  if (list) {
++    const on = name(list.page), missing = list.rows.filter(x => !by.has(keyOf(x.number)) && !rows.some(r => keyOf(r.number) === keyOf(x.number)));
++    const share = missing.length / list.rows.length;
++    const nameless = idx.filter(i => !rows[i].prose && !rows[i].number && i !== list.page), perhaps = nameless.length ? ` It may be one of the ${many(nameless.length, 'sheet')} without a number.` : '';
++    // A sheet with the title of a missing drawing is that drawing under a wrong number, or the list is wrong.
++    const listedAs = i => listing.get(keyOf(rows[i].number)), alike = (a, b) => (!a || !b || levelsDiffer(a, b) ? 0 : flat(a) === flat(b) ? 1 : union(a, b));
++    for (const x of [...missing]) {
++      const fit = numbered.filter(j => !taken.has(j) && !(listedAs(j) && by.get(keyOf(rows[j].number)).length < 2)).map(j => ({ j, by: alike(rows[j].title, x.title), now: listedAs(j) ? alike(rows[j].title, listedAs(j).title) : 0 })).filter(o => o.by >= 0.75 && o.by > o.now + 0.1).sort((a, b) => b.by - a.by);
++      if (!fit.length || (fit[1] && fit[1].by === fit[0].by)) continue;
++      const i = fit[0].j;
++      taken.add(i); missing.splice(missing.indexOf(x), 1); misnamed.add(keyOf(x.number));
++      add('list-number', 'wrong', [i], `${rows[i].number} is ${x.number} in the drawing list`, `Both are "${x.title}". The list is on ${on}.`, keyOf(x.number));
++    }
++    if (missing.length && missing.length <= 3) for (const x of missing) add('absent', perhaps ? 'look' : 'wrong', [list.page], `${x.number} is not in the set`, `The drawing list on ${on} has it${x.title ? `: "${x.title}"` : ''}.${perhaps}`, keyOf(x.number));
++    else if (missing.length && share <= 0.5) add('absent', 'wrong', [list.page], `${missing.length} drawings of the list are not in the set`, `The drawing list on ${on} has ${listed(missing.map(x => x.number), 40)}.`, missing.map(x => keyOf(x.number)).join('+').slice(0, 200));
++    else if (missing.length) add('part', 'look', [list.page], `Only part of the set is here: ${list.hits} of ${list.rows.length} drawings`, `The drawing list on ${on} names ${many(missing.length, 'more drawing')}: ${listed(missing.map(x => x.number), 8)}.`);
++    const kin = i => list.rows.some(x => sameMake(x.number, rows[i].number)), extra = numbered.filter(i => i !== list.page && !taken.has(i) && !listing.has(keyOf(rows[i].number)) && kin(i));
++    if (extra.length > 3 && extra.length <= 0.5 * numbered.length) add('unlisted', 'wrong', extra, `${extra.length} sheets are not in the drawing list`, `The list is on ${on}. It does not have ${listed(extra.map(i => rows[i].number), 12)}.`);
++    else if (extra.length <= 3) for (const i of extra) add('unlisted', 'wrong', [i], `${rows[i].number} is not in the drawing list`, `The list is on ${on}.`);
++    const off = [], late = [];
++    for (const i of numbered) {
++      const x = listing.get(keyOf(rows[i].number));
++      if (!x) continue;
++      if (x.rev && rows[i].rev && !sameRev(x.rev, rows[i].rev)) late.push(i);
++      if (x.title && rows[i].title && likeness(x.title, rows[i].title) < 0.34) off.push(i);
++    }
++    // When most of them differ the list has a column of something else, or was not kept up at all: said once.
++    if (late.length > 3 && late.length > 0.5 * list.hits) add('list-rev', 'look', late, `The drawing list has other revisions for ${late.length} sheets`, `On ${on}: ${listed(late.map(i => `${rows[i].number} ${listing.get(keyOf(rows[i].number)).rev}, the sheet ${rows[i].rev}`), 3)}.`);
++    else for (const i of late) add('list-rev', 'wrong', [i], `${rows[i].number}: revision ${rows[i].rev}, the drawing list says ${listing.get(keyOf(rows[i].number)).rev}`, `The list is on ${on}.`);
++    if (off.length <= 0.3 * list.hits) for (const i of off) add('list-title', 'look', [i], `${rows[i].number} has another title in the drawing list`, `The sheet: "${rows[i].title}". The list on ${on}: "${listing.get(keyOf(rows[i].number)).title}".`);
++  }
++
++  // 2. Gaps, unless the list of drawings covers the numbers there.
++  const covers = list && list.hits >= 0.6 * numbered.length;
++  const unnamed = idx.filter(i => !rows[i].prose && !rows[i].number);
++  if (!covers) for (const g of gapsIn(idx.filter(i => rows[i].number).map(i => rows[i].number))) {
++    const at = [g.before, g.after].map(x => idx.find(i => rows[i].number === x));
++    add('gap', 'look', at, `${listed(g.missing)} ${g.missing.length === 1 ? 'is' : 'are'} not there`, `The numbers go from ${g.before} to ${g.after}.${unnamed.length ? ` ${unnamed.length === 1 ? 'One sheet has' : `${unnamed.length} sheets have`} no number to read, it may be there.` : ''}`, g.missing.join('+'));
++  }
++
++  // 3. Revisions. In the block against its own table, then the file name, then the rest of the issue.
++  const same = new Map(), put = (k, i) => { if (!same.has(k)) same.set(k, []); same.get(k).push(i); };
++  idx.forEach(i => {
++    const r = rows[i], last = r.rows && r.rows.length ? lastRow(r.rows) : null;
++    // A block that is ahead by more than one means that the table goes on elsewhere, in a second column for one.
++    if (r.inBlock && last && !sameRev(r.inBlock, last.rev) && (r.rows.some(x => sameRev(x.rev, r.inBlock)) || nextRev(last.rev, r.inBlock))) put(`${r.inBlock}|${last.rev}|${last.date || ''}|${r.rows.some(x => sameRev(x.rev, r.inBlock)) ? 1 : 0}`, i);
++  });
++  for (const [k, l] of same) {
++    const [block, last, date, older] = k.split('|');
++    add('table', 'wrong', l, `${l.length > 1 ? many(l.length, 'sheet') : name(l[0])}: revision ${block} in the title block, ${last} in the revision table`, older === '1' ? `The last row of the table is ${last}${date ? ` of ${date}` : ''}. The title block was not brought up to date.` : `The table ends with ${last}${date ? ` of ${date}` : ''}. The row for ${block} was left out.`, k);
++  }
++  idx.forEach(i => {
++    const r = rows[i];
++    if (!r.single || !r.file) return;
++    if (r.number && !r.fromName) { const n = nameAgainst(r.file, r.number); if (n.other) add('name', 'wrong', [i], `${r.number} in the title block, ${n.other} in the file name`, `The file is "${r.file}".`); }
++    const rev = revFromName(r.file, r.number);
++    if (rev && r.rev && !sameRev(rev, r.rev)) add('name-rev', 'wrong', [i], `${name(i)}: revision ${r.rev} in the title block, ${rev} in the file name`, `The file is "${r.file}".`);
++    const d = r.title && levelsDiffer(stem(r.file), r.title);
++    if (d) add('name-title', 'look', [i], `${name(i)}: the file name says ${sentence(d[0])}, the title ${sentence(d[1])}`, `The title is "${r.title}", the file "${r.file}".`);
++  });
++  const parts = new Map();
++  for (const i of idx) { const k = rows[i].group; if (!parts.has(k)) parts.set(k, []); parts.get(k).push(i); }
++  for (const l of parts.values()) {
++    odd(l.filter(i => rows[i].rev), i => String(rows[i].rev).toUpperCase().replace(/^([A-Z]*)0+(?=\d)/, '$1'), 0.8, (i, u) => {
++      const a = dateOf(rows[i].date), b = dateOf(rows[u.value].date), when = a && b && a !== b ? ` Its date is ${rows[i].date}, theirs ${rows[u.value].date}.` : '';
++      add('rev', 'look', [i], `${name(i)} is at revision ${rows[i].rev}, the others at ${rows[u.value].rev}`, `${many(u.count, 'sheet')} of this set ${u.count === 1 ? 'is' : 'are'} at ${rows[u.value].rev}.${when}`, rows[i].rev);
++    });
++    // 4. Names. A project that is spelled another way on one sheet.
++    odd(l.filter(i => rows[i].project), i => keyOf(rows[i].project), 0.75, (i, u) => otherProject(rows[i].project, rows[u.value].project) && add('project', 'look', [i], `${name(i)} has another project name`, `"${rows[i].project}" instead of "${rows[u.value].project}".`, keyOf(rows[i].project).slice(0, 30)));
++    odd(l.filter(i => rows[i].job), i => keyOf(rows[i].job), 0.75, (i, u) => add('job', 'look', [i], `${name(i)} has another project number`, `${rows[i].job} instead of ${rows[u.value].job}.`, keyOf(rows[i].job)));
++    odd(l.filter(i => rows[i].status), i => rows[i].status, 0.8, (i, u) => add('status', 'look', [i], `${name(i)} is marked ${sentence(rows[i].status)}`, `The other ${u.count} are marked ${sentence(rows[u.value].status)}.`, rows[i].status));
++  }
++  function odd(l, key, share, tell) {
++    const u = usual(l, key);
++    if (!u || l.length < 5 || u.share < share || u.share === 1) return;
++    for (const i of l) if (key(i) !== key(u.value)) tell(i, u);
++  }
++  for (const c of copies) if (c.other.length) {
++    add('copy', 'look', c.other.map(o => o.row), `${c.file} has ${c.other.length === 1 ? 'one sheet' : `${c.other.length} sheets`} at another revision`,
++      `${listed(c.other.map(o => `${rows[o.row].number} is ${rows[o.row].rev} here and ${o.its} there`), 4)}.`, c.file);
++  }
++  // The stamp against the last issue: PRELIMINARY across a sheet issued for construction.
++  const stamp = new Map();
++  idx.forEach(i => {
++    const r = rows[i], said = r.desc && statusIn(r.desc);
++    if (r.status && said && r.status !== said && HARD.has(r.status) && HARD.has(said)) { const k = `${r.status}|${said}`; if (!stamp.has(k)) stamp.set(k, []); stamp.get(k).push(i); }
++  });
++  for (const [k, l] of stamp) { const [a, b] = k.split('|'); add('stamp', 'look', l, `${l.length > 1 ? many(l.length, 'sheet') : name(l[0])}: marked ${sentence(a)}, but last issued ${sentence(b)}`, `The last row of the revision table says "${rows[l[0]].desc}".`, k); }
++
++  // 5. Scale and paper.
++  const half = new Map(), wrong = [];
++  idx.forEach(i => {
++    const r = rows[i];
++    if (r.printed && r.paper && r.printed !== r.paper) { const k = `${r.printed}|${r.paper}`; if (!half.has(k)) half.set(k, []); half.get(k).push(i); }
++    // A view on the sheet that says the same scale in its own label is right; the views in the PDF of some programs are not.
++    if (r.scale && r.scale.ratios.length && r.vps && r.vps.length && !(r.printed && r.paper && r.printed !== r.paper) && !/\b(?:COVER|LEGEND|NOTES?|SCHEDULES?|SCHEMATICS?|SCHM|DIAGRAM|LIST|INDEX|DETAILS?)\b/i.test(r.title || '')) {
++      const seen = r.scale.ratios.some(x => (r.said || []).includes(x.ratio)), here = ratiosHere({ kind: 'scale', list: r.scale.ratios.map(x => ({ ...x, paper: x.paper || r.printed })) }, r.paper), cad = distinct(r.vps);
++      if (!seen && here.length && !here.some(a => cad.some(v => Math.abs(v.ratio / a - 1) < 0.02))) wrong.push([i, cad]);
++    }
++  });
++  for (const [k, l] of half) { const [a, b] = k.split('|'); add('paper', 'look', l, `${l.length > 1 ? many(l.length, 'sheet') : name(l[0])}: made for ${a}, the page is ${b}`, 'The scale in the title block does not hold on this page.', k); }
++  const off = new Map();
++  for (const [i, cad] of wrong) { const k = `${rows[i].scale.ratios.map(x => `1:${x.ratio}`).join(' and ')}|${listed(cad.slice(0, 3).map(v => `1:${Math.round(v.ratio)}`))}`; if (!off.has(k)) off.set(k, []); off.get(k).push(i); }
++  for (const [k, l] of off) { const [a, b] = k.split('|'); add('scale', 'look', l, `${l.length > 1 ? many(l.length, 'sheet') : name(l[0])}: the title block says ${a}, CAD says ${b}`, 'No view there is drawn at the printed scale.', k); }
++
++  // One cause, one finding: what another finding says already is not said twice.
++  const said = (kind, i) => flags.find(f => f.kind === kind && f.sheets.includes(i)), drop = (kind, when) => { for (let k = flags.length - 1; k >= 0; k--) if (flags[k].kind === kind && flags[k].sheets.length === 1 && when(flags[k].sheets[0], flags[k])) flags.splice(k, 1); };
++  drop('list-number', (i, f) => { const t = said('twice', i); if (t) t.why += ` ${rows[i].title ? `"${rows[i].title}"` : name(i)} is ${f.id.split(':').pop() && listing.get(f.id.split(':').pop()).number} in the drawing list.`; return !!t; });
++  drop('list-rev', i => said('table', i) && sameRev(lastRow(rows[i].rows).rev, (listing.get(keyOf(rows[i].number)) || {}).rev));
++  drop('status', i => said('stamp', i));
++
++  // What could not be read is said too: silence would look like all is well.
++  const none = idx.filter(i => !rows[i].prose && (!rows[i].number || rows[i].fromName) && !(list && i === list.page));
++  const lines = none.filter(i => rows[i].blank || (rows[i].heads || 0) < 3), rest = none.filter(i => !lines.includes(i));
++  if (lines.length) add('unread', 'look', lines, `${many(lines.length, 'sheet')} without a title block to read`, 'There is no text there: a cover, or the block is drawn as lines or is a picture.');
++  if (rest.length) add('nonumber', 'look', rest, `${many(rest.length, 'sheet')} without a number`, 'There is a title block, but no sheet number was found in it.');
++  const order = ['twice', 'list-number', 'absent', 'unlisted', 'name', 'name-rev', 'table', 'list-rev', 'copy', 'gap', 'rev', 'stamp', 'status', 'name-title', 'list-title', 'project', 'job', 'scale', 'paper', 'part', 'nonumber', 'unread'];
++  flags.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || a.sheets[0] - b.sheets[0]);
++  return { flags, list, missing: list ? list.rows.filter(x => !misnamed.has(keyOf(x.number)) && !rows.some(r => keyOf(r.number) === keyOf(x.number))) : [] };
++}
+diff --git a/tests/features/setcheck.js b/tests/features/setcheck.js
+new file mode 100644
+index 0000000..4c8863b
+--- /dev/null
++++ b/tests/features/setcheck.js
+@@ -0,0 +1,122 @@
++// The drawing set check: one PDF with a set, many PDFs, what is marked as fine, going to a sheet, the Excel file.
++const { makeSet, badSet, goodSet, badFiles } = await import('/tests/made-set.mjs');
++const { unzip } = await import('/app/js/office.js').catch(() => import('/js/office.js'));
++const $ = id => document.getElementById(id), box = () => document.querySelector('.setcheck'), all = (q, root = document) => [...root.querySelectorAll(q)];
++const until = async (test, ms = 20000) => { for (let t = 0; t < ms; t += 50) { if (test()) return true; await T.wait(50); } return false; };
++const words = e => (e ? e.textContent.replace(/\s+/g, ' ').trim() : '');
++const press = (label, root = $('sheet')) => { const b = all('button', root).find(x => words(x) === label || x.getAttribute('aria-label') === label); if (!b) throw new Error(`no button "${label}"`); b.click(); return b; };
++const finding = text => all('.set-flags li').find(li => words(li).includes(text));
++const look = app.look.name;
++app.prefs.setFine = {};
++
++// ---- one PDF ----
++await app.openBytes('Sample set.pdf', await makeSet(app.PDFLib, badSet()));
++let t0 = performance.now();
++app.setcheck.open();
++ok(await until(() => box() && /to look at/.test(words(box()))), 'the open drawing is read at once');
++log(`read ${app.doc.pageCount} sheets in ${Math.round(performance.now() - t0)} ms`);
++await T.wait(300);
++await shot(`setcheck-${look}`);
++ok(/^7 things to look at in 9 sheets of Sample set/.test(words(document.querySelector('.set-sum'))), `the count: ${words(document.querySelector('.set-sum'))}`);
++ok(/Wrong or missing/.test(words(box())) && finding('E103 is not in the set') && finding('E203 is there twice'), 'the findings are there');
++const small = all('.setcheck button').filter(b => { const r = b.getBoundingClientRect(); return r.width && (r.height < (app.look.pc ? 24 : 44)); });
++ok(!small.length, `every button is large enough${small.length ? `: ${small.map(words).slice(0, 4)}` : ''}`);
++ok(all('.setcheck button').every(b => words(b) || b.getAttribute('aria-label')), 'every button has a name');
++const card = document.querySelector('.sheet-card');
++ok(card.querySelector('.sheet-body').scrollWidth <= card.querySelector('.sheet-body').clientWidth + 1, 'nothing runs out at the side');
++
++// The title blocks beside each other.
++const twice = finding('E203 is there twice');
++press('Title block', twice);
++ok(await until(() => all('canvas', twice).length === 2), 'the two title blocks are shown');
++twice.scrollIntoView({ block: 'start' });
++await T.wait(100);
++await shot(`setcheck-${look}-blocks`);
++
++// To the sheet, and on to the next finding.
++all('.set-to', twice)[1].click();
++ok(await until(() => $('sheet').hidden && !$('setbar').hidden && app.doc.pageIndex === 7), 'a tap leads to the sheet');
++await T.wait(900);
++await shot(`setcheck-${look}-sheet`);
++const v = app.viewer.view, at = app.setcheck.now.rows[7].at, on = app.viewer.toStage(at.x * app.viewer.size.w, at.y * app.viewer.size.h), st = app.el.stage.getBoundingClientRect();
++ok(v.scale > app.viewer.fitScale * 1.5 && on.x > 0 && on.x < st.width && on.y > 0 && on.y < st.height - $('setbar').offsetHeight, 'the title block is in view, clear of the bar');
++press('Sheet 2 of 2', $('setbar'));
++ok(await until(() => app.doc.pageIndex === 6 && !$('setbar').hidden), 'the other sheet of the same finding');
++press('Next', $('setbar'));
++ok(await until(() => /E103 is not in the set/.test(words($('setbar')))), `on to the next finding: ${words($('setbar'))}`);
++press('Fine', $('setbar'));
++ok(await until(() => !/E103/.test(words($('setbar')))), 'marked as fine, and on to the next');
++press('List', $('setbar'));
++ok(await until(() => box() && /^6 things/.test(words(document.querySelector('.set-sum')))), 'back in the list there is one less');
++ok(/Marked as fine: 1/.test(words(box())), 'and it is kept below');
++await T.wait(100);
++
++// It is remembered by project: the next issue of the set is another PDF.
++await app.openBytes('Sample set, next issue.pdf', await makeSet(app.PDFLib, badSet()));
++ok($('setbar').hidden, 'another drawing: the bar is gone');
++app.setcheck.open();
++await until(() => box() && /to look at/.test(words(box())));
++ok(/^6 things/.test(words(document.querySelector('.set-sum'))), 'what was fine is still fine in the next issue');
++all('.set-fine summary')[0].click();
++press('Not fine', document.querySelector('.set-fine'));
++ok(/^7 things/.test(words(document.querySelector('.set-sum'))) && !Object.keys(app.prefs.setFine).length, 'and can be taken back');
++
++// ---- the Excel file ----
++press('Excel list');
++ok(await until(() => T.saved.some(f => f.name === 'Sample set, next issue - drawing list.xlsx')), 'the Excel list is ready');
++await T.wait(300);
++const parts = unzip(new Uint8Array(await (await fetch('/tests/out/Sample%20set%2C%20next%20issue%20-%20drawing%20list.xlsx')).arrayBuffer())), xml = new TextDecoder().decode(parts.get('xl/worksheets/sheet1.xml'));
++ok((xml.match(/<row /g) || []).length === 10 && /E203 is there twice/.test(xml), 'one row for each sheet, the findings in words');
++app.ui.closeSheet();
++
++// ---- a set in order ----
++await app.openBytes('Good set.pdf', await makeSet(app.PDFLib, goodSet('foot')));
++app.setcheck.open();
++await until(() => box() && /to look at/.test(words(box())));
++ok(/^Nothing to look at in 10 sheets/.test(words(document.querySelector('.set-sum'))), `a set in order: ${words(document.querySelector('.set-sum'))}`);
++await shot(`setcheck-${look}-good`);
++app.ui.closeSheet();
++
++// ---- many PDFs ----
++const files = [];
++for (const f of badFiles()) { const b = await makeSet(app.PDFLib, f.sheets); files.push(new File([b], f.name, { type: 'application/pdf' })); }
++files.push(new File([new Uint8Array([1, 2, 3])], 'Broken.pdf', { type: 'application/pdf' }));
++const keep = app.doc.id, choose = () => { const dt = new DataTransfer(); files.forEach(f => dt.items.add(f)); $('file-set').files = dt.files; $('file-set').dispatchEvent(new Event('change')); };
++t0 = performance.now();
++choose();
++ok(await until(() => document.querySelector('.setcheck progress')), 'it says how far it is');
++ok(await until(() => box() && /to look at/.test(words(box()))), 'many PDFs are read');
++log(`read ${files.length} PDFs in ${Math.round(performance.now() - t0)} ms`);
++ok(app.doc.id === keep, 'the open drawing stays open');
++ok(finding('E102 in the title block, E105 in the file name') && finding('revision C in the title block, B in the file name') && finding('Combined set.pdf has one sheet at another revision'), `what is found: ${all('.set-what b').map(words).join(' | ')}`);
++ok(/Combined set\.pdf has 10 of these sheets once more and was left out/.test(words(box())) && /Could not be read: Broken\.pdf/.test(words(box())), 'what was left out is said');
++await shot(`setcheck-${look}-files`);
++all('.set-to', finding('E105 in the file name'))[0].click();
++ok(await until(() => app.doc.name.startsWith('E105[C]') && !$('setbar').hidden), 'a tap opens the PDF');
++await T.wait(500);
++press('List', $('setbar'));
++ok(await until(() => !!box()), 'and back to the list of all of them');
++app.ui.closeSheet();
++
++// ---- a folder ----
++const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('Issue C', { create: true });
++const put = async (d, name, bytes) => { const w = await (await d.getFileHandle(name, { create: true })).createWritable(); await w.write(bytes); await w.close(); };
++const old = await dir.getDirectoryHandle('Superseded', { create: true }), good = goodSet();
++for (const x of good.slice(1, 6)) await put(dir, `${x.number}[C].pdf`, await makeSet(app.PDFLib, [x]));
++await put(old, 'E101[B].pdf', await makeSet(app.PDFLib, [{ ...good[1], rev: 'B' }]));
++await put(dir, 'Notes.txt', new Uint8Array([65]));
++window.showDirectoryPicker = async () => dir;
++app.setcheck.open();
++press('Check a folder');
++ok(await until(() => /in 5 sheets of Issue C/.test(words(document.querySelector('.set-sum')))), `a folder: ${words(document.querySelector('.set-sum'))}`);
++ok(/^Nothing to look at/.test(words(document.querySelector('.set-sum'))), 'what lies in Superseded is left alone');
++app.ui.closeSheet();
++await (await navigator.storage.getDirectory()).removeEntry('Issue C', { recursive: true });
++
++// Called off half way.
++choose();
++await until(() => document.querySelector('.setcheck progress'));
++press('Stop');
++ok(/to look at/.test(words(box())), 'stopped: the last result is back');
++app.ui.closeSheet();
++return { errors: window.__errs };
+diff --git a/tests/made-set.mjs b/tests/made-set.mjs
+new file mode 100644
+index 0000000..3565165
+--- /dev/null
++++ b/tests/made-set.mjs
+@@ -0,0 +1,79 @@
++// Makes up drawing sets with title blocks of three kinds, for the tests of the set check. Everything in them is invented.
++//   strip   along the right edge, the revision table growing upwards with its headings below it
++//   foot    along the bottom, lettering as AutoCAD's SHX notes, the table growing downwards
++//   turned  the strip read from the right hand side: all text turned by 90 degrees
++const A1 = [2384, 1684], A3 = [1191, 842];
++
++/** sheets: [{ number, title, rev, table: [[rev, date, text], ...], scale, status, project, job, size, look, list: [[number, title, rev], ...], view: ratio }] */
++export async function makeSet(L, sheets) {
++  const pdf = await L.PDFDocument.create(), font = await pdf.embedFont(L.StandardFonts.Helvetica), bold = await pdf.embedFont(L.StandardFonts.HelveticaBold);
++  const grey = L.rgb(0.45, 0.45, 0.45), N = s => L.PDFName.of(s), ctx = pdf.context;
++  for (const s of sheets) {
++    const [W, H] = s.size || A1, k = W / A1[0], page = pdf.addPage([W, H]), notes = [];
++    // Written in a frame of its own, u to the right and v down as it is read, whatever way the block is turned.
++    const turned = s.look === 'turned', at = (u, v) => (turned ? [v, u] : [u, H - v]);
++    const text = (t, u, v, size = 16, f = font) => { const [x, y] = at(u, v); page.drawText(String(t), { x, y, size: size * k, font: f, ...(turned ? { rotate: L.degrees(90) } : {}) }); };
++    const shx = (t, u, v, size = 16) => { const w = String(t).length * size * k * 0.62, y = H - v; notes.push(ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Square', Rect: [u, y, u + w, y + size * k], T: L.PDFString.of('AutoCAD SHX Text'), Contents: L.PDFString.of(String(t)), F: 4, C: [], Border: [0, 0, 0] }))); page.drawText(String(t), { x: u, y, size: size * k, font, color: grey, opacity: 0.001 }); };
++    const line = (u0, v0, u1, v1, w = 1.5) => { const [a, b] = at(u0, v0), [c, d] = at(u1, v1); page.drawLine({ start: { x: a, y: b }, end: { x: c, y: d }, thickness: w * k }); };
++    const box = (u, v, w, h) => { line(u, v, u + w, v); line(u, v + h, u + w, v + h); line(u, v, u, v + h); line(u + w, v, u + w, v + h); };
++    const UW = turned ? H : W, VH = turned ? W : H, m = 40 * k;
++    box(m, m, UW - 2 * m, VH - 2 * m);
++    if (s.list) s.list.reduce((v, r, i) => { if (!i) { text('DRAWING LIST', 200 * k, v - 50 * k, 26, bold); ['DRAWING No.', 'DRAWING TITLE', 'REV'].forEach((t, j) => text(t, (200 + [0, 260, 1000][j]) * k, v, 15, bold)); v += 40 * k; } r.forEach((t, j) => text(t, (200 + [0, 260, 1000][j]) * k, v, 18)); return v + 36 * k; }, 300 * k);
++    else {                                                             // something of a plan
++      const u0 = 220 * k, v0 = 240 * k;
++      for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) { box(u0 + c * 300 * k, v0 + r * 260 * k, 300 * k, 260 * k); text(['OFFICE', 'STORE', 'LOBBY', 'PLANT'][(r + c) % 4], u0 + (c * 300 + 90) * k, v0 + (r * 260 + 60) * k, 14); }
++      text(`${s.title}`, u0, v0 + 860 * k, 22, bold); text(`SCALE ${s.label || s.scale || '1:100'}`, u0, v0 + 890 * k, 14);
++    }
++    const table = s.table || [];
++    if (s.look === 'foot') {
++      const v = VH - 210 * k, put = shx;
++      line(m, v, UW - m, v, 2);
++      [['REV', 60], ['DATE', 130], ['DESCRIPTION', 270], ['BY', 610]].forEach(([t, u]) => put(t, u * k, v + 26 * k, 12));
++      table.forEach((r, i) => [[r[0], 60], [r[1], 130], [r[2], 270], ['AB', 610]].forEach(([t, u]) => put(t, u * k, v + (52 + 24 * i) * k, 13)));
++      [['PROJECT', s.project, 700], ['DRAWING TITLE', s.title, 1160], ['SCALE', s.scale, 1690], ['STATUS', s.status, 1840]].forEach(([c, t, u]) => { line((u - 14) * k, v, (u - 14) * k, VH - m); put(c, u * k, v + 26 * k, 11); if (t) put(t, u * k, v + 66 * k, 17); });
++      [['PROJECT No.', s.job, 1690, 110], ['DRAWING No.', s.number, 1840, 110], ['REV', s.rev, 2240, 110]].forEach(([c, t, u, d]) => { put(c, u * k, v + d * k, 11); if (t) put(t, u * k, v + (d + 38) * k, 24); });
++    } else {
++      const u = UW - 430 * k, n = 13, foot = VH - 640 * k;
++      line(u - 16 * k, m, u - 16 * k, VH - m, 2);
++      [['REV', 0], ['DESCRIPTION', 60], ['DATE', 270]].forEach(([t, d]) => text(t, u + d * k, foot, 12, bold));
++      table.forEach((r, i) => [[r[0], 0], [r[2], 60], [r[1], 270]].forEach(([t, d]) => text(t, u + d * k, foot - (28 + 26 * i) * k, n)));
++      const cell = (c, t, d, v, size) => { text(c, u + d * k, foot + v * k, 11, bold); if (t) text(t, u + d * k, foot + (v + size + 12) * k, size); };
++      cell('PROJECT', s.project, 0, 60, 18); cell('DRAWING TITLE', s.title, 0, 150, 18); cell('STATUS', s.status, 0, 240, 20);
++      cell('SCALE', s.scale, 0, 330, 16); cell('PROJECT No.', s.job, 210, 330, 16);
++      cell('DRAWING No.', s.number, 0, 420, 40); cell('REV', s.rev, 290, 420, 40);
++      for (const d of [40, 130, 220, 310, 400, 500]) line(u - 16 * k, foot + d * k, UW - m, foot + d * k);
++    }
++    if (notes.length) page.node.set(N('Annots'), ctx.obj(notes));
++    if (s.view) page.node.set(N('VP'), ctx.obj([{ Type: 'Viewport', BBox: [100, 100, W * 0.7, H * 0.9], Measure: { Type: 'Measure', Subtype: 'RL', R: L.PDFString.of(`1:${s.view}`), X: [{ Type: 'NumberFormat', U: L.PDFString.of('mm'), C: (s.view * 25.4) / 72 }], D: [{ Type: 'NumberFormat', U: L.PDFString.of('mm'), C: 1 }], A: [{ Type: 'NumberFormat', U: L.PDFString.of('sq mm'), C: 1 }] } }]));
++  }
++  return pdf.save();
++}
++
++const PROJECT = '12-14 SAMPLE STREET, NEWTOWN', JOB = '24117', DATES = { A: '14.08.2026', B: '26.09.2026', C: '09.10.2026' }, SAID = { A: 'PRELIMINARY', B: 'FOR TENDER', C: 'FOR CONSTRUCTION' };
++export const tableTo = rev => ['A', 'B', 'C'].slice(0, 'ABC'.indexOf(rev) + 1).map(r => [r, DATES[r], SAID[r]]);
++export const sheet = (number, title, more = {}) => ({ number, title, rev: 'C', table: tableTo('C'), scale: '1:100 @ A1', status: 'FOR CONSTRUCTION', project: PROJECT, job: JOB, ...more });
++const PLAN = [['E101', 'BASEMENT 1 LIGHTING LAYOUT'], ['E102', 'GROUND FLOOR LIGHTING LAYOUT'], ['E103', 'LEVEL 1 LIGHTING LAYOUT'], ['E104', 'LEVEL 2 LIGHTING LAYOUT'], ['E201', 'BASEMENT 1 POWER LAYOUT'], ['E202', 'GROUND FLOOR POWER LAYOUT'], ['E203', 'LEVEL 1 POWER LAYOUT'], ['E204', 'LEVEL 2 POWER LAYOUT'], ['E301', 'SINGLE LINE DIAGRAM']];
++/** A set in order: a cover with the list of the drawings, and nine sheets. */
++export const goodSet = (look = 'strip') => [
++  sheet('E001', 'COVER SHEET AND DRAWING LIST', { look, scale: 'NTS', list: [['E001', 'COVER SHEET AND DRAWING LIST', 'C'], ...PLAN.map(p => [...p, 'C'])] }),
++  ...PLAN.map(([n, t]) => sheet(n, t, { look, ...(n === 'E301' ? { scale: 'NTS' } : {}) }))];
++/** The same with a mistake of every kind in it. */
++export function badSet(look = 'strip') {
++  const s = goodSet(look), by = n => s.find(x => x.number === n);
++  s.splice(s.indexOf(by('E103')), 1);                                 // left out, and the list has it
++  Object.assign(by('E104'), { rev: 'B' });                            // the block not brought up to the table
++  Object.assign(by('E202'), { rev: 'B', table: tableTo('B'), status: 'PRELIMINARY' });    // the old sheet left in
++  by('E204').number = 'E203';                                         // copied, the number not changed
++  by('E201').project = '16-18 SAMPLE STREET, NEWTOWN';                // from the job next door
++  Object.assign(by('E102'), { view: 50, label: '1:50 @ A1' });         // the plan was drawn at 1:50, the title block still says 1:100
++  return s;
++}
++/** One PDF for each sheet: [{ name, sheets }], with a file name that says something else, and the old set once more in one PDF. */
++export function badFiles() {
++  const s = goodSet(), files = s.map(x => ({ name: `${x.number}[${x.rev}] - ${x.title}.pdf`, sheets: [x] })), of = n => files.find(f => f.sheets[0].number === n);
++  of('E102').name = 'E105[C] - GROUND FLOOR LIGHTING LAYOUT.pdf';
++  of('E203').name = 'E203[B] - LEVEL 1 POWER LAYOUT.pdf';
++  files.push({ name: 'Combined set.pdf', sheets: goodSet().map(x => (x.number === 'E301' ? { ...x, rev: 'B', table: tableTo('B') } : x)) });
++  return files;
++}
++export { A1, A3 };
+diff --git a/tests/setcheck-test.mjs b/tests/setcheck-test.mjs
+new file mode 100644
+index 0000000..6bde580
+--- /dev/null
++++ b/tests/setcheck-test.mjs
+@@ -0,0 +1,76 @@
++// The reading of title blocks and the rules for a set, on made-up drawings.  Usage: node tests/setcheck-test.mjs
++import * as L from '../app/vendor/pdf-lib/pdf-lib.esm.min.js';
++import { shxItems, readScales } from '../app/js/scales.js';
++import { shelve, dateOf, revOf } from '../app/js/blockread.js';
++import { readSet, checkSet, withoutCopies, numberFromName, revFromName, nameAgainst, gapsIn, titleFromName } from '../app/js/setrules.js';
++import { setSheets, dateCell, issues } from '../app/js/setlist.js';
++import { xlsx, unzip } from '../app/js/office.js';
++import { makeSet, goodSet, badSet, badFiles } from './made-set.mjs';
++
++const quiet = console.log; console.log = () => {};
++const pdfjs = await import('../app/vendor/pdfjs/pdf.min.mjs');
++console.log = quiet;
++pdfjs.GlobalWorkerOptions.workerSrc = new URL('../app/vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
++let bad = 0;
++const ok = (cond, what, got) => { if (!cond) { bad++; console.log(`FAIL  ${what}${got === undefined ? '' : `: ${JSON.stringify(got)}`}`); } else console.log(`ok    ${what}`); };
++const same = (a, b, what) => ok(JSON.stringify(a) === JSON.stringify(b), what, a);
++
++async function pagesOf(bytes, more) {
++  const vps = readScales(L, await L.PDFDocument.load(bytes)), pdf = await pdfjs.getDocument({ data: bytes.slice(), verbosity: 0 }).promise, out = [];
++  for (let i = 0; i < pdf.numPages; i++) {
++    const p = await pdf.getPage(i + 1), vp = p.getViewport({ scale: 1 }), items = [];
++    for (const it of (await p.getTextContent()).items) { if (!it.str.trim()) continue; const m = pdfjs.Util.transform(vp.transform, it.transform); items.push({ str: it.str, x: m[4], y: m[5], w: it.width, size: Math.hypot(m[2], m[3]), ang: Math.atan2(m[1], m[0]) }); }
++    const page = { w: vp.width, h: vp.height, items: more.noText ? [] : items, shx: shxItems(await p.getAnnotations({ intent: 'display' }), vp.transform) };
++    out.push({ w: page.w, h: page.h, ready: shelve(page), file: 'Set.pdf', src: 0, single: pdf.numPages === 1, page: i, vps: vps[i], ...more });
++  }
++  await pdf.destroy?.();
++  return out;
++}
++const kinds = c => [...new Set(c.flags.map(f => f.kind))].sort();
++const of = (c, k) => c.flags.filter(f => f.kind === k);
++
++for (const look of ['strip', 'foot', 'turned']) {
++  const more = look === 'foot' ? { noText: true } : {}, rows = readSet(await pagesOf(await makeSet(L, goodSet(look)), more)), want = goodSet(look);
++  same(rows.map(r => r.number), want.map(s => s.number), `${look}: numbers`);
++  same(rows.map(r => r.title), want.map(s => s.title), `${look}: titles`);
++  same(rows.map(r => r.inBlock), want.map(() => 'C'), `${look}: revisions`);
++  same(rows.map(r => dateOf(r.date)), want.map(() => 20261009), `${look}: dates`);
++  same(rows.map(r => r.rows.length), want.map(() => 3), `${look}: rows of the revision table`);
++  same(rows.map(r => r.status), want.map(() => 'For construction'), `${look}: status`);
++  same(checkSet(rows).flags.map(f => f.text), [], `${look}: a set in order has no findings`);
++}
++
++const rows = readSet(await pagesOf(await makeSet(L, badSet()), {})), c = checkSet(rows);
++same(kinds(c), ['absent', 'list-rev', 'project', 'scale', 'stamp', 'table', 'twice'], 'a set with mistakes: what is found');
++same(of(c, 'twice').map(f => f.sheets), [[6, 7]], 'the number that is there twice');
++ok(/is E204 in the drawing list/.test(of(c, 'twice')[0].why), 'and which of them it should be', of(c, 'twice'));
++ok(/E103/.test(of(c, 'absent').map(f => f.text).join()), 'the missing sheet of the list', of(c, 'absent'));
++same(c.missing.map(x => x.number), ['E103'], 'missing is only what is there under no number');
++ok(of(c, 'table').length === 1 && /E104: revision B .* C /.test(of(c, 'table')[0].text), 'the block behind its table', of(c, 'table'));
++ok(of(c, 'scale').length === 1 && /E102.*1:100.*1:50/.test(of(c, 'scale')[0].text), 'the scale CAD does not agree with', of(c, 'scale'));
++
++const files = badFiles(), all = [];
++for (const [src, f] of files.entries()) all.push(...await pagesOf(await makeSet(L, f.sheets), { file: f.name, src }));
++const parted = withoutCopies(readSet(all)), many = checkSet(parted.rows, parted.copies);
++same(parted.copies.map(x => [x.file, x.count, x.other.length]), [['Combined set.pdf', 10, 1]], 'the same set once more in one PDF is left out');
++same(kinds(many), ['copy', 'name', 'name-rev'], 'many files: what is found');
++ok(/E102 in the title block, E105 in the file name/.test(of(many, 'name')[0].text), 'the file name with another number', of(many, 'name'));
++
++same(['E101[C].pdf', 'E-101_C.pdf', 'ES101 - Lighting Rev C.pdf', '24117_A.120_WALLS (G).pdf', 'Report.pdf'].map(numberFromName), ['E101', 'E-101', 'ES101', 'A.120', null], 'numbers in file names');
++same(['E101[C].pdf', 'E-101_C.pdf', 'ES101 - Lighting Rev C.pdf', 'E101 LEVEL 1.pdf'].map((f, i) => revFromName(f, ['E101', 'E-101', 'ES101', 'E101'][i])), ['C', 'C', 'C', null], 'revisions in file names');
++ok(!nameAgainst('E101-Lighting.pdf', 'E101').other && nameAgainst('E102.pdf', 'E101').other === 'E102', 'a file name against the title block');
++same(titleFromName('E101[C] - Ground floor.pdf'), 'Ground floor', 'a title in a file name');
++same(gapsIn(['E101', 'E102', 'E104', 'E201', 'E202', 'E203']).map(g => g.missing), [['E103']], 'a gap, and none between hundreds');
++same(gapsIn(['E100', 'E102', 'E104', 'E106', 'E108']), [], 'numbering in steps of two is no gap');
++same([dateOf('9/10/26'), dateOf('2026-10-09'), dateOf('9 OCT 2026'), dateOf('E101')], [20261009, 20261009, 20261009, null], 'dates');
++ok(revOf('C') && !revOf('OF'), 'what may be a revision');
++
++const book = setSheets(rows, c, { source: 'Set', day: 20261224, fine: id => id === of(c, 'scale')[0].id }), zip = unzip(xlsx(book)), read = n => new TextDecoder().decode(zip.get(`xl/worksheets/sheet${n}.xml`));
++same(book.map(s => s.name), ['Drawings', 'Summary', 'Issues'], 'the Excel file: its sheets');
++ok(book[0].rows.length === rows.length + 1, 'one row for each sheet');
++ok(/E104: revision B/.test(read(1)) && !/CAD says/.test(read(1)), 'the findings in words, without the one marked as fine');
++ok(/Marked as fine/.test(read(2)) && /E103/.test(read(2)), 'the summary');
++same(dateCell('09.10.2026'), { t: 46304, s: 'date' }, 'a date that Excel can sort');
++same(issues(rows).days, [20260814, 20260926, 20261009], 'the days of issue');
++console.log(bad ? `${bad} failed` : 'all passed');
++process.exit(bad ? 1 : 0);

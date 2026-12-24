@@ -1,0 +1,1990 @@
+diff --git a/app/css/replies.css b/app/css/replies.css
+new file mode 100644
+index 0000000..bc9f324
+--- /dev/null
++++ b/app/css/replies.css
+@@ -0,0 +1,34 @@
++/* The conversation on a markup (js/replies.js). Its rows are those of revu-panel.css. */
++.rp { display: flex; flex-direction: column; gap: 12px; }
++.rp > * { margin: 0; }
++.rp .rv-first { margin: 0; }
++.rp-next { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
++.sheet-body > .rp-next { margin: 14px 0 12px; }
++.rp-next > span { color: var(--ink-2); }
++.rp-next .btn { flex: none; }
++.rp-next .btn .ic { width: 18px; height: 18px; }
++.rv-who i { font-style: normal; font-weight: 400; color: var(--ink-2); }
++.rp-to { margin-top: 4px; padding-left: 8px; border-left: 2px solid var(--rule); color: var(--ink-2); font-size: var(--small); overflow-wrap: anywhere; }
++.rp-own { display: flex; gap: 4px; margin: 4px 0 -8px -8px; }
++.rp-own .link, .rp-as .link { min-height: var(--least); padding: 0 8px; margin: 0; }
++.rv-note .note-in { margin: 8px 0; }
++.rp-write { display: flex; flex-direction: column; gap: 8px; }
++.rp-write .note-in { margin: 0; min-height: 76px; }
++.rp-do { display: flex; gap: 8px; align-items: stretch; }
++.rp-do .btn { flex: 0 1 auto; min-width: 88px; }
++.rp-do select {
++  flex: 1 1 120px; min-width: 0; min-height: var(--press); padding: 0 8px; border: 1px solid var(--rule); border-radius: var(--r2);
++  background: var(--paper); color: var(--ink); font-size: var(--field);
++}
++.rp-as { display: flex; align-items: center; gap: 2px; color: var(--ink-2); font-size: var(--small); overflow-wrap: anywhere; }
++.rp .field.rp-name { margin: 0; }
++.rp-names { display: flex; flex-wrap: wrap; gap: 6px; }
++.rp-row small { display: block; color: var(--ink-2); font-size: var(--small); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++.rp-row .row-main { min-width: 0; }
++/* Somebody waits for an answer. */
++.rv-count.turn { color: var(--hand); font-weight: 600; }
++/* On the phone the markup has to be seen above what is said about it. */
++[data-look="phone"] #sheet[data-dock="box"]:has(.rp) { background: transparent; }
++[data-look="phone"] #sheet[data-dock="box"]:has(.rp) .sheet-card { max-height: min(62%, 560px); box-shadow: var(--shadow); border-top: 1px solid var(--rule); }
++/* A message lies over the drawing, not over the words that are being typed. */
++[data-look="phone"] body:has(> #sheet:not([hidden]) .rp) #toast { bottom: auto; top: calc(env(safe-area-inset-top) + 62px); }
+diff --git a/app/css/review-stamp.css b/app/css/review-stamp.css
+new file mode 100644
+index 0000000..fd0c1b0
+--- /dev/null
++++ b/app/css/review-stamp.css
+@@ -0,0 +1,15 @@
++/* The review stamps (js/review-stamp.js): paper stays paper, also in the dark. */
++.rs-pic { display: grid; place-items: center; }
++.rs-pic svg { max-width: 100%; height: auto; }
++.rs-live .rs-pic svg { max-height: 26vh; }
++.rs-live { position: sticky; top: 0; z-index: 1; display: grid; place-items: center; padding: 14px; margin-bottom: 12px; border: 1px solid var(--rule); border-radius: var(--r2); background: #fff; }
++.rs-who { margin-top: 0; }
++.rs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin: 10px 0 14px; }
++.rs-tile { display: grid; place-items: center; min-height: 96px; padding: 10px; border: 1px solid var(--rule); border-radius: var(--r2); background: #fff; cursor: pointer; }
++.rs-tile[aria-pressed="true"] { border-color: var(--hand); box-shadow: 0 0 0 1px var(--hand); }
++.rs-tile.add { gap: 6px; align-content: center; background: transparent; border-style: dashed; color: var(--ink-2); font-size: var(--small); }
++.rs-tile:focus-visible { outline: 2px solid var(--hand); outline-offset: 2px; }
++.rs-colours { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
++.rs-ticks { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0 14px; margin-bottom: 8px; }
++.rs-ticks .switch { margin: 0; min-height: var(--press); }
++@media (max-width: 480px) { .rs-grid { grid-template-columns: 1fr 1fr; gap: 8px; } .rs-tile { padding: 6px; min-height: 80px; } }
+diff --git a/app/index.html b/app/index.html
+index 1359764..e262c21 100644
+--- a/app/index.html
++++ b/app/index.html
+@@ -27,6 +27,8 @@
+ <link rel="stylesheet" href="css/overlay.css">
+ <link rel="stylesheet" href="css/snap.css">
+ <link rel="stylesheet" href="css/revu-panel.css">
++<link rel="stylesheet" href="css/replies.css">
++<link rel="stylesheet" href="css/review-stamp.css">
+ <link rel="stylesheet" href="css/toolsets.css">
+ <link rel="stylesheet" href="css/menus.css">
+ </head>
+diff --git a/app/js/assets.js b/app/js/assets.js
+index 5864475..537250a 100644
+--- a/app/js/assets.js
++++ b/app/js/assets.js
+@@ -113,8 +113,8 @@ export async function fromCanvas(canvas) {
+ 
+ export const newAssetId = () => 'a' + Array.from({ length: 15 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join('');
+ 
+-/** A small picture of an asset for a tile or a list row. */
+-export function thumb(a, size = 64, tint = null) {
++/** A small picture of an asset for a tile or a list row. Fine lines are made a little heavier there, not in an `exact` one. */
++export function thumb(a, size = 64, tint = null, exact = false) {
+   if (!a) return '';
+   const col = c => (tint && c && !/^#f{3}(f{3})?$/i.test(c) ? tint : c);
+   if (a.kind === 'img') return `<img src="${a.url}" alt="" style="max-width:${size}px;max-height:${size}px">`;
+@@ -126,7 +126,7 @@ export function thumb(a, size = 64, tint = null) {
+       body += `<text x="${r2(it.x)}" y="${r2(it.y + it.size * 0.36)}" font-size="${r2(it.size)}" text-anchor="middle" fill="${col(it.color || '#000000')}"${it.opacity < 1 ? ` opacity="${r2(it.opacity)}"` : ''}${it.bold ? ' font-weight="bold"' : ''}${it.rot ? ` transform="rotate(${r2(it.rot)} ${r2(it.x)} ${r2(it.y)})"` : ''} font-family="Helvetica, Arial, sans-serif">${esc(it.s)}</text>`;
+     } else {
+       const d = it.d.map(c => (c[0] === 'Z' ? 'Z' : c[0] + c.slice(1).map(r2).join(' '))).join('');
+-      body += `<path d="${d}" fill="${col(it.fill) || 'none'}" stroke="${col(it.stroke) || 'none'}" stroke-width="${r2(Math.max(it.w || 0.5, Math.max(a.w, a.h) / 90))}" stroke-linecap="${/^(butt|square)$/.test(it.cap) ? it.cap : 'round'}" stroke-linejoin="${/^(miter|bevel)$/.test(it.join) ? it.join : 'round'}"${it.opacity < 1 ? ` opacity="${r2(it.opacity)}"` : ''}${it.eo ? ' fill-rule="evenodd"' : ''}${it.dash ? ` stroke-dasharray="${it.dash.join(' ')}"` : ''}/>`;
++      body += `<path d="${d}" fill="${col(it.fill) || 'none'}" stroke="${col(it.stroke) || 'none'}" stroke-width="${r2(Math.max(it.w || 0.5, exact ? 0 : Math.max(a.w, a.h) / 90))}" stroke-linecap="${/^(butt|square)$/.test(it.cap) ? it.cap : 'round'}" stroke-linejoin="${/^(miter|bevel)$/.test(it.join) ? it.join : 'round'}"${it.opacity < 1 ? ` opacity="${r2(it.opacity)}"` : ''}${it.eo ? ' fill-rule="evenodd"' : ''}${it.dash ? ` stroke-dasharray="${it.dash.join(' ')}"` : ''}/>`;
+     }
+   }
+   const pad = Math.max(a.w, a.h) * 0.06;
+diff --git a/app/js/backup.js b/app/js/backup.js
+index 31d6eb5..525d905 100644
+--- a/app/js/backup.js
++++ b/app/js/backup.js
+@@ -141,6 +141,7 @@ export function initBackup(app) {
+       if (!q.signature && p.signature) q.signature = p.signature;
+       q.favourites = [...(q.favourites || []), ...(p.favourites || []).filter(f => !(q.favourites || []).some(x => x.id === f.id))];
+       q.stamps = [...new Set([...(q.stamps || []), ...(p.stamps || [])])];
++      if (!q.reviewStamps && Array.isArray(p.reviewStamps)) q.reviewStamps = p.reviewStamps;
+       if (p.report) q.report = { ...p.report, ...Object.fromEntries(Object.entries(q.report || {}).filter(([, v]) => v)) };
+       app.savePrefs();
+ 
+diff --git a/app/js/carry.js b/app/js/carry.js
+index 9e05696..718f1c7 100644
+--- a/app/js/carry.js
++++ b/app/js/carry.js
+@@ -3,6 +3,7 @@
+ // Three steps. Which sheet of the new PDF is which (matchPages), how far the plan has moved on it, judged by the words
+ // both sheets share (lineUp, shiftAt), and then the bar that walks through what was brought over.
+ // Everything above initCarry is plain sums, tried out in tests/carry-test.mjs.
++import { name16, isReply } from './talk.js';
+ import { icon } from './icons.js';
+ import { translate, rotateQuarter, toMiddle, MEASURE_TYPES } from './shapes.js';
+ import { clamp, ptsBounds } from './geometry.js';
+@@ -501,15 +502,17 @@ export function initCarry(app) {
+       // layer a markup is on, and its columns.
+       if (app.extPics) await app.extPics.ready(app.markups.filter(m => m.type === 'ext'));
+       if (app.doc !== doc) return;
+-      const list = app.markups.map(app.asSymbol).filter(Boolean).map(({ oc, cols, ...m }) => m);
++      // What was said about a markup goes with it, each reply under the name and the time it had.
++      const said = m => app.replies.talk(app.getMarkup(m.id) || m).filter(isReply).map(n => ({ id: name16(), by: n.by || '', at: n.made || n.at || '', text: n.text }));
++      const list = app.markups.map(app.asSymbol).filter(Boolean).map(({ oc, cols, talk, ...m }) => { const t = said(m); return t.length ? { ...m, talk: t } : m; });
+       skipped = app.markups.length - list.length;
+       if (!list.length) { app.ui.busy(null); return app.ui.alert('Nothing to bring over', 'The only markups here are stamps or pictures made in Revu, and Redline could not make a picture of them.'); }
+       const marked = [...new Set(list.map(m => m.page))].filter(p => p >= 0 && p < doc.pageCount).sort((a, b) => a - b);
+       const [olds, news] = [await namesIn(doc.pdf), await namesIn(pdf)];
+       await readNumbers(doc.pdf, olds, pdf, news, marked);
+       if (app.doc !== doc) return;
+-      // What stays behind: locked Revu markups are part of the page, and replies hang on the old markup.
+-      const stay = { locked: 0, replies: Object.values(doc.revu || {}).reduce((n, e) => n + ((e && e.notes) || []).length, 0) };
++      // What stays behind: locked Revu markups are part of the page.
++      const stay = { locked: 0 };
+       for (let i = 0; i < doc.pageCount; i++) stay.locked += (await app.annotsOf(i, doc.pdf)).filter(a => a && (a.annotationFlags & 128) && !(a.annotationFlags & 34) && !['Link', 'Widget', 'Popup'].includes(a.subtype) && !(a.titleObj && a.titleObj.str === 'AutoCAD SHX Text')).length;
+       const rows = matchPages(olds, news, marked).map(r => ({ ...r, n: list.filter(m => m.page === r.page).length }));
+       app.ui.busy(null);
+@@ -566,7 +569,7 @@ export function initCarry(app) {
+         h('p', { class: 'muted' }, `${guesses ? 'Check which sheet is which, the ones with a warning first.' : 'Check that each sheet goes to the right one.'} If the plan has moved on the sheet, the markups move with it.`),
+         h('div', { class: 'carry-rows' }, rows.map(line)),
+         skipped ? h('p', { class: 'muted' }, `${plural(skipped, 'stamp or picture', 'stamps or pictures')} made in Revu could not be read, so ${skipped === 1 ? 'it is' : 'they are'} left out. ${skipped === 1 ? 'It stays' : 'They stay'} on the old drawing.`) : null,
+-        stay.locked || stay.replies ? h('p', { class: 'muted' }, `${[stay.locked && plural(stay.locked, 'locked Revu markup'), stay.replies && plural(stay.replies, 'reply', 'replies')].filter(Boolean).join(' and ')} not brought over: only on the old drawing.`) : null,
++        stay.locked ? h('p', { class: 'muted' }, `${plural(stay.locked, 'locked Revu markup')} not brought over: only on the old drawing.`) : null,
+         h('p', { class: 'muted' }, 'The drawing you have open stays on this device as it is.'),
+         h('div', { class: 'row' }, go, h('button', { class: 'btn', onclick: () => app.ui.closeSheet() }, 'Cancel')),
+       ].filter(Boolean), { wide: true, onClose: () => resolve(answer) });
+diff --git a/app/js/dialogs.js b/app/js/dialogs.js
+index 34fd11c..41911ec 100644
+--- a/app/js/dialogs.js
++++ b/app/js/dialogs.js
+@@ -98,8 +98,8 @@ export function initDialogs(app) {
+   const addSetting = item => insert(settings, item);
+   addSetting({ order: 10, build() {
+     const name = h('input', { type: 'text', id: 'set-author', value: app.prefs.author || '', placeholder: 'e.g. A. Smith', autocomplete: 'name' });
+-    name.addEventListener('change', () => { app.prefs.author = name.value.trim(); store.savePrefs(app.prefs); });
+-    return h('div', { class: 'field' }, h('label', { for: 'set-author' }, 'Your name on markups'), name, h('small', {}, 'Shown as the author in Revu and on the site report.'));
++    name.addEventListener('change', () => { if (!app.setName(name.value)) { app.prefs.author = ''; app.savePrefs(); } });
++    return h('div', { class: 'field' }, h('label', { for: 'set-author' }, 'Your name'), name, h('small', {}, 'It goes on your markups, replies and stamps, and on the site report. Use the same name as in Revu.'));
+   } });
+   addSetting({ order: 20, build() {
+     const finger = h('input', { type: 'checkbox', id: 'set-finger', checked: app.prefs.fingerDraws });
+diff --git a/app/js/foreign-write.js b/app/js/foreign-write.js
+index 8aa402f..8890a10 100644
+--- a/app/js/foreign-write.js
++++ b/app/js/foreign-write.js
+@@ -5,6 +5,7 @@
+ // drawing of it survives. What was changed is written anew by the exporter under the same object number: replies, groups
+ // and pop-ups that point at it go on doing so. What was deleted goes, with its replies.
+ import { reader, refId, refOf, isoOf } from './foreign.js';
++import { name16 } from './talk.js';
+ 
+ const FLAT = ['Rect', 'L', 'Vertices', 'QuadPoints', 'CL'];             // x y x y …
+ const LISTS = ['InkList', 'CLEx', 'BsiCLAux', 'Cutouts'];              // lists of those
+@@ -33,7 +34,7 @@ function alike(a, b, d, at = null) {
+   return a === b;
+ }
+ // What does not call for a new drawing of it is left out of the comparison.
+-const bare = ({ review, group, pic, page, ...m }) => m;
++const bare = ({ review, talk, group, pic, page, ...m }) => m;
+ 
+ /** How far a markup was moved, [0, 0] if not at all, or null if anything else about it changed. */
+ export function movedBy(was, now) {
+@@ -179,26 +180,61 @@ export function keepOriginals(PDFLib, doc, registry, markups, { author, date, ma
+   for (const a of all.values()) if (a.grouped && (gone.has(a.to) || !all.has(a.to)) && !gone.has(refId(a.ref)) && !flat && refId(a.d.get(N('IRT')) || PDFRef.of(0)) === a.to) single(a.d);
+ 
+   // ---- what only the removed ones used ----
+-  if (loose.size) {
++  function sweep() {
++    if (!loose.size) return;
+     const used = new Set(), anew = new Set([...plan.values()].map(p => p.ref));
+     for (const [id, a] of all) { if (gone.has(id) || anew.has(a.ref)) continue; const ap = a.r.sub('AP'); if (ap) for (const k of ['N', 'D', 'R']) if (ap.ref(k)) used.add(refId(ap.ref(k))); }
+     for (const id of loose) if (!used.has(id)) ctx.delete(refOf(PDFLib, id));
++    loose.clear();
+   }
++  sweep();
+ 
+-  /** Once a markup is in the file: its replies point at it, and its review status is there for Revu to see. */
++  let noteIcon = null;
++  /** The yellow note Revu gives every reply. It is hidden on the page, there as here. */
++  const icon = () => noteIcon || (noteIcon = ctx.register(ctx.stream('q 1 1 0 rg 0 G 0.6 w 0.5 0.5 17 19 re B 4 14.5 m 14 14.5 l 4 10.5 m 14 10.5 l 4 6.5 m 10 6.5 l S Q', { Type: 'XObject', Subtype: 'Form', FormType: 1, BBox: [0, 0, 18, 20], Resources: {} })));
++  const said = text => PDFHexString.fromText(String(text).replace(/\r?\n/g, '\r'));       // lines end the way they do in Revu
++  const cornerOf = ref => { const d = ctx.lookup(ref), R = d instanceof PDFDict ? reader(PDFLib, ctx, d).nums('Rect') : null; return R && R.length === 4 ? [Math.min(R[0], R[2]), Math.min(R[1], R[3])] : null; };
++  /** What was said here (see talk.js): new replies, and one's own that were reworded or taken back. */
++  function answer(m, ref, page) {
++    for (const t of m.talk || []) {
++      const a = t.ref ? all.get(t.ref) : null;
++      if (t.ref) {
++        if (!a || gone.has(t.ref)) continue;
++        if (t.gone) {
++          for (const b of answers.get(t.ref) || []) b.d.set(N('IRT'), a.d.get(N('IRT')));       // what others answered stays, one step up
++          drop(t.ref);
++          sweep();
++        } else {
++          a.d.set(N('Contents'), said(t.text));
++          a.d.set(N('M'), PDFString.of(pdfDateOf(t.at) || date));
++          a.d.delete(N('RC'));                          // the old words once more, with their lettering
++        }
++        continue;
++      }
++      if (!t.id || !t.text) continue;
++      const [x, y] = cornerOf(ref) || [0, 0], at = PDFString.of(pdfDateOf(t.at) || date);
++      page.node.addAnnot(ctx.register(ctx.obj({
++        Type: 'Annot', Subtype: 'Text', Subj: PDFString.of('Note'), P: page.ref, F: 30, C: [1, 1, 0], CreationDate: at, M: at, T: PDFHexString.fromText(t.by || author),
++        Name: 'Note', NM: PDFString.of(t.id), Contents: said(t.text), IRT: ref, Rect: [x, y, x + 18, y + 20], AP: { N: icon() },
++      })));
++    }
++  }
++
++  /** Once a markup is in the file: its replies point at it, what was said here is added, and its review status is there for Revu to see. */
+   function finish(m, ref, page, ours) {
+     const e = (registry || {})[m.id], roots = e && e.own ? e.replies || [] : e ? [e.ref, ...(e.also || [])] : [];
+     if (e && e.own) for (const r of roots) { const a = all.get(r); if (a) a.d.set(N('IRT'), ref); }
+     const thread = [...(e && e.own ? roots.map(r => all.get(r)).filter(Boolean) : []), ...threadOf(roots)];
++    answer(m, ref, page);
+     const when = a => isoOf(a.r.text('M') || a.r.text('CreationDate'));
+-    const said = thread.filter(a => a.r.has('State') && (a.r.text('StateModel') || a.r.name('StateModel')) !== 'Marked').sort((x, y) => (when(x) < when(y) ? -1 : when(x) > when(y) ? 1 : x.order - y.order)).pop();
+-    const now = (m.review && m.review.state) || 'None', then = said ? said.r.text('State') || said.r.name('State') : 'None';
++    const given = thread.filter(a => a.r.has('State') && (a.r.text('StateModel') || a.r.name('StateModel')) !== 'Marked').sort((x, y) => (when(x) < when(y) ? -1 : when(x) > when(y) ? 1 : x.order - y.order)).pop();
++    const now = (m.review && m.review.state) || 'None', then = given ? given.r.text('State') || given.r.name('State') : 'None';
+     if (now === then || m.type === 'pin') return;
+-    const own = ctx.lookup(ref), R = own instanceof PDFDict ? reader(PDFLib, ctx, own).nums('Rect') : null;
+-    if (!R || R.length !== 4) return;
+-    const x = Math.min(R[0], R[2]), y = Math.min(R[1], R[3]), at = m.review && m.review.at ? pdfDateOf(m.review.at) || date : date;
++    const corner = cornerOf(ref);
++    if (!corner) return;
++    const [x, y] = corner, at = m.review && m.review.at ? pdfDateOf(m.review.at) || date : date;
+     const d = ctx.obj({
+-      Type: 'Annot', Subtype: 'Text', P: page.ref, F: 30, C: [1, 1, 0], Name: 'Note', Rect: [x, y, x + 18, y + 20], IRT: said ? said.ref : ref,
++      Type: 'Annot', Subtype: 'Text', P: page.ref, F: 30, C: [1, 1, 0], Name: 'Note', Rect: [x, y, x + 18, y + 20], IRT: given ? given.ref : ref,
+       Subj: PDFString.of(`Set to ${now.replace(/[^\w -]/g, '')}`), CreationDate: PDFString.of(at), M: PDFString.of(at), T: PDFHexString.fromText((m.review && m.review.by) || author),
+       NM: PDFString.of(name16()), StateModel: PDFString.of('Review'), State: PDFString.of(now.replace(/[^\w -]/g, '')),
+     });
+@@ -234,8 +270,6 @@ export function keepOriginals(PDFLib, doc, registry, markups, { author, date, ma
+   return { plan, leads, finish, flatten, all };
+ }
+ 
+-const name16 = () => Array.from({ length: 16 }, () => String.fromCharCode(65 + Math.floor(Math.random() * 26))).join('');
+-
+ /** An ISO time the way PDFs write it. */
+ export function pdfDateOf(iso) {
+   const d = new Date(iso);
+diff --git a/app/js/foreign.js b/app/js/foreign.js
+index 8493907..c16a5f8 100644
+--- a/app/js/foreign.js
++++ b/app/js/foreign.js
+@@ -361,7 +361,8 @@ export function refOf(PDFLib, id) { const t = /^(\d+)R(\d*)$/.exec(String(id ||
+  * Every markup in the drawing that Redline did not make: { markups, registry }.
+  * `pages` = the PDF pages in the order they will have, `only(i)` = false for pages to pass over, `skip(ref, dict)` = true for
+  * what is dealt with already, `taken` = ids in use, `ours` = Redline's own annotations (dict → id), which are about to be
+- * taken out: replies made to those in Revu are noted as registry[id] = { own: true, page, notes, replies: ['12R'], review }.
++ * taken out: replies made to those are noted as registry[id] = { own: true, page, notes, replies: ['12R'], review }. A note is
++ * { ref, by, at, made, text, state, model, to }: `to` is the reply it answers, if it answers one.
+  * Locked and hidden markups are left alone: they stay part of the page.
+  */
+ export function readForeign(PDFLib, doc, pages, { only = () => true, skip = () => false, taken = new Set(), ours = new Map() } = {}) {
+@@ -441,7 +442,10 @@ export function readForeign(PDFLib, doc, pages, { only = () => true, skip = () =
+       while (up && !seen.has(up) && up.r.name('Subtype') === 'Text' && up.to && !up.grouped) { seen.add(up); up = byRef.get(String(up.to)); }
+       const id = up && owner.get(up.d);
+       if (!id) continue;
+-      const note = { by: e.r.text('T').slice(0, 200), at: isoOf(e.r.text('M') || e.r.text('CreationDate')) };
++      const note = { ref: refId(e.ref), by: e.r.text('T').slice(0, 200), at: isoOf(e.r.text('M') || e.r.text('CreationDate')) };
++      const made = isoOf(e.r.text('CreationDate')), first = byRef.get(String(e.to));
++      if (made && made !== note.at) note.made = made;                 // changed later: it keeps its place in the conversation
++      if (first !== up && !owner.has(first.d)) note.to = refId(e.to);  // an answer to a reply, not to the markup itself
+       const state = e.r.text('State') || e.r.name('State'), model = e.r.text('StateModel') || e.r.name('StateModel'), text = e.r.text('Contents').replace(/\r\n?/g, '\n').trim();
+       if (state) Object.assign(note, { state: state.slice(0, 80), model: model.slice(0, 80) });
+       if (text) note.text = text.slice(0, 4000);
+diff --git a/app/js/icons.js b/app/js/icons.js
+index 19f6188..77c416f 100644
+--- a/app/js/icons.js
++++ b/app/js/icons.js
+@@ -82,6 +82,7 @@ const P = {
+   down: '<path d="M7 10l5 5 5-5"/>',
+   minus: '<path d="M6 12h12"/>',
+   overlay: '<rect x="3.5" y="3.5" width="12" height="12" rx="1"/><rect x="8.500" y="8.500" width="12" height="12" rx="1"/><path d="M8.500 13l4.500-4.500M10.500 15.500l5-5"/>',
++  reply: '<path d="M4 5h16v11h-9l-5 4v-4H4zM8 9h8M8 12h5"/>',
+   props: '<path d="M4 7h9M17 7h3M4 12h2M10 12h10M4 17h8M16 17h4"/><circle cx="15" cy="7" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="14" cy="17" r="2"/>',
+   eyeoff: '<path d="M4 4l16 16M9.500 6A9.500 9.500 0 0 1 12 5.500c6 0 9.500 6.500 9.500 6.500a16 16 0 0 1-3 3.700M6 8A16 16 0 0 0 2.500 12S6 18.500 12 18.500a9.300 9.300 0 0 0 3.500-.7"/>',
+   points: '<circle cx="7" cy="7" r="3"/><circle cx="17" cy="17" r="3"/><path d="M7 1.500v3M7 9.500v3M1.500 7h3M9.500 7h3M17 11.500v3M17 19.500v3M11.500 17h3M19.500 17h3"/>',
+diff --git a/app/js/keys.js b/app/js/keys.js
+index 4e4e15b..3048d6c 100644
+--- a/app/js/keys.js
++++ b/app/js/keys.js
+@@ -152,6 +152,7 @@ export function initKeys(app) {
+     ['View', ['F3'], 'Next match', () => app.search.step(1)],
+     ['View', ['Shift+F3'], 'Previous match', () => app.search.step(-1)],
+     ['View', ['Alt+L', 'Alt+U'], 'Markups list', () => app.report.open()],
++    ['View', ['Alt+N'], 'Next markup without an answer', () => app.replies.next()],
+     ['View', ['Alt+T'], 'Thumbnails: the Pages sheet', () => app.ui.pagesSheet()],
+     ['View', ['Alt+X'], 'Tool Chest: the Symbols tray', () => app.kit.open()],
+   ];
+diff --git a/app/js/kit.js b/app/js/kit.js
+index 5411a62..f110d77 100644
+--- a/app/js/kit.js
++++ b/app/js/kit.js
+@@ -23,7 +23,7 @@ export function initKit(app) {
+   if (!app.prefs.stamps) app.prefs.stamps = DEFAULT_STAMPS.slice();
+ 
+   const stampPrefs = () => app.prefs.tools.stamp;
+-  const entryOf = id => lib.find(e => e.id === id) || textEntry(id);
++  const entryOf = id => lib.find(e => e.id === id) || textEntry(id) || app.reviewStamp.entry(id);
+ 
+   // ---- text stamps: a word in a box, drawn rather than stored -------------
+   function roundRect(x, y, w, hh, r) {
+@@ -61,7 +61,7 @@ export function initKit(app) {
+     const nw = e.w * f, nh = e.h * f, w = nw * (d.scale || 1), hh = nh * (d.scale || 1);
+     return {
+       id: newId(), made: madeNow(), page: app.doc.pageIndex, type: 'stamp', k, sym: e.asset, name: e.tag ? `${e.tag} ${e.name}` : e.name, nw, nh,
+-      rect: { x: p.x - w / 2, y: p.y - hh / 2, w, h: hh }, rot: d.rot || 0, tint: tintFor(e), opacity: d.opacity ?? 1,
++      rect: { x: p.x - w / 2, y: p.y - hh / 2, w, h: hh }, rot: d.rot || 0, tint: tintFor(e), opacity: d.opacity ?? 1, ...(e.more || {}),
+     };
+   }
+ 
+@@ -73,7 +73,7 @@ export function initKit(app) {
+     return { id: newId(), made: madeNow(), page: app.doc.pageIndex, type: 'sig', k, color: d.color, width: (d.width ?? 1) * k, opacity: d.opacity ?? 1, strokes: s.strokes, rect: { x: p.x - w / 2, y: p.y - hh / 2, w, h: hh } };
+   }
+ 
+-  const canTint = m => { const a = assets.get(m.sym); return !!a && (a.kind === 'vec' || a.alpha); };
++  const canTint = m => { if (m.rs) return false; const a = assets.get(m.sym); return !!a && (a.kind === 'vec' || a.alpha); };
+ 
+   // ---- Markup or Design ---------------------------------------------------
+   // Markup: symbols go down in your markup colour, so they stand apart from the drawing.
+@@ -202,6 +202,14 @@ export function initKit(app) {
+         ]);
+       }
+ 
++      // review stamps: they fill in the name and the date
++      if (!q || 'review stamp approved'.includes(q)) {
++        section('Review stamps', [
++          ...app.reviewStamp.entries().map(e => tile(e, () => app.reviewStamp.take(e.id))),
++          h('button', { class: 'sym add', onclick: () => app.reviewStamp.open() }, h('span', { class: 'sym-pic', html: icon('edit', 30) }), h('span', { class: 'sym-name' }, 'Change, or on every sheet')),
++        ]);
++      }
++
+       // text stamps
+       const stamps = app.prefs.stamps.map(t => textEntry(`text:${t}`)).filter(e => e && match(e));
+       section('Stamps', [
+@@ -462,5 +470,5 @@ export function initKit(app) {
+     await assets.load(lib.map(e => e.asset));
+   }
+   app.ui.registerPanel('symbols', { title: 'Symbols', icon: 'kit', open });
+-  app.kit = { reload, favourite, picture, open, newStamp, newSignature, signaturePad, snip, currentButton, canTint, currentCanTint, currentTint, markupTint, rememberColour, modeSwitch, addFavourite, importFile, putSet, entries: () => lib, ready };
++  app.kit = { reload, favourite, picture, open, choose, newStamp, newSignature, signaturePad, snip, currentButton, canTint, currentCanTint, currentTint, markupTint, rememberColour, modeSwitch, addFavourite, importFile, putSet, entries: () => lib, ready };
+ }
+diff --git a/app/js/legend.js b/app/js/legend.js
+index 790c4d8..4c31215 100644
+--- a/app/js/legend.js
++++ b/app/js/legend.js
+@@ -31,6 +31,7 @@ export function initLegend(app) {
+     for (const m of app.markups) {
+       let row, n = 1;
+       if (m.hidden) continue;
++      if (m.rs) continue;                 // a review stamp is no symbol of the design
+       if (m.type === 'stamp') {
+         // One symbol under one name is one row, whether it went down in the markup colour or as it is on the design.
+         row = { kind: 'stamp', sym: m.sym, label: m.name || 'Symbol' };
+diff --git a/app/js/main.js b/app/js/main.js
+index 85cc3dc..82ab4b2 100644
+--- a/app/js/main.js
++++ b/app/js/main.js
+@@ -32,6 +32,8 @@ import { initLegend } from './legend.js';
+ import { initCarry } from './carry.js';
+ import { initExtPics } from './ext-pics.js';
+ import { initRevuPanel } from './revu-panel.js';
++import { initReplies } from './replies.js';
++import { initReviewStamp } from './review-stamp.js';
+ import { initMenu } from './menu.js';
+ import { initMenus } from './menus.js';
+ import { initSnap } from './snap.js';
+@@ -298,7 +300,7 @@ app.nextPin = () => Math.max(0, ...app.markups.filter(m => m.type === 'pin').map
+  * Copies of markups with ids of their own. Copies of a group are a group of their own; pins take the next numbers. A copy of
+  * something made in Revu is yours, not its author's; if Redline has no tool for it, the copy is a symbol with its picture.
+  */
+-const THEIRS = ['by', 'made', 'review', 'cols', 'oc', 'ownScale'];
++const THEIRS = ['by', 'made', 'review', 'talk', 'cols', 'oc', 'ownScale'];
+ /** A markup Redline has no tool for, as a symbol with its picture. Null while there is no picture; any other markup as it is. */
+ app.asSymbol = m => {
+   if (m.type !== 'ext') return m;
+@@ -314,6 +316,7 @@ function copiesOf(list, page = null) {
+   return able.map(m => {
+     const c = JSON.parse(JSON.stringify(m));
+     for (const k of THEIRS) delete c[k];
++    if (c.rs) delete c.rs.set;              // a copy is one stamp, not one more of those put on every sheet
+     c.made = madeNow();
+     c.id = newId();
+     if (page != null) c.page = page;
+@@ -917,8 +920,10 @@ async function start() {
+   initRevu(app);
+   initExtPics(app);
+   initRevuPanel(app);
++  initReplies(app);
+   initTools(app);
+   initEditor(app);
++  initReviewStamp(app);
+   initKit(app);
+   initPins(app);
+   initForms(app);
+diff --git a/app/js/menus.js b/app/js/menus.js
+index dbf6551..3298d21 100644
+--- a/app/js/menus.js
++++ b/app/js/menus.js
+@@ -49,6 +49,7 @@ export function initMenus(app) {
+ 
+   /** The rows for what is picked. */
+   app.menu.markupRows = () => (app.picked().length ? [
++    ...(app.picked().length === 1 ? [{ title: 'Reply', icon: 'reply', onclick: () => app.replies.open(app.selected()) }] : []),
+     { title: 'Copy', icon: 'copy', key: 'Ctrl+C', onclick: () => app.copySelected() },
+     { title: 'Delete', icon: 'trash', key: 'Delete', onclick: () => app.deleteSelected() },
+   ] : []);
+diff --git a/app/js/pages.js b/app/js/pages.js
+index f12697c..9c325cc 100644
+--- a/app/js/pages.js
++++ b/app/js/pages.js
+@@ -239,7 +239,7 @@ export function initPages(app) {
+         if (taken.has(c.id)) c.id = newId();
+         const e = imp.foreign && imp.foreign.registry[m.id];
+         if (imp.foreign && imp.foreign.order) order.set(c.id, imp.foreign.order.get(m.id));
+-        if (e && e.own) own[c.id] = { ...e, page: e.page + first, replies: e.replies.map(r => refs.get(r)).filter(Boolean) };
++        if (e && e.own) own[c.id] = { ...e, page: e.page + first, replies: e.replies.map(r => refs.get(r)).filter(Boolean), notes: (e.notes || []).map(n => ({ ...n, ref: refs.get(n.ref), to: refs.get(n.to) })) };
+         if (c.group) { if (!groups.has(c.group)) groups.set(c.group, newId()); c.group = groups.get(c.group); }
+         return c;
+       });
+diff --git a/app/js/pdf-export.js b/app/js/pdf-export.js
+index b250f4b..b33e723 100644
+--- a/app/js/pdf-export.js
++++ b/app/js/pdf-export.js
+@@ -178,7 +178,7 @@ const roundJson = rounder(100), roundFine = rounder(1e5);
+ const utf8 = s => new TextEncoder().encode(s);
+ 
+ /** The words that go with a symbol or a pin in the file. */
+-const wordsOf = m => (m.type === 'pin' ? `${m.n}${statusOf(m) !== 'open' ? ` (${PIN_STATUS[statusOf(m)].label})` : ''}${m.note ? `: ${m.note}` : ''}` : m.name || m.says || '');
++const wordsOf = m => (m.type === 'pin' ? `${m.n}${statusOf(m) !== 'open' ? ` (${PIN_STATUS[statusOf(m)].label})` : ''}${m.note ? `: ${m.note}` : ''}` : (m.rs && m.says) || m.name || m.says || '');
+ 
+ /**
+  * Form fields can be on a page without being on the PDF's list of its fields: copying a page from another PDF does not put them there. An
+@@ -291,7 +291,7 @@ export async function exportPdf(PDFLib, baseBytes, markups, opts = {}) {
+ 
+   // Markups the drawing came with: what was not touched stays as it is, the rest is moved, replaced or taken out.
+   const matrixOf = i => (matrices && matrices[i]) || viewToPdfMatrix(pages[i].getRotation().angle, pages[i].getCropBox());
+-  const theirs = registry && Object.keys(registry).length || markups.some(m => m.review)
++  const theirs = registry && Object.keys(registry).length || markups.some(m => m.review || m.talk)
+     ? keepOriginals(PDFLib, doc, registry, markups.filter(m => pages[m.page]), { author, date, matrixOf, flat: flatten }) : null;
+   if (theirs) for (const [g, ref] of theirs.leads) leads.set(g, ref);
+ 
+@@ -534,7 +534,7 @@ export async function exportPdf(PDFLib, baseBytes, markups, opts = {}) {
+       const oc = m.oc ? refOf(PDFLib, m.oc) : null, layer = oc && ctx.lookup(oc);
+       if (layer instanceof PDFLib.PDFDict && /^\/OC(G|MD)$/.test(String(layer.get(PDFName.of('Type'))))) d.OC = oc;
+       if (isMain) {
+-        const record = { v: 1, m: plan && m.mpp ? { ...m, ownScale: true } : m, fp: { d: date, r: rect, n: parts.length, v: M.map(v => Math.round(v * 1e4) / 1e4) } };
++        const record = { v: 1, m: { ...m, ...(plan && m.mpp ? { ownScale: true } : null), talk: undefined }, fp: { d: date, r: rect, n: parts.length, v: M.map(v => Math.round(v * 1e4) / 1e4) } };
+         d[DATA_KEY] = PDFHexString.fromText(JSON.stringify(record, m.mpp ? roundFine : roundJson));
+       } else {
+         d[PART_KEY] = PDFString.of(m.id);
+diff --git a/app/js/replies.js b/app/js/replies.js
+new file mode 100644
+index 0000000..8dabd02
+--- /dev/null
++++ b/app/js/replies.js
+@@ -0,0 +1,237 @@
++// The conversation on a markup, in a panel: what was said about it, by whom and when, with the statuses in between, a place to
++// answer, and the way to the next one that waits for an answer. What there is to show is worked out in talk.js; what is
++// written here stands on the markup as m.talk until the PDF is written.
++//
++// Names and words come out of the PDF: they only ever go into text nodes.
++import { icon } from './icons.js';
++import { isoOf } from './foreign.js';
++import { name16, talkOf, awaits, isMine, isReply, sameName, corrected } from './talk.js';
++
++const MOST = 200;             // of one conversation, and of one list
++const LONGEST = 4000;         // letters in one reply
++const words = (v, most) => { const s = typeof v === 'string' ? v.trim() : ''; return s.length > most ? `${s.slice(0, most - 1).trimEnd()}…` : s; };
++const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
++const when = at => { const d = new Date(at || NaN); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }); };
++
++export function initReplies(app) {
++  const { h } = app.ui;
++  const me = () => words(app.prefs.author, 80);
++  const entryOf = m => app.revu.entryOf(m);
++  const isTheirs = m => { const e = entryOf(m); return !!e && !e.own; };
++  const talk = m => talkOf(m, entryOf(m), me());
++  const count = m => (entryOf(m) || m.talk ? talk(m).filter(isReply).length : 0);
++
++  // ---- the name ------------------------------------------------------------------------
++  // Asked for once, where it is first needed, and used for replies, statuses, markups, stamps and the report.
++  /** A name put right goes on what was written here and is in no file yet, too. What somebody else wrote stays theirs. */
++  function setName(name) {
++    const was = me(), now = words(app.font.clean(name), 80);
++    if (!now || now === was) return !!now;
++    app.prefs.author = now;
++    app.savePrefs();
++    if (corrected(was, now)) for (const m of app.markups || []) for (const t of m.talk || []) if (t.id && t.by === was) t.by = now;
++    stale(); app.ui.refresh();
++    return true;
++  }
++  /** The names in this drawing, the most used first: whoever works in Revu as well should have the same one in both. */
++  function namesHere() {
++    const n = new Map(), add = by => { const s = words(by, 60); if (s) n.set(s, (n.get(s) || 0) + 1); };
++    for (const m of app.markups) { add(m.by); for (const x of (entryOf(m) || {}).notes || []) add(x.by); }
++    return [...n].sort((a, b) => b[1] - a[1]).map(x => x[0]).slice(0, 4);
++  }
++
++  // ---- whose turn it is -----------------------------------------------------------------
++  let list = null;                                    // the ones that wait, in the order of the sheets
++  const stale = () => { list = null; };
++  const waits = m => m.type !== 'legend' && awaits(m, entryOf(m) || m.talk ? talk(m) : [], { me: me(), by: m.by || (isTheirs(m) ? 'No name' : ''), says: app.report.wordsOf(m) });
++  const placeOf = m => { const b = app.shapesOf(m).bbox; return [m.page, b.y, b.x]; };
++  const before = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
++  function waiting() {
++    if (!list) list = app.markups.filter(waits).map(m => [m.id, placeOf(m)]).sort((a, b) => before(a[1], b[1])).map(x => x[0]);
++    return list.map(app.getMarkup).filter(Boolean);
++  }
++  /** On to the next one that waits: after the one that is picked, or from the sheet in view. After the last comes the first. */
++  async function next() {
++    if (!app.doc) return;
++    if (app.editing) app.commitEdit();
++    const all = waiting(), now = app.selected(), i = now ? all.indexOf(now) : -1;
++    if (!all.length) return app.ui.toast('Nothing left without an answer');
++    if (i >= 0 && all.length === 1) app.ui.toast('This is the last one without an answer');
++    const at = now ? placeOf(now) : [app.doc.pageIndex, -1e9, 0], to = i >= 0 ? all[(i + 1) % all.length] : all.find(m => before(placeOf(m), at) > 0) || all[0];
++    await app.reveal(to);
++    open(to);
++  }
++
++  // ---- saying something ------------------------------------------------------------------
++  function change(m, fn) {
++    if (app.editing) app.commitEdit();
++    if (!app.getMarkup(m.id)) return;
++    app.pushUndo();
++    const l = m.talk ? m.talk.slice() : [];
++    fn(l);
++    if (l.length) m.talk = l; else delete m.talk;
++    app.changed();
++  }
++  const say = (m, text) => { const t = words(text, LONGEST); if (t && me()) change(m, l => l.push({ id: name16(), by: me(), at: new Date().toISOString(), text: t })); };
++  /** One's own, in other words. As it was in the file: then there is nothing to change. */
++  function reword(m, n, text) {
++    const t = words(text, LONGEST), was = ((entryOf(m) || {}).notes || []).find(x => x.ref && x.ref === n.key);
++    if (!t || t === n.text || !isMine(n, me())) return;
++    change(m, l => {
++      const i = l.findIndex(x => (x.id || x.ref) === n.key), at = new Date().toISOString();
++      if (n.here) l[i] = { ...l[i], text: t };
++      else { if (i >= 0) l.splice(i, 1); if (!was || was.text !== t) l.push({ ref: n.key, text: t, at }); }
++    });
++  }
++  function takeBack(m, n) {
++    if (!isMine(n, me())) return;
++    change(m, l => { const i = l.findIndex(x => (x.id || x.ref) === n.key); if (i >= 0) l.splice(i, 1); if (!n.here) l.push({ ref: n.key, gone: true }); });
++    app.ui.toast('Reply deleted. Undo brings it back.');
++  }
++
++  // ---- the panel --------------------------------------------------------------------------
++  const root = h('div', { class: 'rp' }), drafts = new Map();          // markup → what is typed and not sent
++  let on = null, was = '', naming = false, rewording = null, show = 'open';
++
++  const stateMark = s => h('span', { class: 'rv-state', 'data-state': s.toLowerCase() }, s);
++  const area = (label, value) => h('textarea', { class: 'note-in', rows: '3', maxlength: String(LONGEST), 'aria-label': label, placeholder: label, value });
++  /** Ctrl+Enter sends; Enter is a new line, as in every other box for notes. */
++  const sends = (e, fn) => e.addEventListener('keydown', ev => { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); fn(); } });
++
++  function nameField(done) {
++    const input = h('input', { type: 'text', id: 'rp-name', autocomplete: 'name', value: me(), placeholder: 'e.g. A. Smith' }), names = namesHere().filter(n => !sameName(n, me()));
++    const take = () => { if (!setName(input.value)) { input.focus(); return false; } naming = false; if (done) done(); else paint(true); return true; };
++    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); take(); } });
++    return { input, take, box: h('div', { class: 'field rp-name' }, h('label', { for: 'rp-name' }, 'Your name'), input,
++      names.length ? h('div', { class: 'rp-names', role: 'group', 'aria-label': 'Names in this drawing' }, names.map(n => h('button', { class: 'btn slim', onclick: () => { input.value = n; input.focus(); } }, words(n, 40)))) : null,
++      h('small', {}, 'Asked once. Others see it in Revu, so use the same name there.')) };
++  }
++
++  function composer(m) {
++    const text = area('Write a reply', drafts.get(m.id) || ''), asks = !me() || naming ? nameField() : null;
++    text.id = 'rp-text';
++    text.addEventListener('input', () => { drafts.set(m.id, text.value); send.disabled = !text.value.trim(); });
++    const go = () => {
++      if (!text.value.trim()) return;
++      if (asks && !asks.take()) return;
++      drafts.delete(m.id);
++      const t = text.value; text.value = '';
++      say(app.getMarkup(m.id) || m, t);
++    };
++    sends(text, go);
++    const send = h('button', { class: 'btn primary', disabled: !(drafts.get(m.id) || '').trim(), title: app.look.pc ? 'Reply   Ctrl+Enter' : '', onclick: go }, 'Reply');
++    const st = app.statusFor(m), pick = h('select', { id: 'rp-status', 'aria-label': 'Status' }, st.choices.map(c => h('option', { value: c.id }, c.id === 'None' ? 'No status' : c.name)));
++    pick.value = st.now;
++    pick.addEventListener('change', () => app.setStatus(app.getMarkup(m.id) || m, pick.value));
++    return h('div', { class: 'rp-write' }, asks ? asks.box : null, text,
++      h('div', { class: 'rp-do' }, send, pick),
++      asks ? null : h('div', { class: 'rp-as' }, h('span', {}, 'As ', h('b', {}, me())), h('button', { class: 'link', 'aria-label': 'Change your name', onclick: () => { naming = true; paint(true); root.querySelector('#rp-name').focus(); } }, 'Change')));
++  }
++
++  function noteRow(m, n, list) {
++    const mine = isMine(n, me()), i = list.indexOf(n), to = n.to && !(i && list[i - 1].key === n.to) ? list.find(x => x.key === n.to) : null;
++    const box = h('div', { class: 'rv-note', 'data-key': n.key || '' },
++      h('div', { class: 'rv-who' }, h('b', {}, words(n.by, 80) || 'No name', mine ? h('i', {}, ' (you)') : null), h('span', {}, [when(n.made || n.at), n.edited ? 'changed' : ''].filter(Boolean).join(', '))),
++      to ? h('div', { class: 'rp-to' }, `to ${words(to.by, 40) || 'No name'}: ${words(to.text, 60)}`) : null,
++      n.state ? h('div', { class: 'rv-set' }, stateMark(words(n.state, 60))) : null);
++    if (rewording && rewording === n.key) {
++      const text = area('Your reply', n.text), done = () => { rewording = null; reword(app.getMarkup(m.id) || m, n, text.value); paint(true); };
++      sends(text, done);
++      box.append(text, h('div', { class: 'rp-do' }, h('button', { class: 'btn primary', onclick: done }, 'Save'), h('button', { class: 'btn', onclick: () => { rewording = null; paint(true); } }, 'Cancel')));
++    } else {
++      if (isReply(n)) box.append(h('div', { class: 'rv-text' }, words(n.text, LONGEST)));
++      if (mine) box.append(h('div', { class: 'rp-own' },
++        h('button', { class: 'link', 'aria-label': 'Change this reply', onclick: () => { rewording = n.key; paint(true); root.querySelector('.rv-note textarea').focus(); } }, 'Change'),
++        h('button', { class: 'link danger', 'aria-label': 'Delete this reply', onclick: () => takeBack(app.getMarkup(m.id) || m, n) }, 'Delete')));
++    }
++    return box;
++  }
++
++  /** How many are left, and the way to the next. */
++  function nextBar() {
++    const n = waiting().length;
++    return h('div', { class: 'rp-next' }, h('span', {}, n ? `${n} to answer` : 'Nothing to answer'),
++      h('button', { class: 'btn slim', id: 'rp-next', title: 'Next one without an answer', 'aria-label': 'Next one without an answer', disabled: !n, onclick: next, html: `<span>Next one</span>${icon('right', 20)}` }));
++  }
++
++  /** The conversation on one markup. */
++  function one(m) {
++    const notes = talk(m), shown = notes.slice(-MOST), said = words(app.report.wordsOf(m), 600), by = m.by || (isTheirs(m) ? 'No name' : me() || 'Made here');
++    const made = when(isoOf(m.made));
++    return [nextBar(),
++      h('div', { class: 'rv-first' }, h('div', { class: 'rv-about' }, h('b', {}, words(app.report.kindOf(m), 60)), h('span', {}, [words(by, 60), made].filter(Boolean).join(', '))), said ? h('div', { class: 'rv-text' }, said) : null),
++      notes.length > shown.length ? h('p', { class: 'muted small' }, `The last ${MOST} of ${notes.length}.`) : null,
++      shown.length ? h('div', { class: 'rv-notes' }, shown.map(n => noteRow(m, n, shown))) : null,
++      composer(m),
++      app.look.phone && app.revuPanel.canPutBack(m) ? h('button', { class: 'btn slim', onclick: () => app.revuPanel.putBack([app.getMarkup(m.id)].filter(Boolean)) }, 'Put it back as it was in the file') : null];
++  }
++
++  /** Nothing is picked: the ones that wait, or every conversation there is. */
++  function overview() {
++    const open = waiting(), all = app.markups.filter(m => count(m) > 0).sort((a, b) => a.page - b.page), l = show === 'open' ? open : all;
++    const row = m => {
++      const t = talk(m).filter(isReply), last = t[t.length - 1];
++      return h('button', { class: 'rowbtn rp-row', onclick: async () => { await app.reveal(m); openOn(m); } },
++        h('span', { class: 'row-main' }, words((app.report.wordsOf(m) || app.report.kindOf(m)).replace(/\s+/g, ' '), 90), h('small', {}, last ? `${words(last.by, 40) || 'No name'}: ${words(last.text.replace(/\s+/g, ' '), 80)}` : words(m.by, 40) || 'No name')),
++        app.revuPanel.chip(m), h('span', { class: 'row-p' }, app.sheets.named ? app.sheets.short(m.page) : `p ${m.page + 1}`));
++    };
++    const tab = (id, label, n) => h('button', { 'aria-pressed': String(show === id), onclick: () => { show = id; paint(true); } }, `${label} ${n}`);
++    return [nextBar(), h('div', { class: 'seg wide' }, tab('open', 'No answer', open.length), tab('all', 'With replies', all.length)),
++      l.length ? h('div', { class: 'rows' }, l.slice(0, MOST).map(row)) : null,
++      l.length > MOST ? h('p', { class: 'muted small' }, `The first ${MOST} of ${l.length}.`) : null,
++      h('p', { class: 'muted small rp-tip' }, `${app.look.pc ? 'Click' : 'Tap'} a markup on the drawing to read what was said about it, or to answer.`),
++      me() ? null : nameField().box].filter(Boolean);
++  }
++
++  const standing = () => app.ui.panel === 'replies' && root.isConnected;
++  /** Draw it again if anything in it is different; what is being typed stays, with the cursor where it was. */
++  function paint(anew = false) {
++    if (!app.doc) return;
++    const picked = app.picked(), m = picked.length === 1 ? app.selected() : app.look.phone && on ? app.getMarkup(on) : null;
++    if ((m ? m.id : null) !== on) { on = m ? m.id : null; rewording = null; naming = false; anew = true; }
++    const now = JSON.stringify([m && [m.id, m.review, app.report.wordsOf(m), talk(m), app.revu.isGhost(m)], me(), waiting().length, m ? 0 : app.markups.filter(count).length, app.look.pc]);
++    if (!anew && now === was) return;
++    was = now;
++    const a = document.activeElement, id = a && root.contains(a) ? a.id : '', at = id === 'rp-text' ? [a.selectionStart, a.selectionEnd] : null;
++    root.replaceChildren(...(m ? one(m) : overview()).filter(Boolean));
++    const back = id && root.querySelector(`#${id}`);
++    if (back) { back.focus({ preventScroll: true }); if (at) back.setSelectionRange(...at); }
++  }
++
++  /** Put the panel up on this markup (or on what is picked). On the phone it stands at the bottom, with the markup above it. */
++  function open(m = app.selected()) {
++    if (!app.doc) return;
++    if (m && !(app.picked().length === 1 && app.selected() === m) && m.page === app.doc.pageIndex) app.select(m.id);
++    on = m ? m.id : null; rewording = null; naming = false;
++    paint(true);
++    if (!standing() || !app.ui.docks('replies')) app.ui.openSheet('Replies', root, { panel: 'replies' });
++    const last = root.querySelector('.rv-notes');
++    if (last) (root.querySelector('.rp-write') || last).scrollIntoView({ block: 'nearest' });
++    if (m && !app.ui.docks('replies')) above(m);
++  }
++  const openOn = m => open(m);
++  /** Bring a markup into what the sheet on a phone leaves free of the drawing. */
++  function above(m) {
++    const card = root.closest('.sheet-card'), st = app.el.stage.getBoundingClientRect(), v = app.viewer.view, b = app.shapesOf(m).bbox;
++    if (!card || m.page !== app.doc.pageIndex) return;
++    // Its height, not where it is: it may still be sliding up.
++    const free = Math.max(80, st.height - Math.max(0, card.offsetHeight - (window.innerHeight - st.bottom))), y = b.y + b.h / 2;
++    // The view keeps the sheet across the middle of the stage: one low on the sheet comes up far enough only if it is larger.
++    const scale = Math.max(v.scale, Math.min(v.scale * 4, (st.height - free) / 2 / Math.max(1, app.doc.pageInfo.h - y)));
++    app.viewer.setView({ scale, tx: st.width / 2 - (b.x + b.w / 2) * scale, ty: free / 2 - y * scale }, { settle: true });
++  }
++
++  app.on('change', stale);
++  app.on('doc', () => { stale(); drafts.clear(); on = null; was = ''; });
++  app.on('state', () => { if (standing()) paint(); });
++  app.ui.registerPanel('replies', { title: 'Replies', icon: 'reply', open: () => open() });
++  app.ui.addMore('drawing', {
++    order: 21, icon: 'reply', title: 'Replies', text: () => { const n = app.doc ? waiting().length : 0; return n ? `${n} without an answer.` : 'What was said about the markups, and your answers.'; },
++    onclick: () => { app.ui.closeSheet({ soft: true }); open(); }, when: () => !!app.doc,
++    menu: 'markup', menuTitle: 'Replies', onmenu: () => app.ui.togglePanel('replies'), part: 5, menuOrder: 10, checked: () => app.ui.panel === 'replies',
++  });
++  app.ui.addMore('drawing', { order: 22, only: 'pc', title: 'Next one without an answer', key: 'Alt+N', onclick: next, when: () => !!app.doc && waiting().length > 0, menu: 'markup', part: 5, menuOrder: 20 });
++
++  app.setName = setName;
++  app.replies = { open, next, talk, count, waits, waiting, say, reword, takeBack, nameField, get name() { return me(); } };
++}
+diff --git a/app/js/report.js b/app/js/report.js
+index 1a94f1a..a19ab6e 100644
+--- a/app/js/report.js
++++ b/app/js/report.js
+@@ -4,6 +4,7 @@ import { measureOf, MEASURE_TYPES, TEXT_TYPES, PIN_STATUS, statusOf, photosOf, p
+ import { docx, xlsx, DOCX_MIME, XLSX_MIME } from './office.js';
+ import { TOOL_NAME } from './tooldefs.js';
+ import { canvasBytes } from './assets.js';
++import { isoOf } from './foreign.js';
+ 
+ const firstLine = s => String(s || '').split('\n')[0];
+ const oneLine = s => String(s || '').slice(0, 600).replace(/\s+/g, ' ').trim();
+@@ -48,9 +49,10 @@ export function initReport(app) {
+     const pins = all.filter(m => m.type === 'pin').sort((a, b) => a.n - b.n);
+     const notes = all.filter(m => TEXT_TYPES.has(m.type) && (m.text || '').trim());
+     const measures = all.filter(m => MEASURE_TYPES.has(m.type));
+-    const stamps = all.filter(m => m.type === 'stamp' || (m.type === 'ext' && m.why === 'a stamp'));       // those from Revu too, as in the legend
++    const stamps = all.filter(m => (m.type === 'stamp' && !m.rs) || (m.type === 'ext' && m.why === 'a stamp'));       // those from Revu too, as in the legend
+     const tallies = all.filter(m => m.type === 'count');
+-    const rest = all.filter(m => !['pin', 'stamp', 'count'].includes(m.type) && !MEASURE_TYPES.has(m.type) && !(TEXT_TYPES.has(m.type) && (m.text || '').trim()));
++    const rest = all.filter(m => (m.rs || !['pin', 'stamp', 'count'].includes(m.type)) &&          // a review stamp is not something to count
++       !MEASURE_TYPES.has(m.type) && !(TEXT_TYPES.has(m.type) && (m.text || '').trim()));
+     // name → { total, pages: Map(page → n), kind, of: the markups }: placed symbols and things ticked off with the count tool
+     const counts = new Map();
+     const add = (name, kind, m, n) => {
+@@ -95,6 +97,9 @@ export function initReport(app) {
+       h('button', { class: 'btn slim', html: `${icon('pages', 20)}<span>Excel</span>`, onclick: () => build('xlsx') }),
+       h('button', { class: 'btn slim', html: `${icon('edit', 20)}<span>Report details</span>`, onclick: details })));
+ 
++    const left = app.replies.waiting().length;
++    if (left) body.push(h('div', { class: 'rp-next' }, h('span', {}, `${left} to answer`), h('button', { class: 'btn slim', html: `<span>Next one</span>${icon('right', 20)}`, 'aria-label': 'Next one without an answer', onclick: () => { app.ui.closeSheet({ soft: true }); app.replies.next(); } })));
++
+     if (theirs && theirs < app.markups.length) {
+       const chip = (id, label, n) => h('button', { 'aria-pressed': String(who === id), onclick: () => { who = id; open(); } }, `${label} ${n}`);
+       body.push(h('div', { class: 'seg wide' }, chip('all', 'All', app.markups.length), chip('here', 'Made here', app.markups.length - theirs), chip('file', 'From Revu', theirs)));
+@@ -167,7 +172,7 @@ export function initReport(app) {
+     paintLogo();
+     const save = () => {
+       r.title = title.value.trim() || 'Site report'; r.company = co.value.trim();
+-      app.prefs.author = by.value.trim();
++      if (!app.setName(by.value)) app.prefs.author = '';
+       job.number = jobNo.value.trim(); job.address = addr.value.trim();
+       app.savePrefs();
+       app.saveSoon();
+@@ -200,8 +205,11 @@ export function initReport(app) {
+       // But how many there are of a thing is how many are on the drawing, as in the list and the legend: once one is in the report, all are counted.
+       g.counts = gather().counts.filter(c => g.counts.some(x => x.kind === c.kind && x.name === c.name));
+       g.stamps = g.counts.filter(c => c.kind === 'Symbol').flatMap(c => c.of);
+-      g.judged = kind === 'xlsx' ? [] : app.markups.filter(m => judged(m) && !g.notes.includes(m)).sort((a, b) => a.page - b.page);       // notes have it with their words
+-      const told = new Set([...g.judged, ...g.counts.flatMap(c => c.of)]), left = kind === 'xlsx' ? 0 : app.markups.filter(m => app.revu.isGhost(m) && !told.has(m)).length;
++      // What was talked about stands in a list of its own, with every answer: not again among the notes or the statuses.
++      g.talks = app.markups.filter(m => m.type !== 'pin' && app.replies.count(m) > 0).sort((a, b) => a.page - b.page);
++      if (kind !== 'xlsx') g.notes = g.notes.filter(m => !g.talks.includes(m));
++      g.judged = kind === 'xlsx' ? [] : app.markups.filter(m => judged(m) && !g.notes.includes(m) && !g.talks.includes(m)).sort((a, b) => a.page - b.page);       // notes have it with their words
++      const told = new Set([...g.judged, ...g.talks, ...g.counts.flatMap(c => c.of)]), left = kind === 'xlsx' ? 0 : app.markups.filter(m => app.revu.isGhost(m) && !told.has(m)).length;
+       const drawing = app.doc.name.replace(/\.pdf$/i, '');
+       const when = new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+       await assets.load(g.pins.flatMap(photosOf));
+@@ -213,10 +221,12 @@ export function initReport(app) {
+       }
+       const photos = g.pins.reduce((n, m) => n + photosOf(m).filter(id => assets.get(id)).length, 0);
+       const plural = (n, w) => `${n} ${n === 1 ? w : `${w}s`}`;
++      const waits = app.replies.waiting().length;
+       const summary = [
+         g.pins.length ? `${plural(g.pins.length, 'pin')} (${STATUS_ORDER.filter(s => g.byStatus[s].length).map(s => `${g.byStatus[s].length} ${PIN_STATUS[s].label.toLowerCase()}`).join(', ')})` : '0 pins',
+         plural(photos, 'photo'), plural(g.stamps.length, 'symbol'), plural(g.measures.length, 'measurement'),
+         ...(g.judged.length ? [`${plural(g.judged.length, 'markup')}${allTheirs(g) ? ' from the PDF' : ''} given a status`] : []),
++        ...(g.talks.length ? [`${plural(g.talks.length, 'comment')} answered or talked about`] : []), ...(waits ? [`${waits} still to answer`] : []),
+       ].join(' · ') + (left ? `. ${plural(left, 'markup')} that came with the PDF ${left === 1 ? 'is' : 'are'} not in this report. Excel lists them.` : '');
+       const head = [
+         ['Drawing', drawing], ['Job number', job.number], ['Site', job.address], ['Date', when], ['Prepared by', app.prefs.author], ['Company', r.company],
+@@ -244,6 +254,17 @@ export function initReport(app) {
+   const allTheirs = g => g.judged.every(m => !(app.revu.entryOf(m) || { own: true }).own);
+   const judgedTitle = g => (allTheirs(g) ? 'Status of markups that came with the PDF' : 'Status of markups');
+   const JUDGED = ['Page', 'Markup', 'Words', 'Status', 'Set by'];
++  // ---- what was said, for the reports ----
++  const lineOf = n => `${n.by || 'No name'}${n.at || n.made ? `, ${day(n.made || n.at)}` : ''}: ${n.state ? (n.state === 'None' ? 'status taken off' : n.state) : n.text}`;
++  const talkText = m => app.replies.talk(m).map(lineOf).join('\n');
++  const dayOf = v => { const t = isoOf(v); return t && !Number.isNaN(Date.parse(t)) ? day(t) : ''; };
++  const talkRows = g => g.talks.map(m => [pageCell(m.page), `${wordsOf(m) || kindOf(m)}\n${[author(m) || 'No name', dayOf(m.made)].filter(Boolean).join(', ')}`, talkText(m), m.review ? m.review.state : app.replies.waits(m) ? 'To answer' : '']);
++  const TALK = ['Page', 'Comment', 'Answers', 'Status'];
++  /** Every remark and every conversation, a row each: the comment register that goes back to whoever reviewed the drawings. */
++  const register = () => app.markups.filter(m => m.type !== 'legend' && (app.replies.count(m) > 0 || app.replies.waits(m) || (fromFile(m) && m.review))).sort((a, b) => a.page - b.page).map((m, i) => {
++    const said = app.replies.talk(m).filter(n => !n.state), last = said[said.length - 1];
++    return [i + 1, pageCell(m.page), wordsOf(m) || kindOf(m), author(m), dayOf(m.made), last ? last.text : '', last ? last.by : '', last ? day(last.made || last.at) : '', m.review ? m.review.state : '', app.replies.waits(m) ? 'To answer' : '', said.length > 1 ? talkText(m) : ''];
++  });
+   const picsOf = (m, snaps) => [snaps.get(m.id), ...photosOf(m).map(id => assets.get(id))].filter(Boolean);
+ 
+   // ---- Word ---------------------------------------------------------------
+@@ -258,6 +279,7 @@ export function initReport(app) {
+       for (const m of list) {
+         b.push({ h: `${m.n}. ${firstLine(m.note) || 'No note'}`, level: 2 });
+         b.push({ p: `${app.sheets.nameOf(m.page)} · ${statusLine(m)}${restOf(m.note) ? `\n${restOf(m.note)}` : ''}`, muted: !restOf(m.note) });
++        if (app.replies.count(m)) b.push({ p: talkText(m) });
+         const pics = picsOf(m, snaps);
+         for (let i = 0; i < pics.length; i += 2) {
+           const pair = pics.slice(i, i + 2).map(p => ({ img: p, width: p.w >= p.h ? 8 : 5.2 }));
+@@ -268,6 +290,7 @@ export function initReport(app) {
+     if (g.counts.length) b.push({ h: 'Counts', level: 1 }, { table: [['Item', 'How', 'Count', 'Where'], ...countRows(g)], header: true, widths: [6.5, 4, 2, 4] });
+     if (g.measures.length) b.push({ h: 'Measurements', level: 1 }, { table: [['Type', 'Value', 'Page'], ...measureRows(g)], header: true, widths: [5, 9, 2.5] });
+     if (g.notes.length) b.push({ h: 'Notes on the drawing', level: 1 }, { table: [['Page', 'Markup', 'Note'], ...noteRows(g)], header: true, widths: [2, 3, 11.5] });
++    if (g.talks.length) b.push({ h: 'Comments and answers', level: 1 }, { table: [TALK, ...talkRows(g)], header: true, widths: [2, 5.5, 6.7, 2.3] });
+     if (g.judged.length) b.push({ h: judgedTitle(g), level: 1 }, { table: [JUDGED, ...judgedRows(g)], header: true, widths: [2, 3, 6, 2.3, 3.2] });
+     return docx(b, { title, author: app.prefs.author || 'Redline' });
+   }
+@@ -285,6 +308,7 @@ export function initReport(app) {
+         return [m.subj || (m.type === 'path' ? 'Run' : 'Length'), r3(q.length), 'm', '', '', p];
+       })] },
+       { name: 'Notes', widths: [6, 12, 80], rows: [['Page', 'Markup', 'Note'], ...noteRows(g)] },
++      { name: 'Comments', widths: [5, 12, 50, 18, 12, 50, 18, 12, 11, 11, 60], rows: [['No', 'Page', 'Comment', 'By', 'Date', 'Last answer', 'By', 'Date', 'Status', 'Open', 'All of it'], ...register()] },
+       // One line for every markup, so a set marked up in Revu can be sorted and filtered here.
+       { name: 'All markups', widths: [12, 22, 60, 20, 14, 12], rows: [['Page', 'Markup', 'Words', 'Author', 'Status', 'From'], ...g.all.map(m => [pageCell(m.page), kindOf(m), wordsOf(m) || (measureOf(m) || {}).label || '', author(m), m.review ? m.review.state : m.type === 'pin' ? PIN_STATUS[statusOf(m)].label : '', fromFile(m) ? 'The PDF' : 'Redline'])] },
+       { name: 'Details', widths: [16, 60], rows: [['Detail', 'Value'], ...head] },
+@@ -358,6 +382,7 @@ export function initReport(app) {
+         text(`${m.n}. ${firstLine(m.note) || 'No note'}`, { size: 12, f: bold, gap: 1 });
+         if (restOf(m.note)) text(restOf(m.note), { gap: 1 });
+         text(`${app.sheets.nameOf(m.page)} · ${statusLine(m)}`, { size: 9.5, color: grey, gap: 5 });
++        if (app.replies.count(m)) text(talkText(m), { size: 9.5, gap: 5 });
+         for (let i = 0; i < pics.length; i += 2) {
+           const pair = pics.slice(i, i + 2), rowH = Math.max(...pair.map(hOf));
+           room(rowH + 10);
+@@ -373,6 +398,7 @@ export function initReport(app) {
+     if (g.counts.length) { heading('Counts', 15); table([['Item', 'How', 'Count', 'Where'], ...countRows(g)], [7, 4.5, 2, 4]); }
+     if (g.measures.length) { heading('Measurements', 15); table([['Type', 'Value', 'Page'], ...measureRows(g)], [4, 9, 2]); }
+     if (g.notes.length) { heading('Notes on the drawing', 15); table([['Page', 'Markup', 'Note'], ...noteRows(g)], [1.5, 3, 12]); }
++    if (g.talks.length) { heading('Comments and answers', 15); table([TALK, ...talkRows(g)], [1.5, 5.5, 6.8, 2.2]); }
+     if (g.judged.length) { heading(judgedTitle(g), 15); table([JUDGED, ...judgedRows(g)], [1.5, 3, 6.5, 2.3, 3.2]); }
+     return pdf.save();
+   }
+diff --git a/app/js/review-stamp.js b/app/js/review-stamp.js
+new file mode 100644
+index 0000000..1c6f456
+--- /dev/null
++++ b/app/js/review-stamp.js
+@@ -0,0 +1,318 @@
++// The review stamp: a box with what was decided, the firm, who looked at it and when. The name, the firm and the date fill
++// themselves in. Six come with the app and people make their own, with a picture that follows what they type.
++//
++// Placed, it is a symbol like any other (type 'stamp'): one drawing made of lines and lettering, so it is sharp at every zoom
++// here and in Revu. What it says is worked out at the moment it is put down and is part of that drawing: tomorrow it still
++// says today. What it was made from stands beside it as m.rs, for changing the words on it later:
++//   m.rs = { title, color, firm, name, date, job, rev, note, sign, set }     sign: the strokes; set: put on every sheet at once
++import { icon } from './icons.js';
++import { arcSegments } from './geometry.js';
++import { madeNow } from './shapes.js';
++import { newId } from './tools.js';
++import { COLORS } from './tooldefs.js';
++import { inkMap, spots, placeOf } from './stampspot.js';
++import { numberSpot, spread } from './titleblock.js';
++import { wordsFrom } from './carry.js';
++
++const W = 200, PAD = 9, INK = '#111111';
++const GREEN = '#15803d', BLUE = '#1d4ed8', RED = '#e11d2a', GREY = '#374151';
++const ON = { firm: true, name: true, date: true, job: true, rev: false, sign: false, note: '' };
++const FIRST = [['REVIEWED', BLUE], ['REVIEWED WITH COMMENTS', BLUE], ['REVISE AND RESUBMIT', RED], ['APPROVED FOR CONSTRUCTION', GREEN], ['NOT APPROVED', RED], ['FOR INFORMATION ONLY', GREY]]
++  .map(([title, color]) => ({ id: title.toLowerCase().replace(/ /g, '-'), title, color, ...ON }));
++const LOOK = 640;             // pixels on the longer side of the picture in which a clear place is looked for
++
++function roundRect(x, y, w, hh, r) {
++  return [['M', x + r, y], ['L', x + w - r, y], ...arcSegments(x + w - r, y + r, r, -Math.PI / 2, 0), ['L', x + w, y + hh - r], ...arcSegments(x + w - r, y + hh - r, r, 0, Math.PI / 2),
++    ['L', x + r, y + hh], ...arcSegments(x + r, y + hh - r, r, Math.PI / 2, Math.PI), ['L', x, y + r], ...arcSegments(x + r, y + r, r, Math.PI, Math.PI * 1.5), ['Z']];
++}
++
++/**
++ * The drawing of a stamp: { w, h, items }, the way symbols are kept (assets.js). `s` is what m.rs holds. A part with nothing
++ * in it is left out, never shown empty.
++ */
++export function drawStamp(font, s) {
++  const items = [], inner = W - 2 * PAD, color = s.color || BLUE;
++  /** A line of lettering from x, or about x; made smaller, then cut, to stay within `most`. */
++  const put = (text, x, y, size, { bold = false, most = inner, least = size * 0.7, middle = false, c = color } = {}) => {
++    let t = font.clean(text).replace(/\s+/g, ' ').trim(), z = size;
++    if (font.width(t, z, bold) > most) z = Math.max(least, (z * most) / font.width(t, z, bold));
++    while (t.length > 1 && font.width(t, z, bold) > most + 0.01) t = `${t.replace(/…$/, '').slice(0, -1).trimEnd()}…`;
++    const w = font.width(t, z, bold);
++    items.push({ t: 'text', s: t, x: middle ? x : x + w / 2, y, size: Math.round(z * 100) / 100, color: c, ...(bold ? { bold: true } : {}) });
++  };
++  const rule = y => items.push({ d: [['M', 0.9, y], ['L', W - 0.9, y]], stroke: color, fill: null, w: 0.7, cap: 'butt' });
++  let y = PAD;
++  if (s.firm) { put(s.firm, W / 2, y + 4, 8.5, { bold: true, middle: true }); y += 13; }
++  // The decision, as large as it goes: on one line, or on two if that makes it larger.
++  const title = font.clean(s.title || '').replace(/\s+/g, ' ').trim() || 'REVIEWED', width = t => font.width(t, 1, true), words = title.split(' ');
++  let lines = [title];
++  if (inner / width(title) < 13.5 && words.length > 1) {
++    const cuts = words.slice(1).map((_, i) => [words.slice(0, i + 1).join(' '), words.slice(i + 1).join(' ')]);
++    lines = cuts.sort((a, b) => Math.max(...a.map(width)) - Math.max(...b.map(width)))[0];
++  }
++  const size = Math.min(18, inner / Math.max(...lines.map(width)));
++  for (const l of lines) { put(l, W / 2, y + size * 0.52, size, { bold: true, middle: true, least: 5 }); y += size * 1.12; }
++  y += 4;
++  // Who, when and what for: two beside each other, each under a small word that says what it is.
++  const cells = [['By', s.name], ['Date', s.date], ['Job', s.job], ['Revision', s.rev]].filter(c => c[1]);
++  for (let i = 0; i < cells.length; i += 2) {
++    rule(y);
++    const two = cells.slice(i, i + 2), one = two.length === 1, from = y;
++    two.forEach(([label, text], n) => {
++      const x = PAD + n * (inner / 2 + 4), most = one ? inner : inner / 2 - 4;
++      put(label, x, y + 5.6, 5.8, { most });
++      put(text, x, y + 14.4, 9.2, { most, bold: true });
++    });
++    y += 21;
++    if (!one) items.push({ d: [['M', W / 2, from], ['L', W / 2, y]], stroke: color, fill: null, w: 0.7, cap: 'butt' });
++  }
++  const sign = s.sign && Array.isArray(s.sign.strokes) && s.sign.strokes.length ? s.sign : null;
++  if (sign) {
++    rule(y);
++    put('Signed', PAD, y + 5.6, 5.8);
++    const a = Math.max(0.2, sign.aspect || 3), hh = Math.min(26, 120 / a), w = hh * a, x0 = W / 2 - w / 2, y0 = y + 3 + (26 - hh) / 2;
++    for (const st of sign.strokes) if (st.length) items.push({ d: (st.length > 1 ? st : [st[0], st[0]]).map((p, i) => [i ? 'L' : 'M', x0 + p[0] * w, y0 + p[1] * hh]), stroke: INK, fill: null, w: 1 });
++    y += 32;
++  }
++  if ((s.note || '').trim()) {
++    rule(y);
++    y += 4;
++    for (const l of font.wrap(font.clean(s.note).trim(), 7.4, inner).slice(0, 8)) { if (l) put(l, PAD, y + 4.4, 7.4); y += 8.9; }
++    y += 4;
++  }
++  const hh = Math.round((y + (s.note ? 0 : cells.length || sign ? 2 : 4)) * 10) / 10;
++  items.unshift({ d: roundRect(0.9, 0.9, W - 1.8, hh - 1.8, 3), stroke: color, fill: '#ffffff', w: 1.8, join: 'round' });
++  return { w: W, h: hh, items };
++}
++/** Its words, for the comments column in Revu, the list and the search. */
++export const stampWords = s => [s.title, s.firm, [s.name, s.date].filter(Boolean).join(', '), [s.job && `Job ${s.job}`, s.rev && `Revision ${s.rev}`].filter(Boolean).join(', '), s.sign && 'Signed', s.note].filter(Boolean).join('\n');
++
++export function initReviewStamp(app) {
++  const { h } = app.ui, assets = app.assets;
++  const list = () => (Array.isArray(app.prefs.reviewStamps) ? app.prefs.reviewStamps : FIRST);
++  const keep = l => { app.prefs.reviewStamps = l; app.savePrefs(); };
++  const today = () => new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
++  const firm = () => (app.prefs.report.company || '').trim(), job = () => (app.doc && app.doc.job) || {};
++
++  /** What a stamp says if it is put down now. */
++  const filled = d => ({
++    title: d.title, color: d.color, firm: d.firm ? firm() : '', name: d.name ? app.replies.name : '', date: d.date ? today() : '', job: d.job ? job().number || '' : '', rev: d.rev ? job().rev || '' : '',
++    note: d.note || '', sign: d.sign && app.prefs.signature ? app.prefs.signature : null,
++  });
++  function assetOf(s) {
++    const a = drawStamp(app.font, s);
++    return { id: assets.hashId('r', JSON.stringify(a.items)), kind: 'vec', ...a };
++  }
++  /** For the tray and for placing (kit.js): made new every time it is asked for, so the date is today's. */
++  function entry(id) {
++    const d = typeof id === 'string' && id.startsWith('review:') ? list().find(x => x.id === id.slice(7)) : null;
++    if (!d) return null;
++    const s = filled(d), a = assetOf(s);
++    return { id, name: d.title, group: 'Review stamps', asset: a.id, w: a.w, h: a.h, auto: true, asDrawn: true, make: a, more: { rs: s, says: stampWords(s) } };
++  }
++  const entries = () => list().map(d => entry(`review:${d.id}`));
++
++  // ---- what is asked once -----------------------------------------------------------------
++  /** The name, the firm and the revision, if a stamp needs them and they are not known yet. True once it can go down. */
++  function ask(d) {
++    const j = job(), needs = { name: d.name && !app.replies.name, firm: d.firm && !firm(), rev: d.rev && !j.rev };
++    if (!needs.name && !needs.firm && !needs.rev) return Promise.resolve(true);
++    return new Promise(resolve => {
++      let done = false;
++      const finish = v => { if (!done) { done = true; resolve(v); } };
++      const who = app.replies.nameField(() => {}), co = h('input', { type: 'text', id: 'rs-firm', value: firm(), placeholder: 'e.g. Example Engineers', autocomplete: 'organization' });
++      const rev = h('input', { type: 'text', id: 'rs-rev', placeholder: 'e.g. C' }), box = (id, label, el) => h('div', { class: 'field' }, h('label', { for: id }, label), el);
++      app.ui.openSheet(needs.name || needs.firm ? 'Your name and firm' : 'Which revision', [
++        needs.name || needs.firm ? h('p', { class: 'muted' }, 'They go on every review stamp, with the date of the day. Settings has them too.') : null,
++        needs.name ? who.box : null, needs.firm ? box('rs-firm', 'Firm', co) : null, needs.rev ? box('rs-rev', 'Revision of this drawing', rev) : null,
++        h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => {
++          if (needs.name && !who.take()) return;
++          if (needs.firm) { app.prefs.report.company = app.font.clean(co.value).trim(); app.savePrefs(); }
++          if (needs.rev && rev.value.trim()) { j.rev = app.font.clean(rev.value).trim(); app.saveSoon(); }
++          finish(true); app.ui.closeSheet();
++        } }, 'Done')),
++      ].filter(Boolean), { onClose: () => finish(false) });
++    });
++  }
++
++  // ---- putting it down ----------------------------------------------------------------------
++  async function take(d) {
++    if (typeof d === 'string') d = list().find(x => `review:${x.id}` === d);
++    if (!(await ask(d))) return;
++    app.kit.choose(entry(`review:${d.id}`));
++  }
++  function record(s, page, k, at, size, set) {
++    const a = assetOf(s);
++    return { id: newId(), made: madeNow(), page, type: 'stamp', k, sym: a.id, name: s.title, nw: a.w * k, nh: a.h * k, rect: { x: at.x, y: at.y, w: size.w, h: size.h }, rot: 0, tint: null, opacity: 1, says: stampWords(s), rs: { ...s, ...(set ? { set } : {}) } };
++  }
++
++  /** A small picture of a sheet for finding out where there is room, with the markups on it. */
++  async function look(i) {
++    const { w, h: hh, k } = await app.viewer.pageInfo(i), c = await app.viewer.renderRegion(i, { x: 0, y: 0, w, h: hh }, Math.min(1, LOOK / Math.max(w, hh)), { background: '#ffffff' });
++    try {
++      const boxes = app.markups.filter(m => m.page === i && !app.revu.isGhost(m)).map(m => { const b = app.shapesOf(m).bbox; return { x: b.x / w, y: b.y / hh, w: b.w / w, h: b.h / hh }; });
++      return { w, h: hh, k, map: inkMap(c.getContext('2d').getImageData(0, 0, c.width, c.height).data, c.width, c.height, boxes) };
++    } finally { c.width = c.height = 0; }
++  }
++  /** The corner the title block is in, found by the sheet number. Null if the set does not say. */
++  async function block() {
++    const { pdf, pageCount: n } = app.doc, pages = [];
++    if (n < 3) return null;
++    try {
++      for (const i of spread(n)) {
++        const page = await pdf.getPage(i + 1), vp = page.getViewport({ scale: 1 }), text = await page.getTextContent();
++        pages.push({ words: wordsFrom(text.items, await app.annotsOf(i, pdf), vp.transform), w: vp.width, h: vp.height });
++      }
++      const at = numberSpot(pages);
++      return at ? `${at.v < 0.5 ? 't' : 'b'}${at.u < 0.5 ? 'l' : 'r'}` : null;
++    } catch (e) { console.warn('title block not found', e && e.message); return null; }
++  }
++
++  /**
++   * On every sheet, in the same place: where `from` stands (a stamp put down by hand), or in a corner that is clear. Where
++   * something is drawn there it moves aside. One undo step.
++   */
++  async function everywhere(s, from = null) {
++    const doc = app.doc, set = newId(), sheets = [], todo = [];
++    let stop = false;
++    const bar = h('p', {}, 'Looking for a clear place…');
++    app.ui.openSheet('On every sheet', [bar, h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => app.ui.closeSheet() }, 'Cancel'))], { onClose: () => { stop = true; } });
++    try {
++      for (let i = 0; i < doc.pageCount; i++) {
++        if (from && i === from.page) continue;
++        bar.textContent = `Looking for a clear place: sheet ${i + 1} of ${doc.pageCount}`;
++        const it = await look(i), a = assetOf(s), f = from ? from.rect.w / from.k / a.w : 1;
++        if (stop || app.doc !== doc) return null;
++        sheets.push(Object.assign(it, { sw: a.w * it.k * f, sh: a.h * it.k * f })); todo.push(i);
++      }
++      const home = from ? await app.viewer.pageInfo(from.page) : null;
++      const got = sheets.length ? spots(sheets, { want: home ? placeOf({ w: home.w, h: home.h, k: home.k }, from.rect) : null, avoid: from ? null : await block() }) : [];
++      if (stop || app.doc !== doc) return null;
++      await assets.put(assetOf(s));                         // it has to be there before it is drawn
++      const now = from && app.getMarkup(from.id), made = got.map((p, n) => record(s, todo[n], sheets[n].k, p, { w: sheets[n].sw, h: sheets[n].sh }, set));
++      if (from && !now) return null;
++      app.ui.closeSheet();
++      app.pushUndo();
++      if (now) now.rs = { ...now.rs, set };
++      app.markups.push(...made);
++      app.changed();
++      const name = i => (app.sheets.named ? app.sheets.short(i) : `page ${i + 1}`), names = l => l.slice(0, 12).map(name).join(', ') + (l.length > 12 ? ` and ${l.length - 12} more` : '');
++      const aside = todo.filter((_, n) => got[n].moved), over = todo.filter((_, n) => !got[n].clear), all = made.length + (now ? 1 : 0);
++      if (over.length) app.ui.alert(`On ${all} sheets`, `There was no clear place on ${names(over)}. The stamp lies over something there.${aside.length ? ` It was moved aside on ${names(aside)}.` : ''}`);
++      else app.ui.toast(`On ${all} sheets${aside.length ? `, moved aside on ${names(aside)}` : ''}`);
++      return { made, got, all };
++    } catch (e) { console.error(e); app.ui.alert('That did not work', 'The stamps could not be placed.'); return null; } finally { if (app.ui.boxOpen() && bar.isConnected) app.ui.closeSheet(); }
++  }
++  const setOf = m => (m && m.rs && m.rs.set ? app.markups.filter(x => x.rs && x.rs.set === m.rs.set) : []);
++  function removeSet(m) {
++    const ids = new Set(setOf(m).map(x => x.id));
++    if (!ids.size) return;
++    app.pushUndo();
++    app.markups = app.markups.filter(x => !ids.has(x.id));
++    app.select(null);
++    app.changed();
++    app.ui.toast(`Taken off ${ids.size} sheets`);
++  }
++
++  /** One of those that were put on every sheet: what can be done with all of them. */
++  function about(m) {
++    const n = setOf(m).length, box = act => () => { app.ui.closeSheet({ soft: true }); act(); };
++    app.ui.openSheet(`The same stamp on ${n} sheets`, [h('p', { class: 'muted' }, 'Moving or deleting one leaves the others where they are.'),
++      h('div', { class: 'row' }, h('button', { class: 'btn', onclick: box(() => reword(m)) }, 'Change the words'), h('button', { class: 'btn danger', onclick: box(() => removeSet(m)) }, `Take it off all ${n}`))]);
++  }
++
++  // ---- making one ---------------------------------------------------------------------------
++  const picture = (s, size) => { const a = assetOf(s), e = h('div', { class: 'rs-pic', html: assets.thumb(a, size, null, true) }), svg = e.firstChild; if (svg && svg.setAttribute) { svg.setAttribute('height', Math.round((size * (a.h + 24)) / (a.w + 24))); } return e; };
++  const field = (id, label, value, placeholder, oninput) => { const i = h('input', { type: 'text', id, value: value || '', placeholder: placeholder || '' }); i.addEventListener('input', () => oninput(i.value)); return h('div', { class: 'field' }, h('label', { for: id }, label), i); };
++  const lines = (text, oninput) => { const t = h('textarea', { class: 'note-in', id: 'rs-note', rows: '3', maxlength: '500', placeholder: 'e.g. Checked against the design only. Dimensions to be confirmed on site.' }); t.value = text || ''; t.addEventListener('input', () => oninput(t.value)); return t; };
++  const swatches = (now, pick) => h('div', { class: 'rs-colours', role: 'group', 'aria-label': 'Colour' }, [...COLORS.filter(c => ['#e11d2a', '#ea580c', '#1d4ed8', '#7c3aed', '#111111'].includes(c[0])), [GREEN, 'Green'], [GREY, 'Grey']]
++    .map(([c, name]) => h('button', { class: 'chip swatch', 'aria-label': name, title: name, 'aria-pressed': String(now === c), onclick: e => { for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); pick(c); } }, h('span', { class: 'sw', style: `--c:${c}` }))));
++
++  /** The editor of one design. The picture shows it as it would go down now. */
++  function edit(d0, isNew = false) {
++    const d = { ...d0 }, top = h('div', { class: 'rs-live' }), j = job();
++    // What is not known yet is shown as an example, in the picture only.
++    const paint = () => { const s = filled(d); top.replaceChildren(picture({ ...s, name: s.name || (d.name ? 'Your name' : ''), firm: s.firm || (d.firm ? 'Your firm' : ''), job: s.job || (d.job ? 'Job number' : ''), rev: s.rev || (d.rev ? 'A' : '') }, 300)); };
++    const tick = (key, label) => { const i = h('input', { type: 'checkbox', checked: !!d[key], id: `rs-${key}-on` }); i.addEventListener('change', () => { d[key] = i.checked; paint(); fill(); }); return h('label', { class: 'switch', for: i.id }, i, h('span', {}, label)); };
++    const extra = h('div', { class: 'rs-extra' }), note = lines(d.note, v => { d.note = v; paint(); });
++    /** The values themselves: kept once, for every stamp. */
++    function fill() {
++      extra.replaceChildren(...[
++        d.name ? field('rs-name', 'Your name', app.replies.name, 'e.g. A. Smith', v => { if (v.trim()) app.setName(v); paint(); }) : null,
++        d.firm ? field('rs-firm', 'Firm', firm(), 'e.g. Example Engineers', v => { app.prefs.report.company = v.trim(); app.savePrefs(); paint(); }) : null,
++        d.job ? field('rs-job', 'Job number of this drawing', j.number, 'e.g. ES2621', v => { j.number = v.trim(); app.saveSoon(); paint(); }) : null,
++        d.rev ? field('rs-rev', 'Revision of this drawing', j.rev, 'e.g. C', v => { j.rev = v.trim(); app.saveSoon(); paint(); }) : null,
++        d.sign && !app.prefs.signature ? h('button', { class: 'btn slim', onclick: () => { save(); app.kit.signaturePad(); } }, 'Add your signature') : null,
++      ].filter(Boolean));
++    }
++    const save = () => { d.title = (d.title || '').trim() || 'REVIEWED'; const l = list(), i = l.findIndex(x => x.id === d.id); keep(i < 0 ? [...l, d] : l.map(x => (x.id === d.id ? d : x))); };
++    paint(); fill();
++    app.ui.openSheet(isNew ? 'New review stamp' : 'Change the stamp', [top,
++      field('rs-title', 'What it says', d.title, 'e.g. REVIEWED', v => { d.title = v.toUpperCase(); paint(); }), swatches(d.color, c => { d.color = c; paint(); }),
++      h('div', { class: 'rs-ticks' }, tick('name', 'Name'), tick('date', 'Date it is placed'), tick('firm', 'Firm'), tick('job', 'Job number'), tick('rev', 'Revision'), tick('sign', 'Signature')), extra,
++      h('div', { class: 'field' }, h('label', { for: 'rs-note' }, 'Words under it'), note),
++      h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => { save(); open(d.id); } }, 'Save'), h('button', { class: 'btn', onclick: () => open(d0.id) }, 'Cancel'),
++        isNew || list().length < 2 ? null : h('button', { class: 'btn danger', onclick: () => { keep(list().filter(x => x.id !== d.id)); open(); } }, 'Remove')),
++    ]);
++  }
++
++  /** All of them, to choose from: put one down by hand, or on every sheet. */
++  function open(id = null) {
++    if (!app.doc) return;
++    if (app.editing) app.commitEdit();
++    let now = list().find(d => d.id === (id || app.prefs.reviewStamp)) || list()[0];
++    const grid = h('div', { class: 'rs-grid', role: 'group', 'aria-label': 'Review stamps' }), n = app.doc.pageCount;
++    const paint = () => grid.replaceChildren(...list().map(d => h('button', { class: 'rs-tile', 'aria-label': d.title, 'aria-pressed': String(d === now), onclick: () => { now = d; app.prefs.reviewStamp = d.id; app.savePrefs(); paint(); } }, picture(filled(d), 180))),
++      h('button', { class: 'rs-tile add', onclick: () => edit({ ...ON, id: newId(), title: 'REVIEWED', color: BLUE }, true) }, h('span', { html: icon('plus', 26) }), h('span', {}, 'New stamp')));
++    paint();
++    app.ui.openSheet('Review stamps', [
++      h('p', { class: 'muted rs-who' }, app.replies.name || firm() ? `${[app.replies.name, firm()].filter(Boolean).join(', ')}. ` : '', 'The date is that of the day it is placed.'), grid,
++      h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => take(now) }, 'Place it'),
++        n > 1 ? h('button', { class: 'btn', onclick: async () => { if (await ask(now)) everywhere(filled(now)); } }, `On all ${n} sheets`) : null,
++        h('button', { class: 'btn', onclick: () => edit(now) }, 'Change it')),
++    ], { wide: true });
++  }
++
++  /** The words of one that is on the drawing. Its date stays that of the day it was placed. */
++  function reword(m) {
++    const s = { ...m.rs }, top = h('div', { class: 'rs-live' }), paint = () => top.replaceChildren(picture(s, 300)), all = setOf(m).length;
++    const note = lines(s.note, v => { s.note = v; paint(); });
++    const save = async every => {
++      const news = r => ({ ...r, title: s.title.trim() || 'REVIEWED', rev: s.rev, note: s.note }), list = (every ? setOf(m) : [m]).map(x => app.getMarkup(x.id)).filter(Boolean);
++      for (const it of list) await assets.put(assetOf(news(it.rs)));
++      app.ui.closeSheet();
++      app.pushUndo();
++      for (const it of list) {
++        const r = news(it.rs), a = assetOf(r), f = it.rect.w / it.nw;
++        // It keeps its width and the edge it hangs from.
++        const hh = a.h * it.k * f, low = it.rect.y + it.rect.h / 2 > (app.doc.pageInfo.h || 0) / 2;
++        Object.assign(it, { sym: a.id, name: r.title, nw: a.w * it.k, nh: a.h * it.k, rs: r, says: stampWords(r), rect: { ...it.rect, y: low ? it.rect.y + it.rect.h - hh : it.rect.y, h: hh } });
++      }
++      app.changed();
++    };
++    paint();
++    app.ui.openSheet('Change the stamp', [top,
++      field('rs-title', 'What it says', s.title, '', v => { s.title = v.toUpperCase(); paint(); }), field('rs-rev', 'Revision', s.rev, '', v => { s.rev = v.trim(); paint(); }),
++      h('div', { class: 'field' }, h('label', { for: 'rs-note' }, 'Words under it'), note), h('p', { class: 'muted small' }, `Placed ${s.date || ''}. The date stays.`),
++      h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => save(all > 1) }, all > 1 ? `Save on all ${all}` : 'Save'), all > 1 ? h('button', { class: 'btn', onclick: () => save(false) }, 'Only this one') : null, h('button', { class: 'btn', onclick: () => app.ui.closeSheet() }, 'Cancel')),
++    ]);
++  }
++
++  // ---- in the bar, the menus and the tray --------------------------------------------------------
++  app.on('props', ({ m, type, actions, act }) => {
++    if (m && m.rs) {
++      const all = setOf(m).length;
++      actions.unshift(act('edit', 'Change', () => reword(m)));
++      if (all > 1) actions.unshift(act('pages', `On ${all} sheets`, () => about(m)));
++      else if (app.doc.pageCount > 1) actions.unshift(act('pages', 'On every sheet', () => everywhere(m.rs, m)));
++    } else if (!m && type === 'stamp' && /^review:/.test(app.prefs.tools.stamp.lib || '')) actions.unshift(act('edit', 'Stamps', () => open()));
++  });
++  app.ui.addMore('drawing', { order: 23, icon: 'kit', title: 'Review stamp', text: 'Reviewed, approved or revise and resubmit, with your name and the date. On one sheet or on all.', onclick: () => open(), when: () => !!app.doc && app.doc.writable, menu: 'markup', part: 6, menuOrder: 10 });
++  app.ui.addSetting({ order: 11, build() {
++    const i = h('input', { type: 'text', id: 'set-firm', value: firm(), placeholder: 'e.g. Example Engineers', autocomplete: 'organization' });
++    i.addEventListener('change', () => { app.prefs.report.company = app.font.clean(i.value).trim(); app.savePrefs(); });
++    return h('div', { class: 'field' }, h('label', { for: 'set-firm' }, 'Your firm'), i, h('small', {}, 'On your review stamps and the site report.'));
++  } });
++
++  app.reviewStamp = { open, entry, entries, take, everywhere, edit, reword, setOf, removeSet, filled, look, block };
++}
+diff --git a/app/js/revu-panel.js b/app/js/revu-panel.js
+index 702cf5b..4fba7cf 100644
+--- a/app/js/revu-panel.js
++++ b/app/js/revu-panel.js
+@@ -7,6 +7,7 @@ import { icon } from './icons.js';
+ import { TOOL_NAME } from './tooldefs.js';
+ import { PIN_STATUS, statusOf as pinStatus } from './shapes.js';
+ import { isoOf } from './foreign.js';
++import { isReply } from './talk.js';
+ 
+ const STATES = ['None', 'Accepted', 'Rejected', 'Cancelled', 'Completed'];
+ const SIGN = new Map([['Accepted', 'check'], ['Completed', 'check'], ['Rejected', 'close'], ['Cancelled', 'none']]);
+@@ -40,19 +41,10 @@ export function initRevuPanel(app) {
+   const byOf = m => words(m.by, 40);
+   const stateOf = m => { const s = m.review ? words(m.review.state, 24) : ''; return s === 'None' ? '' : s; };
+   const takesStatus = m => m.type !== 'pin';
+-  const isTick = n => n.model === 'Marked' || n.state === 'Marked' || n.state === 'Unmarked';     // the tick box in Revu's own list
+-  const isReply = n => !n.state && !!words(n.text, 9);
+-  /** The replies and statuses on a markup, oldest first; a status given here since is the last of them. */
+-  function notesOf(m) {
+-    const e = entryOf(m), list = (e && Array.isArray(e.notes) ? e.notes : []).filter(n => n && typeof n === 'object' && !isTick(n) && (n.state || isReply(n)));
+-    const time = n => new Date(n.at || 0).getTime() || 0;
+-    const out = [...list].sort((a, b) => time(a) - time(b)), s = stateOf(m), last = out.filter(n => n.state).pop();
+-    if (s && !list.some(n => n.state === s && n.at === m.review.at)) out.push({ by: m.review.by, at: m.review.at, state: s });
+-    else if (!s && last && last.state !== 'None') out.push({ by: app.prefs.author, state: 'None' });          // taken off here
+-    return out;
+-  }
++  /** The replies and statuses on a markup, oldest first (talk.js). */
++  const notesOf = m => app.replies.talk(m);
+   /** More than the panel over the Status button already says. */
+-  const worthReading = m => { const l = entryOf(m) ? notesOf(m) : []; return l.length > 1 || l.some(isReply); };
++  const worthReading = m => { const l = entryOf(m) || m.talk ? notesOf(m) : []; return l.length > 1 || l.some(isReply); };
+   const canPutBack = m => { const e = entryOf(m); return isTheirs(m) && !!e.was && typeof e.was === 'object' && !app.revu.isGhost(m); };
+ 
+   // ---- doing things -----------------------------------------------------------------
+@@ -96,40 +88,23 @@ export function initRevuPanel(app) {
+     app.changed();
+   }
+ 
+-  /** Make these the way they were in the file again. One undo step. Their status, group and picture are not part of that. */
++  /** Make these the way they were in the file again. One undo step. Their status, replies, group and picture are not part of that. */
+   function putBack(ms) {
+     if (app.editing) app.commitEdit();                 // closed later, the editor would write what was typed over it again
+     const list = ms.filter(canPutBack);
+     if (!list.length) return;
+     app.pushUndo();
+     for (const m of list) {
+-      const e = entryOf(m), keep = { id: m.id, page: Number.isInteger(e.page) ? e.page : m.page, review: m.review, group: m.group, pic: m.pic };
++      const e = entryOf(m), keep = { id: m.id, page: Number.isInteger(e.page) ? e.page : m.page, review: m.review, talk: m.talk, group: m.group, pic: m.pic };
+       for (const k of Object.keys(m)) delete m[k];
+       Object.assign(m, clone(e.was), keep);
+-      for (const k of ['review', 'group', 'pic']) if (m[k] === undefined) delete m[k];
++      for (const k of ['review', 'talk', 'group', 'pic']) if (m[k] === undefined) delete m[k];
+       if (!app.getMarkup(m.id)) app.markups.push(m);   // all its words had just been rubbed out, and it went with them
+     }
+     app.changed();
+     app.ui.toast(list.length === 1 ? 'Put back as it was in the file' : `${list.length} markups put back as they were in the file`);
+   }
+ 
+-  /** Replies and statuses, to read. */
+-  function showReplies(m) {
+-    const notes = notesOf(m), shown = notes.slice(-MOST), said = words(m.text || m.says, 400);
+-    const line = n => h('div', { class: 'rv-note' },
+-      h('div', { class: 'rv-who' }, h('b', {}, words(n.by, 80) || 'No name'), h('span', {}, when(n.at, true))),
+-      n.state ? h('div', { class: 'rv-set' }, stateMark(words(n.state, 60))) : null,
+-      isReply(n) ? h('div', { class: 'rv-text' }, words(n.text, 4000)) : null);
+-    app.ui.closePop();
+-    const replies = notes.some(isReply);
+-    app.ui.openSheet(replies ? 'Replies' : 'History', [
+-      h('div', { class: 'rv-first' }, about(m), said ? h('div', { class: 'rv-text' }, said) : null),
+-      notes.length > shown.length ? h('p', { class: 'muted small' }, `The last ${MOST} of ${notes.length}.`) : null,
+-      h('div', { class: 'rv-notes' }, shown.map(line)),
+-      replies ? h('p', { class: 'muted small rv-foot' }, 'You can read replies here. Write new ones in Revu.') : null,
+-    ].filter(Boolean));
+-  }
+-
+   // ---- what it looks like ----------------------------------------------------------
+ 
+   const stateMark = s => h('span', { class: 'rv-state', 'data-state': s.toLowerCase() }, s);
+@@ -144,7 +119,12 @@ export function initRevuPanel(app) {
+     b.append(h('span', {}, label));
+     return b;
+   }
+-  const readLabel = m => { const n = notesOf(m).filter(isReply).length; return n ? plural(n, 'reply', 'replies') : 'History'; };
++  /** "2 replies"; with none yet, what the button is for. */
++  const readLabel = m => { const n = app.replies.count(m); return n ? plural(n, 'reply', 'replies') : worthReading(m) ? 'History' : 'Reply'; };
++  /** Answering is offered in the bar where there is something to answer. For one's own it is in the menu and the panel. */
++  const answerable = m => isTheirs(m) || worthReading(m);
++
++  const repliesButton = m => button(BUBBLE, readLabel(m), `Replies: ${readLabel(m)}`, () => app.replies.open(app.getMarkup(m.id) || m), 'rv-wide');
+ 
+   /** The panel over the Status button. On a narrow screen it also holds the other two buttons, which have no room in the bar there. */
+   function statusPanel(anchor, ids) {
+@@ -155,7 +135,7 @@ export function initRevuPanel(app) {
+     const chips = STATES.map(s => h('button', { class: 'chip', 'aria-pressed': String(cur !== null && (cur || 'None') === s), onclick: () => { app.ui.closePop(); setStatus(now(), s); } }, s));
+     const set = one && cur ? [words(one.review.by, 40), when(one.review.at)].filter(Boolean).join(', ') : '';
+     const more = [];
+-    if (one && worthReading(one)) more.push(h('button', { class: 'btn slim', onclick: () => showReplies(one) }, readLabel(one)));
++    if (one) more.push(h('button', { class: 'btn slim', onclick: () => app.replies.open(one) }, readLabel(one)));
+     if (ms.some(canPutBack)) more.push(h('button', { class: 'btn slim', onclick: () => { app.ui.closePop(); putBack(now()); } }, one ? 'Put it back' : 'Put them back'));
+     app.ui.openPop(anchor, h('div', { class: 'rv-panel' },
+       one ? about(one) : h('div', { class: 'rv-about' }, h('b', {}, plural(list.length, 'markup', 'markups')), list.length < ms.length ? h('span', {}, 'Pins keep their own status') : null),
+@@ -169,12 +149,15 @@ export function initRevuPanel(app) {
+   function actions(what) {
+     const ms = (Array.isArray(what) ? what : [what]).filter(Boolean), ids = ms.map(m => m.id), out = [];
+     const list = ms.filter(takesStatus);
+-    if (!list.length) return out;
+-    const one = ms.length === 1 ? ms[0] : null, states = new Set(list.map(stateOf)), cur = states.size === 1 ? [...states][0] : '';
+-    const status = button(SIGN.get(cur) || RING, cur || 'Status', cur ? `Status: ${cur}` : 'Status', () => statusPanel(status, ids));
++    const one = ms.length === 1 ? ms[0] : null;
++    if (!list.length) return one && worthReading(one) ? [repliesButton(one)] : out;          // pins
++    const states = new Set(list.map(stateOf)), cur = states.size === 1 ? [...states][0] : '';
++    // The phone has room for one of the two: where there is something to answer it opens the replies, which have the status in them.
++    const both = app.look.phone && one && answerable(one);
++    const status = button(SIGN.get(cur) || (both ? BUBBLE : RING), cur || 'Status', `${both ? 'Replies and status' : 'Status'}${cur ? `: ${cur}` : ''}`, () => (both ? app.replies.open(app.getMarkup(one.id) || one) : statusPanel(status, ids)));
+     if (cur) status.dataset.state = cur.toLowerCase();
+     out.push(status);
+-    if (one && worthReading(one)) out.push(button(BUBBLE, readLabel(one), `Read: ${readLabel(one)}`, () => showReplies(app.getMarkup(one.id) || one), 'rv-wide'));
++    if (one && answerable(one)) out.push(repliesButton(one));
+     if (ms.some(canPutBack)) out.push(button('undo', one ? 'Put it back' : 'Put them back', 'Put back as it was in the file', () => putBack(ids.map(app.getMarkup).filter(Boolean)), 'rv-wide'));
+     return out;
+   }
+@@ -184,12 +167,12 @@ export function initRevuPanel(app) {
+ 
+   /** Its status and how many replies it has, for a row in the list; null if there is nothing to tell. */
+   function chip(m) {
+-    const s = stateOf(m), n = entryOf(m) ? notesOf(m).filter(isReply).length : 0;
+-    if (!s && !n) return null;
+-    return h('span', { class: 'rv-chip' }, s ? stateMark(s) : null, n ? h('span', { class: 'rv-count', role: 'img', 'aria-label': plural(n, 'reply', 'replies'), html: BUBBLE }, String(n)) : null);
++    const s = stateOf(m), n = app.replies.count(m), turn = app.replies.waits(m);
++    if (!s && !n && !turn) return null;
++    return h('span', { class: 'rv-chip' }, s ? stateMark(s) : null, n || turn ? h('span', { class: turn ? 'rv-count turn' : 'rv-count', role: 'img', title: turn ? 'No answer yet' : '', 'aria-label': [n ? plural(n, 'reply', 'replies') : '', turn ? 'no answer yet' : ''].filter(Boolean).join(', '), html: BUBBLE }, n ? String(n) : '') : null);
+   }
+ 
+   app.statusFor = statusFor;
+   app.setStatus = giveStatus;
+-  app.revuPanel = { actions, title, chip, setStatus, putBack, showReplies };
++  app.revuPanel = { actions, title, chip, setStatus, putBack, canPutBack, showReplies: m => app.replies.open(m) };
+ }
+diff --git a/app/js/revu.js b/app/js/revu.js
+index 7c92081..6b47d92 100644
+--- a/app/js/revu.js
++++ b/app/js/revu.js
+@@ -8,7 +8,7 @@
+ //   ref    the annotation in the PDF; `also` holds its companions (the cloud of a Cloud+)
+ //   at     its place among those of its page, the lowest first
+ //   was    the record as it was read, for telling whether anything has changed, and for putting it back
+-//   notes  the replies and statuses made on it: [{ by, at, text, state, model }]
++//   notes  the replies and statuses made on it: [{ ref, by, at, made, text, state, model, to }] (what is said here since: talk.js)
+ // and for one of Redline's own markups that somebody replied to in Revu: { own: true, page, notes, replies: ['130R'] }
+ import { readForeign, refId } from './foreign.js';
+ import { loadDoc } from './pdf-export.js';
+@@ -18,9 +18,9 @@ import { pathBounds } from './geometry.js';
+ 
+ /**
+  * A record as text, the same whatever order its keys are in. Left out is what never calls for a new drawing of it: its
+- * review status, the group it is in, and the picture Redline made of it for moving.
++ * review status, what was said about it, the group it is in, and the picture Redline made of it for moving.
+  */
+-const APART = new Set(['review', 'group', 'pic']);
++const APART = new Set(['review', 'talk', 'group', 'pic']);
+ export function canon(v, top = true) {
+   if (Array.isArray(v)) return `[${v.map(x => canon(x, false)).join()}]`;
+   if (v && typeof v === 'object') return `{${Object.keys(v).filter(k => v[k] !== undefined && !(top && APART.has(k))).sort().map(k => `${k}:${canon(v[k], false)}`).join()}}`;
+@@ -155,6 +155,7 @@ export function initRevu(app) {
+       const d = gone.get(e.ref) || [0, 0];
+       if (d[0] || d[1]) translate(m, d[0], d[1]);
+       if (was.review) m.review = was.review; else delete m.review;
++      if (was.talk) m.talk = was.talk;
+       if (was.group) m.group = was.group; else delete m.group;
+     }
+     // What was read again takes the place it had in the list (what lies over what); what is new goes on top.
+diff --git a/app/js/stampspot.js b/app/js/stampspot.js
+new file mode 100644
+index 0000000..93aa74e
+--- /dev/null
++++ b/app/js/stampspot.js
+@@ -0,0 +1,81 @@
++// Where a stamp can go so that it covers nothing: on one sheet, and on a whole set in the same place.
++// No DOM in here: it works on the pixels of a small picture of each sheet, in the browser and in Node tests alike.
++//
++// A place is kept as a corner of the sheet and the way from there, in units of the sheet's own size (k), so that it is the
++// same place to the eye on an A3 and on an A1.
++
++const COLS = 200;             // cells across the longer side: 4 mm on an A1
++const PALE = 24;              // how far from the colour of the paper still counts as paper
++const CORNERS = ['tl', 'tr', 'bl', 'br'];
++
++/**
++ * What is drawn where, from the pixels of a picture of the sheet (`data` as canvas gives them, `W` x `H`): a table of sums,
++ * so that any box can be asked about at once. `boxes` are places that count as drawn on, in parts of the sheet.
++ */
++export function inkMap(data, W, H, boxes = []) {
++  const cell = Math.max(W, H) / COLS, cols = Math.max(1, Math.round(W / cell)), rows = Math.max(1, Math.round(H / cell)), on = new Uint8Array(cols * rows);
++  // The paper is what there is most of: a scan is not white.
++  const seen = new Uint32Array(64);
++  for (let i = 0; i < data.length; i += 4 * 7) seen[(data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11) >> 2]++;
++  const paper = seen.indexOf(Math.max(...seen)) * 4 + 2;
++  for (let y = 0, i = 0; y < H; y++) {
++    const r = Math.min(rows - 1, Math.floor((y * rows) / H)) * cols;
++    for (let x = 0; x < W; x++, i += 4) if (Math.abs(data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11 - paper) > PALE) on[r + Math.min(cols - 1, Math.floor((x * cols) / W))] = 1;
++  }
++  for (const b of boxes) for (let y = Math.max(0, Math.floor(b.y * rows)); y < Math.min(rows, Math.ceil((b.y + b.h) * rows)); y++) for (let x = Math.max(0, Math.floor(b.x * cols)); x < Math.min(cols, Math.ceil((b.x + b.w) * cols)); x++) on[y * cols + x] = 1;
++  const sum = new Int32Array((cols + 1) * (rows + 1));
++  for (let y = 0; y < rows; y++) for (let x = 0, line = 0; x < cols; x++) { line += on[y * cols + x]; sum[(y + 1) * (cols + 1) + x + 1] = sum[y * (cols + 1) + x + 1] + line; }
++  return { cols, rows, sum };
++}
++
++/** How much of a box is drawn on, 0 to 1. The box is in points of a sheet `w` x `h`. */
++export function inkIn(map, w, h, b) {
++  const { cols, rows, sum } = map, at = (x, y) => sum[y * (cols + 1) + x], c = (v, most) => Math.max(0, Math.min(most, v));
++  const x0 = c(Math.floor((b.x / w) * cols + 0.05), cols), x1 = c(Math.ceil(((b.x + b.w) / w) * cols - 0.05), cols), y0 = c(Math.floor((b.y / h) * rows + 0.05), rows), y1 = c(Math.ceil(((b.y + b.h) / h) * rows - 0.05), rows);
++  const n = (x1 - x0) * (y1 - y0);
++  return n > 0 ? (at(x1, y1) - at(x0, y1) - at(x1, y0) + at(x0, y0)) / n : 1;
++}
++
++/** A place as a box on this sheet, and a box as a place. `s` = { w, h, k } of the sheet and { sw, sh } of the stamp on it. */
++const boxAt = (s, p) => ({ x: p.c[1] === 'l' ? p.dx * s.k : s.w - p.dx * s.k - s.sw, y: p.c[0] === 't' ? p.dy * s.k : s.h - p.dy * s.k - s.sh, w: s.sw, h: s.sh });
++export function placeOf(s, b) {
++  const l = b.x + b.w / 2 < s.w / 2, t = b.y + b.h / 2 < s.h / 2;
++  return { c: `${t ? 't' : 'b'}${l ? 'l' : 'r'}`, dx: (l ? b.x : s.w - b.x - b.w) / s.k, dy: (t ? b.y : s.h - b.y - b.h) / s.k };
++}
++const fits = (s, b) => b.x >= 0 && b.y >= 0 && b.x + b.w <= s.w && b.y + b.h <= s.h;
++
++/**
++ * Where the stamp goes on every sheet. `sheets` = [{ map, w, h, k, sw, sh }] in points of the sheet, `want` = a place to keep
++ * to (the one stamped by hand) or null, `avoid` = the corner of the title block, or null.
++ * Gives [{ x, y, clear, moved }] by sheet: `clear` = it covers nothing, `moved` = not in the place it has on the others.
++ */
++export function spots(sheets, { want = null, avoid = null, gap = 4 } = {}) {
++  const free = (s, b) => fits(s, b) && inkIn(s.map, s.w, s.h, { x: b.x - gap * s.k, y: b.y - gap * s.k, w: b.w + 2 * gap * s.k, h: b.h + 2 * gap * s.k }) === 0;
++  const step = 7;             // points, at k = 1
++  let home = want;
++  if (!home) {
++    // One place for all of them: near a corner, on as many sheets as possible clear. A little further in is a small price for one
++    // more sheet; the corner of the title block is a large one.
++    let best = -Infinity;
++    const first = sheets[0], some = sheets.length > 40 ? sheets.filter((_, i) => i % Math.ceil(sheets.length / 40) === 0) : sheets;
++    for (const c of CORNERS) for (let dx = step; dx < (first.w / first.k) * 0.4; dx += step) for (let dy = step; dy < (first.h / first.k) * 0.4; dy += step) {
++      const p = { c, dx, dy }, away = (dx / first.w + dy / first.h) * first.k, cost = away * 0.35 + (c === avoid ? 0.5 : 0) + (c[0] === 'b' ? 0.03 : 0);
++      if (1 - cost <= best) continue;                                 // not even if it were clear everywhere
++      const n = some.filter(s => free(s, boxAt(s, p))).length / some.length;
++      if (n - cost > best) { best = n - cost; home = p; }
++    }
++  }
++  return sheets.map(s => {
++    const at = boxAt(s, home), b = { ...at, x: Math.max(0, Math.min(s.w - s.sw, at.x)), y: Math.max(0, Math.min(s.h - s.sh, at.y)) };
++    // Where somebody put it by hand it may well touch a line: that is how they want it. Only what it would hide counts.
++    if (free(s, b) || (want && inkIn(s.map, s.w, s.h, b) < 0.02)) return { x: b.x, y: b.y, clear: true, moved: false };
++    // The nearest place that is clear, however far: a stamp out of line is a smaller thing than one that covers the drawing.
++    const d = step * s.k;
++    let near = null, far = Infinity;
++    for (let y = b.y % d; y <= s.h - s.sh; y += d) for (let x = b.x % d; x <= s.w - s.sw; x += d) {
++      const off = Math.hypot(x - b.x, y - b.y);
++      if (off < far && free(s, { x, y, w: s.sw, h: s.sh })) { far = off; near = { x, y }; }
++    }
++    return near ? { ...near, clear: true, moved: true } : { x: b.x, y: b.y, clear: false, moved: false };
++  });
++}
+diff --git a/app/js/talk.js b/app/js/talk.js
+new file mode 100644
+index 0000000..5484e3a
+--- /dev/null
++++ b/app/js/talk.js
+@@ -0,0 +1,82 @@
++// What was said about a markup: the replies on it and the statuses in between, whoever wrote them and wherever.
++// No DOM in here: it runs the same in the browser and in Node tests.
++//
++// What came with the file is in app.doc.revu[id].notes (foreign.js) and is never changed. What was done here since is on
++// the markup itself, so that undo, saving and the exporter need to know nothing more about it:
++//   m.talk = [{ id, by, at, text },          a reply written here; `id` is the name it gets in the PDF (/NM)
++//             { ref: '12R', text, at },      one's own reply in the file, in other words now
++//             { ref: '12R', gone: true }]    one's own reply in the file, taken back
++// The exporter writes these into the PDF (foreign-write.js) and leaves them out of Redline's own record of the markup: once
++// the file is opened again the reply in the PDF is the only copy, so a change made to it in Revu counts.
++
++const REMARK = new Set(['callout', 'cloudplus']);
++const time = n => new Date(n.made || n.at || 0).getTime() || 0;
++const isTick = n => n.model === 'Marked' || n.state === 'Marked' || n.state === 'Unmarked';       // the tick box in Revu's own list
++const wordsIn = v => (typeof v === 'string' ? v.trim() : '');
++
++/** Sixteen capitals, the way Revu names its annotations. */
++export const name16 = () => Array.from({ length: 16 }, () => String.fromCharCode(65 + Math.floor(Math.random() * 26))).join('');
++/** The same person? Names are typed by hand, here and in Revu: capitals and spaces do not make it somebody else. */
++const plain = s => wordsIn(s).toLowerCase().replace(/\s+/g, ' ');
++export const sameName = (a, b) => !!plain(a) && plain(a) === plain(b);
++/**
++ * Is `b` the name `a` put right (J. Smth, J. Smith; A. Smith, Adam Smith), or somebody else who took over the device? What a
++ * person wrote must not end up under another's name, so in doubt it is somebody else.
++ */
++export function corrected(a, b) {
++  const [x, y] = [plain(a), plain(b)], last = s => s.split(' ').pop();
++  if (!x || !y || x[0] !== y[0]) return false;
++  if (last(x) === last(y) && last(x).length > 2) return true;
++  let row = Array.from({ length: y.length + 1 }, (_, i) => i);
++  for (let i = 1; i <= x.length; i++) { const next = [i]; for (let j = 1; j <= y.length; j++) next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1)); row = next; }
++  return row[y.length] <= Math.min(2, Math.floor(x.length / 4));
++}
++
++/**
++ * The conversation on a markup, oldest first: [{ key, by, at, made, text, state, to, here, edited }]. `entry` is its entry in
++ * app.doc.revu, or null. `key` tells replies apart (there is none on those of a drawing kept from before 0.8: they can only
++ * be read); `to` is the key of the reply it answers, if it is not the markup itself. A status given here since is the last.
++ */
++export function talkOf(m, entry, me = '') {
++  const talk = Array.isArray(m.talk) ? m.talk : [], since = new Map(talk.filter(t => t && t.ref).map(t => [t.ref, t])), out = [];
++  for (const n of (entry && Array.isArray(entry.notes) ? entry.notes : [])) {
++    if (!n || typeof n !== 'object' || isTick(n) || !(n.state || wordsIn(n.text))) continue;
++    const t = n.ref && since.get(n.ref);
++    if (t && t.gone) continue;
++    out.push({ ...n, key: n.ref || null, ...(t ? { text: t.text, at: t.at, made: n.made || n.at, edited: true } : n.made && n.made !== n.at && !n.state ? { edited: true } : null) });
++  }
++  for (const t of talk) if (t && t.id && wordsIn(t.text)) out.push({ ...t, key: t.id, here: true });
++  out.sort((a, b) => time(a) - time(b));
++  const s = m.review ? wordsIn(m.review.state) : '', now = s === 'None' ? '' : s, states = out.filter(n => n.state), last = states[states.length - 1];
++  if (now && !states.some(n => n.state === now && n.at === m.review.at)) insert(out, { by: m.review.by, at: m.review.at, state: now });
++  else if (!now && last && last.state !== 'None') out.push({ by: me, state: 'None' });                  // taken off here
++  return out;
++}
++/** By its time, after what is as old. */
++function insert(list, n) { const t = time(n); let i = list.length; while (t && i && time(list[i - 1]) > t) i--; list.splice(i, 0, n); }
++
++export const isReply = n => !n.state && !!wordsIn(n.text);
++/** Written by the person at this device. Theirs can be changed and taken back, nobody else's. */
++export const isMine = (n, me) => isReply(n) && !!n.key && sameName(n.by, me);
++
++/**
++ * Something somebody said about the drawing, not a part of it: a callout, a cloud with words, a note, or a text box with at
++ * least three words. A set marked up in Revu is full of text boxes that are the design itself: C1, 2/GPO, 600 AFFL.
++ */
++export function isRemark(m, says) {
++  const w = wordsIn(says);
++  if (!w) return false;
++  // Of what Redline has no tool for only the notes: under a line through words stand those words.
++  if (m.type === 'ext' || m.type === 'stamp') return m.why === 'a note';
++  return REMARK.has(m.type) || w.includes('?') || w.split(/\s+/).filter(x => /\p{L}{2}/u.test(x)).length >= 3;
++}
++
++/**
++ * Is it this person's turn? Yes if the last words are somebody else's and nobody has given a status since: a reply to
++ * something, or a remark with no reply at all. `by` is who made the markup, '' if it was made here.
++ */
++export function awaits(m, list, { me, by, says }) {
++  const said = list.filter(n => isReply(n) || (n.state && n.state !== 'None')), last = said[said.length - 1];
++  if (!last) return !!by && !sameName(by, me) && !m.review && isRemark(m, says);
++  return isReply(last) && !sameName(last.by, me);
++}
+diff --git a/app/js/ui.js b/app/js/ui.js
+index 41965ee..1d5e6a0 100644
+--- a/app/js/ui.js
++++ b/app/js/ui.js
+@@ -85,7 +85,7 @@ export function initUI(app) {
+   // #sheet shows one of two things. A box stands in the middle over a veil and waits for an answer. A panel (Sheets, Layers,
+   // Symbols ...) stands beside the drawing where there is room and stays there while one works; where there is none, it is a
+   // box like any other. A box that opens while a panel is docked makes the panel wait in #waiting, and gives it back.
+-  const PANELS = ['files', 'sheets', 'layers', 'symbols', 'props', 'measure', 'find'];
++  const PANELS = ['files', 'sheets', 'layers', 'symbols', 'props', 'replies', 'measure', 'find'];
+   const panels = new Map();
+   let shown = null;           // what is in #sheet: { card, panel, docked, onClose }
+   let waiting = null;         // the docked panel under an open box, with where it was scrolled to
+diff --git a/tests/features/first-use.js b/tests/features/first-use.js
+index f7b00a5..5c089ee 100644
+--- a/tests/features/first-use.js
++++ b/tests/features/first-use.js
+@@ -160,8 +160,10 @@ const build = async kind => { file = null; app.report.open(); await T.wait(80);
+ const { unzip } = await import('/js/office.js');
+ const word = async () => new TextDecoder().decode(unzip(new Uint8Array((await build('Word report')).bytes)).get('word/document.xml')).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+ const pdf = async () => { const d = await app.loadPdfjs(new Uint8Array((await build('PDF report')).bytes)), t = (await (await d.getPage(1)).getTextContent()).items.map(i => i.str).join(' ').replace(/\s+/g, ' '); app.closePdf(d); return t; };
+-ok(/46 markups that came with the PDF are not in this report\. Excel lists them\./.test(await word()), 'the Word report says that Revu\'s markups are not in it');
+-ok(/46 markups that came with the PDF are not in this report\. Excel lists them\./.test(await pdf()), 'so does the PDF report');
++// What has replies is in it, with the answers: the rest is counted.
++const w = await word(), rest = `${46 - app.markups.filter(m => app.replies.count(m)).length} markups that came with the PDF are not in this report. Excel lists them.`;
++ok(w.includes(rest), `the Word report says that Revu's markups are not in it: ${(/\S+ markups that came[^.]*/.exec(w) || [])[0]}`);
++ok((await pdf()).includes(rest), 'so does the PDF report');
+ ok(!/not in this report/.test((await build('Excel')).says), 'Excel has them and says nothing');
+ 
+ // ---- which version this is -------------------------------------------------------------------------
+diff --git a/tests/features/interfaces.js b/tests/features/interfaces.js
+index f9b7732..5a8ae2d 100644
+--- a/tests/features/interfaces.js
++++ b/tests/features/interfaces.js
+@@ -66,7 +66,7 @@ ok(app.tabs.list.length === 1 && app.tabs.list[0].id === app.doc.id && app.tabs.
+   listen(); app.snap.level = false; ok(app.snap.level === false && app.prefs.snap === false && names('snap').length === 1, 'level and upright is the switch of 0.6'); app.snap.level = true; }
+ 
+ // ---- boxes and panels ---------------------------------------------------------------------------------
+-{ const { h } = app.ui, order = 'files,sheets,layers,symbols,props,measure,find';
++{ const { h } = app.ui, order = 'files,sheets,layers,symbols,props,replies,measure,find';
+   ok(app.ui.panels.map(p => p.name).join() === order.split(',').filter(n => app.ui.panels.some(p => p.name === n)).join() && ['sheets', 'layers', 'symbols', 'measure', 'find'].every(n => app.ui.panels.some(p => p.name === n)), `panels, in the order of the strip: ${app.ui.panels.map(p => p.name).join()}`);
+   ok(/no panel called/.test(throws(() => app.ui.togglePanel('nonsense'))) && /no panel called/.test(throws(() => app.ui.registerPanel('nonsense', { open() {} }))) && /no panel called/.test(throws(() => app.ui.openSheet('x', [], { panel: 'nonsense' }))), 'a wrong name is an error');
+   clear(); listen();
+@@ -215,7 +215,7 @@ const list = done => [
+   const kept = !on(word); has = give; const inField = !on(field) && menu.hidden;
+   ok(kept && inField && on(word) && !menu.hidden, `the browser keeps its menu without rows, and in a field (${kept}, ${inField})`); app.menu.close(); bar.hidden = true;
+   rowsNow = null; clear(); }
+-{ const m = kind('rect')[0]; app.select(m.id); ok(app.menu.markupRows().map(r => r.title).join() === 'Copy,Delete', 'the rows for what is picked: Copy, Delete'); const n = app.markups.length; app.menu.markupRows()[0].onclick(); app.menu.markupRows()[1].onclick(); ok(app.markups.length === n - 1, 'and they work'); app.undo(); app.select(null); ok(!app.menu.markupRows().length, 'none without a pick'); }
++{ const m = kind('rect')[0]; app.select(m.id); ok(app.menu.markupRows().map(r => r.title).join() === 'Reply,Copy,Delete', 'the rows for what is picked: Reply, Copy, Delete'); const n = app.markups.length; app.menu.markupRows()[1].onclick(); app.menu.markupRows()[2].onclick(); ok(app.markups.length === n - 1, 'and they work'); app.undo(); app.select(null); ok(!app.menu.markupRows().length, 'none without a pick'); }
+ 
+ // ---- pasting at a point ------------------------------------------------------------------------------------------------------
+ const middle = m => ({ x: m.rect.x + m.rect.w / 2, y: m.rect.y + m.rect.h / 2 }), near = (a, b, by = 0.6) => Math.hypot(a.x - b.x, a.y - b.y) < by;
+diff --git a/tests/features/replies.js b/tests/features/replies.js
+new file mode 100644
+index 0000000..6b11096
+--- /dev/null
++++ b/tests/features/replies.js
+@@ -0,0 +1,58 @@
++// Replies: the panel, one's own changed and taken back, whose turn it is, and the way through the PDF and back.
++const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)], phone = innerWidth < 720, tag = phone ? 'phone' : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : innerWidth < 1200 ? 'pad' : 'pc';
++const get = id => app.getMarkup(id), said = () => $$('.rp .rv-note .rv-text').map(x => x.textContent), press = async (text, root = '.rp') => { const b = $$(`${root} button`).find(x => (x.textContent || x.getAttribute('aria-label')).trim().startsWith(text)); if (!b) return ok(false, `no button "${text}"`); b.click(); await T.wait(80); };
++const type = (id, text) => { const e = $(id); e.value = text; e.dispatchEvent(new Event('input')); };
++const CALL = 'CALLOUTCLOSEDXXX', SQ = 'SQUAREFILLEDXXXX';
++const name0 = app.prefs.author; app.prefs.author = ''; app.savePrefs();
++await T.fresh('/tests/revu-like.pdf'); await T.wait(900);
++
++// ---- the name is asked for once ----
++app.replies.open(get(CALL)); await T.wait(300);
++ok($('.rp') && $('#rp-name') && $('#rp-text'), 'the panel asks for the name where it is used');
++ok($$('.rp-names button').some(b => b.textContent === 'Sample Author'), 'names in the drawing are offered');
++type('#rp-text', 'Cable is 4 x 16 mm².'); await press('Reply');
++ok(!get(CALL).talk && document.activeElement === $('#rp-name'), 'without a name nothing is written, and the cursor goes there');
++$('#rp-name').value = 'M. Tester'; await press('Reply');
++ok(app.prefs.author === 'M. Tester' && said().join() === 'Cable is 4 x 16 mm².' && !$('#rp-name') && /M\. Tester \(you\)/.test($('.rv-who').textContent), 'written, with the name, which is not asked for again');
++ok(app.revu.isGhost(get(CALL)), 'a reply leaves the original as it is');
++await shot(`replies-${tag}-first`);
++
++if (phone) for (const id of ['STAMPTURNEDXXXXX', CALL]) {
++  app.viewer.fit(); app.replies.open(get(id)); await T.wait(500); const b = app.shapesOf(get(id)).bbox, y = T.c(b.x + b.w / 2, b.y + b.h / 2)[1];
++  ok(y > 50 && y < $('.sheet-card').getBoundingClientRect().top - 10, `${id} is seen above the sheet`);
++}
++
++// ---- changing and taking back ----
++await press('Change', '.rv-note'); const box = $('.rv-note textarea'); box.value = 'Cable is 4 x 25 mm².'; await press('Save', '.rv-note');
++ok(said().join() === 'Cable is 4 x 25 mm².', 'one\'s own can be changed');
++app.undo(); await T.wait(60); ok(get(CALL).talk[0].text === 'Cable is 4 x 16 mm².', 'undo'); app.redo(); app.replies.open(get(CALL)); await T.wait(150);
++await press('Delete', '.rv-note'); ok(!said().length && !(get(CALL).talk || []).length, 'and deleted'); app.undo(); await T.wait(60);
++app.replies.open(get(SQ)); await T.wait(150);
++const theirs = $$('.rv-note').find(n => /Agreed/.test(n.textContent));
++ok(theirs && !theirs.querySelector('button'), 'somebody else\'s cannot be changed');
++
++// ---- whose turn ----
++app.ui.closeSheet(); app.select(null);
++const n = app.replies.waiting().length; ok(n > 3 && !app.replies.waits(get(CALL)) && !app.replies.waits(get(SQ)), `${n} to answer; not the one answered, not the one with a status`);
++app.replies.next(); await T.wait(700); const a = app.sel; app.replies.next(); await T.wait(700);
++ok(a && app.sel && a !== app.sel && app.replies.waits(get(app.sel)), 'the next one without an answer, then the one after');
++app.setStatus(get(app.sel), 'Accepted'); ok(app.replies.waiting().length === n - 1, 'a status is an answer');
++await shot(`replies-${tag}-next`);
++app.ui.closeSheet();
++
++// ---- through the PDF ----
++const bytes = await app.buildPdf({}), fresh = async (name, b) => { await app.openBytes(name, b); await T.wait(900); };
++await fresh('answered.pdf', bytes);
++let t = app.replies.talk(get(CALL)).filter(x => !x.state);
++ok(t.length === 1 && t[0].text === 'Cable is 4 x 25 mm².' && t[0].by === 'M. Tester' && t[0].key && !get(CALL).talk, 'opened again: the reply comes out of the PDF');
++app.replies.reword(get(CALL), t[0], 'See E501.'); await fresh('answered-2.pdf', await app.buildPdf({}));
++t = app.replies.talk(get(CALL)).filter(x => !x.state); ok(t.length === 1 && t[0].text === 'See E501.', 'and changed there');
++app.replies.takeBack(get(CALL), t[0]); await fresh('answered-3.pdf', await app.buildPdf({}));
++ok(!app.replies.talk(get(CALL)).filter(x => !x.state).length, 'and gone');
++
++// ---- under another name nothing is one's own ----
++app.replies.say(get(CALL), 'Mine'); await fresh('answered-4.pdf', await app.buildPdf({}));
++app.setName('A. Colleague'); app.replies.open(get(CALL)); await T.wait(200);
++ok(said().join() === 'Mine' && !$$('.rv-note button').length && app.replies.waits(get(CALL)), 'for a colleague it is a reply to answer, not one to change');
++app.ui.closeSheet(); app.report.open(); await T.wait(200); ok(/to answer/.test($('#sheet').textContent), 'the list says how many'); await shot(`replies-${tag}-list`); app.ui.closeSheet();
++app.prefs.author = name0; app.savePrefs();
+diff --git a/tests/features/review-stamp.js b/tests/features/review-stamp.js
+new file mode 100644
+index 0000000..c4e7fde
+--- /dev/null
++++ b/tests/features/review-stamp.js
+@@ -0,0 +1,58 @@
++// Review stamps: what is asked once, the date that stays, one on every sheet, and the way through the PDF and back.
++const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)], phone = innerWidth < 720, tag = phone ? 'phone' : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : innerWidth < 1200 ? 'pad' : 'pc';
++const press = async text => { const b = $$('#sheet button').find(x => (x.textContent || x.getAttribute('aria-label')).trim().startsWith(text)); if (!b) return ok(false, `no button "${text}"`); b.click(); await T.wait(150); };
++const until = async (f, ms = 8000) => { for (let t = 0; t < ms; t += 50) { if (f()) return true; await T.wait(50); } return false; };
++const type = (id, text) => { const e = $(id); e.value = text; e.dispatchEvent(new Event('input')); };
++const was = JSON.parse(JSON.stringify({ a: app.prefs.author, r: app.prefs.report, s: app.prefs.reviewStamps, g: app.prefs.signature }));
++Object.assign(app.prefs, { author: '', signature: null }); app.prefs.report.company = ''; delete app.prefs.reviewStamps; app.savePrefs();
++await T.fresh('/tests/test-set.pdf'); await T.wait(900);
++const last = () => app.markups[app.markups.length - 1], stamps = () => app.markups.filter(m => m.rs), words = m => app.assets.get(m.sym).items.filter(i => i.t === 'text').map(i => i.s);
++
++// ---- the first one ----
++app.reviewStamp.open(); await T.wait(300);
++ok($$('.rs-tile').length === 7, 'six to choose from, and one to make');
++await press('Place it'); ok($('#rp-name') && $('#rs-firm'), 'name and firm are asked the first time');
++$('#rp-name').value = 'M. Tester'; $('#rs-firm').value = 'Example Engineers'; await press('Done');
++ok(app.tool === 'stamp' && app.prefs.author === 'M. Tester' && app.prefs.report.company === 'Example Engineers', 'and kept, for the report as well');
++T.tap(120, 700); await T.wait(300); app.setTool('select');
++const one = last(), today = new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
++ok(one.rs && words(one).join('|') === `Example Engineers|REVIEWED|By|M. Tester|Date|${today}`, `it says ${words(one).join(', ')}`);
++ok(one.tint === null, 'in its own colour, whatever the markup colour is');
++
++// ---- tomorrow ----
++{
++  const D = Date, late = new D(D.now() + 3 * 86400000);
++  window.Date = class extends D { constructor(...a) { super(...(a.length ? a : [late.getTime()])); } static now() { return late.getTime(); } };
++  const then = app.reviewStamp.entry('review:reviewed').more.rs.date; app.changed(); await T.wait(60);
++  ok(then !== today && words(one).includes(today), `one placed three days later says ${then}, this one still ${today}`);
++  window.Date = D;
++}
++
++// ---- made by the person ----
++app.reviewStamp.edit({ id: 'mine', title: 'REVIEWED', color: '#1d4ed8', name: true, date: true, firm: true, job: true }, true); await T.wait(200);
++type('#rs-title', 'Checked on site'); type('#rs-job', 'EX1001'); type('#rs-note', 'Heights to be confirmed.');
++ok(/CHECKED ON SITE/.test($('.rs-live').textContent) && /EX1001/.test($('.rs-live').textContent) && /Heights/.test($('.rs-live').textContent), 'the picture follows what is typed');
++await shot(`stamp-${tag}-edit`);
++await press('Save'); ok(app.prefs.reviewStamps.length === 7 && app.prefs.reviewStamps[6].title === 'CHECKED ON SITE' && app.doc.job.number === 'EX1001', 'kept beside the others'); await shot(`stamp-${tag}-list`);
++
++// ---- on every sheet ----
++const steps = app.undoStack.length; await press('On all 8 sheets'); await until(() => stamps().length === 9);
++ok(stamps().length === 9 && new Set(stamps().slice(1).map(m => m.page)).size === 8 && app.undoStack.length === steps + 1, 'one on each of the eight, in one undo step');
++const by = {}; for (const m of stamps().slice(1)) { const k = `${Math.round(m.rect.x)},${Math.round(m.rect.y)}`; by[k] = (by[k] || 0) + 1; }
++ok(Math.max(...Object.values(by)) >= 7, `in the same place on nearly all: ${JSON.stringify(by)}`);
++const box = r => r.x > 1040 || r.x + r.w > 1040; ok(!stamps().slice(1).some(m => box(m.rect)), 'none in the title block');
++app.ui.closeSheet(); await T.wait(100); await shot(`stamp-${tag}-all`);
++const m2 = stamps()[3]; app.reviewStamp.reword(m2); await T.wait(150); type('#rs-note', 'See the clouded items.'); await press('Save on all 8'); await T.wait(200);
++ok(stamps().slice(1).every(m => m.rs.note === 'See the clouded items.' && m.rs.date === today && words(m).includes('See the clouded items.')), 'the words changed on all, the date as it was');
++app.reviewStamp.removeSet(stamps()[4]); ok(stamps().length === 1, 'and all taken off at once'); app.undo(); ok(stamps().length === 9, 'undo');
++app.select(stamps()[1].id); app.duplicateSelected(); ok(!last().rs.set && app.reviewStamp.setOf(stamps()[1]).length === 8, 'a copy is one on its own'); app.undo();
++
++app.report.open(); await T.wait(150); ok(!/All symbols placed/.test($('#sheet').textContent) && /CHECKED ON SITE/.test($('#sheet').textContent), 'in the list, but not among the symbols that are counted'); app.ui.closeSheet();
++
++// ---- through the PDF ----
++const out = await app.buildPdf({}), look = await app.loadPdfjs(out.slice());
++await app.openBytes('stamped.pdf', out); await T.wait(900);
++ok(stamps().length === 9 && words(stamps()[2]).includes(today) && app.reviewStamp.setOf(stamps()[2]).length === 8, 'opened again: still stamps that can be changed, and still a set');
++const a = (await (await look.getPage(3)).getAnnotations()).find(x => x.subtype === 'Stamp');
++ok(!!a && /CHECKED ON SITE\s+Example Engineers/.test(a.contentsObj.str), `its words are in the comments column: ${a && a.contentsObj && a.contentsObj.str}`);
++Object.assign(app.prefs, { author: was.a, report: was.r, signature: was.g }); if (was.s) app.prefs.reviewStamps = was.s; else delete app.prefs.reviewStamps; app.savePrefs();
+diff --git a/tests/features/revu-panel.js b/tests/features/revu-panel.js
+index 4c80551..93881b5 100644
+--- a/tests/features/revu-panel.js
++++ b/tests/features/revu-panel.js
+@@ -149,7 +149,9 @@ await T.wait(300);
+ // Put it back.
+ app.select(stamp); await T.wait(100);
+ const steps = app.undoStack.length;
+-if (innerWidth <= 1000) { await press(button('Status')); await shot(`panel-status-changed-${look}`); await press(inPop('Put it back')); } else await press(button('Put back'));
++const inPane = text => $$('#sheet button').find(b => b.textContent === text);
++if (look === 'phone') { await press(button('Replies')); await shot(`panel-status-changed-${look}`); await press(inPane('Put it back as it was in the file')); app.ui.closeSheet(); app.select(stamp); }
++else if (innerWidth <= 1000) { await press(button('Status')); await shot(`panel-status-changed-${look}`); await press(inPop('Put it back')); } else await press(button('Put back'));
+ ok(app.revu.isGhost(get(stamp)) && get(stamp).rect.y === r0.y && app.undoStack.length === steps + 1, 'Put it back: as it was in the file, in one undo step');
+ app.undo(); ok(!app.revu.isGhost(get(stamp)), 'undo brings the change back'); app.redo(); await T.wait(700);
+ 
+@@ -157,20 +159,32 @@ app.undo(); ok(!app.revu.isGhost(get(stamp)), 'undo brings the change back'); ap
+ const plain = app.markups.find(m => m.page === 0 && m.type === 'rect' && !m.review).id;
+ app.select(plain); await T.wait(60);
+ const made = app.undoStack.length;
+-await press(button('Status')); await shot(`panel-status-${look}`);
+-ok($$('#pop .chip').map(b => b.textContent).join() === 'None,Accepted,Rejected,Cancelled,Completed', 'the five statuses of Revu');
+-ok(inPop('None').getAttribute('aria-pressed') === 'true', 'None to begin with');
+-ok($$('#pop button').every(b => b.offsetHeight >= 40 && b.offsetWidth >= 40), 'large enough to tap');
+-await press(inPop('Accepted'));
+-const rv = get(plain).review;
+-ok(rv && rv.state === 'Accepted' && rv.by === 'B. Checker' && Math.abs(Date.now() - Date.parse(rv.at)) < 5000 && app.undoStack.length === made + 1, 'Accepted: with name, time and one undo step');
+-ok(app.revu.isGhost(get(plain)), 'a status leaves the original as it is');
+-ok(!!button('Status: Accepted'), 'the button says so'); await shot(`panel-accepted-${look}`);
+-await press(button('Status: Accepted')); ok(/B\. Checker/.test($('#pop').textContent), 'the panel says who set it');
+-await press(button('Status: Accepted')); ok($('#pop').hidden, 'a second tap on the button closes it');
+-app.undo(); ok(!get(plain).review, 'undo takes it off'); app.redo(); app.select(plain); await T.wait(60);
+-await press(button('Status')); await press(inPop('None')); ok(!('review' in get(plain)), 'None takes it off');
+-const before = app.undoStack.length; await press(button('Status')); await press(inPop('None')); ok(app.undoStack.length === before, 'no undo step when nothing changes');
++if (look === 'phone') {
++  // One button for the replies and the status: the statuses are a list in the panel.
++  const choose = async v => { const l = $('#rp-status'); l.value = v; l.dispatchEvent(new Event('change')); await T.wait(80); };
++  await press(button('Replies')); await shot(`panel-status-${look}`);
++  ok([...$('#rp-status').options].map(o => o.textContent).join() === 'No status,Accepted,Rejected,Cancelled,Completed', 'the five statuses of Revu');
++  ok($('#rp-status').offsetHeight >= 40, 'large enough to tap');
++  await choose('Accepted'); const rv = get(plain).review;
++  ok(rv && rv.state === 'Accepted' && rv.by === 'B. Checker' && app.undoStack.length === made + 1 && app.revu.isGhost(get(plain)), 'Accepted: with the name, in one undo step, the original as it is');
++  await choose('None'); ok(!('review' in get(plain)), 'No status takes it off');
++  app.ui.closeSheet(); app.select(plain); await T.wait(60);
++} else {
++  await press(button('Status')); await shot(`panel-status-${look}`);
++  ok($$('#pop .chip').map(b => b.textContent).join() === 'None,Accepted,Rejected,Cancelled,Completed', 'the five statuses of Revu');
++  ok(inPop('None').getAttribute('aria-pressed') === 'true', 'None to begin with');
++  ok($$('#pop button').filter(b => b.offsetWidth).every(b => b.offsetHeight >= 40 && b.offsetWidth >= 40), 'large enough to tap');
++  await press(inPop('Accepted'));
++  const rv = get(plain).review;
++  ok(rv && rv.state === 'Accepted' && rv.by === 'B. Checker' && Math.abs(Date.now() - Date.parse(rv.at)) < 5000 && app.undoStack.length === made + 1, 'Accepted: with name, time and one undo step');
++  ok(app.revu.isGhost(get(plain)), 'a status leaves the original as it is');
++  ok(!!button('Status: Accepted'), 'the button says so'); await shot(`panel-accepted-${look}`);
++  await press(button('Status: Accepted')); ok(/B\. Checker/.test($('#pop').textContent), 'the panel says who set it');
++  await press(button('Status: Accepted')); ok($('#pop').hidden, 'a second tap on the button closes it');
++  app.undo(); ok(!get(plain).review, 'undo takes it off'); app.redo(); app.select(plain); await T.wait(60);
++  await press(button('Status')); await press(inPop('None')); ok(!('review' in get(plain)), 'None takes it off');
++  const before = app.undoStack.length; await press(button('Status')); await press(inPop('None')); ok(app.undoStack.length === before, 'no undo step when nothing changes');
++}
+ 
+ // Several at once, one of them a pin; and one of our own.
+ app.pushUndo();
+@@ -240,13 +254,13 @@ e.notes = [...e.notes,
+   null, 7, { by: 5, at: {}, text: ['x'] },
+   { by: 'A. Colleague', at: '2026-11-02T01:00:00.000Z', text: `A long one. ${'Lights in the corridor to be moved clear of the bulkhead. '.repeat(8)}` }];
+ app.select(talked.id); app.ui.refresh(); await T.wait(60);
+-if (innerWidth <= 1000) { await press(button('Status')); await shot(`panel-talked-${look}`); await press(inPop('4 replies')); } else await press(button('Read'));
++if (button('Replies') && button('Replies').offsetWidth) await press(button('Replies')); else { await press(button('Status')); await shot(`panel-talked-${look}`); await press(inPop('4 replies')); }
+ await T.wait(150);
+ const said = $$('.rv-note .rv-text').map(x => x.textContent);
+-ok($('.sheet-head h2').textContent === 'Replies' && said.length === 4 && said[3].startsWith('A long one'), `the replies, newest last (${said.length})`);
+-ok(!$('#sheet img') && !$('#sheet .rv-note b b') && !window.__hit, 'words out of the PDF stay words');
+-ok(!/D\. Ticker/.test($('#sheet').textContent), 'a tick in Revu\'s list is not a reply');
+-ok($('#sheet .sheet-body').scrollWidth <= $('#sheet .sheet-body').clientWidth + 1, 'nothing runs off the side');
++ok(!!$('.rp') && said.length === 4 && said[3].startsWith('A long one'), `the replies, newest last (${said.length})`);
++ok(!$('.rp img') && !$('.rp .rv-note b b') && !window.__hit, 'words out of the PDF stay words');
++ok(!/D\. Ticker/.test($('.rp').textContent), 'a tick in Revu\'s list is not a reply');
++ok($('.rp').scrollWidth <= $('.rp').clientWidth + 1, 'nothing runs off the side');
+ await shot(`panel-replies-${look}`);
+ app.ui.closeSheet();
+ const chip = app.revuPanel.chip(talked);
+diff --git a/tests/make-set.mjs b/tests/make-set.mjs
+new file mode 100644
+index 0000000..7b731d4
+--- /dev/null
++++ b/tests/make-set.mjs
+@@ -0,0 +1,30 @@
++// A small made-up set of drawings, tests/test-set.pdf: eight A3 sheets with a frame, a title block down the right-hand side and
++// a different amount of drawing on each, so that some corners are free on all of them and some are not.
++import fs from 'node:fs';
++import { PDFDocument, StandardFonts, rgb } from '../app/vendor/pdf-lib/pdf-lib.esm.min.js';
++const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.Helvetica), bold = await doc.embedFont(StandardFonts.HelveticaBold);
++const W = 1190.55, H = 841.89, ink = rgb(0.1, 0.1, 0.12), thin = rgb(0.45, 0.45, 0.5);
++const names = ['COVER SHEET', 'SITE PLAN', 'GROUND FLOOR POWER', 'GROUND FLOOR LIGHTING', 'LEVEL 1 POWER', 'LEVEL 1 LIGHTING', 'SCHEMATIC', 'DETAILS'];
++names.forEach((name, i) => {
++  const p = doc.addPage([W, H]);
++  const line = (x1, y1, x2, y2, w = 0.8, c = ink) => p.drawLine({ start: { x: x1, y: y1 }, end: { x: x2, y: y2 }, thickness: w, color: c });
++  const box = (x, y, w, h, t = 0.8, c = ink) => p.drawRectangle({ x, y, width: w, height: h, borderWidth: t, borderColor: c });
++  const text = (s, x, y, size = 8, f = font) => p.drawText(s, { x, y, size, font: f, color: ink });
++  box(20, 20, W - 40, H - 40, 1.6);
++  const bx = W - 150;
++  line(bx, 20, bx, H - 20, 1.2);
++  text('EXAMPLE ENGINEERS', bx + 10, H - 48, 11, bold); text('1 Sample Street, Sampletown', bx + 10, H - 62, 7);
++  [['PROJECT', 'SAMPLE BUILDING'], ['DRAWING', name], ['SCALE', '1:100 at A3'], ['JOB', 'EX1001']].forEach(([a, b], n) => { const y = 250 - n * 42; line(bx, y + 26, W - 20, y + 26, 0.6); text(a, bx + 10, y + 15, 5.5); text(b, bx + 10, y, 8.5, bold); });
++  line(bx, 82, W - 20, 82, 0.6); text('SHEET', bx + 10, 70, 5.5); text(`E10${i}`, bx + 10, 38, 22, bold);
++  // The drawing: rooms in the middle, notes at the left on some, one sheet that is full up to its corners.
++  const full = i === 6, x0 = full ? 40 : 230, y0 = full ? 40 : 170, x1 = full ? bx - 20 : 960, y1 = full ? H - 40 : 640, nx = 4 + (i % 3), ny = 3;
++  if (i) for (let a = 0; a < nx; a++) for (let b = 0; b < ny; b++) {
++    const w = (x1 - x0) / nx, h = (y1 - y0) / ny, x = x0 + a * w, y = y0 + b * h;
++    box(x, y, w, h, 1.4); text(`ROOM ${a + 1}.${b + 1}`, x + 8, y + h - 16, 7);
++    for (let k = 0; k < 4; k++) p.drawCircle({ x: x + w * (0.25 + 0.5 * (k % 2)), y: y + h * (0.3 + 0.4 * (k >> 1)), size: 4, borderWidth: 0.7, borderColor: thin });
++  } else { text('SAMPLE BUILDING', 300, 480, 40, bold); text('ELECTRICAL SERVICES', 300, 440, 22); }
++  if (i === 2 || i === 4) { text('NOTES', 40, H - 50, 9, bold); for (let n = 0; n < 7; n++) text(`${n + 1}. A made-up note that only takes up room on this sheet.`, 40, H - 66 - n * 12, 7); }
++  if (i === 3) { p.drawCircle({ x: 90, y: 90, size: 34, borderWidth: 1.2, borderColor: ink }); line(90, 60, 90, 120, 1.2); text('N', 86, 128, 10, bold); }
++});
++doc.setTitle('A made-up set of drawings'); doc.setProducer('tests/make-set.mjs'); doc.setCreationDate(new Date(Date.UTC(2026, 0, 5))); doc.setModificationDate(new Date(Date.UTC(2026, 0, 5)));
++fs.writeFileSync(new URL('./test-set.pdf', import.meta.url), await doc.save());
+diff --git a/tests/replies-test.mjs b/tests/replies-test.mjs
+new file mode 100644
+index 0000000..890a7b2
+--- /dev/null
++++ b/tests/replies-test.mjs
+@@ -0,0 +1,114 @@
++// Replies: written into the PDF, read back, answered in Revu (played here with pdf-lib) and written again.
++// Usage: node tests/replies-test.mjs   (-v for every check; writes tests/out/replies-*.pdf for a look)
++import fs from 'node:fs';
++import * as PDFLib from '../app/vendor/pdf-lib/pdf-lib.esm.min.js';
++import { makeFont } from '../app/js/text.js';
++import { exportPdf, importPdf } from '../app/js/pdf-export.js';
++import { reader, refId } from '../app/js/foreign.js';
++import { canon } from '../app/js/revu.js';
++import { talkOf, awaits, isMine, isRemark, name16, corrected } from '../app/js/talk.js';
++
++const { PDFName, PDFDict, PDFString, PDFRef } = PDFLib, N = PDFName.of;
++const here = new URL('.', import.meta.url), font = makeFont(PDFLib);
++const src = new Uint8Array(fs.readFileSync(new URL('revu-like.pdf', here)));
++fs.mkdirSync(new URL('out/', here), { recursive: true });
++let bad = 0, n = 0;
++const ok = (yes, what) => { n++; if (!yes) { bad++; console.log('FAIL ', what); } else if (process.argv.includes('-v')) console.log('ok   ', what); };
++const clone = o => JSON.parse(JSON.stringify(o));
++const save = (base, markups, registry, more = {}) => exportPdf(PDFLib, base, markups, { font, author: 'Me', registry, ...more });
++const load = b => PDFLib.PDFDocument.load(b, { updateMetadata: false });
++const annots = doc => doc.getPages().flatMap((p, page) => { const a = p.node.Annots(); return a ? Array.from({ length: a.size() }, (_, i) => ({ ref: a.get(i), d: doc.context.lookup(a.get(i)), page, r: reader(PDFLib, doc.context, doc.context.lookup(a.get(i))) })) : []; });
++const byName = (doc, nm) => annots(doc).find(a => a.r.text('NM') === nm);
++const say = (text, at, by = 'M. Tester') => ({ id: name16(), by, at, text });
++const T = i => `2026-12-2${i}T03:04:05.000Z`;
++const all = r => r.markups.concat(r.foreign.markups), me = { me: 'M. Tester' };
++const talk = (r, id) => talkOf(all(r).find(m => m.id === id), r.foreign.registry[id], me.me);
++/** What Revu does when somebody answers: one more annotation, pointing at what was answered. */
++async function answerInRevu(bytes, nm, text, by, at, more = {}) {
++  const doc = await load(bytes), to = byName(doc, nm), page = doc.getPages()[to.page], R = to.r.nums('Rect');
++  page.node.addAnnot(doc.context.register(doc.context.obj({ Subj: PDFString.of(more.State ? `Set to ${more.State}` : 'Note'), Type: 'Annot', P: page.ref, F: 30, C: [1, 1, 0], CreationDate: PDFString.of(at), T: PDFString.of(by), Subtype: 'Text', Name: 'Note', IRT: to.ref,
++    Rect: [R[0], R[1], R[0] + 18, R[1] + 20], ...(text ? { Contents: PDFString.of(text) } : {}), M: PDFString.of(at), NM: PDFString.of(more.nm || name16()), ...(more.State ? { StateModel: PDFString.of('Review'), State: PDFString.of(more.State) } : {}) })));
++  return doc.save({ useObjectStreams: false });
++}
++
++const first = await importPdf(PDFLib, src), F = first.foreign, SQ = 'SQUAREFILLEDXXXX';
++// 1. A reply to one of Revu's: the markup and everything else in the file stay as they are.
++{
++  const ms = clone(F.markups), m = ms.find(x => x.id === SQ), r = say('Noted.\nMoved to grid C, see E102.', T(3));
++  m.talk = [r];
++  ok(canon(m) === canon(F.registry[SQ].was), 'a reply does not make it a changed markup');
++  const bytes = await save(src, ms, F.registry), out = await load(bytes), was = await load(src);
++  fs.writeFileSync(new URL('out/replies-1.pdf', here), bytes);
++  const bare = new Set((await load(await save(src, clone(F.markups), F.registry))).context.enumerateIndirectObjects().map(([k]) => String(k)));       // a save with nothing new in it brings a few of its own
++  // Object by object: only the list of annotations of that page is different, and only by what was added.
++  const A = new Map(was.context.enumerateIndirectObjects().map(([k, v]) => [String(k), v])), B = new Map(out.context.enumerateIndirectObjects().map(([k, v]) => [String(k), v]));
++  const text = v => { const b = new Uint8Array(v.sizeInBytes()); v.copyBytesInto(b, 0); return Buffer.from(b).toString('latin1'); };
++  const changed = [...A].filter(([k, v]) => !B.has(k) || text(B.get(k)) !== text(v)), added = [...B].filter(([k]) => !A.has(k)), plain = [...bare].filter(k => !A.has(k)).length;
++  const e = byName(out, SQ), page = out.getPages()[e.page], list = page.node.get(N('Annots'));
++  ok(changed.length === 1 && [String(page.ref), String(list)].includes(changed[0][0]), `untouched: ${changed.length} of ${A.size} objects differ, the list of annotations`);
++  ok(added.length === plain + 4, `added: ${added.length - plain} objects: the reply, its picture and two pdf-lib brings when a page gets an annotation`);
++  const a = byName(out, r.id), like = annots(was).find(x => x.r.text('Contents') === 'Agreed, will change');
++  const keys = d => d.keys().map(k => k.decodeText()).sort().join(' ');
++  ok(keys(a.d) === keys(like.d), `the same keys as a reply Revu knows: ${keys(a.d)} | ${keys(like.d)}`);
++  ok(a.r.ref('IRT') === e.ref && a.r.num('F') === 30 && a.r.text('Subj') === 'Note' && a.r.name('Name') === 'Note' && a.r.text('Contents') === r.text.replace('\n', '\r') && a.r.text('T') === r.by, 'the reply says what it should');
++  const back = await importPdf(PDFLib, bytes), t = talk(back, SQ), mine = t.filter(x => isMine(x, me.me));
++  ok(back.baseBytes === bytes && back.markups.length === 0 && back.foreign.markups.length === 46, 'opened again: still theirs, the file as it is');
++  ok(mine.length === 1 && mine[0].text === r.text && Date.parse(mine[0].at) === Date.parse(r.at) && t[t.length - 1] === mine[0], `opened again: the reply is there, last of ${t.length}`);
++
++  // 2. Reworded, then answered in Revu, then taken back.
++  const ms2 = clone(all(back)), m2 = ms2.find(x => x.id === SQ);
++  m2.talk = [{ ref: mine[0].key, text: 'Noted, moved to grid D', at: T(4) }];
++  const two = await answerInRevu(await save(back.baseBytes, ms2, back.foreign.registry), r.id, 'Thanks, D is right', 'A. Colleague', "D:20261225120000+11'00'"), r2 = await importPdf(PDFLib, two), t2 = talk(r2, SQ);
++  fs.writeFileSync(new URL('out/replies-2.pdf', here), two);
++  const x = t2.find(q => isMine(q, me.me)), y = t2.find(q => q.text === 'Thanks, D is right');
++  ok(x && x.text === 'Noted, moved to grid D' && x.edited && t2.indexOf(x) < t2.indexOf(y), 'reworded: the new words, in the same place');
++  ok(y && y.to === x.key && !isMine(y, me.me), 'the answer in Revu hangs on the reply');
++  const ms3 = clone(all(r2)); ms3.find(q => q.id === SQ).talk = [{ ref: x.key, gone: true }];
++  const three = await save(r2.baseBytes, ms3, r2.foreign.registry), r3 = await importPdf(PDFLib, three), t3 = talk(r3, SQ), d3 = await load(three);
++  ok(!t3.some(q => isMine(q, me.me)) && t3.some(q => q.text === 'Thanks, D is right' && !q.to), 'taken back: gone, and what others answered is on the markup itself');
++  ok(annots(d3).every(q => !q.r.ref('IRT') || d3.context.lookup(q.r.ref('IRT'))), 'taken back: nothing points at nothing');
++  ok(annots(d3).find(q => q.r.text('Contents') === 'Thanks, D is right').r.text('T') === 'A. Colleague', 'taken back: the words of others are theirs');
++}
++// 3. On Redline's own markup, there and back several times.
++{
++  const own = { id: 'OWNMARKUPAAAAAAA', page: 0, type: 'text', k: 1, made: "D:20261220090000+11'00'", text: 'Is this wall fire rated?', box: { ax: 200, ay: 200, align: 'l', w: null }, color: '#1d4ed8', textColor: '#1d4ed8', fill: null, border: false, fontSize: 12, width: 1, opacity: 1 };
++  const pinned = { id: 'OWNPINBBBBBBBBBB', page: 0, type: 'pin', k: 1, n: 1, note: 'Cover missing', p: { x: 400, y: 300 }, color: '#e11d2a', opacity: 1, photo: null };
++  const a = say('Ask the architect', T(1)), b = say('Yes, 60 minutes', T(2)), c = say('Fixed today', T(2));
++  own.talk = [a, b]; pinned.talk = [c];
++  const one = await save(src, [...clone(F.markups), own, pinned], F.registry), r1 = await importPdf(PDFLib, one);
++  fs.writeFileSync(new URL('out/replies-3.pdf', here), one);
++  ok(r1.markups.length === 2 && r1.markups.every(m => !m.talk) && !Buffer.from(one).toString('latin1').includes('"talk"'), 'ours: they come back as ours, and the record holds no second copy of the words');
++  ok(talk(r1, own.id).map(q => q.text).join('|') === 'Ask the architect|Yes, 60 minutes' && talk(r1, pinned.id).length === 1, 'ours: the replies are there, on the pin as well');
++  ok(r1.foreign.registry[own.id].own && r1.foreign.registry[own.id].replies.length === 2, 'ours: and known for what they are');
++  let bytes = await answerInRevu(one, b.id, 'Drawing A-201 says 90', 'B. Builder', "D:20261224090000+11'00'");
++  bytes = await answerInRevu(bytes, own.id, '', 'B. Builder', "D:20261224091000+11'00'", { State: 'Accepted' });
++  let r2 = await importPdf(PDFLib, bytes), t = talk(r2, own.id);
++  ok(r2.markups.length === 2 && t.length === 4 && t[2].text === 'Drawing A-201 says 90' && t[2].to === t[1].key && t[3].state === 'Accepted', 'answered in Revu: still ours, four in the conversation, in order');
++  ok(r2.markups.find(m => m.id === own.id).review.state === 'Accepted', 'answered in Revu: the status counts');
++  // Moved here, a reply taken back, another written; twice over.
++  for (let i = 0; i < 2; i++) {
++    const ms = clone(all(r2)), m = ms.find(q => q.id === own.id), k = talk(r2, own.id).find(q => isMine(q, me.me) && (i ? q.text.startsWith('Right') : q.text.startsWith('Yes')));
++    m.box.ax += 10; m.talk = [{ ref: k.key, gone: true }, say(i ? 'Changed to 90' : 'Right, 90 it is', T(5 + i))];
++    bytes = await save(r2.baseBytes, ms, r2.foreign.registry); r2 = await importPdf(PDFLib, bytes); t = talk(r2, own.id);
++    ok(r2.markups.length === 2 && t.map(q => q.text || q.state).join('|') === `Ask the architect|Drawing A-201 says 90|Accepted|${i ? 'Changed to 90' : 'Right, 90 it is'}`, `round ${i + 1}: ${t.map(q => q.text || q.state).join(' | ')}`);
++    const doc = await load(bytes), main = byName(doc, own.id);
++    ok(annots(doc).every(q => !q.r.ref('IRT') || annots(doc).some(z => z.ref === q.r.ref('IRT'))) && annots(doc).filter(q => refId(q.r.ref('IRT') || PDFRef.of(0)) === refId(main.ref)).length === 4, `round ${i + 1}: every one of them points at something that is there`);
++  }
++  fs.writeFileSync(new URL('out/replies-4.pdf', here), bytes);
++  // Deleted, with everything on it.
++  const gone = await importPdf(PDFLib, await save(r2.baseBytes, all(r2).filter(m => m.id !== own.id), r2.foreign.registry));
++  ok(!annots(await load(gone.baseBytes)).some(q => /architect|A-201|Changed/.test(q.r.text('Contents'))), 'deleted: its replies went with it');
++  const flat = await load(await save(r2.baseBytes, all(r2), r2.foreign.registry, { flatten: true }));
++  ok(!annots(flat).some(q => q.r.name('Subtype') === 'Text' && q.r.ref('IRT')), 'flattened: no replies left behind');
++}
++// 4. Whose turn it is.
++{
++  const m = { type: 'callout' }, q = { me: 'a. smith', by: 'B. Builder', says: 'Check this' }, st = (list, o = q, x = m) => awaits(x, list, o);
++  ok(st([]) && !st([], { ...q, by: 'A.  Smith' }) && !st([], { ...q, by: '' }) && !st([], q, { ...m, review: { state: 'Accepted' } }), 'turn: a remark of somebody else, with nothing on it');
++  ok(!st([{ by: 'A. Smith', text: 'Done' }]) && st([{ by: 'A. Smith', text: 'Done' }, { by: 'B. Builder', text: 'Not yet' }]) && !st([{ by: 'B. Builder', text: 'Not yet' }, { by: 'C', state: 'Completed' }]) && st([{ by: 'C', state: 'Completed' }, { by: 'B. Builder', text: 'Still not' }]), 'turn: by who spoke last, unless it was settled');
++  ok(st([{ by: 'B. Builder', text: 'Why?' }], { ...q, by: '' }), 'turn: a question on one of our own');
++  ok(corrected('J. Smth', 'J. Smith') && corrected('A. Smith', 'Adam Smith') && !corrected('A. Smith', 'B. Jones') && !corrected('A. Smith', 'B. Smith') && !corrected('', 'A. Smith') && !corrected('Al', 'Bo'), 'a name put right, and somebody else');
++  ok(isRemark({ type: 'text' }, 'Move this board north') && !isRemark({ type: 'text' }, 'C1') && !isRemark({ type: 'text' }, '2 x GPO 600 AFFL') && isRemark({ type: 'text' }, 'Height?') && isRemark({ type: 'cloudplus' }, 'RCP') && !isRemark({ type: 'cloudplus' }, ' '), 'remarks and lettering');
++}
++console.log(`${n} checks, ${bad} failed`);
++process.exit(bad ? 1 : 0);
+diff --git a/tests/stamp-test.mjs b/tests/stamp-test.mjs
+new file mode 100644
+index 0000000..85d023c
+--- /dev/null
++++ b/tests/stamp-test.mjs
+@@ -0,0 +1,45 @@
++// Where a review stamp goes on a set of sheets, and what is drawn on it. Everything here is made up.
++// Usage: node tests/stamp-test.mjs
++import * as PDFLib from '../app/vendor/pdf-lib/pdf-lib.esm.min.js';
++import { inkMap, inkIn, spots, placeOf } from '../app/js/stampspot.js';
++import { drawStamp, stampWords } from '../app/js/review-stamp.js';
++import { makeFont } from '../app/js/text.js';
++let bad = 0, n = 0;
++const ok = (yes, what) => { n++; if (!yes) { bad++; console.log('FAIL ', what); } };
++
++/** A sheet `w` x `h` points with these boxes drawn on, looked at at 640 pixels, on paper of this grey. */
++function sheet(w, h, k, boxes, { paper = 255, ink = 90, sw = 200, sh = 88 } = {}) {
++  const z = 640 / Math.max(w, h), W = Math.round(w * z), H = Math.round(h * z), d = new Uint8ClampedArray(W * H * 4).fill(paper);
++  for (const [x, y, bw, bh] of boxes) for (let j = Math.floor(y * z); j < Math.min(H, Math.ceil((y + bh) * z)); j++) for (let i = Math.floor(x * z); i < Math.min(W, Math.ceil((x + bw) * z)); i++) d.fill(ink, (j * W + i) * 4, (j * W + i) * 4 + 3);
++  return { map: inkMap(d, W, H), w, h, k, sw: sw * k, sh: sh * k };
++}
++const W = 1190, H = 842, block = [W - 150, 0, 150, H], plan = [260, 200, 600, 420];
++{
++  const s = sheet(W, H, 1, [plan]);
++  ok(inkIn(s.map, W, H, { x: 300, y: 300, w: 100, h: 100 }) === 1 && inkIn(s.map, W, H, { x: 20, y: 20, w: 100, h: 100 }) === 0, 'what is drawn on and what is not');
++  ok(inkIn(sheet(W, H, 1, [plan], { paper: 225, ink: 60 }).map, W, H, { x: 20, y: 20, w: 100, h: 100 }) === 0, 'the grey of a scan is paper');
++}
++{
++  const set = [sheet(W, H, 1, [block, plan]), sheet(W, H, 1, [block, plan, [20, 20, 200, 120]]), sheet(W, H, 1, [block, plan]), sheet(W, H, 1, [[20, 20, 700, 290], [20, 400, 700, 260]])], got = spots(set, { avoid: 'br' });
++  ok(got.every(g => g.clear && !g.moved) && new Set(got.map(g => `${g.x},${g.y}`)).size === 1, `one place that is clear on all: ${got[0].x},${got[0].y}`);
++  ok(got[0].x + 200 < W - 150, 'not in the title block');
++  const hand = { x: 30, y: 30, w: 200, h: 88 }, kept = spots(set, { want: placeOf({ w: W, h: H, k: 1 }, hand) });
++  ok(kept[0].x === 30 && kept[0].y === 30 && !kept[0].moved && !kept[2].moved, 'the place chosen by hand');
++  ok(kept[1].moved && kept[1].clear && kept[3].moved && kept[3].clear, `moved aside where something is drawn there: ${JSON.stringify(kept)}`);
++}
++{
++  const got = spots([sheet(W, H, 1, [block, plan]), sheet(W * 2, H * 2, 2, [plan.map(v => v * 2), block.map(v => v * 2)])], { avoid: 'br' });
++  ok(Math.abs(got[1].x - got[0].x * 2) < 1 && Math.abs(got[1].y - got[0].y * 2) < 1, 'the same place to the eye on a sheet of twice the size');
++  const tall = spots([sheet(H, W, 1, [[100, 300, 600, 600]]), sheet(W, H, 1, [plan])]); ok(tall.every(g => g.clear), 'an upright sheet among them');
++  const full = spots([sheet(W, H, 1, [[0, 0, W, H / 2], [0, H / 2, W, H / 2 - 90]])], {}); ok(full[0].x >= 0 && full[0].y + 88 <= H, 'a full sheet: still on the sheet');
++}
++{
++  const font = makeFont(PDFLib), base = { title: 'REVIEWED', color: '#1d4ed8', firm: '', name: '', date: '', job: '', rev: '', note: '', sign: null }, words = a => a.items.filter(i => i.t === 'text').map(i => i.s);
++  ok(words(drawStamp(font, base)).join() === 'REVIEWED', 'what is not known is left out, not shown empty');
++  const all = { ...base, title: 'A TITLE THAT GOES ON AND ON AND WILL NOT FIT ON ONE LINE OR ON TWO', firm: 'An Example Firm With A Very Long Name Indeed And Partners Pty Ltd', name: 'Somebody With A Remarkably Long Double-Barrelled Name', date: '24 December 2026', job: 'EX1001', rev: 'C', note: 'word '.repeat(300), sign: { aspect: 3, strokes: [[[0, 0], [1, 1]], [[0.5, 0.5]]] } }, a = drawStamp(font, all);
++  ok(a.items.filter(i => i.t === 'text').every(i => { const w = font.width(i.s, i.size, i.bold); return i.x - w / 2 >= 0 && i.x + w / 2 <= a.w && i.y - i.size / 2 >= 0 && i.y + i.size / 2 <= a.h; }), 'all the lettering stays inside');
++  ok(drawStamp(font, { ...base, title: 'Ελλάδα 日本' }).items.length > 1 && drawStamp(font, { ...base, title: '' }).items.length > 1, 'letters the font has not, and no title');
++  ok(stampWords({ ...base, name: 'A. Smith', date: 'today', rev: 'C' }) === 'REVIEWED\nA. Smith, today\nRevision C', 'its words');
++}
++console.log(`${n} checks, ${bad} failed`);
++process.exit(bad ? 1 : 0);
