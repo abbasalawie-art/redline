@@ -414,7 +414,7 @@ export function initUI(app) {
     $('btn-prev').hidden = $('btn-next').hidden = !!d && d.pageCount < 2 && app.look.phone;
     $('btn-prev').disabled = !d || d.pageIndex === 0;
     $('btn-next').disabled = !d || d.pageIndex >= d.pageCount - 1;
-    $('btn-undo').disabled = !app.undoStack.length;
+    $('btn-undo').disabled = !app.undoStack.length && !(app.tools && app.tools.tapping);
     $('btn-redo').disabled = !app.redoStack.length;
     // Save shows only where the browser can write files (a PC). A dot marks changes that are not in the file yet.
     const saveBtn = $('btn-save'), canSave = !!(app.files && app.files.canPick);

@@ -9,6 +9,8 @@ const MARQUEE = new Set(['snip', 'retype']);               // drag a box that is
 const FOLLOW = new Set(['stamp', 'sig', 'pin']);           // the markup rides under the finger until it is let go
 const OPEN = new Set(['path', 'polyline']);                // tapped-out shapes that do not close
 const ONE_CLICK = new Set(['text', 'pin', 'callout']);     // one click makes the whole markup
+const STRAIGHT = new Set(['dim', 'line', 'arrow']);        // a line from one point to another
+const TWO = new Set([...STRAIGHT, 'rect', 'ellipse']);     // two points: a drag, or a click at each
 const BLUE = '#2563eb';
 
 /** Is the point inside the loop? */
@@ -62,7 +64,9 @@ export function initTools(app) {
   const pointers = new Map();       // pointerId → { x, y, type }
   let g = null;                     // the gesture in progress
   let pendingNote = null;           // id of a cloud waiting for its note position
-  let poly = null;                  // a shape being tapped out point by point: { m, tool, closed }
+  // A shape being set down point by point: { tool, m, pts, on, closed, two }. `on` is the kind of snap each point stands on.
+  // `two`: done with the second point. `late`: its first point was set before the lines of the drawing had been read.
+  let poly = null;
   let counting = null;              // id of the count that taps are adding to
   let penDown = false, lastPen = 0;
 
@@ -77,7 +81,9 @@ export function initTools(app) {
   const tapsPoints = t => t === 'path' || t === 'area' || t === 'polyline' || t === 'polygon' || (t === 'cloud' && app.optionsOf('cloud').shape === 'poly');
   const coalesced = e => { const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : []; return evs.length ? evs : [e]; };
   const hereMarkups = () => app.markups.filter(m => m.page === app.doc.pageIndex);
-  const r2 = n => Math.round(n * 100) / 100;
+  const r2 = n => Math.round(n * 100) / 100, r3 = n => Math.round(n * 1000) / 1000;
+  const xy = p => ({ x: p.x, y: p.y });
+  const measures = m => !!m && MEASURE_TYPES.has(m.type);
 
   // ---- straight and level -------------------------------------------------
   const snapOn = () => app.prefs.snap !== false;
@@ -89,6 +95,52 @@ export function initTools(app) {
     if (dy && dx <= dy * tol) return { x: a.x, y: b.y };
     return b;
   }
+
+  // ---- the point in hand --------------------------------------------------
+  /**
+   * Where the point being placed goes: onto the drawing if something is near (snap.js), otherwise level or upright from
+   * `from` if it is nearly so. `p`: where the pointer has it, if that is not simply under it. `skip`: the markup whose end it
+   * is. Gives { x, y, q, kind }: the snap it stands on and its kind, or null. A thousandth of a point is kept, 0.04 mm at 1:100.
+   */
+  function aim(e, { p = onPage(pagePt(e)), from = null, level = true, skip = null, extra = null } = {}) {
+    if (!skip && !app.snap.takes(app.tool)) return { ...(from && level ? snapLine(from, p) : p), q: null, kind: null };
+    const q = app.snap.find(p, e, { from, skip, extra });
+    if (q) return { x: r3(q.x), y: r3(q.y), q, kind: q.id };
+    return { ...(from && level && !(app.snap.on && app.snap.free(e)) ? snapLine(from, p) : p), q: null, kind: null };
+  }
+  /** The last move of the pointer, to go over it again when something else changes what it means: a key, the zoom, the lines being ready. */
+  let seen = null;
+  const copyOf = e => ({ pointerType: e.pointerType, pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY, buttons: e.buttons || 0, altKey: false, target: e.target || stage });
+  function again() {
+    if (seen && app.doc && (!g || g.aiming || g.kind === 'draw' || g.kind === 'handle')) move(seen);
+  }
+  /** The lines of the drawing have been read: a first point set down before that goes onto them now. */
+  function linesReady() {
+    const late = (poly && poly.pts.length === 1 && poly.late) || (g && g.late), q = late && app.snap.find(late.p, late.e);
+    if (q) {
+      if (g && g.late) { g.start = { x: r3(q.x), y: r3(q.y) }; g.on = q.id; if (g.m.p1) g.m.p1 = xy(g.start); }
+      else { poly.pts[0] = [r3(q.x), r3(q.y)]; poly.on[0] = q.id; drawPoly(); }
+    }
+    if (poly) poly.late = null;
+    if (g) g.late = null;
+    again();
+  }
+  const lateFor = (e, a) => (!a.q && app.snap.state === 'reading' && !app.snap.free(e) ? { p: onPage(pagePt(e)), e: copyOf(e) } : null);
+
+  const DONE = { click: ' Enter or Done when finished, Esc to stop.', tap: ' Done when finished.' };
+  /** The prompt for the next point: from the second one on, and while a finger slides to one. */
+  function prompt(sliding = false) {
+    const t = poly ? poly.tool : app.tool, box = t === 'rect' || t === 'ellipse' || t === 'sketch', first = !poly && !(g && g.kind === 'draw' && !g.carry);
+    if (sliding) {
+      const to = t === 'sketch' && first ? 'where it goes' : box ? (first ? 'the first corner' : 'the opposite corner') : TWO.has(t) || first ? `the ${first ? 'first' : 'second'} ${tapsPoints(t) && !OPEN.has(t) ? 'corner' : 'point'}` : `the next ${OPEN.has(t) ? 'point' : 'corner'}`;
+      return app.ui.hint(`Slide to ${to}, then lift`);
+    }
+    if (!poly) return app.ui.hint(null);
+    const pc = app.look.pc, press = pc ? 'Click' : 'Tap';
+    if (poly.two) return app.ui.hint(`${press} ${box ? 'the opposite corner' : 'the second point'}${pc ? `. ${app.snap.on ? 'Tab for the next snap, ' : ''}Esc to stop.` : ', or hold and slide to it'}`);
+    app.ui.hint(`${press} ${poly.closed ? 'each corner' : t === 'path' ? 'along the run' : 'each point'}.${pc ? DONE.click : DONE.tap}`);
+  }
+
   const centreOf = m => (m.type === 'pin' ? m.p : { x: m.rect.x + m.rect.w / 2, y: m.rect.y + m.rect.h / 2 });
   /** A symbol or pin that is nearly in line with another one clicks into line. Returns the point and the guide lines to show. */
   function alignTo(p, skipId) {
@@ -122,6 +174,7 @@ export function initTools(app) {
   // ---- gestures -----------------------------------------------------------
 
   function abortGesture() {
+    clearTimeout(holdTimer);
     if (!g) return;
     if (g.kind === 'draw' || g.kind === 'move' || g.kind === 'lasso' || g.kind === 'box' || g.kind === 'erase') app.clearDraft();
     if ((g.kind === 'move' || g.kind === 'handle') && g.moved) {
@@ -131,7 +184,10 @@ export function initTools(app) {
       app.renderSelection();
     }
     if (g.kind === 'erase' && g.hit) app.changed();
+    const placing = g.aiming || (g.kind === 'draw' && app.snap.takes(g.tool));
+    if (placing || g.kind === 'handle') app.snap.hold(false);
     g = null;
+    if (placing) { prompt(); drawPoly(); }          // what has been set down stays, with its own prompt
   }
 
   function startPinch() {
@@ -161,7 +217,7 @@ export function initTools(app) {
     const m0 = app.selected();
     if (h && m0) {
       const start = pagePt(e), dx = Number(h.dataset.x) - start.x, dy = Number(h.dataset.y) - start.y;
-      g = { kind: 'handle', id: h.dataset.handle, m: m0, orig: clone(m0), moved: false, sx: e.clientX, sy: e.clientY, start, dx, dy };
+      g = { kind: 'handle', id: h.dataset.handle, m: m0, orig: clone(m0), moved: false, sx: e.clientX, sy: e.clientY, start, dx, dy, end: app.snap.takesEnd(m0, h.dataset.handle) ? endOf(m0, h.dataset.handle) : null };
       return;
     }
     const hit = !panOnly && t.closest && t.closest('[data-id]');
@@ -257,8 +313,19 @@ export function initTools(app) {
     eraserDraft(g.last);
   }
 
+  /** A new markup of this tool, as far as it does not depend on where it is. A line is an arrow with no head. */
+  const fresh = tool => ({ id: newId(), made: madeNow(), page: app.doc.pageIndex, type: tool === 'line' ? 'arrow' : tool, ...app.newStyle(tool), ...(tool === 'line' ? { head: 'none' } : {}) });
+  /** That markup from a to b. */
+  const span = (m, a, b) => (m.type === 'rect' || m.type === 'ellipse' ? { ...m, rect: normRect(a, b) } : { ...m, p1: xy(a), p2: xy(b) });
+  /** While it is drawn a measurement takes the scale of the view it lies in, as it will when it is done. */
+  function scaled(m) {
+    const mpp = measures(m) && m.type !== 'sketch' && !app.theirScale(m) && app.scaleFor(m);
+    if (mpp) m.mpp = mpp;
+    return m;
+  }
+
   function startDraw(e, tool) {
-    const p = onPage(pagePt(e));
+    const a = app.snap.takes(tool) ? aim(e) : null, p = a ? xy(a) : onPage(pagePt(e));
     const page = app.doc.pageIndex, k = app.doc.pageInfo.k;
     let m, free = false;
     if (tool === 'stamp') {
@@ -273,9 +340,8 @@ export function initTools(app) {
     } else if (MARQUEE.has(tool)) {
       m = { id: 'marquee', page, type: 'rect', k, color: '#2563eb', width: 1.5 / view().scale, opacity: 1, fill: '#2563eb', fillOpacity: 0.12, rect: { x: p.x, y: p.y, w: 0, h: 0 } };
     } else {
-      const base = { id: newId(), made: madeNow(), page, type: tool === 'line' ? 'arrow' : tool, ...app.newStyle(tool) };
-      if (tool === 'line') m = { ...base, head: 'none', p1: p, p2: { ...p } };        // a line is an arrow with no head
-      else if (tool === 'arrow' || tool === 'dim') m = { ...base, p1: p, p2: { ...p } };
+      const base = fresh(tool);
+      if (STRAIGHT.has(tool)) m = span(base, p, p);
       else if (tool === 'callout') m = { ...base, tip: p, box: { ax: p.x, ay: p.y, align: 'l', w: null }, text: '' };
       else if (tool === 'text') m = { ...base, box: { ax: p.x, ay: p.y, align: 'l', w: null }, text: '' };
       else if (tool === 'pen' || tool === 'hl') m = { ...base, pts: [[p.x, p.y]] };
@@ -294,7 +360,7 @@ export function initTools(app) {
       if (MEASURE_TYPES.has(m.type)) m.mpp = app.scaleAt(page, [[p.x, p.y]]) || m.mpp;
     }
     app.select(null);
-    g = { kind: 'draw', tool, m, start: p, sx: e.clientX, sy: e.clientY, free, row: tool === 'stamp' ? Math.max(1, app.prefs.tools.stamp.row || 1) : 1, rowEnd: null, guides: null };
+    g = { kind: 'draw', tool, m, start: p, on: a && a.kind, late: a && lateFor(e, a), sx: e.clientX, sy: e.clientY, free, row: tool === 'stamp' ? Math.max(1, app.prefs.tools.stamp.row || 1) : 1, rowEnd: null, guides: null };
     if (tool === 'stamp' || tool === 'pin') {
       // Even a plain tap clicks into line with the symbols already there.
       const al = alignTo(p, null);
@@ -306,6 +372,7 @@ export function initTools(app) {
   }
 
   function updateDraw(e) {
+    if (app.snap.takes(g.tool)) return updateSpan(e);
     const m = g.m, p = onPage(pagePt(e));
     if (m.pts) {
       const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
@@ -325,21 +392,12 @@ export function initTools(app) {
       const al = m.type === 'stamp' ? alignTo(p, null) : { p, guides: [] };
       m.rect = { ...m.rect, x: al.p.x - m.rect.w / 2, y: al.p.y - m.rect.h / 2 };
       g.guides = al.guides;
-    } else if (m.type === 'arrow' || m.type === 'dim') {
-      m.p2 = snapLine(m.p1, p);
     } else if (m.type === 'callout') {
       const dx = p.x - m.tip.x, dy = p.y - m.tip.y;
       m.box.ax = p.x; m.box.ay = p.y;
       m.box.align = Math.abs(dx) < Math.abs(dy) * 0.4 ? 'c' : dx < 0 ? 'r' : 'l';
     } else if (m.type === 'text') {
       m.box.ax = p.x; m.box.ay = p.y;
-    } else if (m.type === 'sketch') {
-      if (Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < 10) return;
-      // Dragged out from a corner: the true size follows the finger, in steps of 10 mm.
-      const a = g.start, size = v => roundMm(Math.abs(v) * m.mpp * 1000);
-      m.mm = { w: size(p.x - a.x), h: size(p.y - a.y) };
-      const w = m.mm.w / 1000 / m.mpp, h = m.mm.h / 1000 / m.mpp;
-      m.rect = { x: p.x < a.x ? a.x - w : a.x, y: p.y < a.y ? a.y - h : a.y, w, h };
     } else {
       m.rect = normRect(g.start, p);
     }
@@ -347,10 +405,31 @@ export function initTools(app) {
     else app.renderDraft(g.free ? { ...m, type: 'pen' } : m);
   }
 
+  /** The second point of a line, a box or a size: caught by the drawing, with what it measures so far. */
+  function updateSpan(e) {
+    const { m, start } = g, touch = e.pointerType === 'touch', far = Math.hypot(e.clientX - g.sx, e.clientY - g.sy);
+    // Until it has clearly moved it may be a click, or a finger that is being held still.
+    if (!g.moved && far < (m.type === 'sketch' ? 10 : touch ? 8 : 4)) return;
+    if (!g.moved) { g.moved = true; clearTimeout(holdTimer); if (touch) prompt(true); }
+    const a = aim(e, STRAIGHT.has(g.tool) ? { from: start } : {}), ends = [{ ...start, kind: g.on }, { x: a.x, y: a.y, kind: a.kind }];
+    if (g.carry) { m.rect = { ...m.rect, x: a.x - m.rect.w / 2, y: a.y - m.rect.h / 2 }; ends.length = 0; }
+    else if (m.type === 'sketch') {
+      // Dragged out from a corner: the true size follows the finger in steps of 10 mm, or is what it stands on.
+      const size = v => (a.q ? Math.max(1, Math.round(Math.abs(v) * m.mpp * 1000)) : roundMm(Math.abs(v) * m.mpp * 1000));
+      m.mm = { w: size(a.x - start.x), h: size(a.y - start.y) };
+      const w = m.mm.w / 1000 / m.mpp, h = m.mm.h / 1000 / m.mpp;
+      m.rect = { x: a.x < start.x ? start.x - w : start.x, y: a.y < start.y ? start.y - h : start.y, w, h };
+    } else Object.assign(m, span(m, start, a));
+    app.renderDraft(scaled(m), { bare: measures(m) });
+    app.snap.show(e, { at: a, q: a.q, m: measures(m) ? m : null, ends: ends.length ? ends : null, lens: touch });
+  }
+
   function finishDraw(e) {
     const m = g.m, tool = g.tool, s = view().scale;
     const dragPx = Math.hypot(e.clientX - g.sx, e.clientY - g.sy);
     app.clearDraft();
+    // A click, or a drag that ended on the point it began on: the line follows until the next click, as in AutoCAD.
+    if (TWO.has(tool) && (dragPx < 10 || (m.p1 && Math.hypot(m.p2.x - m.p1.x, m.p2.y - m.p1.y) * s < 2))) return begin(e, { ...g.start, kind: g.on }, g.late);
 
     if (tool === 'stamp' && g.rowEnd) {
       const list = rowOf(g).map(c => ({ ...c, id: newId() }));
@@ -369,7 +448,6 @@ export function initTools(app) {
       return app.retype.cover(m.rect);
     }
     if (m.rect && !FOLLOW.has(tool) && tool !== 'sketch' && (m.rect.w * s < 10 || m.rect.h * s < 10)) return app.ui.toast('Drag a box to draw');
-    if ((tool === 'arrow' || tool === 'line' || tool === 'dim') && dragPx < 10) return app.ui.toast('Drag to draw');
     if (tool === 'callout' && dragPx < 14) {
       // Just a tap: put the note up and to the right of the point.
       m.box = { ax: m.tip.x + 45 * m.k, ay: m.tip.y - 40 * m.k, align: 'l', w: null };
@@ -390,7 +468,7 @@ export function initTools(app) {
     if (tool === 'cloudplus') {
       pendingNote = m.id;
       app.changed();
-      app.ui.hint('Tap where the note goes');
+      app.ui.hint(app.look.pc ? 'Click where the note goes.' : 'Tap where the note goes.');
       return;
     }
     if (!app.lock && !KEEP_DRAWING.has(tool)) app.setTool('select');
@@ -418,7 +496,8 @@ export function initTools(app) {
 
   /** What to show while the shape is still being tapped out. */
   function polyDraft(extra) {
-    const m = poly.m, k = m.k, pts = extra ? [...m.pts, extra] : m.pts;
+    const m = poly.m, k = m.k, pts = extra ? [...poly.pts, extra] : poly.pts;
+    if (poly.two && pts.length === 2) return span(m, { x: pts[0][0], y: pts[0][1] }, { x: pts[1][0], y: pts[1][1] });
     if (pts.length === 1) {
       const r = 2.5 * k;
       return { id: 'd', type: 'ellipse', k, color: m.color, width: m.width, opacity: 1, fill: m.color, fillOpacity: 1, rect: { x: pts[0][0] - r, y: pts[0][1] - r, w: 2 * r, h: 2 * r } };
@@ -431,10 +510,40 @@ export function initTools(app) {
     if (poly.tool === 'polygon' && pts.length < 3) return { ...m, type: 'polyline', pts };
     return { ...m, pts };
   }
-  const drawPoly = extra => { if (poly) app.renderDraft(polyDraft(extra)); };
+  /** Draw it as it is, or with the point in hand (`extra`); then its figure is on the plate. Gives what was drawn. */
+  function drawPoly(extra) {
+    if (!poly) return null;
+    const d = scaled(polyDraft(extra));
+    app.renderDraft(d, { bare: !!extra && measures(d) });
+    return d;
+  }
+  /** Set down the first point of a shape: { x, y, kind }. */
+  function begin(e, a, late = lateFor(e, a)) {
+    const tool = app.tool, two = TWO.has(tool), pts = [[a.x, a.y]], m = fresh(tool);
+    if (!two) m.pts = pts;
+    if (MEASURE_TYPES.has(tool)) m.mpp = app.scaleAt(m.page, pts) || m.mpp;
+    poly = { tool, two, closed: !two && !OPEN.has(tool), m, pts, on: [a.kind || null], late, at: pressAt(e) };
+    app.select(null);
+    // On touch there is no Esc: the bar takes a first point back.
+    document.getElementById('polybar').classList.toggle('two', two);
+    app.ui.polyBar(!two || !app.look.pc);
+    prompt();
+    app.ui.refresh();
+    pointDown(e, a);
+  }
+  /** A point has been set down. The mouse is still over it; a finger is gone, and is told what it hit. */
+  function pointDown(e, a) {
+    app.snap.placed();
+    drawPoly();
+    if (!app.snap.takes(app.tool)) return;
+    if (e.pointerType === 'touch') app.snap.show(e, { at: a, q: a.q, linger: 1200 });
+    else { seen = copyOf(e); again(); }
+  }
+  const pressAt = e => ({ ...pagePt(e), t: performance.now() });
 
   function endPoly() {
     poly = null;
+    app.snap.clear();
     app.clearDraft();
     app.ui.polyBar(false);
     app.ui.hint(null);
@@ -442,11 +551,11 @@ export function initTools(app) {
 
   function finishPoly() {
     if (!poly) return;
-    const { m, closed } = poly;
-    const enough = m.pts.length >= (closed ? 3 : 2);
+    const { closed, two, pts } = poly, m = two ? polyDraft() : poly.m;
+    const enough = pts.length >= (closed ? 3 : 2);
     endPoly();
     if (!enough) return app.ui.toast(closed ? 'That needs at least three corners' : 'That needs at least two points');
-    m.pts = m.pts.map(q => [Math.round(q[0] * 100) / 100, Math.round(q[1] * 100) / 100]);
+    if (!two) m.pts = pts.map(q => [r3(q[0]), r3(q[1])]);         // a thousandth, so that what stands on the drawing stays on it
     app.rescale([m]);
     app.pushUndo();
     app.markups.push(m);
@@ -455,25 +564,30 @@ export function initTools(app) {
     if (app.tool === 'select') app.select(m.id);
   }
 
+  const lastOf = () => { const l = poly.pts[poly.pts.length - 1]; return { x: l[0], y: l[1] }; };
+  /** Where the next point goes. A closed shape can be closed on its first corner. */
+  function aimNext(e) {
+    if (!poly) return aim(e);
+    if (poly.two && !STRAIGHT.has(poly.tool)) return aim(e);
+    return aim(e, { from: lastOf(), extra: poly.closed && poly.pts.length >= 3 ? [poly.pts[0]] : null });
+  }
+  /** The pointer is on its way to the next point, over the drawing or held down on it. */
+  function hoverAim(e) {
+    const a = aimNext(e), was = poly && { ...lastOf(), kind: poly.on[poly.on.length - 1] }, d = drawPoly([a.x, a.y]);
+    if (app.snap.takes(app.tool)) app.snap.show(e, { at: a, q: a.q, m: measures(d) ? d : null, ends: was && [was, { x: a.x, y: a.y, kind: a.kind }], lens: e.pointerType === 'touch' });
+  }
+
   function addPolyPoint(e) {
-    let p = onPage(pagePt(e));
-    const s = view().scale;
-    if (poly) { const l = poly.m.pts[poly.m.pts.length - 1]; p = snapLine({ x: l[0], y: l[1] }, p); }
-    if (!poly) {
-      const tool = app.tool;
-      poly = { tool, closed: !OPEN.has(tool), m: { id: newId(), made: madeNow(), page: app.doc.pageIndex, type: tool, ...app.newStyle(tool), pts: [[p.x, p.y]] } };
-      if (MEASURE_TYPES.has(tool)) poly.m.mpp = app.scaleAt(poly.m.page, poly.m.pts) || poly.m.mpp;
-      app.select(null);
-      app.ui.polyBar(true);
-      app.ui.hint(poly.closed ? 'Tap each corner, then Done' : tool === 'path' ? 'Tap along the run, then Done' : 'Tap each point, then Done');
-    } else {
-      const pts = poly.m.pts;
-      const near = q => Math.hypot(q[0] - p.x, q[1] - p.y) * s < 16;
-      if (poly.closed && pts.length >= 3 && near(pts[0])) return finishPoly();
-      if (near(pts[pts.length - 1])) { if (pts.length >= (poly.closed ? 3 : 2)) finishPoly(); return; }
-      pts.push([p.x, p.y]);
-    }
-    drawPoly();
+    const s = view().scale, a = aimNext(e), press = pressAt(e);
+    if (!poly) return begin(e, a);
+    // Caught by another point it is a new one, however near. A second click at once on the same spot ends the shape, whatever it catches.
+    const pts = poly.pts, near = q => Math.hypot(q[0] - a.x, q[1] - a.y) * s < (a.q ? 1 : 16), twice = Math.hypot(poly.at.x - press.x, poly.at.y - press.y) * s < 8 && press.t - poly.at.t < 500;
+    if (poly.closed && pts.length >= 3 && near(pts[0])) return finishPoly();
+    if (twice || near(pts[pts.length - 1])) { if (!poly.two && pts.length >= (poly.closed ? 3 : 2)) finishPoly(); else pointDown(e, a); return; }
+    pts.push([a.x, a.y]); poly.on.push(a.kind); poly.at = press;
+    if (poly.two) return finishPoly();
+    prompt();
+    pointDown(e, a);
   }
 
   /** The count tool: each tap leaves a tick, and the ticks of one go add up to one count. */
@@ -493,13 +607,16 @@ export function initTools(app) {
 
   function polyUndo() {
     if (!poly) return;
-    poly.m.pts.pop();
-    if (!poly.m.pts.length) endPoly(); else drawPoly();
+    poly.pts.pop(); poly.on.pop(); poly.at.t = 0;
+    if (poly.pts.length) { drawPoly(); app.snap.placed(); again(); } else endPoly();
+    app.ui.refresh();
   }
+  /** Undo half-way through a shape takes back its last point. False if there is none: then it is for what was drawn before. */
+  function takeBack() { if (!poly) return false; polyUndo(); return true; }
 
   /** Leave nothing half-made behind: an unplaced note, or a shape still being tapped out. */
   function cancelPending({ discard = false } = {}) {
-    if (poly) { if (discard) endPoly(); else finishPoly(); }
+    if (poly) { if (discard || poly.two) endPoly(); else finishPoly(); }        // one end of a line is no line
     if (!pendingNote) return;
     const m = app.getMarkup(pendingNote);
     pendingNote = null;
@@ -540,23 +657,49 @@ export function initTools(app) {
     else if (fingerPans) startSelect(e, true);
     else if (app.tool === 'lasso') startLasso(e);
     else if (app.tool === 'eraser') { g = { kind: 'erase', sx: e.clientX, sy: e.clientY, hit: false, last: null }; eraseTo(e); }
-    else if (app.tool === 'count' || tapsPoints(app.tool)) g = { kind: app.tool === 'count' ? 'counttap' : 'polytap', sx: e.clientX, sy: e.clientY, held: pagePt(e), moved: false };
+    else if (app.tool === 'count' || tapsPoints(app.tool) || poly) g = { kind: app.tool === 'count' ? 'counttap' : 'polytap', sx: e.clientX, sy: e.clientY, held: pagePt(e), moved: false };
     else startDraw(e, app.tool);
+    if (app.snap.takes(app.tool)) { app.snap.placed(); holdToAim(e); }
+  }
+
+  // A finger or the Pencil held still for a moment aims: slide to the point, lift to place it. For a finger the magnifier opens.
+  // Without the wait a slide draws from where it began, and with the shapes of many points it still moves the sheet.
+  let holdTimer = 0;
+  function holdToAim(e) {
+    clearTimeout(holdTimer);
+    if (e.pointerType === 'mouse' || !g || (g.kind !== 'draw' && g.kind !== 'polytap')) return;
+    const mine = g, at = copyOf(e);
+    holdTimer = setTimeout(() => {
+      const p = pointers.get(e.pointerId);
+      if (g !== mine || g.moved || !p) return;
+      if (g.kind === 'draw' && g.tool === 'sketch') { g.carry = true; g.moved = true; } else g = { kind: 'polytap', aiming: true, sx: g.sx, sy: g.sy, held: g.held, moved: false };
+      if (e.pointerType === 'touch') prompt(true);
+      seen = { ...at, clientX: p.x, clientY: p.y };
+      again();
+    }, 250);
   }
 
   function move(e) {
     const p = pointers.get(e.pointerId);
     if (!p) {
-      // A mouse hovering while a shape is being tapped out: show where the next line would go.
-      if (poly && e.pointerType === 'mouse' && e.buttons === 0 && !e.target.closest('.stage-ui')) { const l = poly.m.pts[poly.m.pts.length - 1], q = snapLine({ x: l[0], y: l[1] }, onPage(pagePt(e))); drawPoly([q.x, q.y]); }
-      // A mouse hovering with the eraser: show how big it is.
-      else if (app.doc && app.tool === 'eraser' && !g && e.pointerType === 'mouse' && e.buttons === 0) eraserDraft(pagePt(e));
+      // Over the drawing with nothing held down, a mouse or a Pencil just above the glass: show what the next point would catch,
+      // and where the line to it would go.
+      if (!app.doc || g || e.pointerType === 'touch' || e.buttons !== 0) return;
+      if (poly || app.snap.takes(app.tool)) {
+        if (e.target.closest('.stage-ui')) return leave();
+        seen = copyOf(e);
+        hoverAim(e);
+      } else if (app.tool === 'eraser' && e.pointerType === 'mouse') eraserDraft(pagePt(e));             // how big it is
       return;
     }
     p.x = e.clientX; p.y = e.clientY;
     if (e.pointerType === 'pen') lastPen = performance.now();
     if (!g) return;
+    if (g.aiming || g.kind === 'draw' || g.kind === 'handle') seen = copyOf(e);
     const dxs = e.clientX - g.sx, dys = e.clientY - g.sy;
+    // The second point of a line can be slid to as well.
+    if (g.kind === 'polytap' && !g.aiming && poly && poly.two && Math.hypot(dxs, dys) >= 8) { g.aiming = true; clearTimeout(holdTimer); if (e.pointerType === 'touch') prompt(true); }
+    if (g.aiming) return hoverAim(e);
     switch (g.kind) {
       case 'pinch': updatePinch(); break;
       case 'pan':
@@ -610,16 +753,35 @@ export function initTools(app) {
           const w = Math.max(3, r.w * f), hh = Math.max(3, r.h * f);
           g.m.rect = { x: c.x - w / 2, y: c.y - hh / 2, w, h: hh };
         } else {
-          const p = pagePt(e);
-          dragHandle(g.m, g.id, g.id === 'rot' ? p : onPage({ x: p.x + g.dx, y: p.y + g.dy }), tb);
+          const p = pagePt(e), to = g.id === 'rot' ? p : onPage({ x: p.x + g.dx, y: p.y + g.dy });
+          if (g.end) { dragEnd(e, to, tb); break; }
+          dragHandle(g.m, g.id, to, tb);
         }
-        if ((g.id === 'p1' || g.id === 'p2') && (g.m.type === 'arrow' || g.m.type === 'dim')) g.m[g.id] = snapLine(g.id === 'p1' ? g.m.p2 : g.m.p1, g.m[g.id]);
         app.renderOne(g.m);
         app.renderSelection();
         break;
       }
       case 'draw': updateDraw(e); break;
     }
+  }
+
+  /** What an end hangs on: the point at the other side of its line (`from`), and whether the line is to be level or upright. */
+  function endOf(m, id) {
+    if (id === 'p1' || id === 'p2') return { from: xy(id === 'p1' ? m.p2 : m.p1), level: true };
+    if (id[0] === 'v' && m.pts) { const i = Number(id.slice(1)), q = m.pts[i ? i - 1 : 1]; return { from: q ? { x: q[0], y: q[1] } : null, level: false }; }
+    const c = m.type === 'sketch' && app.shapesOf(m).handles.find(h => h.id === { nw: 'se', se: 'nw', ne: 'sw', sw: 'ne' }[id]);
+    return { from: null, other: c ? xy(c) : null, level: false };
+  }
+  /** An end or a corner that is dragged is caught as a new one would be, but not by its own markup. */
+  function dragEnd(e, p, tb) {
+    const { m, id, end } = g, { from, level } = end, there = from || end.other;
+    if (!end.asked) { end.asked = true; app.snap.hold(true); }
+    if (there && !end.on) end.on = app.snap.standing(there, m.id);          // asked again until the lines are there
+    const a = aim(e, { p, from, level, skip: m.id });
+    dragHandle(m, id, xy(a), tb, { fine: !!a.q });
+    app.renderOne(scaled(m), { bare: measures(m) });
+    app.renderSelection();
+    app.snap.show(e, { at: a, q: a.q, m: measures(m) ? m : null, ends: there && [{ ...there, kind: end.on }, { x: a.x, y: a.y, kind: a.kind }], lens: e.pointerType === 'touch' });
   }
 
   function up(e) {
@@ -634,6 +796,10 @@ export function initTools(app) {
     if (pointers.size) return;
     const done = g;
     g = null;
+    clearTimeout(holdTimer);
+    seen = e.pointerType === 'mouse' && app.snap.takes(app.tool) ? copyOf(e) : null;
+    if (done.aiming) return addPolyPoint(e);
+    if (done.kind === 'draw' && done.moved) app.snap.clear();
     switch (done.kind) {
       case 'pan':
         if (!done.moved && done.pick) app.layout.still(e, () => app.select(done.pick));
@@ -661,9 +827,10 @@ export function initTools(app) {
         else if (done.wasSel && done.m.type === 'pin') app.pins.open(done.m);
         break;
       case 'handle':
+        if (done.end) app.snap.hold(false);
         if (done.moved) { app.rescale([app.getMarkup(done.m.id) || done.m]); app.changed(); }
         break;
-      case 'draw': g = done; finishDraw(e); g = null; break;
+      case 'draw': g = done; finishDraw(e); g = null; if (!poly && done.moved && app.snap.takes(app.tool)) prompt(); break;
       case 'lasso': finishLasso(done); break;
       case 'box': {
         app.clearDraft();
@@ -703,15 +870,18 @@ export function initTools(app) {
 
   /**
    * Take a tool and do what a click with it at this point of the page does: a text or a callout opens for typing, a pin is
-   * placed and asks for its note. A tool that needs more than a click (Cloud+) is only taken; its prompt says what comes next.
+   * placed and asks for its note, a length, a run or an area has its first point there, on the snap that is near it. A tool that
+   * needs more than a click (Cloud+) is only taken; its prompt says what comes next.
    */
   function startAt(tool, p) {
     if (!app.doc || !app.doc.pageInfo) return;
     abortGesture();
     app.setTool(tool);
-    if (!ONE_CLICK.has(tool)) return;
+    const points = app.snap.takes(tool) && tool !== 'sketch';
+    if (!points && !ONE_CLICK.has(tool)) return;
     const at = app.viewer.toStage(p.x, p.y), r = stage.getBoundingClientRect();
-    const e = { clientX: r.left + at.x, clientY: r.top + at.y, pointerType: 'mouse' };
+    const e = { clientX: r.left + at.x, clientY: r.top + at.y, pointerType: points && !app.look.pc ? 'touch' : 'mouse' };
+    if (points) return begin(e, aim(e));
     startDraw(e, tool);
     if (g && g.kind === 'draw') finishDraw(e);
     g = null;
@@ -721,13 +891,19 @@ export function initTools(app) {
   stage.addEventListener('pointermove', move);
   stage.addEventListener('pointerup', up);
   stage.addEventListener('pointercancel', cancel);
-  stage.addEventListener('pointerleave', () => { if (!g && app.tool === 'eraser') app.clearDraft(); });
+  /** The pointer has gone off the drawing, or onto something that lies over it: what is set down stays, what it aimed at goes. */
+  function leave() {
+    if (seen) app.snap.clear();
+    seen = null;
+    if (poly) drawPoly();
+  }
+  stage.addEventListener('pointerleave', e => { if (g || e.pointerType === 'touch') return; if (app.tool === 'eraser') app.clearDraft(); else leave(); });
   stage.addEventListener('wheel', wheel, { passive: false });
   stage.addEventListener('contextmenu', e => { if (!e.target.closest('textarea, input')) e.preventDefault(); });          // in a text there is Paste
   for (const t of ['gesturestart', 'gesturechange', 'gestureend']) stage.addEventListener(t, e => e.preventDefault());
 
   app.tools = {
-    startAt, cancelPending, abort: abortGesture, polyDone: finishPoly, polyUndo,
+    startAt, cancelPending, abort: abortGesture, polyDone: () => { if (!poly || !poly.two) finishPoly(); }, polyUndo, takeBack, again, linesReady,
     resetCount: () => { counting = null; }, continueCount: id => { counting = id; },
     get counting() { const m = counting ? app.getMarkup(counting) : null; return m && m.type === 'count' ? m : null; },
     get pending() { return pendingNote; }, get tapping() { return !!poly; },
