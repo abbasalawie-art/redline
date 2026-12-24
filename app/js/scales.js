@@ -327,6 +327,16 @@ export function initScales(app) {
     const most = Math.max(...votes.values()), top = [...votes.keys()].filter(k => votes.get(k) === most);
     return v && top.includes(v.mpp) ? v.mpp : top[0];
   }
+  /**
+   * Where a point is on a sheet: { x, y, mpp }, in points of the page from the bottom left corner of the sheet as it is seen, `high`
+   * being its height. In a view with another scale than the sheet it is from the corner of that view, and in its scale.
+   */
+  function placeOf(i, p, high) {
+    const m = toPdf.get(i), mpp = ofPage(i), v = m && !byHand(i) && !common(i) ? viewAt(views(i), ...put(m, p.x, p.y)) : null;
+    if (!v || near(v.mpp, mpp, 0.002)) return { x: p.x, y: high - p.y, mpp };
+    const back = invert(m), a = put(back, v.box[0], v.box[1]), b = put(back, v.box[2], v.box[3]);
+    return { x: p.x - Math.min(a[0], b[0]), y: Math.max(a[1], b[1]) - p.y, mpp: v.mpp };
+  }
   /** The different scales of the views a measurement runs through, or none when one scale does for the whole sheet. */
   function across(i, pts) {
     const m = toPdf.get(i), vs = views(i);
@@ -801,5 +811,5 @@ export function initScales(app) {
   app.ui.scaleSheet = () => open();              // the name the tools and the properties bar know it by
   app.ui.registerPanel('measure', { title: 'Measurements', short: 'Measure', icon: 'scale', open: () => open() });
 
-  app.scales = { name: scaleLabel, ofPage, at, remark, label, views, onMeasure: () => onMeasure(), open: how => open(how), ensure, warn, check, calibrate, known: measureKnown, printed: i => printedOf(i).then(p => p.said) };
+  app.scales = { name: scaleLabel, ofPage, at, placeOf, remark, label, views, onMeasure: () => onMeasure(), open: how => open(how), ensure, warn, check, calibrate, known: measureKnown, printed: i => printedOf(i).then(p => p.said) };
 }

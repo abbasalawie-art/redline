@@ -154,15 +154,16 @@ export function initStatus(app) {
     h('div', { class: 'st st-list' }, slot('status-markups')));
 
   // ---- where the cursor is --------------------------------------------------------------------
-  // From the bottom left corner of the sheet as it is seen, in metres; without a scale in millimetres of paper.
+  // From the bottom left corner of the sheet as it is seen, or of the view the cursor is in if that has a scale of its own, in
+  // metres: what is read here is what the Length tool measures there. Without a scale in millimetres of paper.
   let mouse = null, asked = 0;
   const far = (points, mpp) => (mpp ? `${(points * mpp).toFixed(Math.abs(points * mpp) < 1000 ? 2 : 1)} m` : `${Math.round(points * MM)} mm`);
   function paintPlace() {
     asked = 0;
     if (!app.look.pc) return;
-    const { w, h: high } = viewer.size, p = mouse && app.doc ? viewer.toPage(mouse.x, mouse.y) : null, on = !!p && p.x >= 0 && p.y >= 0 && p.x <= w && p.y <= high, mpp = on ? app.scaleOf(app.doc.pageIndex) : null;
-    say(X.v, on ? far(p.x, mpp) : '');
-    say(Y.v, on ? far(high - p.y, mpp) : '');
+    const { w, h: high } = viewer.size, p = mouse && app.doc ? viewer.toPage(mouse.x, mouse.y) : null, on = !!p && p.x >= 0 && p.y >= 0 && p.x <= w && p.y <= high, at = on ? app.scales.placeOf(app.doc.pageIndex, p, high) : null;
+    say(X.v, at ? far(at.x, at.mpp) : '');
+    say(Y.v, at ? far(at.y, at.mpp) : '');
   }
   const placeLater = () => { if (!asked && app.look.pc) asked = requestAnimationFrame(paintPlace); };
   window.addEventListener('pointermove', e => {
