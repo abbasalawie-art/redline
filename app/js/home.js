@@ -38,9 +38,10 @@ export function initHome(app) {
   const NONE = 'Nothing here yet. PDFs you open are kept on this device with their markups, so they are ready when there is no signal.';
 
   async function showHome(show) {
+    if (show) closePop();
     home.hidden = !show;
+    app.ui.guard();
     if (!show) return;
-    closePop();
     const list = await drawings(() => showHome(true));
     const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
     const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -55,19 +56,27 @@ export function initHome(app) {
       list || h('div', { class: 'empty' }, NONE),
       h('button', { class: 'home-link', onclick: () => app.backup.open() }, 'Back up or restore everything on this device'),
       ios && !standalone ? h('div', { class: 'note', html: '<b>Install it:</b> tap the Share button in Safari, then <b>Add to Home Screen</b>. Redline then opens full screen and works offline.' }) : null));
+    app.ui.guard();                            // what had the cursor may have gone with the old list
   }
 
   // ---- the same beside the drawing ----
+  let files = null, reading = 0;
   async function filesPanel() {
     // On a phone there is no room beside anything, and with no drawing there is nothing to stand beside: the start page.
     if (app.look.phone || !app.doc) return showHome(true);
     if (app.editing) app.commitEdit();
+    // Up at once, and filled when the list has been read: whatever is asked for meanwhile stays in front. Up already, it keeps
+    // the old list until the new one is there.
+    const mine = ++reading, body = files || (files = h('div', { class: 'files-panel' }));
+    if (!body.isConnected) body.textContent = '';
+    app.ui.openSheet('Files', body, { panel: 'files' });
     await app.saveNow();                       // the list tells how many markups there are now
     const list = await drawings(filesPanel, () => {});
-    app.ui.openSheet('Files', h('div', { class: 'files-panel' },
+    if (mine !== reading) return;
+    body.replaceChildren(
       h('button', { class: 'btn primary', html: `${icon('plus')}<span>Open a PDF</span>`, onclick: () => app.files.openPicker() }),
       list || h('p', { class: 'muted' }, NONE),
-      h('button', { class: 'home-link', onclick: () => app.backup.open() }, 'Back up or restore')), { panel: 'files' });
+      h('button', { class: 'home-link', onclick: () => app.backup.open() }, 'Back up or restore'));
   }
 
   app.ui.showHome = showHome;

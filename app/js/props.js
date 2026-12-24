@@ -1,4 +1,8 @@
 // The properties (#props): what the tool in hand, or what is picked, is called and can be set to, and what can be done with it.
+// PROPS is the one list of what applies to what. The panel with what the bar has no room for is propspanel.js; it takes its
+// fields from here.
+//   app.ui.propButton(type, key)    one field, with its list under it: a <button class="prop">
+//   app.ui.nameCount(m)             ask what a count is counting; without one, what the next will
 import { icon } from './icons.js';
 import { TEXT_TYPES, MEASURE_TYPES, DASHES, measureOf, fmtSize, PIN_STATUS, statusOf } from './shapes.js';
 import { TOOLS, MODES, RELATIVES, TOOL_NAME, COLORS } from './tooldefs.js';
@@ -27,7 +31,7 @@ const SKETCH_SHAPES = [['rect', 'Box'], ['ellipse', 'Ellipse']];
 const SKETCH_SIZES = [[600, 600], [1200, 600], [1200, 300], [600, 300], [800, 800], [800, 1000], [1200, 1200], [2400, 1200]];
 const TEXT_ALIGNS = [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']];
 
-const PROPS = {
+export const PROPS = {
   cloud: ['shape', 'color', 'fill', 'fillOpacity', 'width', 'opacity'],
   cloudplus: ['color', 'fill', 'fillOpacity', 'textColor', 'fontSize', 'bold', 'talign', 'width', 'head', 'opacity'],
   callout: ['color', 'fill', 'textColor', 'fontSize', 'bold', 'talign', 'width', 'head', 'border', 'opacity'],
@@ -166,14 +170,15 @@ export function initProps(app) {
     }
   }
 
-  /** First of all: what this is about, and the lock that keeps the tool in the hand after a markup has been made. */
-  function heading(words, pic, { theirs = false, tool = null } = {}) {
+  /** First of all: what this is about, and the lock that keeps the tool in the hand after a markup has been made. `n`: a number after a name, which is to be read whole however long the name. */
+  function heading(words, pic, { theirs = false, tool = null, n = null } = {}) {
     const lock = h('button', {
       class: 'keep', 'aria-label': 'Keep this tool in the hand', title: 'Keep this tool in the hand', 'aria-pressed': String(app.lock), html: icon(app.lock ? 'lock' : 'unlock', 18),
       onclick: () => { app.lock = !app.lock; refresh(); toast(app.lock ? 'Tool stays on until you change it' : 'Back to Select after each markup'); },
     });
-    const e = h('div', { class: theirs ? 'prop-title theirs' : 'prop-title', title: words, html: pic ? icon(pic) : '' });
+    const e = h('div', { class: theirs ? 'prop-title theirs' : 'prop-title', title: n === null ? words : `${words}: ${n}`, html: pic ? icon(pic) : '' });
     e.append(h('span', { class: 'words' }, words));
+    if (n !== null) e.append(h('span', { class: 'n' }, `: ${n}`));
     if (tool) e.append(lock);
     props.append(e);
   }
@@ -192,9 +197,9 @@ export function initProps(app) {
       if (!pop.hidden && pop.dataset.key === 'align') return closePop();
       pop.dataset.key = 'align';
       const row = h('div', { class: 'pop-row' });
-      for (const [id, name, ic] of ALIGNS) row.append(h('button', { class: 'chip col', html: `${icon(ic, 22)}<span>${name}</span>`, onclick: () => app.align(id) }));
-      row.append(h('button', { class: 'chip col', html: `${icon('spreadH', 22)}<span>Space across</span>`, onclick: () => app.spread('across') }),
-        h('button', { class: 'chip col', html: `${icon('spreadV', 22)}<span>Space down</span>`, onclick: () => app.spread('down') }));
+      for (const [id, name, ic] of ALIGNS) row.append(h('button', { class: 'chip col', html: `${icon(ic, 22)}<span>${name}</span>`, onclick: () => { closePop(); app.align(id); } }));
+      row.append(h('button', { class: 'chip col', html: `${icon('spreadH', 22)}<span>Space across</span>`, onclick: () => { closePop(); app.spread('across'); } }),
+        h('button', { class: 'chip col', html: `${icon('spreadV', 22)}<span>Space down</span>`, onclick: () => { closePop(); app.spread('down'); } }));
       openPop(lineUp, row);
     });
     app.extPics.want(ms);
@@ -207,7 +212,6 @@ export function initProps(app) {
   }
 
   function renderProps() {
-    closePop();
     props.textContent = '';
     props.classList.toggle('idle', app.tool === 'select' && !app.picked().length);
     if (!app.doc) return;
@@ -215,8 +219,8 @@ export function initProps(app) {
     if (many.length > 1) return renderMany(many);
     const m = app.selected(), type = m ? m.type : app.tool, extra = [];
     const line = m && m.type === 'arrow' && m.head === 'none', theirs = app.revuPanel.title(m);
-    heading(theirs || (m && m.type === 'stamp' ? m.name || 'Symbol' : m && m.type === 'pin' ? `Pin ${m.n}` : m && m.type === 'count' ? `${m.label || 'Count'}: ${m.pts.length}` : line ? 'Line' : TOOL_NAME[type] || ''),
-      line ? 'line' : PICTURE[type], { theirs: !!theirs, tool: m ? null : type });
+    heading(theirs || (m && m.type === 'stamp' ? m.name || 'Symbol' : m && m.type === 'pin' ? `Pin ${m.n}` : m && m.type === 'count' ? m.label || 'Count' : line ? 'Line' : TOOL_NAME[type] || ''),
+      line ? 'line' : PICTURE[type], { theirs: !!theirs, tool: m ? null : type, n: m && m.type === 'count' && !theirs ? m.pts.length : null });
     if (!m && app.look.phone) {
       // On the phone its relatives stand beside it as words.
       const set = RELATIVES.find(r => r.includes(type === 'retype' ? 'text' : type));
@@ -275,31 +279,7 @@ export function initProps(app) {
     if (m) { app.pushUndo(); m.label = label; app.changed(); } else refresh();
   }
 
-  // ---- the same in a panel, one under the other ----
-  // The bar shows as much as fits; the panel shows it all, with who made the markup and when.
-  const list = h('div', { class: 'props-panel' });
-  const day = at => { const d = new Date(at || NaN); return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); };
-  function paintPanel() {
-    if (app.ui.panel !== 'props' || !app.doc) return;
-    const ms = app.picked(), m = app.selected(), at = document.activeElement && list.contains(document.activeElement) ? document.activeElement.dataset.key : null;
-    list.textContent = '';
-    const say = (text, cls = 'muted') => { if (text) list.append(h('p', { class: cls }, text)); };
-    if (!m) {
-      const n = app.markups.filter(x => x.page === app.doc.pageIndex && x.type !== 'legend').length;
-      list.append(h('h3', {}, ms.length > 1 ? `${ms.length} picked` : 'Nothing picked'));
-      if (ms.length < 2) say(n ? `${n} ${n === 1 ? 'markup' : 'markups'} on this sheet. ${app.look.pc ? 'Click' : 'Tap'} one to see what it is.` : 'No markups on this sheet yet.');
-      else list.append(...['color', 'width', 'dash', 'opacity'].filter(key => ms.some(x => app.sharedValue(x, key) !== undefined)).map(key => propButton('many', key)));
-    } else {
-      list.append(h('h3', {}, app.report.kindOf(m)));
-      say(app.report.wordsOf(m), 'said-here');
-      if (MEASURE_TYPES.has(m.type)) say(app.report.measureRow(m).slice(1).filter(Boolean).join(', '), 'figure');
-      say([app.report.authorOf(m), day(m.made)].filter(Boolean).join(', '));
-      list.append(...(PROPS[m.type] || []).filter(k => !['shape', 'row', 'mode', 'markColor'].includes(k) && (k !== 'fillOpacity' || app.propValue('fill') || m.type === 'area') && (k !== 'color' || m.type !== 'pin' || statusOf(m) === 'open')).map(k => propButton(m.type, k)));
-    }
-    const back = at && list.querySelector(`[data-key="${at}"]`);
-    if (back) back.focus({ preventScroll: true });
-  }
-  app.ui.registerPanel('props', { title: 'Properties', icon: 'props', open() { if (!app.doc) return; app.ui.openSheet('Properties', list, { panel: 'props' }); paintPanel(); } });
-
-  app.on('state', () => { renderProps(); paintPanel(); });
+  Object.assign(app.ui, { propButton, nameCount });
+  // Drawn anew at every state, which comes by itself too (the drawing has been saved, the names of the sheets have been read).
+  app.on('state', () => app.ui.redraw(props, renderProps, [app.doc, app.tool, ...app.picked()]));
 }

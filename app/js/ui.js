@@ -1,10 +1,12 @@
 // Puts the parts around the drawing together, and holds what all of them use: boxes, small pop-ups, messages, the lines of
 // More. Which region stands where is for layout.js and css/frame.css; each part draws one of them: the tools (rail.js), the
-// properties (props.js), the boxes (dialogs.js), the start page (home.js), the Sheets panel (pagessheet.js). They find what is here in app.ui, and add their own functions to it.
+// properties (props.js, and the panel with the rest of them propspanel.js), the boxes (dialogs.js), the start page (home.js), the
+// Sheets panel (pagessheet.js). They find what is here in app.ui, and add their own functions to it.
 import { icon } from './icons.js';
 import { PROMPT } from './tooldefs.js';
 import { initRail } from './rail.js';
 import { initProps } from './props.js';
+import { initPropsPanel } from './propspanel.js';
 import { initDialogs } from './dialogs.js';
 import { initHome } from './home.js';
 import { initPagesSheet } from './pagessheet.js';
@@ -61,13 +63,30 @@ export function initUI(app) {
   function polyBar(show) { polybar.hidden = !show; }
 
   // ---- popover ------------------------------------------------------------
-  function closePop() { pop.hidden = true; pop.textContent = ''; }
+  // It belongs to the button it was opened from: that puts it away again, a press beside both does, and redraw() below when
+  // the button has gone. Nothing else: a drawing that has just been saved is no reason to.
+  let popFrom = null, inPop = false;          // inPop: the cursor went into it, and nowhere else since
+  document.addEventListener('focusin', e => { inPop = pop.contains(e.target); });
+  function closePop() {
+    if (pop.hidden) return;
+    const from = popFrom, back = inPop && (pop.contains(document.activeElement) || document.activeElement === document.body);
+    pop.hidden = true; pop.textContent = '';
+    popFrom = null; inPop = false;
+    delete pop.dataset.key;
+    if (back && from && from.isConnected) from.focus({ preventScroll: true });
+  }
+  const popIn = e => !pop.hidden && !!popFrom && e.contains(popFrom);
+
   function openPop(anchor, content) {
+    app.menu.close();
+    // Where the button is has to be asked first: it may stand in the pop-up that is open. That one's button stays the owner.
+    const a = anchor.getBoundingClientRect(), button = anchor instanceof Element ? anchor : null, key = !!button && button === document.activeElement && button.matches(':focus-visible');
+    if (!button || !pop.contains(button)) popFrom = button;
     pop.textContent = '';
     pop.append(content);
     pop.hidden = false;
     pop.style.maxHeight = '';
-    const a = anchor.getBoundingClientRect(), w = pop.offsetWidth, ph = pop.offsetHeight;
+    const w = pop.offsetWidth, ph = pop.offsetHeight;
     const left = Math.max(8, Math.min(window.innerWidth - w - 8, a.left + a.width / 2 - w / 2));
     let top = a.top - ph - 10;
     if (top < 8 && a.bottom + 10 + ph <= window.innerHeight - 8) top = a.bottom + 10;
@@ -76,10 +95,34 @@ export function initUI(app) {
     top = Math.max(8, top);
     pop.style.left = `${left}px`;
     pop.style.top = `${top}px`;
+    // Opened with a key: the cursor is on what is chosen now.
+    const first = key && (pop.querySelector('[aria-pressed="true"]') || pop.querySelector('button, input, select, textarea'));
+    if (first) first.focus({ preventScroll: true });
   }
   document.addEventListener('pointerdown', e => {
-    if (!pop.hidden && !pop.contains(e.target) && !e.target.closest('.prop')) closePop();
+    if (!pop.hidden && !pop.contains(e.target) && !(popFrom && popFrom.contains(e.target))) closePop();
   }, true);
+
+  /** What a button is called, whatever its value is: so the same one is found again among new ones. */
+  const nameOf = b => b.dataset.key || ((b.querySelector('.lbl') || {}).textContent || b.getAttribute('aria-label') || b.textContent).split(':')[0].trim();
+  const abouts = new WeakMap();
+  /**
+   * Draw a part of the window anew. The button that had the cursor has it again afterwards, and a pop-up stays with the button
+   * it was opened from, for as long as the part is `about` the same things (the tool, what is picked) as the last time.
+   */
+  function redraw(box, draw, about = []) {
+    const was = abouts.get(box), all = () => [...box.querySelectorAll('button, input, select')];
+    const again = b => { const n = nameOf(b); return all().find(x => nameOf(x) === n); };
+    abouts.set(box, about);
+    if (popIn(box) && !(was && was.length === about.length && was.every((x, i) => x === about[i]))) closePop();
+    const from = popIn(box) ? popFrom : null, held = box.contains(document.activeElement) && document.activeElement !== box ? document.activeElement : null, byKey = !!held && held.matches(':focus-visible');
+    draw();
+    if (from && !from.isConnected) { const b = again(from); if (b) popFrom = b; else closePop(); }
+    if (!held || held.isConnected) return;
+    // Gone with what it did (Delete, Group): with the keys one goes on at the beginning, not from nowhere.
+    const b = again(held), to = b && !b.disabled ? b : byKey ? all().find(x => !x.disabled && x.getClientRects().length) : null;
+    if (to) to.focus({ preventScroll: true });
+  }
 
   // ---- boxes and panels -----------------------------------------------------
   // #sheet shows one of two things. A box stands in the middle over a veil and waits for an answer. A panel (Sheets, Layers,
@@ -115,23 +158,53 @@ export function initUI(app) {
     const p = (shown && shown.docked && shown.panel) || (waiting && waiting.panel);
     if (p) $('app').dataset.panel = p; else delete $('app').dataset.panel;
   }
+
+  // What has the cursor. Behind the veil of a box, and under the start page, nothing can be reached: not with the mouse, and not
+  // with the Tab key or a screen reader either (`inert`). What comes up in front has the cursor from the start; when it goes,
+  // the cursor is back where it was. A panel beside the drawing takes nothing and gives nothing.
+  const home = $('home'), before = { box: null, start: null };          // what had the cursor before each of the two came up
+  let behind = new Set(), front = null, wasStart = false;
+  const lost = () => { const e = document.activeElement; return !e || e === document.body || !!e.closest('[inert]') || !e.getClientRects().length; };
+  const take = e => { if (lost() && e && e !== document.body && e.isConnected && !e.closest('[inert]') && e.getClientRects().length) e.focus({ preventScroll: true }); };
+  function guard() {
+    const box = boxOpen() ? shown : null, start = !home.hidden, held = document.activeElement;
+    if (box && !front) before.box = held;
+    if (start && !wasStart) before.start = held;
+    // A message is still seen and read out over a box. The line of menus of the PC stands above the start page and can be used.
+    const parts = [...$('app').children].filter(e => e !== app.el.stage).concat([...app.el.stage.children].filter(e => e.id !== 'toast'), $('waiting'));
+    const now = new Set(box ? [home, ...parts.filter(e => e !== box.beside)] : start ? [sheet, ...parts.filter(e => e.id !== 'menus')] : []);
+    for (const e of behind) if (!now.has(e)) e.inert = false;
+    for (const e of now) e.inert = true;
+    behind = now;
+    const newBox = box && box.card !== front, newStart = start && !wasStart, boxGone = front && !box, startGone = wasStart && !start;
+    front = box ? box.card : null; wasStart = start;
+    if (boxGone) take(before.box);
+    if (startGone && !box) take(before.start);
+    const top = box ? box.card : start ? home : null;
+    if (top && (newBox || (newStart && !box) ? !top.contains(document.activeElement) : lost())) { top.tabIndex = -1; top.focus({ preventScroll: true }); }
+    if (boxGone) before.box = null;
+    if (startGone) before.start = null;
+  }
+
   function put(what) {
     shown = what;
     sheet.append(what.card);
     sheet.dataset.dock = what.docked ? 'side' : 'box';
     sheet.hidden = false;
     column();
-    if (what.docked && app.look.pc) sheet.append(panelEdge());
+    guard();
+    if (what.docked) edge();
   }
   function putUnder(what) {
     waiting = Object.assign(what, { top: [] });
     $('waiting').append(what.card);
     $('waiting').hidden = false;
     column();
+    guard();
   }
   const scrollers = card => [card, ...card.querySelectorAll('.sheet-body, .lay-body')];
   function park() {
-    waiting = Object.assign(shown, { top: scrollers(shown.card).map(e => e.scrollTop) });
+    waiting = Object.assign(shown, { top: scrollers(shown.card).map(e => e.scrollTop), at: shown.card.contains(document.activeElement) ? document.activeElement : null });
     shown = null;
     sheet.textContent = '';
     $('waiting').append(waiting.card);
@@ -147,13 +220,19 @@ export function initUI(app) {
       $('waiting').hidden = true;
       put(back);
       scrollers(back.card).forEach((e, i) => { e.scrollTop = back.top[i] || 0; });
+      take(back.at);
     }
     column();
+    guard();
     if (was.onClose) was.onClose();
     if (back && back.old && shown === back) refill();
   }
 
   /** The edge of the docked panel on the PC: drag it, or go there with Tab and use the arrow keys. */
+  function edge() {
+    const e = $('panel-edge');
+    if (app.look.pc && !e) sheet.append(panelEdge()); else if (!app.look.pc && e) e.remove();
+  }
   function panelEdge() {
     const { PANEL_LEAST, PANEL_MOST } = app.layout, wide = () => Math.round(sheet.getBoundingClientRect().width);
     const e = h('div', { id: 'panel-edge', role: 'separator', tabindex: '0', 'aria-orientation': 'vertical', 'aria-label': 'Width of the panel', 'aria-valuemin': PANEL_LEAST, 'aria-valuemax': PANEL_MOST, 'aria-valuenow': wide() });
@@ -199,17 +278,26 @@ export function initUI(app) {
       const { onClose } = waiting;
       waiting = null; $('waiting').hidden = true; $('waiting').textContent = '';
       column();
+      guard();
       if (onClose) onClose();
     } else if (shown && shown.panel === name) leave();
     else if (standing && standing.panel === name) standing.close();
     tell();
   }
 
-  /** The look is another one, so a panel stands otherwise: beside the drawing, or not. The one that was docked comes back with the room. */
+  /**
+   * The look is another one. Where there is no longer room beside the drawing the panel goes, and the one that was docked
+   * comes back with the room, under a box that is open. Turned round, with the room as it was, nothing is touched: there may
+   * be words half typed in it, or in a note on the drawing.
+   */
+  let roomFor = !app.look.phone;
   function restand() {
-    const was = panelNow(), name = app.look.phone ? null : was || app.prefs.panel;
+    if (shown && shown.docked) edge();
+    if (roomFor === !app.look.phone) return;
+    roomFor = !app.look.phone;
+    const was = panelNow(), name = roomFor ? was || app.prefs.panel : null;
     if (was) drop(was);
-    if (name && !boxOpen()) reopen(name);
+    if (name) reopen(name);
   }
   /** Put a panel up that the person did not ask for just now: one that cannot come (Sheets with no drawing) stays away quietly. */
   function reopen(name) {
@@ -229,8 +317,8 @@ export function initUI(app) {
     else if (standing) standing.close();
     tell();
   }
-  /** `onClose` runs once when it goes away, however it goes. */
-  function openSheet(title, body, { wide = false, onClose = null, panel = null } = {}) {
+  /** `onClose` runs once when it goes away, however it goes. `beside`: a region the veil leaves free, which can be used on. */
+  function openSheet(title, body, { wide = false, onClose = null, panel = null, beside = null } = {}) {
     const def = panel ? panelOf(panel) : null, docked = !!panel && app.ui.docks(panel);
     if (app.editing) app.commitEdit();
     closePop();
@@ -245,7 +333,7 @@ export function initUI(app) {
       card: h('div', { class: wide ? 'sheet-card wide' : 'sheet-card', role: docked ? 'complementary' : 'dialog', 'aria-label': head },
         h('div', { class: 'sheet-head' }, h('h2', {}, head), h('button', { class: 'tb icon', 'aria-label': 'Close', html: icon('close'), onclick: putAway })),
         h('div', { class: 'sheet-body' }, body)),
-      panel, docked, onClose,
+      panel, docked, onClose, beside,
     });
     if (top) scrollers(shown.card).forEach((e, i) => { e.scrollTop = top[i]; });
     tell();
@@ -317,10 +405,11 @@ export function initUI(app) {
     e.replaceChildren(...(l ? [h('span', { class: 'sheet' }, l.number ? h('b', { class: 'num' }, l.number) : null, l.number && l.name ? ' ' : null, l.name ? h('span', { class: l.number ? 'sheet-name' : 'sheet-only' }, l.name) : null), ' ', h('span', { class: 'q' }, l.of)] : []));
     $('btn-pages').title = l ? [l.number, l.name].filter(Boolean).join(' ') : '';
   }
+  const docName = $('doc-name');           // held on to: it stands in a tab, and the row of tabs may be drawn anew
   function paintBar() {
     const d = app.doc;
     document.body.dataset.doc = d ? '1' : '0';
-    if ($('doc-name').textContent !== (d ? d.name : '')) { $('doc-name').textContent = d ? d.name : ''; fitName(); }
+    if (docName.textContent !== (d ? d.name : '')) { docName.textContent = d ? d.name : ''; fitName(); }
     paintLabel(d && app.sheets.label(d.pageIndex));
     $('btn-prev').hidden = $('btn-next').hidden = !!d && d.pageCount < 2 && app.look.phone;
     $('btn-prev').disabled = !d || d.pageIndex === 0;
@@ -337,7 +426,7 @@ export function initUI(app) {
 
   // ---- the parts ----------------------------------------------------------
   app.ui = {
-    refresh, toast, hint, busy, alert, choose, openPop, closePop, polyBar, addMore, moreEntries, icon, h,
+    refresh, toast, hint, busy, alert, choose, openPop, closePop, popIn, redraw, polyBar, addMore, moreEntries, guard, icon, h,
     openSheet, closeSheet, boxOpen, registerPanel, togglePanel, panelStands, get panel() { return panelNow(); },
     /** The panels there are, in the order of the strip. */
     get panels() { return [...panels.values()].sort((a, b) => a.order - b.order); },
@@ -349,6 +438,7 @@ export function initUI(app) {
   app.on('state', paintBar);
   initRail(app);
   initProps(app);
+  initPropsPanel(app);
   app.on('state', paintHint);
   app.on('look', () => { paintHint(); closePop(); app.menu.close(); refresh(); restand(); });
   initDialogs(app);
@@ -400,12 +490,12 @@ export function initUI(app) {
   $('btn-pages').addEventListener('click', () => app.ui.togglePanel('sheets'));
   $('btn-undo').addEventListener('click', () => app.undo());
   $('btn-redo').addEventListener('click', () => app.redo());
-  $('btn-list').addEventListener('click', () => app.report.open());
+  $('btn-list').addEventListener('click', () => (app.look.phone ? app.report.open() : app.table.toggle()));
   $('btn-more').addEventListener('click', moreSheet);
   $('btn-export').addEventListener('click', exportSheet);
   $('btn-save').addEventListener('click', () => app.files.save());
   // Two letters of a file name say nothing: on a narrow phone it is left out (the Files list has it), unless all of it fits.
-  const fitName = () => { const n = $('doc-name'); n.classList.toggle('tight', n.clientWidth < 84 && n.scrollWidth > n.clientWidth); };
-  new ResizeObserver(fitName).observe($('doc-name'));
+  const fitName = () => docName.classList.toggle('tight', docName.clientWidth < 84 && docName.scrollWidth > docName.clientWidth);
+  new ResizeObserver(fitName).observe(docName);
   $('btn-fit').addEventListener('click', () => app.viewer.fit());
 }

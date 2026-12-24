@@ -38,7 +38,7 @@ export function initRail(app) {
     if (grid) return putAway();
     if (app.editing) app.commitEdit();
     const own = h('div', { class: 'all-tools' }, TOOLS.map(t => button(t, () => { putAway(); press(t); })));
-    app.ui.openSheet('All tools', own, { onClose: () => { if (grid === own) { grid = null; paint(); } } });
+    app.ui.openSheet('All tools', own, { beside: rail, onClose: () => { if (grid === own) { grid = null; paint(); } } });
     grid = own;
     paint();
   }
