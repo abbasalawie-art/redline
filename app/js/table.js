@@ -12,6 +12,8 @@ const SIZES = { pc: { row: 26, bar: 36, head: 25, rows: 7, foot: 0 }, pad: { row
 const SPARE = 6;                        // rows built above and below those in view
 const DRAWING = 160;                    // at least this much of the drawing stays
 const TWICE = 400;                      // two clicks within this time are a double click, for a finger too
+const COMFORT = 300;                    // the comments have this much before the others have more than their least
+const NARROW = 500;                     // as in table.css: a panel beside it on an iPad held upright
 const PAUSE = 250;                      // going down the rows by keyboard: this long on one of another sheet, and the sheet comes up
 
 const ICONS = new Map(TOOLS.flatMap(t => t.tools.map(type => [type, t.icon])));
@@ -36,33 +38,34 @@ export function initTable(app) {
   const picture = (e, name, size) => { if (e.dataset.pic !== name) { e.dataset.pic = name; e.innerHTML = name ? icon(name, size) : ''; } };
 
   // ---- the columns ------------------------------------------------------------
-  // One more is one more entry. `width` on the PC and on the iPad, where null leaves it out at first; in a narrow window they
-  // give way down to `least`; the one with `rest` takes what is left, and never has less. `value` is what stands there, and what the filter looks through; `sort` what it is
+  // One more is one more entry. `width` on the PC and on the iPad, where null leaves it out at first, and so does `none` while it is
+  // true. The one with `rest` takes what is left. If that is little, the others give way down to `least`, in the order of `gives`.
+  // `value` is what stands there, and what the filter looks through; `sort` what it is
   // sorted by, if not that: a number or words, or null for a row that has nothing there. `make` and `show` build a cell and
   // fill it, where it is more than words.
   const COLUMNS = [
     {
-      key: 'subject', title: 'Subject', width: [122, 164], least: 104, always: true, value: m => report.subjectOf(m),
+      key: 'subject', title: 'Subject', width: [122, 164], least: 104, gives: 7, always: true, value: m => report.subjectOf(m),
       make: () => [h('span', { class: 'tl-pic' }), h('span', { class: 'tl-t' })], show([pic, t], m, text) { picture(pic, pictureOf(m), 17); say(t, text); },
     },
-    { key: 'sheet', title: 'Sheet', width: [68, 88], least: 60, num: true, value: m => app.sheets.short(m.page), sort: m => m.page },
-    { key: 'comments', title: 'Comments', least: 160, rest: true, value: m => report.commentOf(m) },
-    { key: 'measured', title: 'Measured', width: [92, 116], least: 92, num: true, right: true, value: m => report.amountText(m), sort: m => { const a = report.amountOf(m); return a && [a.kind, a.value]; } },
-    { key: 'author', title: 'Author', width: [104, null], least: 80, value: m => report.authorOf(m) },
-    { key: 'date', title: 'Date', width: [158, null], least: 122, value: m => when(report.madeAt(m)), sort: m => { const d = report.madeAt(m); return d && d.getTime(); } },
+    { key: 'sheet', title: 'Sheet', width: [68, 88], least: 60, gives: 5, none: () => see.sheet && el.clientWidth < NARROW, num: true, value: m => app.sheets.short(m.page), sort: m => m.page },
+    { key: 'comments', title: 'Comments', least: 88, rest: true, value: m => report.commentOf(m) },
+    { key: 'measured', title: 'Measured', width: [92, 116], least: 92, gives: 8, num: true, right: true, value: m => report.amountText(m), sort: m => { const a = report.amountOf(m); return a && [a.kind, a.value]; } },
+    { key: 'author', title: 'Author', width: [104, null], least: 80, gives: 2, value: m => report.authorOf(m) },
+    { key: 'date', title: 'Date', width: [158, null], least: 122, gives: 1, value: m => when(report.madeAt(m)), sort: m => { const d = report.madeAt(m); return d && d.getTime(); } },
     {
-      key: 'status', title: 'Status', width: [116, 144], least: 112, value: m => statusOf(m).name,
+      key: 'status', title: 'Status', width: [116, 144], least: 106, gives: 6, value: m => statusOf(m).name,
       make: () => [h('button', { class: 'tl-status', tabindex: '-1', 'aria-haspopup': 'menu' }, h('span', { class: 'tl-sign' }), h('span', { class: 'tl-t' }))],
       show([b], m, text) { picture(b.firstChild, statusOf(m).sign || '', 15); say(b.lastChild, text); b.setAttribute('aria-label', text ? `Status, ${text}` : 'Set a status'); },
     },
     {
-      key: 'colour', title: 'Colour', width: [72, null], least: 62, value: m => report.colourOf(m).name,
+      key: 'colour', title: 'Colour', width: [72, null], least: 62, gives: 3, value: m => report.colourOf(m).name,
       make: () => [h('i', { class: 'tl-col' }), h('span', { class: 'unseen' })], show([i, t], m, text) { const { hex } = report.colourOf(m); i.hidden = !hex; i.style.setProperty('--c', hex || ''); i.title = text; say(t, text); },
     },
-    { key: 'layer', title: 'Layer', width: [112, null], least: 64, value: m => report.layerOf(m) },
+    { key: 'layer', title: 'Layer', width: [112, null], least: 64, gives: 4, none: () => !app.markups.some(m => m.oc), value: m => report.layerOf(m) },
   ];
   const which = () => (app.look.pc ? 0 : 1);
-  const shown = c => c.always || (pref().cols[c.key] ?? (!!c.rest || c.width[which()] !== null));
+  const shown = c => c.always || (pref().cols[c.key] ?? (!!c.rest || (c.width[which()] !== null && !(c.none && c.none()))));
 
   let known = new Map();                // markup → its status: asking looks through all of them, so it is asked once a change
   /** Its status by name and sign. One that Revu gives and Redline does not has only its name; none has neither. */
@@ -79,9 +82,15 @@ export function initTable(app) {
   // ---- what there is to see ---------------------------------------------------
   const edge = h('div', { class: 'tl-edge', role: 'separator', tabindex: '0', 'aria-orientation': 'horizontal', 'aria-label': 'Height of the table' });
   const amount = h('span', { class: 'tl-n', role: 'status' });
-  const allSheets = h('button', { class: 'tl-b tl-all', onclick: () => { see.sheet = false; again(); } }, 'All sheets');
-  // Where there is no room for the other one (table.css), this one is let go of again by pressing it.
-  const thisSheet = h('button', { class: 'tl-b', onclick: () => { see.sheet = !see.sheet || allSheets.offsetWidth > 0; again(); } }, 'This sheet');
+  const allSheets = h('button', { class: 'tl-b tl-all', onclick: () => sheets(!thisSheet.offsetWidth) }, 'All sheets');
+  const thisSheet = h('button', { class: 'tl-b', onclick: () => sheets(allSheets.offsetWidth > 0) }, 'This sheet');
+  /** Where there is room for one of the two only that is there which is on (table.css), and a press changes to the other. */
+  function sheets(only) {
+    const held = document.activeElement === allSheets || document.activeElement === thisSheet;
+    see.sheet = only;
+    again();
+    if (held) (only ? thisSheet : allSheets).focus({ preventScroll: true });
+  }
   const field = h('input', { type: 'search', placeholder: 'Filter', 'aria-label': 'Filter the markups', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'done' });
   const drop = (cls, list) => h('button', { class: `tl-b ${cls}`, 'aria-haspopup': 'menu', onclick: e => app.menu.open(list(), e.currentTarget) }, h('span', { class: 'tl-t' }), h('span', { class: 'tl-car', html: icon('caret', 10) }));
   const byWhom = drop('tl-who', whoRows), byStatus = drop('tl-st', statusRows);
@@ -102,15 +111,24 @@ export function initTable(app) {
     const k = which(), held = head.contains(document.activeElement);
     size = SIZES[app.look.pc ? 'pc' : 'pad'];
     cols = COLUMNS.filter(shown);
-    const more = k ? 1.2 : 1, least = c => Math.round(c.least * more), most = c => (c.rest ? '1fr' : `${c.width[k] ?? Math.round(c.width[0] * more)}px`);
-    el.style.setProperty('--cols', cols.map(c => `minmax(${least(c)}px, ${most(c)})`).join(' '));
-    el.style.setProperty('--wide', `${cols.reduce((n, c) => n + least(c), 0)}px`);
+    widths();
     head.replaceChildren(...cols.map((c, i) => h('div', { class: `tl-h${c.right ? ' right' : ''}`, role: 'columnheader', 'data-col': c.key, 'aria-colindex': String(i + 1), 'aria-sort': 'none' },
       h('button', { tabindex: '-1', onclick: () => sortBy(c.key) }, h('span', { class: 'tl-t' }, c.title), h('span', { class: 'tl-dir' })))));
     if (!cols.some(c => c.key === sorted.key)) { sorted = { key: null, down: false }; stale = true; }
     pool = []; body.replaceChildren();
     paintHeads(held ? head.querySelector('button') : null);
   }
+  /** Who has how much of the room there is. */
+  function widths() {
+    const k = which(), more = k ? 1.2 : 1, wide = new Map(cols.map(c => [c, c.rest ? 0 : c.width[k] ?? Math.round(c.width[0] * more)])), rest = cols.find(c => c.rest);
+    let left = grid.clientWidth - [...wide.values()].reduce((a, b) => a + b, 0);
+    const give = (want, least) => { for (const c of cols.filter(x => x.gives).sort((a, b) => a.gives - b.gives)) { const by = clamp(want - left, 0, wide.get(c) - Math.min(wide.get(c), Math.round(c.least * least))); wide.set(c, wide.get(c) - by); left += by; } };
+    if (rest) { give(COMFORT * more, more); if (k && left < rest.least) give(rest.least, 1); wide.set(rest, Math.max(rest.least, left)); }
+    el.style.setProperty('--cols', cols.map(c => (c.rest ? `minmax(${wide.get(c)}px, 1fr)` : `${wide.get(c)}px`)).join(' '));
+    el.style.setProperty('--wide', `${[...wide.values()].reduce((a, b) => a + b, 0)}px`);
+  }
+  /** Other columns than before, because of what there is to show or how wide it is: build anew. */
+  function settleCols() { const now = COLUMNS.filter(shown); if (now.length !== cols.length || now.some((c, i) => c !== cols[i])) build(); else widths(); }
   function paintHeads(focus) {
     for (const [i, c] of [...head.children].entries()) {
       const on = c.dataset.col === sorted.key, b = c.firstChild;
@@ -207,7 +225,7 @@ export function initTable(app) {
   const later = () => { if (!due && !el.hidden) due = requestAnimationFrame(() => { due = 0; draw(); }); };
   function draw() {
     if (el.hidden || !app.doc) return;
-    if (stale) work();
+    if (stale) { settleCols(); work(); }
     follow();
     paint();
     addUp();
@@ -478,7 +496,7 @@ export function initTable(app) {
   });
   app.on('look', () => { if (app.look.phone) return settle(); build(); stale = true; settle(); });
   new ResizeObserver(() => { if (el.hidden) return; setHeight(); paint(); addUp(); }).observe(document.getElementById('app'));
-  new ResizeObserver(() => { if (!el.hidden && !stale) { paint(); addUp(); } }).observe(grid);
+  new ResizeObserver(() => { if (el.hidden || stale || !app.doc) return; settleCols(); if (stale) work(); paint(); addUp(); }).observe(grid);
 
   if (!app.look.phone) build();
   app.table = { toggle, get open() { return !el.hidden; } };

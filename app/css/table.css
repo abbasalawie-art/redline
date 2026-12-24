@@ -115,6 +115,14 @@
   [data-look="pad"] .tl-narrow { display: flex; align-items: center; gap: 4px; flex: 1 1 100%; order: 9; min-width: 0; padding-bottom: 4px; }
   [data-look="pad"] .tl-find { flex: 1 1 110px; margin-left: 0; }
 }
-/* Beside an open panel in a small window "This sheet" goes on and off by itself, and on the iPad the button below has to say that these are the markups. */
-@container table (max-width: 439px) { .tl-all { display: none; } .tl-bar .tl-sum { padding: 0; } }
-@container table (max-width: 499px) { [data-look="pad"] :is(.tl-all, .tl-bar b) { display: none; } [data-look="pad"] .tl-bar .tl-sum { padding: 0; } }
+/* Beside an open panel in a small window there is one button for the sheets: it says which are listed, and a press changes that. */
+@container table (max-width: 499px) {
+  .tl-seg [aria-pressed="false"] { display: none; }
+  .tl-bar .tl-sum { padding: 0; }
+  .tl-cell:not(:first-child), .tl-h:not(:first-child) button { padding-left: 6px; }
+  .tl-cell:not(.right), .tl-h:not(.right) button { padding-right: 6px; }
+  .tl-cell.right, .tl-h.right button { padding-right: 14px; }
+  .tl-cell[data-col="status"] { padding: 0 2px; }
+  .tl-cell .tl-status { padding: 0 2px 0 4px; }
+}
+@container table (max-width: 439px) { [data-look="pad"] .tl-bar b { display: none; } }
