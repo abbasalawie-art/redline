@@ -136,6 +136,7 @@ export function initStatus(app) {
   app.menu.attach(snaps, () => (app.look.pc ? [
     ...app.snap.kinds.map(k => ({ title: k.name, icon: k.icon, checked: k.on, off: !app.snap.on, onclick: () => app.snap.setKind(k.id, !k.on) })), '-',
     { title: 'Level and upright', key: 'F8', checked: app.snap.level, onclick: () => { app.snap.level = !app.snap.level; } },
+    ...(app.overlay.on ? ['-', { title: 'Snaps to this drawing, not to the overlay', off: true }] : []),
   ] : null));
 
   // ---- the parts ---------------------------------------------------------------------------
@@ -160,8 +161,8 @@ export function initStatus(app) {
     asked = 0;
     if (!app.look.pc) return;
     const { w, h: high } = viewer.size, p = mouse && app.doc ? viewer.toPage(mouse.x, mouse.y) : null, on = !!p && p.x >= 0 && p.y >= 0 && p.x <= w && p.y <= high, mpp = on ? app.scaleOf(app.doc.pageIndex) : null;
-    say(X.v, on ? far(p.x, mpp) : '–');
-    say(Y.v, on ? far(high - p.y, mpp) : '–');
+    say(X.v, on ? far(p.x, mpp) : '');
+    say(Y.v, on ? far(high - p.y, mpp) : '');
   }
   const placeLater = () => { if (!asked && app.look.pc) asked = requestAnimationFrame(paintPlace); };
   window.addEventListener('pointermove', e => {

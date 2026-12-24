@@ -13,8 +13,9 @@
 .tl-b .ic { display: block; }
 .tl-seg { flex: none; display: flex; gap: 4px; }
 .tl-narrow { display: contents; }
-.tl-find { flex: 0 20 200px; min-width: 110px; display: flex; align-items: center; gap: 8px; height: 28px; margin: 0 6px 0 10px; padding: 0 0 0 10px; border-radius: var(--r); background: var(--paper); color: var(--ink-2); }
-.tl-find input { flex: 1; min-width: 0; height: 100%; padding: 0 6px 0 0; border: 0; background: transparent; color: var(--ink); font-size: var(--field); -webkit-user-select: text; user-select: text; }
+/* It has what the lists and the sums leave, up to 200. */
+.tl-find { flex: 1000 1 110px; min-width: 110px; max-width: 200px; display: flex; align-items: center; gap: 8px; height: 28px; margin: 0 6px 0 10px; padding: 0 0 0 10px; border-radius: var(--r); background: var(--paper); color: var(--ink-2); }
+.tl-find input { flex: 1; min-width: 0; height: 100%; padding: 0 6px 1px 0; border: 0; background: transparent; color: var(--ink); font-size: var(--field); -webkit-user-select: text; user-select: text; }
 .tl-find input:focus { outline: none; }
 .tl-find:focus-within { outline: 2px solid var(--hand); outline-offset: -1px; }
 .tl-who, .tl-st { flex: 0 1 auto; min-width: 60px; max-width: 190px; }
@@ -31,7 +32,9 @@
 /* ---- heads and rows ---------------------------------------------------------- */
 .tl-mid { flex: 1; min-height: 0; position: relative; display: flex; }
 .tl-scroll { flex: 1; min-width: 0; overflow: auto; overscroll-behavior: contain; touch-action: pan-x pan-y; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
+/* The keys are in it: the row they are on says so. Without one, or with that out of sight, the whole of it does. */
 .tl-scroll:focus-visible { outline: none; }
+.tl-scroll:focus-visible:not([aria-activedescendant]) { outline: 2px solid var(--hand); outline-offset: -2px; }
 .tl-head, .tl-row { display: grid; grid-template-columns: var(--cols); min-width: var(--wide); }
 .tl-head { position: sticky; top: 0; z-index: 2; height: 25px; background: var(--bar-2); color: var(--ink-2); }
 .tl-h { min-width: 0; }
@@ -45,7 +48,7 @@
 .tl-fill { position: relative; min-width: var(--wide); overflow: hidden; }
 .tl-row { position: absolute; left: 0; right: 0; top: 0; height: 26px; border-bottom: 1px solid var(--rule-2); contain: strict; cursor: default; }
 .tl-cell { min-width: 0; padding: 0 10px; line-height: 25px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tl-cell.num { top: 1px; font-size: 14px; }
+.tl-cell.num { top: 2px; font-size: 14px; }
 .tl-cell.right { padding-right: 22px; text-align: right; }
 .tl-cell[data-col="subject"], .tl-status { display: flex; align-items: center; gap: 9px; }
 .tl-cell .tl-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -112,3 +115,6 @@
   [data-look="pad"] .tl-narrow { display: flex; align-items: center; gap: 4px; flex: 1 1 100%; order: 9; min-width: 0; padding-bottom: 4px; }
   [data-look="pad"] .tl-find { flex: 1 1 110px; margin-left: 0; }
 }
+/* Beside an open panel in a small window "This sheet" goes on and off by itself, and on the iPad the button below has to say that these are the markups. */
+@container table (max-width: 439px) { .tl-all { display: none; } .tl-bar .tl-sum { padding: 0; } }
+@container table (max-width: 499px) { [data-look="pad"] :is(.tl-all, .tl-bar b) { display: none; } [data-look="pad"] .tl-bar .tl-sum { padding: 0; } }

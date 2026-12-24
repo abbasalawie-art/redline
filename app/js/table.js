@@ -80,8 +80,9 @@ export function initTable(app) {
   // ---- what there is to see ---------------------------------------------------
   const edge = h('div', { class: 'tl-edge', role: 'separator', tabindex: '0', 'aria-orientation': 'horizontal', 'aria-label': 'Height of the table' });
   const amount = h('span', { class: 'tl-n', role: 'status' });
-  const scope = (id, text) => h('button', { class: 'tl-b', onclick: () => { see.sheet = id === 'sheet'; again(); } }, text);
-  const allSheets = scope('all', 'All sheets'), thisSheet = scope('sheet', 'This sheet');
+  const allSheets = h('button', { class: 'tl-b tl-all', onclick: () => { see.sheet = false; again(); } }, 'All sheets');
+  // Where there is no room for the other one (table.css), this one is let go of again by pressing it.
+  const thisSheet = h('button', { class: 'tl-b', onclick: () => { see.sheet = !see.sheet || allSheets.offsetWidth > 0; again(); } }, 'This sheet');
   const field = h('input', { type: 'search', placeholder: 'Filter', 'aria-label': 'Filter the markups', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'done' });
   const drop = (cls, list) => h('button', { class: `tl-b ${cls}`, 'aria-haspopup': 'menu', onclick: e => app.menu.open(list(), e.currentTarget) }, h('span', { class: 'tl-t' }), h('span', { class: 'tl-car', html: icon('caret', 10) }));
   const byWhom = drop('tl-who', whoRows), byStatus = drop('tl-st', statusRows);

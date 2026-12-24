@@ -16,7 +16,8 @@
 #status .st-scale button { gap: 6px; }
 .st-none { color: var(--danger); }
 .st-at { gap: 12px; }
-.st-at > span, .st-paper { display: flex; align-items: baseline; gap: 6px; }
+.st-at > span { display: flex; align-items: baseline; gap: 6px; }
+.st-at .num:empty::before { content: "–"; font: 400 var(--text) var(--ui); color: var(--ink-2); }      /* the cursor is not over the sheet */
 .st-paper { font-variant-numeric: tabular-nums; }
 .st-say { flex: 1 1 0; min-width: 130px; overflow: hidden; }
 .st-say b { flex: none; }
@@ -76,7 +77,7 @@
 [data-look="pad"] #btn-list .ic { width: 21px; height: 21px; }
 [data-look="pad"] #status .st-word { gap: 7px; padding: 0 12px; color: var(--ink-2); }
 [data-look="pad"] .st-said { margin-right: 5px; }
-[data-look="pad"] .is-on:not(.is-said) .st-word { color: var(--lit-ink); font-weight: 600; }
+[data-look="pad"] #status .is-on:not(.is-said) .st-word { color: var(--lit-ink); font-weight: 600; }
 [data-look="pad"] #btn-list .st-many { display: block; font-variant-numeric: tabular-nums; }
 [data-look="pad"] #btn-list .st-up { display: block; }
 [data-look="pad"] #btn-list .st-up .ic { width: 15px; height: 15px; }
