@@ -14,9 +14,9 @@ const bytesOf = b => URL.createObjectURL(new Blob([b], { type: 'application/pdf'
 const lay = async (under, over, at = null, name = 'Example architect.pdf') => {
   const snaps = app.snap.on, url = bytesOf(under); await T.fresh(url, 'Example lighting.pdf'); URL.revokeObjectURL(url); await shown(); T.snaps(snaps);
   const adding = ov.add(name, over); await until(() => layer() && ov.placeOf(layer()) && ov.pics.ready(layer()));
-  if (at) { ov.hand.start(layer(), 'move'); await adding; ov.hand.stop(true); put(at); } else await adding;
+  if (at) { ov.hand.start(layer(), 'move'); await adding; put(at); ov.hand.stop(true); } else await adding;
 };
-const put = at => { const p = ov.placeOf(layer()); app.doc.over.layers[0].pages[0] = { page: 0, w: p.w, h: p.h, W: p.W, H: p.H, m: at, sure: 2, by: 'hand' }; ov.pics.moved(layer()); app.viewer.fit(); };
+const put = at => { const p = ov.placeOf(layer()); delete layer().next; app.doc.over.layers[0].pages[0] = { page: 0, w: p.w, h: p.h, W: p.W, H: p.H, m: at, sure: 2, by: 'hand' }; ov.pics.moved(layer()); app.viewer.fit(); };
 const zoomTo = async (x, y, s) => { const r = app.el.stage; app.viewer.setView({ scale: s, tx: r.clientWidth / 2 - x * s, ty: r.clientHeight / 2 - y * s }, { settle: true }); await T.wait(60); };
 const startPoints = async () => { await press(on('Line up')); await press(row('Match points')); await until(() => ov.hand.now && ov.hand.now.guest && app.snap.state !== 'reading'); };
 const near = (p, q, d) => Math.hypot(p[0] - q[0], p[1] - q[1]) < d, at1 = (m, q) => P.go(m, ...P.go(P.back(q.m), 0, 0));
@@ -124,8 +124,8 @@ await part('stopped', async () => {
   const left = () => made.filter(c => c.width === c.height && c.width >= 512 && !c.isConnected).length;
   try {
     await T.fresh(url, 'Dense lighting.pdf'); await shown(); await until(() => app.viewer.shown === 0); made.length = 0;
-    void begin(); await until(() => layer() && layer().fitting && made.length > 1); await T.wait(400); const m = JSON.stringify(ov.placeOf(layer())); let t0 = performance.now(); await hand.key('Esc'); ok(await until(() => !layer().fitting && /Not lined up yet/.test(words()), 400), `Esc stops it, ${Math.round(performance.now() - t0)} ms after the key: ${words()}`);
-    await T.wait(1500); ok(JSON.stringify(ov.placeOf(layer())) === m && !left() && !layer().busy && on('Line up').classList.contains('primary') && !on('Line up').disabled, `then it stays where it lies, and no picture is left (${left()})`); await shot(`${tag}-stopped`);
+    void begin(); await until(() => layer() && layer().fitting && made.length > 1); await T.wait(400); const m = M().join(); let t0 = performance.now(); await hand.key('Esc'); ok(await until(() => !layer().fitting && /Not lined up yet/.test(words()), 400), `Esc stops it, ${Math.round(performance.now() - t0)} ms after the key: ${words()}`);
+    await T.wait(1500); ok(M().join() === m && !left() && !layer().busy && on('Line up').classList.contains('primary') && !on('Line up').disabled, `then it stays where it lies, and no picture is left (${left()})`); await shot(`${tag}-stopped`);
     // The hand takes over in the middle of it.
     made.length = 0; void begin(); await until(() => layer() && layer().fitting && made.length > 1); await T.wait(300); t0 = performance.now(); await press(on('Line up')); const popped = performance.now() - t0; ok(!!row('Drag it') && !!row('Stop'), `Line up can be pressed all the while (${Math.round(popped)} ms)`); await press(row('Drag it')); ok(!!ov.hand.now && prompt() === 'Drag to move the overlay' && !layer().busy, 'and the hand takes over');
     await T.wait(1500); ok(!left() && !!ov.hand.now, `the automatic run has let go (${left()})`); await press(on('Cancel')); ok(kind() === '' && !!layer() && !ov.hand.now, `Cancel, and nothing is claimed: ${words()}`);
