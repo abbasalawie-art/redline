@@ -120,7 +120,14 @@ export function initPages(app) {
   let reopen = () => {};
   const openDoc = () => loadDoc(PDFLib, app.doc.bytes, app.doc.password);
 
-  async function run(label, fn) {
+  // One at a time: each begins with the pages and the markups as the one before leaves them. No other drawing comes into view before it is done (main.js).
+  let running = null;
+  function run(label, fn) {
+    if (!running && app.opening()) return Promise.resolve();          // meant for the one that is going: not for the one that comes
+    if (!running) running = change(label, fn).finally(() => { running = null; });
+    return running;
+  }
+  async function change(label, fn) {
     if (app.editing) app.commitEdit();
     app.ui.busy(label);
     try { await fn(); reopen(); }
@@ -297,7 +304,7 @@ export function initPages(app) {
   // All for the sheet in view; Delete also for another one. `again`: what has to be told afterwards, and from the keyboard that is nothing.
   const then = again => { reopen = typeof again === 'function' ? again : () => {}; };
   app.pagesTool = {
-    toolbar, toolsFor,
+    toolbar, toolsFor, idle: () => running || Promise.resolve(),
     turn: (quarters = 1) => { then(); return turn(quarters); },
     blank: again => { then(again); return blank(); },
     addPdf: again => { then(again); $('file-merge').click(); },

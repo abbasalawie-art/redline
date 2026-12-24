@@ -170,8 +170,17 @@ export function initTable(app) {
     const only = see.sheet && !see.words.length && see.who === 'all' && see.status === null;
     nothing.replaceChildren(h('span', {}, !total ? 'No markups on this drawing yet.' : only ? 'No markups on this sheet yet.' : 'Nothing matches the filter.'), total ? h('button', { class: 'tl-b on', onclick: showAll }, 'Show all') : '');
   }
-  /** The filter, the order or the sheet is another one: from the top again. */
-  function again() { stale = true; grid.scrollTop = 0; draw(); }
+  /** The filter, the order or the sheet is another one: from the top again. What was picked and is not listed any more is let go of: Delete, a status or a colour would take it unseen. */
+  function again() {
+    const were = place;
+    stale = true; grid.scrollTop = 0;
+    if (!el.hidden && app.doc) {
+      work();
+      const ms = app.picked(), left = ms.filter(m => place.has(m.id) || !were.has(m.id));
+      if (left.length < ms.length) pick(() => app.selectMany(left.map(m => m.id)));
+    }
+    draw();
+  }
   function showAll() {
     const held = nothing.contains(document.activeElement);
     Object.assign(see, { sheet: false, words: [], who: 'all', name: '', status: null });

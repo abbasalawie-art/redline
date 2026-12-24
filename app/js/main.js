@@ -726,7 +726,7 @@ function letGo() {
   app.tools.abort();
   app.tools.cancelPending();
 }
-/** Before another drawing comes into view: what is half done belongs to this one. A photo on its way in is waited for, and so is a Save that is running. */
+/** Before another drawing comes into view: what is half done belongs to this one. A photo on its way in is waited for, and so are a Save and a change of the pages. */
 async function finish() {
   app.ui.closeSheet({ soft: true });
   if (app.editing) app.commitEdit();
@@ -734,6 +734,7 @@ async function finish() {
   letGo();
   await app.pins.kept();
   await app.files.idle();
+  await app.pagesTool.idle();
 }
 
 /** A drawing as the app has it while it is open, from what is stored of it. */
@@ -822,6 +823,8 @@ const inTurn = fn => { queued++; const p = opening.then(fn, fn).finally(() => { 
 app.whenFree = async () => { while (queued || !$('busy').hidden) await wait(30); };
 /** Another drawing comes into view, or this one goes: page work that began while that waited its turn is done first, in the drawing it belongs to. */
 const workDone = async () => { while (!$('busy').hidden) await wait(30); };
+/** Is another drawing on its way into view, or this one out of it? Then nothing is begun on this one that takes a while: it would end on the other. */
+app.opening = () => queued > 0;
 
 /**
  * Open a PDF. `handle` (PC only) is the file it came from, so Save can write back into it; `modified` is when

@@ -43,7 +43,8 @@ export function initTabs(app) {
   // ---- the row ---------------------------------------------------------------
   const parts = new Map();      // id → its element, for as long as it has a tab
   function make(id) {
-    const go = h('button', { class: 'tab-go', type: 'button', role: 'tab', onclick: () => show(id) }, h('i', { class: 'tab-dot', hidden: true }), h('span', { class: 'tab-name' }));
+    // Pressed with the mouse or a finger it does not keep the cursor: Delete is then for what is picked on the drawing, and does not close it.
+    const go = h('button', { class: 'tab-go', type: 'button', role: 'tab', onclick: e => { if (e.detail) go.blur(); show(id); } }, h('i', { class: 'tab-dot', hidden: true }), h('span', { class: 'tab-name' }));
     const x = h('button', { class: 'tab-x', type: 'button', tabindex: '-1', html: icon('close'), onclick: () => close(id) });
     const el = h('div', { class: 'tab', role: 'presentation' }, go, x);
     el.dataset.tab = id;
