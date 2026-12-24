@@ -696,8 +696,9 @@ export function initTools(app) {
     e.preventDefault();
     const r = stage.getBoundingClientRect();
     if (e.shiftKey) { const v = view(); app.viewer.setView({ tx: v.tx - e.deltaY, ty: v.ty }, { settle: true }); return; }
-    const step = e.ctrlKey ? 0.012 : 0.0022;       // pinch on a trackpad arrives as ctrl + wheel
-    app.viewer.zoomAt(Math.exp(-e.deltaY * step), e.clientX - r.left, e.clientY - r.top);
+    // A pinch on a trackpad arrives as ctrl + wheel, in small steps. One notch of a real wheel with Ctrl held is a large one, and zooms no further than without Ctrl.
+    const by = e.ctrlKey ? clamp(e.deltaY * 0.012, -0.22, 0.22) : e.deltaY * 0.0022;
+    app.viewer.zoomAt(Math.exp(-by), e.clientX - r.left, e.clientY - r.top);
   }
 
   /**
@@ -722,7 +723,7 @@ export function initTools(app) {
   stage.addEventListener('pointercancel', cancel);
   stage.addEventListener('pointerleave', () => { if (!g && app.tool === 'eraser') app.clearDraft(); });
   stage.addEventListener('wheel', wheel, { passive: false });
-  stage.addEventListener('contextmenu', e => e.preventDefault());
+  stage.addEventListener('contextmenu', e => { if (!e.target.closest('textarea, input')) e.preventDefault(); });          // in a text there is Paste
   for (const t of ['gesturestart', 'gesturechange', 'gestureend']) stage.addEventListener(t, e => e.preventDefault());
 
   app.tools = {

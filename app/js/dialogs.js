@@ -12,6 +12,7 @@ export function initDialogs(app) {
   /** Hand a finished file to the user: the iOS share sheet where there is one, a download otherwise. */
   function deliver(bytes, name, mime, note, onDone = null) {
     const file = new File([bytes], name, { type: mime });
+    if (app.desktop) return app.desktop.save(file, onDone);          // the Windows program: its own "Save as" window
     const size = file.size;
     const canShare = !!(navigator.canShare && navigator.canShare({ files: [file] }));
     const share = async () => {

@@ -109,6 +109,7 @@ b { font-weight: 600; }
   .choice:hover, .rowbtn:hover, .sym:hover, .chip:hover { background-color: var(--bar); }
 }
 .row { display: flex; gap: var(--gap); flex-wrap: wrap; }
+.row + .row { margin-top: var(--gap); }
 .row.tight { gap: 6px; margin-bottom: 12px; }
 .link { border: 0; background: transparent; color: var(--lit-ink); font-weight: 600; margin-left: 10px; font-size: var(--small); }
 .seg { flex: none; display: inline-flex; padding: 2px; border-radius: var(--r2); background: var(--bar-2); gap: 2px; }
@@ -127,7 +128,7 @@ b { font-weight: 600; }
 }
 ::placeholder { color: var(--ink-2); opacity: 1; }
 .note-in, .line-in, .kit-search { width: 100%; }
-.note-in { height: auto; margin-bottom: 14px; padding: 10px 12px; resize: vertical; min-height: 84px; }
+.note-in { height: auto; margin-bottom: 14px; padding: 10px 12px; resize: none; min-height: 84px; }
 .line-in { flex: 1 1 200px; margin-bottom: 0; }
 .sheet-body > .line-in { margin-bottom: 14px; }
 .switch { display: flex; align-items: center; gap: 12px; min-height: var(--least); margin-bottom: 10px; }

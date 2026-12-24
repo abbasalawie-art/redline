@@ -175,7 +175,7 @@ export function initKeys(app) {
       for (const [g, keys, what] of DEFS) if (g === group) t.append(h('tr', {}, h('td', {}, what), h('td', {}, keys.length > 4 ? `${keys[0]} … ${keys[keys.length - 1]}` : keys.join('   '))));
       body.push(h('h3', {}, group), t);
     }
-    body.push(h('p', { class: 'muted small' }, 'A few of Revu\'s keys belong to the browser and stay with it: Ctrl+W, Ctrl+N, Ctrl+T, and in a browser tab Ctrl+Shift+N. Ctrl+D copies the selected markup.'));
+    body.push(h('p', { class: 'muted small' }, `${app.desktop ? '' : 'A few of Revu\'s keys belong to the browser and stay with it: Ctrl+W, Ctrl+N, Ctrl+T, and in a browser tab Ctrl+Shift+N. '}Ctrl+D copies the selected markup.`));
     app.ui.openSheet('Keyboard shortcuts', body, { wide: true });
   }
 

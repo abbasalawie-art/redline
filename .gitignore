@@ -3,3 +3,6 @@ tests/out/
 .claude/settings.local.json
 # Symbol sets cut from company legends: private, never published
 kits/
+# Microsoft WebView2 (fetched from nuget.org, see desktop/build.ps1) and what is built from it
+desktop/lib/
+desktop/out/

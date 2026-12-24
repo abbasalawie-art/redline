@@ -41,6 +41,7 @@ import { initTabs } from './tabs.js';
 import { initTable } from './table.js';
 import { initStatus } from './status.js';
 import { initSide } from './side.js';
+import { initDesktop } from './desktop.js';
 
 const VERSION = '0.6.1';
 const asset = p => new URL(p, import.meta.url).href;
@@ -178,14 +179,29 @@ const metaOf = () => ({
 });
 let held = null;          // a drawing whose stored copy is newer than what is on screen (a backup is coming in): not to be written over
 app.holdSave = id => { held = id; };
+const bufferOf = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+let warned = false;       // it has been said that nothing can be kept, and it is still so
+/** The device is full, or its storage cannot be opened. If a second try fails as well that is said once, in a message that stays, as soon as nothing else is open. */
+function warnNotKept() {
+  if (warned) return;
+  warned = true;
+  const say = async again => {
+    if ((again && await saveNow()) || !warned) return;
+    if (!$('sheet').hidden || !$('busy').hidden) return void setTimeout(say, 400);
+    app.ui.alert('Your changes are not being kept', `Redline cannot store this drawing on this device. The disk may be full. ${app.files.canPick ? 'Save it into its PDF with Ctrl+S' : 'Export it, so that your work is not lost'}, then make some room. Redline tries again with every change.`);
+  };
+  setTimeout(say, 1000, true);
+}
 /**
- * Write the open drawing down on this device. Gives false if that could not be done, so whoever is about to let go of it can
- * keep it; it never throws. With nothing to write, or a newer copy already there (`held`), nothing is lost: true.
+ * Keep the drawing as it stands, and its pages with it if they are not stored yet (`loose`): without them it could not be opened again.
+ * False if it could not be written; it never rejects.
  */
-async function saveNow() {
+function saveNow() {
   clearTimeout(saveTimer);
-  if (!app.doc || app.doc.id === held) return true;
-  try { await store.saveDoc(metaOf()); return true; } catch (err) { console.warn('autosave', err); return false; }
+  const doc = app.doc;
+  if (!doc || doc.id === held) return Promise.resolve(true);
+  return (doc.loose ? store.saveBoth(metaOf(), bufferOf(doc.bytes)) : store.saveDoc(metaOf()))
+    .then(() => { doc.loose = warned = false; return true; }, err => { console.warn('autosave', err); warnNotKept(); return false; });
 }
 const scheduleSave = () => { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); };
 app.saveSoon = scheduleSave;
@@ -654,6 +670,7 @@ async function showDoc(meta, bytes, pdf) {
     synced: meta.synced || null,    // the states of this drawing that have been in a backup (backup.js)
     apart: meta.apart || null,      // those of them that came in as a second copy
     over: meta.over || null,        // PDFs laid over this one (overlay.js)
+    loose: !!meta.loose,            // its pages are not stored yet
   };
   doc.pdf = pdf || await loadPdfjs(bytes, doc);
   doc.pageCount = doc.pdf.numPages;
@@ -725,7 +742,8 @@ app.openBytes = (name, bytes, { handle = null, modified = 0 } = {}) => inTurn(as
       const fp = (pdf.fingerprints || [])[0] || null;
       const mine = named.filter(d => (d.fp ? d.fp === fp : d.srcSize === bytes.length));
       const twin = mine.find(d => (d.srcSum ? d.srcSum === sum : d.srcSize === bytes.length));
-      const old = twin || mine[0];
+      let old = twin;          // one whose pages could not be stored has nothing to carry on with, unless this is the very same file
+      for (const d of mine) if (!old && await store.hasFile(d.id)) old = d;
       let keep = !!twin;
       if (old && !twin) {
         if (old.dirty ?? (old.markups || []).length > 0) {
@@ -741,7 +759,7 @@ app.openBytes = (name, bytes, { handle = null, modified = 0 } = {}) => inTurn(as
       }
       if (keep) {
         closePdf(pdf);
-        await openStoredNow(old.id, handle);
+        await openStoredNow(old.id, handle, { pages: async () => (await importPdf(PDFLib, bytes, probe.password)).baseBytes });
         if (!twin) app.ui.toast('Carried on with the copy on this device');
         return;
       }
@@ -773,7 +791,7 @@ app.openBytes = (name, bytes, { handle = null, modified = 0 } = {}) => inTurn(as
       meta.markups = all.sort((a, b) => a.page - b.page || (at.get(a.id) ?? 1e9) - (at.get(b.id) ?? 1e9));
       meta.revu = imp.foreign.registry;
     }
-    await store.saveFile(meta.id, imp.baseBytes.buffer.slice(imp.baseBytes.byteOffset, imp.baseBytes.byteOffset + imp.baseBytes.byteLength)).catch(err => console.warn('could not keep a copy', err));
+    await store.saveFile(meta.id, bufferOf(imp.baseBytes)).catch(err => { console.warn('could not keep a copy', err); meta.loose = true; });
     if (changed) { closePdf(pdf); await showDoc(meta, imp.baseBytes); }
     else await showDoc(meta, imp.baseBytes, pdf);
     saveNow();
@@ -788,21 +806,26 @@ app.openBytes = (name, bytes, { handle = null, modified = 0 } = {}) => inTurn(as
   } catch (e) {
     console.error(e);
     app.ui.alert('That file would not open', e && e.name === 'PasswordException' ? 'A password is needed to open it.' : 'It may not be a PDF, or it may be damaged.');
+    return false;
   } finally { app.ui.busy(null); }
 });
 
-async function openStoredNow(id, handle = null, { replaced = false } = {}) {
+async function openStoredNow(id, handle = null, { replaced = false, pages = null } = {}) {
+  let known = null;
   app.ui.busy('Opening…');
   try {
     if (app.doc && app.doc.id === id && !replaced) await saveNow();        // it is open already: what was done to it a moment ago counts
     const [meta, buf] = await Promise.all([store.getDoc(id), store.loadFile(id)]);
-    if (!meta || !buf) throw new Error('missing');
+    known = meta;
+    if (!meta || (!buf && !pages)) throw new Error('missing');
+    if (!buf) meta.loose = true;          // there was no room for its pages; the file it came from has them
     if (handle) meta.handle = handle;
-    await showDoc(meta, new Uint8Array(buf));
-    if (handle) saveNow();
+    else if (meta.handle && !(await app.files.answers(meta.handle))) meta.handle = null;        // Save then asks where
+    await showDoc(meta, buf ? new Uint8Array(buf) : await pages());
+    if (handle || !buf) saveNow();
   } catch (e) {
     console.error(e);
-    app.ui.alert('That file would not open', 'It is no longer stored on this device.');
+    app.ui.alert('That file would not open', known ? 'There was no room to store its pages on this device. Open the PDF it came from: your markups are kept and go back onto it.' : 'It is no longer stored on this device.');
     app.ui.showHome(true);
   } finally { app.ui.busy(null); }
 }
@@ -848,7 +871,7 @@ app.replaceBytes = async (bytes, markups, pageIndex, { vps = null, revu = null, 
   if (map) app.emit('pages', { map, turned });
   app.emit('doc', doc);
   clearTimeout(saveTimer);
-  await store.saveBoth(metaOf(), bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)).catch(err => console.warn('could not keep the new pages', err));
+  await store.saveBoth(metaOf(), bufferOf(bytes)).then(() => { doc.loose = false; }, err => { console.warn('could not keep the new pages', err); doc.loose = true; });
   await app.goPage(clamp(pageIndex, 0, doc.pageCount - 1));
   saveNow();
   closePdf(old);
@@ -944,6 +967,7 @@ async function start() {
   initTable(app);
   initStatus(app);
   initMenus(app);
+  initDesktop(app);
   initSide(app);           // last: the panels have said by now what they are called
   app.ui.refresh();
 
@@ -1013,8 +1037,7 @@ function keepUpToDate() {
     if (swapping) return;
     swapping = true;
     if (app.editing) app.commitEdit();
-    await saveNow();
-    location.reload();
+    if (await saveNow()) location.reload(); else swapping = false;          // what is not stored would be gone
   };
   sw.addEventListener('controllerchange', async () => {
     if (!hadOne || swapping) return;          // the very first install: this page already is the newest
@@ -1024,4 +1047,4 @@ function keepUpToDate() {
     if (pick === 0) swap();
   });
 }
-start();
+app.started = start();          // over when the last drawing, or the start page, is up

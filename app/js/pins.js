@@ -147,7 +147,7 @@ export function initPins(app) {
             h('button', { class: 'btn slim', onclick: () => { keepNote(); onItsWay(redraw(a.id)); } }, 'Draw on it'),
             h('button', { class: 'btn slim danger', onclick: () => { keepNote(); edit(m, x => setPhotos(x, photosOf(x).filter(p => p !== a.id))); main(); } }, 'Remove'))))) : '',
         h('div', { class: 'row' },
-          h('button', { class: 'btn', html: `${icon('camera', 22)}<span>${photos.length ? 'Another photo' : 'Take photo'}</span>`, onclick: () => { keepNote(); $('file-camera').click(); } }),
+          app.desktop ? null : h('button', { class: 'btn', html: `${icon('camera', 22)}<span>${photos.length ? 'Another photo' : 'Take photo'}</span>`, onclick: () => { keepNote(); $('file-camera').click(); } }),
           h('button', { class: 'btn', html: `${icon('photo', 22)}<span>Choose photo</span>`, onclick: () => { keepNote(); library.click(); } })),
         h('div', { class: 'row' },
           isNew ? null : h('button', { class: 'btn danger', onclick: () => { app.ui.closeSheet(); app.select(m.id); app.deleteSelected(); } }, 'Delete pin'),

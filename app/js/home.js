@@ -54,6 +54,7 @@ export function initHome(app) {
       h('button', { class: 'big', html: `${icon('plus')}<span>Open a PDF</span>`, onclick: () => app.files.openPicker() }),
       h('h2', {}, 'On this device'),
       list || h('div', { class: 'empty' }, NONE),
+      !list && app.desktop ? h('div', { class: 'empty' }, app.desktop.note) : null,
       h('button', { class: 'home-link', onclick: () => app.backup.open() }, 'Back up or restore everything on this device'),
       ios && !standalone ? h('div', { class: 'note', html: '<b>Install it:</b> tap the Share button in Safari, then <b>Add to Home Screen</b>. Redline then opens full screen and works offline.' }) : null));
     app.ui.guard();                            // what had the cursor may have gone with the old list

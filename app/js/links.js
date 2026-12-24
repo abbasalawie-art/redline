@@ -329,23 +329,24 @@ export function initLinks(app) {
     let u = null;
     try { u = new URL(address); } catch { /* not an address at all */ }
     if (!u || !WEB.has(u.protocol)) return refuse(address);
-    const title = u.protocol === 'mailto:' ? 'Write an email?' : u.protocol === 'tel:' ? 'Call this number?' : 'Open this web page?';
-    const box = h('div', { class: 'file-out link-address' }, u.href);
+    const call = u.protocol === 'tel:', only = call && !!app.desktop;          // the Windows program passes on web pages and email addresses only
+    const title = u.protocol === 'mailto:' ? 'Write an email?' : only ? 'A phone number' : call ? 'Call this number?' : 'Open this web page?';
+    const text = only ? plain(u.pathname) : u.href, box = h('div', { class: 'file-out link-address' }, text);
     const copy = async e => {
       const btn = e.currentTarget;
       let done = true;
-      try { await navigator.clipboard.writeText(u.href); }
+      try { await navigator.clipboard.writeText(text); }
       catch { getSelection().selectAllChildren(box); done = document.execCommand('copy'); }        // the older way, where the new one is not allowed
       if (!done) { btn.textContent = 'Could not copy'; return; }
       app.ui.closeSheet();
-      app.ui.toast('Address copied');
+      app.ui.toast(only ? 'Number copied' : 'Address copied');
     };
     app.ui.openSheet(title, [
-      h('p', {}, ...(u.host ? ['This link leaves Redline. It goes to ', h('b', {}, u.host), '. The full address is:'] : ['This link leaves Redline. The full address is:'])),
+      only ? null : h('p', {}, ...(u.host ? ['This link leaves Redline. It goes to ', h('b', {}, u.host), '. The full address is:'] : ['This link leaves Redline. The full address is:'])),
       box,
       h('div', { class: 'row' },
-        h('button', { class: 'btn primary', onclick: () => { window.open(u.href, '_blank', 'noopener,noreferrer'); app.ui.closeSheet(); } }, 'Open'),
-        h('button', { class: 'btn', onclick: copy }, 'Copy address'),
+        only ? null : h('button', { class: 'btn primary', onclick: () => { window.open(u.href, '_blank', 'noopener,noreferrer'); app.ui.closeSheet(); } }, 'Open'),
+        h('button', { class: only ? 'btn primary' : 'btn', onclick: copy }, only ? 'Copy the number' : 'Copy address'),
         h('button', { class: 'btn', onclick: () => app.ui.closeSheet() }, 'Cancel')),
     ]);
   }
