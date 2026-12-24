@@ -1066,21 +1066,28 @@ app.leaveDoc = () => inTurn(async () => {
   return true;
 });
 
-/** Another window opens a drawing that is open here (windows.js): it is stored and put down, and only its tab stays. Not if there was no room to store it. */
-app.handOver = id => inTurn(async () => {
-  await workDone();
-  if (app.doc && app.doc.id === id) {
-    const { name } = app.doc;
-    await finish();
-    if (id !== held && !(await write(app))) return warnNotKept();
-    putDown();
-    app.ui.showHome(true);
-    app.ui.toast(`${name} is open in the other window now`);
-  } else {
-    const r = aside.get(id);
-    if (r && ((await r.saved) || r.kept)) forget(id);
-  }
-});
+/**
+ * Another window opens a drawing that is open here (windows.js): it is stored and put down, and only its tab stays. Not if there was no room to
+ * store it. Long work that goes on here is waited for before this takes its turn: it may open a drawing itself, which would wait for this one.
+ * This window may have been asleep, or busy, for longer than the other one waits. What was drawn there since is newer than what is here, and stays.
+ */
+app.handOver = async id => {
+  await app.whenFree();
+  await inTurn(async () => {
+    if (app.doc && app.doc.id === id) {
+      const { doc } = app;
+      await finish();
+      const there = await store.getDoc(id).catch(() => null), newer = !!there && there.updated !== doc.stamp && there.changedAt > (doc.changedAt || 0);
+      if (id !== held && !newer && !(await write(app))) return warnNotKept();
+      putDown();
+      app.ui.showHome(true);
+      app.ui.toast(`${doc.name} is open in the other window now`);
+    } else {
+      const r = aside.get(id);
+      if (r && ((await r.saved) || r.kept)) forget(id);
+    }
+  });
+};
 
 /** For good, with its markups. What is going on with it (a page being added) is done first: it would be stored again. */
 app.removeStored = async id => {
