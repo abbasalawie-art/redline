@@ -658,7 +658,7 @@ export function initOverlay(app) {
     app.emit('overlay');
   }
   app.on('doc', d => { const other = d !== doc; doc = d; putAway(); renew(other); tend(); app.whenFree().then(goOn); });
-  app.on('page', () => { if (hand.now && hand.now.page !== app.doc.pageIndex) hand.stop(true); for (const l of layers()) if (l.lost === 'page') delete l.lost; compareNow(); pics.dress(); paint(); resume(); });
+  app.on('page', () => { if (hand.now && hand.now.page !== app.doc.pageIndex) hand.stop(true); for (const l of layers()) { halt(l); if (l.lost === 'page') delete l.lost; } compareNow(); pics.dress(); paint(); resume(); });          // what is being lined up on the other sheet stops, and says nothing here
   app.on('close', () => { if (hand.now) hand.stop(true); doc = null; mine = null; pics.forget(); closeOthers(); paint(); app.emit('overlay'); sweep().catch(() => {}); });
   app.on('look', () => { pics.look(); paint(); });
   for (const e of ['tool', 'state']) app.on(e, () => { if (app.look.phone && bar.hidden !== (!cur() || off() || inTheWay())) paint(); });
