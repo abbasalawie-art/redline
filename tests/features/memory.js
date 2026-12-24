@@ -81,7 +81,10 @@ ok(k.length <= (room ? room.pages : 1) + 1 && k.includes(5), `with the list open
 const small = tiles();
 ok(await lists() === 1, 'the sheet in view is not read a second time for it');
 app.ui.closeSheet();
+// Where the list takes room from the sheet (on an iPad), the sheet is drawn for what is left, and now for the whole room again: the same picture as before, dot by dot.
+for (let i = 0; i < 100 && picture() !== five; i++) await T.wait(50);
 ok(picture() === five, 'the sheet in view is untouched');
+ok(await lists() === 1, 'and it was not read again for that');
 
 // A picture of part of another sheet, as the report makes them.
 const before = await held(), away = [...Array(N).keys()].find(i => !before.includes(i));
