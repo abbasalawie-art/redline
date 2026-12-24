@@ -66,9 +66,22 @@ export async function keepStorage() {
 }
 
 const PREFS_KEY = 'redline.prefs';
-export function loadPrefs() {
-  try { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch { return {}; }
-}
+/** What the person made or typed, against what only says how this window stands. */
+const MADE = ['favourites', 'stamps', 'signature', 'author', 'report'];
+let was = {};                                               // these as this window last read or wrote them
+const text = v => JSON.stringify(v), kept = () => { try { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch { return {}; } };
+const note = p => { was = Object.fromEntries(MADE.map(k => [k, text(p[k])])); };
+export function loadPrefs() { const p = kept(); note(p); return p; }
+/** Another window of the browser may have kept something since: what this one did not touch is taken from there, and of lists every new entry stays. */
 export function savePrefs(p) {
+  const there = kept();
+  for (const k of MADE) {
+    if (!(k in there) || text(there[k]) === was[k]) continue;
+    if (text(p[k]) === was[k]) { p[k] = there[k]; continue; }
+    if (!Array.isArray(p[k]) || !Array.isArray(there[k])) continue;
+    const old = new Set((JSON.parse(was[k] || '[]') || []).map(text)), mine = new Set(p[k].map(text)), theirs = new Set(there[k].map(text));
+    p[k] = [...p[k].filter(x => !old.has(text(x)) || theirs.has(text(x))), ...there[k].filter(x => !old.has(text(x)) && !mine.has(text(x)))];
+  }
+  note(p);
   try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch { /* private mode */ }
 }

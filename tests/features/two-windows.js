@@ -37,6 +37,13 @@ ok(await kept('E101.pdf') === 'B100,B200,B300,B400,B500' && await kept('E102.pdf
 // Reloaded, a window has its drawing back.
 const was = b; w.location.reload(); await until(() => w.redline && w.redline !== was && w.redline.started); await w.redline.started; await ready(w.redline);
 ok(w.redline.doc && w.redline.doc.id === e101 && w.redline.markups.length === 5, `reloaded, the second window has its drawing again (${w.redline.doc && w.redline.doc.name}, ${w.redline.markups.length})`);
+// What the person made for the tray: neither window writes over what the other has kept.
+const r = w.redline, names = () => (store.loadPrefs().favourites || []).map(f => f.name).sort().join();
+window.prompt = () => 'Feeder'; app.kit.addFavourite('line'); w.prompt = () => 'Duct clash'; r.kit.addFavourite('cloudplus'); window.prompt = () => 'Tray'; app.kit.addFavourite('polyline');
+ok(names() === 'Duct clash,Feeder,Tray', `tools of one's own saved in both windows are all there (${names()})`);
+app.prefs.signature = { aspect: 2, strokes: [[[0, 0], [1, 1]]] }; app.savePrefs(); r.prefs.stamps = [...r.prefs.stamps, 'BY OTHERS']; r.savePrefs(); app.prefs.stamps = app.prefs.stamps.filter(t => t !== 'DEFECT'); app.savePrefs();
+{ const p = store.loadPrefs(); ok(p.signature && p.stamps.includes('BY OTHERS') && !p.stamps.includes('DEFECT'), `so are the signature and a new stamp, and one taken out is out (${!!p.signature}, ${p.stamps})`); }
+r.prefs.author = 'Site'; r.savePrefs(); app.savePrefs(); ok(store.loadPrefs().author === 'Site' && app.prefs.author === 'Site', `a name typed in the one holds in both (${store.loadPrefs().author})`);
 // Thrown away here while it is open there.
 await app.removeStored(e101); await T.wait(100); ok(await kept('E101.pdf') === 'gone' && !w.redline.doc, 'removed in the one, it is put down in the other and does not come back');
 await w.redline.saveNow(); ok(await kept('E101.pdf') === 'gone', 'nor later');
