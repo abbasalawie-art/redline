@@ -17,7 +17,7 @@ function db() {
       }
     };
     r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
+    r.onerror = () => { dbPromise = null; reject(r.error); };          // the next one to ask tries again
   });
   return dbPromise;
 }
@@ -41,6 +41,7 @@ export const getDoc = id => run(['docs'], 'readonly', t => t.objectStore('docs')
 const orWithoutLink = (meta, put) => put(meta).catch(err => { if (!meta.handle) throw err; return put({ ...meta, handle: undefined }); });
 export const saveDoc = meta => orWithoutLink(meta, m => run(['docs'], 'readwrite', t => { t.objectStore('docs').put(m); }));
 export const loadFile = id => run(['files'], 'readonly', t => t.objectStore('files').get(id));
+export const hasFile = id => run(['files'], 'readonly', t => t.objectStore('files').count(id)).then(n => n > 0);
 export const saveFile = (id, buffer) => run(['files'], 'readwrite', t => { t.objectStore('files').put(buffer, id); });
 /** The pages and what is said about them together: never one without the other. */
 export const saveBoth = (meta, buffer) => orWithoutLink(meta, m => run(['docs', 'files'], 'readwrite', t => { t.objectStore('files').put(buffer, m.id); t.objectStore('docs').put(m); }));

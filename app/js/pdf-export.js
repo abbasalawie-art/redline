@@ -123,6 +123,9 @@ function lockedAtEnd(bytes) {
   return true;
 }
 
+/** Does this PDF carry a password, or a lock against changes? The copies Redline writes carry neither. */
+export const isLocked = bytes => lockedAtEnd(bytes) && new TextDecoder('latin1').decode(bytes).includes('/Encrypt');
+
 /**
  * Numbers as viewers take them. 1.5e-05 and --0 are against the rules, but some programs write them. pdf-lib gives up on the whole object
  * then, and on everything after it in an object stream: a font, a picture, a sheet.

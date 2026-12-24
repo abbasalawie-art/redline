@@ -1,6 +1,8 @@
 // On a PC (Chrome or Edge): open a PDF from its folder and save straight back into the same file.
 // Browsers without this (Safari on the iPad) keep using the file picker and Export.
 
+import { isLocked } from './pdf-export.js';
+
 const TYPES = [{ description: 'PDF', accept: { 'application/pdf': ['.pdf'] } }];
 
 export function initFiles(app) {
@@ -21,7 +23,7 @@ export function initFiles(app) {
     try { [handle] = await window.showOpenFilePicker({ types: TYPES, multiple: false }); }
     catch (e) { if (e && e.name === 'AbortError') return; return picker(); }
     try { await openHandle(handle); }
-    catch (e) { console.error(e); app.ui.alert('That file would not open', 'It may have been moved, or the browser was not allowed to read it.'); }
+    catch (e) { console.error(e); app.ui.alert('That file would not open', 'It may have been moved, or Redline was not allowed to read it.'); }
   }
 
   /** May we write to this file? The browser asks the first time, and again after a restart. */
@@ -41,6 +43,12 @@ export function initFiles(app) {
     new Promise(res => setTimeout(res, 1500, false)),
   ]);
 
+  /** Where to write a drawing that has no file, or is to have another. Null if that was called off. */
+  const askWhere = doc => window.showSaveFilePicker({ suggestedName: doc.name, types: TYPES }).catch(e => { if (e && e.name === 'AbortError') return null; throw e; });
+  const askOver = handle => app.ui.choose('The file has changed since you opened it',
+    `${handle.name} was changed somewhere else, perhaps on another device. Saving now replaces that version with yours.`,
+    ['Save over it', 'Save as a new file', 'Cancel']);
+
   let saving = false, writing = Promise.resolve();
   const save = how => (saving ? writing : (writing = write(how)));
   /** Write the drawing, with its markups still editable, into its own file. `as` asks where. */
@@ -53,24 +61,31 @@ export function initFiles(app) {
     if (!doc.writable) return app.ui.alert('This PDF cannot be saved to', 'Redline can show this file but cannot write markups into it. Try re-saving it from Revu or printing it to a new PDF first.');
     saving = true;
     try {
-      let handle = as ? null : doc.handle;
+      let handle = as ? null : doc.handle, pick = 0, now = null;
       if (handle) {
-        if (!(await allowed(handle))) return app.ui.toast('Not saved: the browser was not allowed to write to that file');
+        if (!(await allowed(handle))) return app.ui.toast('Not saved: Redline was not allowed to write to that file');
         // Has someone else changed the file since it was opened here (the iPad, Revu, a colleague)?
-        const now = await handle.getFile().catch(() => null);
-        if (now && doc.fileTime && now.lastModified !== doc.fileTime && !(await app.sameFile(new Uint8Array(await now.arrayBuffer())))) {
-          const pick = await app.ui.choose('The file has changed since you opened it',
-            `${handle.name} was changed somewhere else, perhaps on another device. Saving now replaces that version with yours.`,
-            ['Save over it', 'Save as a new file', 'Cancel']);
-          if (pick === 1) handle = null; else if (pick !== 0) return;
+        now = await handle.getFile().catch(() => null);
+        const there = now && new Uint8Array(await now.arrayBuffer());
+        if (now && doc.fileTime && now.lastModified !== doc.fileTime && !app.sameFile(there)) pick = await askOver(handle);
+        if (pick === 0 && now && isLocked(there)) {
+          pick = await app.ui.choose('Saving takes the protection off this file',
+            `${handle.name} is protected with a password or against changes. Redline cannot write that protection: once it is saved, anyone can open and change it.`,
+            ['Save without protection', 'Save as a new file', 'Cancel']);
         }
+        if (pick !== 0 && pick !== 1) return;
       }
-      if (!handle) {
-        try { handle = await window.showSaveFilePicker({ suggestedName: doc.name, types: TYPES }); }
-        catch (e) { if (e && e.name === 'AbortError') return; throw e; }
-      }
+      if ((!handle || pick === 1) && !(handle = await askWhere(doc))) return;
       app.ui.busy('Saving…');
       const bytes = await app.buildPdf({});
+      // A large drawing takes seconds to build. Revu, or a colleague, may have saved the file in them.
+      const then = pick === 0 && now && await handle.getFile().catch(() => null);
+      if (then && (then.lastModified !== now.lastModified || then.size !== now.size)) {
+        app.ui.busy(null);
+        pick = await askOver(handle);
+        if ((pick !== 0 && pick !== 1) || (pick === 1 && !(handle = await askWhere(doc)))) return;
+        app.ui.busy('Saving…');
+      }
       const w = await handle.createWritable();
       await w.write(bytes);
       await w.close();
@@ -92,7 +107,7 @@ export function initFiles(app) {
   if ('launchQueue' in window && window.launchQueue.setConsumer) {
     window.launchQueue.setConsumer(params => {
       const handle = params.files && params.files[0];
-      if (handle) openHandle(handle).catch(e => { console.error(e); app.ui.alert('That file would not open', 'The browser could not read it.'); });
+      if (handle) openHandle(handle).catch(e => { console.error(e); app.ui.alert('That file would not open', 'It could not be read.'); });
     });
   }
 
