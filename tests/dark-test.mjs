@@ -105,6 +105,25 @@ const note = (fill, word) => (x, y) => {
   const letter = (left, top) => { const u = x - left, v = y - top; return u >= 0 && u < 40 && v >= 0 && v < 20 && (u % 10 < 3 || (v < 3 && u % 10 < 7)); };
   return letter(60, 50) ? word : letter(60, 80) ? [0, 0, 0] : letter(60, 110) ? mix(fill, [0, 0, 0], 0.35) : x === 105 && y > 50 && y < 130 ? mix(fill, word, 0.5) : fill;
 };
+await test('black words, thin black lines and coloured words on every fill of the table', async () => {
+  // All the fills that black words can be read on, on paper; and the salmons, pinks and browns that brochures and phasing plans are full of.
+  const fills = ['#fa8072', '#ffa07a', '#ffbe8c', '#ffcc99', '#ffb478', '#ff69b4', '#ff99cc', '#ff80c0', '#ff9696', '#e082e6', '#c896ff', '#d2b464', '#cd853f', '#b48250', '#aaaa3c', '#50b4ff', '#87ceeb', '#7896dc'].map(rgb), least = {};
+  for (let r = 15; r < 256; r += 40) for (let g = 15; g < 256; g += 40) for (let b = 15; b < 256; b += 40) if (contrast('#000000', hex([r, g, b])) >= 5.25) fills.push([r, g, b]);
+  const inks = { black: [0, 0, 0], red: [255, 0, 0], blue: [0, 0, 255], green: [0, 110, 0] };
+  for (const F of fills) {
+    const words = Object.values(inks), c = canvasOf(200, 130, (x, y) => { if (x < 20 || x >= 180 || y < 10 || y >= 120) return [255, 255, 255]; const k = Math.floor((y - 15) / 20), I = words[k]; return I && (y - 15) % 20 < 12 && x >= 40 && x < 150 && (x % 10 < 3 || (y % 6 < 2 && x % 10 < 7)) ? (x < 100 ? I : mix(F, I, 0.5)) : F; });
+    await darken(c); const f = hex(c.dot(30, 60)), on = (x, y) => contrast(hex(c.dot(x, y)), f), was = I => contrast(hex(I), hex(F)), strong = Math.max(...c.dot(51, 21)) < 60;          // the words on it are dark: a paler fill, or one that comes out lighter than it was, has light ones out of the table
+    words.forEach((I, k) => { const y = 15 + k * 20 + 6, name = Object.keys(inks)[k]; for (const [part, x, ink] of [[name, 51, I], [`thin ${name}`, 121, mix(F, I, 0.5)]]) { if (was(ink) < 1.3 || (k && !strong)) continue; const of = k || strong ? part : `${part}, light words`, v = on(x, y) / Math.min(3, was(ink)); if (!least[of] || v < least[of][0]) least[of] = [v, hex(F), on(x, y), was(ink)]; } });
+  }
+  for (const [k, no] of [['black', 3], ['black, light words', 3], ['thin black', 2.6], ['thin black, light words', 1.75]]) assert.ok(least[k][2] >= no, `${k} on ${least[k][1]}: ${least[k][2]}, on paper ${least[k][3]}`);
+  for (const k of ['red', 'blue', 'green', 'thin red', 'thin blue', 'thin green']) assert.ok(least[k][0] >= 0.93, `${k} on ${least[k][1]}: ${least[k][2]}, on paper ${least[k][3]}`);
+  if (process.argv.includes('-v')) console.log(least);
+});
+await test('a dull blue or violet stays one', () => {
+  const away = c => Math.hypot(...lab(c).slice(1));          // how far from grey
+  for (const c of ['#5e67af', '#785aaa', '#3c5aa0', '#4682b4', '#708090', '#af5e5e', '#825a3c', '#5e9664', '#467e7e', '#a0aadc', '#aeb3d7']) { const v = away(look(rgb(c))) / away(rgb(c)); assert.ok(v >= 0.8 && v < 1.7, `${c}: ${look(rgb(c))}, ${v} of its colour`); assert.ok(turnOf(rgb(c), look(rgb(c))) < 21, `${c}: another hue, ${look(rgb(c))}`); }
+  assert.ok(apart(look([94, 103, 175]), look([128, 128, 128])) >= 0.1, 'the wires of a lighting plan beside the grey plan under them'); assert.ok(away(look([128, 128, 128])) < 0.012, 'grey stays grey');
+});
 await test('words on a strong fill keep their own colour, and can be read', async () => {
   for (const [name, fill, word, least] of [['red on yellow', '#ffff00', '#ff0000', 2.6], ['blue on yellow', '#ffff00', '#0000ff', 3.5], ['blue on cyan', '#00ffff', '#0000ff', 3.5], ['red on cyan', '#00ffff', '#ff0000', 2.4], ['red on orange', '#ffc000', '#ff0000', 2], ['grey on yellow', '#ffff00', '#707070', 2.6], ['red on a highlight', '#fff200', '#c00000', 3], ['blue on a pale note', '#ffff80', '#0000ff', 2.6]]) {
     const F = rgb(fill), I = rgb(word), at = note(F, I), c = canvasOf(320, 200, at); await darken(c); const f = hex(c.dot(150, 60)), k = (x, y) => contrast(hex(c.dot(x, y)), f);

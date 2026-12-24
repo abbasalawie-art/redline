@@ -10,6 +10,9 @@ export const GROUND = '#1e2228';
 export const CHANGED = { here: '#0060be', there: '#ce5400' };
 
 const lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }, enc = v => Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055));
+/** Light, 0 to 1, as a part of a colour, 0 to 255: out of a list, made with the first table. */
+const FINE = 1 << 14, out = v => E[v <= 0 ? 0 : v >= 1 ? FINE : (v * FINE + 0.5) | 0];
+let E = null;
 const lum = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], bright = c => lum(c.map(lin));
 const isHex = c => typeof c === 'string' && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(c);
 const long = c => (c.length === 4 ? `#${c[1]}${c[1]}${c[2]}${c[2]}${c[3]}${c[3]}` : c).toLowerCase();
@@ -25,6 +28,11 @@ const at = (r, g, b) => ((b >> 2) << 12) | ((g >> 2) << 6) | (r >> 2);
  * contrast. On the dark sheet that is 4.5 to 1. Not more: the black words of the paper are white here, and have to be read on a fill of it.
  */
 const SHINE = 0.54, MOST = 0.6, WORDS = 4.7;          // MOST: the lift ends here. WORDS: inks with less contrast to paper than this can lie under black words
+/** How far a colour is from grey, as the eye has it (OKLab); its parts as light. */
+const chroma = (r, g, b) => {
+  const l = Math.cbrt(0.4122 * r + 0.5363 * g + 0.0515 * b), m = Math.cbrt(0.2119 * r + 0.6807 * g + 0.1074 * b), s = Math.cbrt(0.0883 * r + 0.2817 * g + 0.63 * b);
+  return Math.hypot(1.978 * l - 2.4286 * m + 0.4506 * s, 0.0259 * l + 0.7828 * m - 0.8087 * s);
+};
 /**
  * For every colour, in 64 steps for each part, the one it gets on this ground, as a canvas stores it. Made once.
  *
@@ -32,12 +40,14 @@ const SHINE = 0.54, MOST = 0.6, WORDS = 4.7;          // MOST: the lift ends her
  * thin line, a pale fill and the line itself are the same ink, laid on more or less thick, and stay so on the ground. The ink gets a colour
  * by its contrast: what stands out from white paper stands out as much from the ground (`plain`, the middle a little more, since light on
  * dark looks weaker), but a strong colour not less than SHINE, even one that is as light as the paper: there its colour made it seen, and a
- * dark ground takes that away. The darker inks of the same hue close up above it, each still lighter than the one before. The hue is kept.
+ * dark ground takes that away. The darker inks of the same hue close up above it, each still lighter than the one before. The hue is kept, and
+ * how far from grey it is, as far as so light a colour can be: the dull blue of a wire would else come out like the grey plan under it.
  */
 export function table(ground = GROUND) {
   if (tables.has(ground)) return tables.get(ground);
   const t = new Uint32Array(64 ** 3), g = rgbOf(ground), [G0, G1, G2] = g.map(lin), Lg = lum([G0, G1, G2]), most = Math.log(1.05 / (Lg + 0.05)), l21 = Math.log(21), least = most * SHINE;
-  const fine = 1 << 14, E = Uint8Array.from({ length: fine + 1 }, (_, i) => enc(i / fine)), out = v => E[v <= 0 ? 0 : v >= 1 ? fine : (v * fine + 0.5) | 0], back = Float64Array.from({ length: 256 }, (_, i) => lin(i));
+  E ??= Uint8Array.from({ length: FINE + 1 }, (_, i) => enc(i / FINE));
+  const back = Float64Array.from({ length: 256 }, (_, i) => lin(i));
   // By how bright a colour is, 0 to 1: how far it stands out from paper (1: black), and what contrast it gets for that alone, as a logarithm.
   const far = new Float64Array(4097), plain = new Float64Array(4097); for (let i = 0; i <= 4096; i++) { const u = far[i] = Math.log(1.05 / (i / 4096 + 0.05)) / l21; plain[i] = most * u + 0.3 * Math.sin(Math.PI * u); }
   const of = L => (L * 4096 + 0.5) | 0, uW = Math.log(WORDS) / l21, upTo = most * uW + 0.3 * Math.sin(Math.PI * uW), light = ln => (Lg + 0.05) * Math.exp(ln) - 0.05, roof = light(most * MOST), part = Float64Array.from({ length: 64 * 64 }, (_, i) => ((i & 63) <= i >> 6 && i > 63 ? lin((i & 63) / (i >> 6) * 255) : 0));          // part[n * 64 + i]: i of n steps, as light
@@ -61,6 +71,13 @@ export function table(ground = GROUND) {
     if (L < own) { const f = (own - L) / (1 - L); R = out(lr + f * (1 - lr)); Gr = out(lg + f * (1 - lg)); B = out(lb + f * (1 - lb)); }
     const cap = own > roof ? own : roof;
     if (L > cap) { const f = (cap - Lg) / (L - Lg); R = out(G0 + f * (lr - G0)); Gr = out(G1 + f * (lg - G1)); B = out(G2 + f * (lb - G2)); }
+    if (hue) {
+      const x = back[(R + 0.5) | 0], y = back[(Gr + 0.5) | 0], z = back[(B + 0.5) | 0], pr = part[63 * 64 + r], pg = part[63 * 64 + gr], pb = part[63 * 64 + b], own = chroma(pr, pg, pb), now = chroma(x, y, z);
+      if (now < own) {          // towards its own hue, as bright as it is, until a part of it can go no further
+        const Lp = 0.2126 * pr + 0.7152 * pg + 0.0722 * pb, room = (c, d) => (d > 0 ? (1 - c) / d : d < 0 ? -c / d : Infinity), far = Math.min(room(x, pr - Lp), room(y, pg - Lp), room(z, pb - Lp)), end = chroma(x + far * (pr - Lp), y + far * (pg - Lp), z + far * (pb - Lp)), f = end <= own ? far : far * (own - now) / (end - now);
+        if (f > 0) { R = out(x + f * (pr - Lp)); Gr = out(y + f * (pg - Lp)); B = out(z + f * (pb - Lp)); }
+      }
+    }
     t[i] = ((255 << 24) | (((B + 0.5) | 0) << 16) | (((Gr + 0.5) | 0) << 8) | ((R + 0.5) | 0)) >>> 0;
   }
   tables.set(ground, t);
@@ -123,9 +140,10 @@ export async function onFills(ctx, w, h, ground, late) {
     }
   }
   const fills = [...seen].filter(([, n]) => n > 40).sort((a, b) => b[1] - a[1]).slice(0, 40).map(([p]) => p); if (!fills.length) return null;
-  // How each fill dims its own light, part by part: at the fill's own colour just what the table has for it.
-  const l = Float64Array.from({ length: 256 }, (_, i) => lin(i)), parts = p => [p & 255, (p >> 8) & 255, (p >> 16) & 255], shine = (r, g, b) => 0.2126 * l[r] + 0.7152 * l[g] + 0.0722 * l[b], most = fills.map(p => shine(...parts(p)));
-  const dims = fills.map(p => { const c = parts(p), to = parts(t[idx(p)]), k = lum(to.map(v => l[v])) / lum(c.map(v => l[v])); return c.map((v, i) => { const off = l[to[i]] - k * l[v]; return Uint8Array.from({ length: 256 }, (_, j) => enc(Math.max(0, Math.min(1, k * l[j] + off)))); }); });
+  // How each fill dims its own light, part by part: at the fill's own colour just what the table has for it, and black is black. What the table adds to a part
+  // (a salmon fill is redder here) goes with how much of that part there is: laid over everything it made black words dark red, and hard to read.
+  const l = Float64Array.from({ length: 256 }, (_, i) => lin(i)), parts = p => [p & 255, (p >> 8) & 255, (p >> 16) & 255], shine = (r, g, b) => 0.2126 * l[r] + 0.7152 * l[g] + 0.0722 * l[b], most = fills.map(p => shine(...parts(p))), dark = fills.map(p => shine(...parts(t[idx(p)])));
+  const dims = fills.map(p => { const c = parts(p), to = parts(t[idx(p)]), k = lum(to.map(v => l[v])) / lum(c.map(v => l[v])); return c.map((v, i) => { const off = l[to[i]] - k * l[v]; return Float64Array.from({ length: 256 }, (_, j) => Math.max(0, Math.min(1, k * l[j] + (off > 0 && j < v ? off * l[j] / l[v] : off)))); }); });
   // What a dot is: ink, 0; the end of the picture, which says nothing; paper; a fill, or what differs from one by a hair, such as a line under a note that lets a little of it through.
   const HAIR = 3, code = kind.map(k => (k === PALE ? PAPER : 0)), on = (a, b) => (a === PAPER || b === PAPER ? 0 : a > PAPER ? a : b > PAPER ? b : 0);
   fills.forEach((p, n) => { const [r, g, b] = parts(p).map(v => v >> 2); for (let z = Math.max(0, b - HAIR); z <= Math.min(63, b + HAIR); z++) for (let y = Math.max(0, g - HAIR); y <= Math.min(63, g + HAIR); y++) for (let x = Math.max(0, r - HAIR); x <= Math.min(63, r + HAIR); x++) { const i = (z << 12) | (y << 6) | x; if (kind[i] === FILL && !code[i]) code[i] = 3 + n; } });
@@ -176,9 +194,11 @@ export async function onFills(ctx, w, h, ground, late) {
         const f = H[i], v = V[i]; let g = fill(f) && !along(i, f, v, S, 1) ? fill(f) : fill(v) && !along(i, v, f, 1, S) ? fill(v) : 0;
         if (!g && !thin(f) && !thin(v)) { g = fill(across(i, S + 1, CROSS)) && fill(across(i, S - 1, CROSS)); if (!g && v !== LONG) g = between(i, S, H); if (!g && f !== LONG) g = between(i, 1, V); }
         if (!g) continue;
-        const p = px[at + x], R = p & 255, G = (p >> 8) & 255, B = (p >> 16) & 255; if (shine(R, G, B) >= most[g - 3]) continue;          // what is lighter than the fill is the edge of something white
+        const p = px[at + x], n = g - 3, R = p & 255, G = (p >> 8) & 255, B = (p >> 16) & 255, L = shine(R, G, B); if (L >= most[n]) continue;          // what is lighter than the fill is the edge of something white
         if (from < at + x) lay(px, from, at + x);
-        const d = dims[g - 3]; px[at + x] = ((255 << 24) | (d[2][B] << 16) | (d[1][G] << 8) | d[0][R]) >>> 0; from = at + x + 1;
+        // It stands out from the fill as it did on paper, or 3 to 1: red words on salmon would else be gone.
+        const d = dims[n], a = d[0][R], b = d[1][G], c = d[2][B], is = 0.2126 * a + 0.7152 * b + 0.0722 * c, may = (dark[n] + 0.05) * Math.max(1 / 3, (L + 0.05) / (most[n] + 0.05)) - 0.05, k = is > may ? Math.max(0, may) / is : 1;
+        px[at + x] = ((255 << 24) | (out(c * k) << 16) | (out(b * k) << 8) | out(a * k)) >>> 0; from = at + x + 1;
       }
       lay(px, from, at + w);
     }
