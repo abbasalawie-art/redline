@@ -5,7 +5,8 @@
 }
 .ts-held { flex: none; max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
 .ts-from { font-weight: 500; color: var(--muted); }
-@media (max-width: 600px) { .ts-held { max-width: 150px; } .ts-from { display: none; } }
+[data-look="phone"] .ts-held { max-width: 150px; }
+[data-look="phone"] .ts-from { display: none; }
 .ts-list { list-style: none; margin: 0 0 14px; padding: 0; }
 .ts-list li { padding: 10px 0; border-bottom: 1px solid var(--line); line-height: 1.4; overflow-wrap: anywhere; }
 .ts-list li:last-child { border-bottom: 0; }

@@ -75,12 +75,21 @@ export function initDialogs(app) {
   const MORE_HEADS = { drawing: 'This drawing', revisions: 'Revisions', files: 'Files and settings' };
   function moreSheet() {
     if (app.editing) app.commitEdit();
-    const item = l => h('button', { class: 'choice with-icon', onclick: l.onclick, html: `${icon(l.icon, 26)}<span><b>${l.title}</b><span>${typeof l.text === 'function' ? l.text() : l.text}</span></span>` });
+    const item = l => h('button', { class: 'choice with-icon', 'aria-pressed': l.toggle ? String(!!l.checked()) : null, onclick: l.onclick, html: `${icon(l.icon, 26)}<span><b>${l.title}</b><span>${typeof l.text === 'function' ? l.text() : l.text}</span></span>` });
     const all = moreEntries();
-    openSheet('More', Object.keys(MORE_HEADS).flatMap(g => {
+    openSheet('More', [...onPhone(), ...Object.keys(MORE_HEADS).flatMap(g => {
       const lines = all.filter(l => l.group === g && l.only !== 'pc' && (!l.when || l.when()));
       return lines.length ? [h('h3', { class: 'sheet-group' }, MORE_HEADS[g]), ...lines.map(item)] : [];
-    }));
+    })]);
+    /** What has a button of its own in the other looks and no room for one on the phone. */
+    function onPhone() {
+      if (!app.look.phone) return [];
+      return [
+        { icon: 'files', title: 'Files', text: 'The drawings on this device. Open a PDF.', onclick: () => { closeSheet(); app.ui.showHome(true); } },
+        app.files.canPick && app.doc ? { icon: 'save', title: 'Save', text: 'Into the file it came from.', onclick: () => { closeSheet(); app.files.save(); } } : null,
+        app.doc ? { icon: 'share', title: 'Export', text: 'Send it, or save a copy: a PDF with the markups, or the site report.', onclick: () => exportSheet() } : null,
+      ].filter(Boolean).map(item);
+    }
   }
 
   // ---- settings -----------------------------------------------------------

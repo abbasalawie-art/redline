@@ -7,7 +7,6 @@ import { wordsFrom } from './carry.js';
 const MAX_BOOKMARKS = 20000;      // more than any drawing set has: stops a broken file from going on for ever
 const MAX_DEPTH = 30;
 const AT_ONCE = 25;               // bookmarks looked up together before the page gets a turn
-const PHONE = matchMedia('(max-width: 720px)');
 
 // ---- reading a title --------------------------------------------------------
 const CLUTTER = /^(sheets?( and views)?|views?|models?( space)?|(paper ?)?layouts? ?\d*( ?\(\d+\))?|paper ?space|bookmarks?|drawings?|untitled|new bookmark|initial view|current view|default|page ?\d*|\d{1,2}|(rev|revision|issue)[ .:_-]*([a-z]|[a-z]?\d{1,2}))$/i;
@@ -234,7 +233,6 @@ export function initSheets(app) {
       })();
     });
   });
-  PHONE.addEventListener('change', () => app.ui.refresh());
 
   const pageNo = i => String(i + 1);
   const nameOf = i => (now && now.names[i]) || `Page ${pageNo(i)}`;
@@ -243,11 +241,11 @@ export function initSheets(app) {
     const name = now.names[i] || '';
     return now.codes[i] ? now.codes[i].slice(0, 12) : name && name.length <= 8 ? name : pageNo(i);
   }
+  /** What the bar says of a page: its sheet number if it has one, its name without that number, and which it is of how many. */
   function label(i) {
-    const of = app.doc ? app.doc.pageCount : i + 1, s = short(i);
-    if (s === pageNo(i)) return `${pageNo(i)} / ${of}`;
-    if (!PHONE.matches) return `${s} · ${pageNo(i)} / ${of}`;
-    return s.length > 8 ? s : `${s} · ${pageNo(i)}`;          // on a phone there is no room for how many there are as well
+    const of = `${pageNo(i)} of ${app.doc ? app.doc.pageCount : i + 1}`, number = (now && now.codes[i]) || '', whole = nameOf(i);
+    const name = number && whole.toUpperCase().startsWith(number.toUpperCase()) ? whole.slice(number.length).replace(/^[\s\-–—:_|.,·]+/, '') : whole === number ? '' : whole;
+    return { number, name, of };
   }
 
   /** The page a sheet number, a name or a page number means, or -1. A whole sheet number beats part of a name. */

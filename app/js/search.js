@@ -120,7 +120,8 @@ export function initSearch(app) {
     paintBar();
   }
 
-  function open() {
+  /** `again`: only to show the drawing that is open now, nobody asked for the cursor. */
+  function open(how) {
     if (!app.doc) return;
     if (app.editing) app.commitEdit();
     const input = h('input', { type: 'search', class: 'line-in', placeholder: 'Word, room, circuit number…', value: query, 'aria-label': 'Find text', enterkeyhint: 'search' });
@@ -152,7 +153,7 @@ export function initSearch(app) {
       status, list,
     ], { panel: 'find' });
     if (results.length) { status.textContent = `${results.length} ${results.length === 1 ? 'match' : 'matches'}.`; paint(); }
-    setTimeout(() => input.focus(), 60);
+    if (!how || !how.again) setTimeout(() => input.focus(), 60);
   }
 
   // ---- cover and retype ---------------------------------------------------

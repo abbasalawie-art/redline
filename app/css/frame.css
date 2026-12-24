@@ -1,0 +1,136 @@
+/*
+ * The grid of each look (js/layout.js sets data-look), and what may lie over it: the panel beside the drawing, the veil and
+ * its box, the start page. One rule everywhere: a region is a plain surface, divided from the next by a 1 px line. Shadows
+ * are for what floats: menus, small lists, the magnifier.
+ */
+:root {
+  --safe-t: env(safe-area-inset-top, 0px); --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px); --safe-l: env(safe-area-inset-left, 0px);
+}
+#app { position: absolute; inset: 0; display: grid; padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l); background: var(--bar); }
+#menus { grid-area: menus; }
+#bar { grid-area: bar; }
+#side { grid-area: side; }
+#tabs { grid-area: tabs; }
+#stage { grid-area: stage; }
+#overbar { grid-area: overbar; }
+#table { grid-area: table; }
+#rail { grid-area: rail; }
+#status { grid-area: status; }
+#app > * { min-width: 0; min-height: 0; }
+/* A slot only holds what layout.js puts in it. */
+.slot { display: contents; }
+
+/* ---- PC ---------------------------------------------------------------- */
+:root { --h-menus: 32px; --h-bar: 44px; --h-tabs: 34px; --h-status: 30px; --w-side: 44px; --w-rail: 44px; --panel-w: 236px; }
+[data-look="pc"][data-rail="two"] { --w-rail: 80px; }
+[data-look="pc"] #app {
+  grid-template:
+    "menus menus menus menus" var(--h-menus) "bar bar bar bar" var(--h-bar) "side panel tabs rail" var(--h-tabs) "side panel stage rail" minmax(0, 1fr)
+    "side panel overbar rail" auto "side panel table rail" auto "status status status status" var(--h-status)
+    / var(--w-side) 0 minmax(0, 1fr) var(--w-rail);
+}
+[data-look="pc"] #app[data-panel] { grid-template-columns: var(--w-side) var(--panel-w) minmax(0, 1fr) var(--w-rail); }
+
+/* ---- iPad -------------------------------------------------------------- */
+[data-look="pad"] { --h-tabs: 48px; --h-bar: 50px; --h-status: 44px; --w-side: 60px; --w-rail: 118px; --h-rail: 110px; --panel-w: 300px; }
+[data-look="pad"] #menus { display: none; }
+[data-look="pad"] #app {
+  /* Behind the clock at the top the colour of the tabs, under the status bar its own. */
+  background: linear-gradient(var(--bar-2) 50%, var(--bar) 50%);
+  grid-template:
+    "tabs tabs tabs tabs" var(--h-tabs) "bar bar bar bar" var(--h-bar) "side panel stage rail" minmax(0, 1fr) "side panel overbar rail" auto
+    "side panel table rail" auto "status status status status" var(--h-status)
+    / var(--w-side) var(--w-panel, 0) minmax(0, 1fr) var(--w-rail);
+}
+[data-look="pad"] #app[data-panel] { --w-panel: var(--panel-w); }
+/* Left-handed: the tools at the left, the strip and its panel at the right. */
+[data-look="pad"][data-tools="left"]:not([data-tall]) #app {
+  grid-template:
+    "tabs tabs tabs tabs" var(--h-tabs) "bar bar bar bar" var(--h-bar) "rail stage panel side" minmax(0, 1fr) "rail overbar panel side" auto
+    "rail table panel side" auto "status status status status" var(--h-status)
+    / var(--w-rail) minmax(0, 1fr) var(--w-panel, 0) var(--w-side);
+}
+[data-look="pad"][data-tall] #app {
+  grid-template:
+    "tabs tabs tabs" var(--h-tabs) "bar bar bar" var(--h-bar) "side panel stage" minmax(0, 1fr) "side panel overbar" auto
+    "side panel table" auto "rail rail rail" var(--h-rail) "status status status" var(--h-status)
+    / var(--w-side) var(--w-panel, 0) minmax(0, 1fr);
+}
+[data-look="pad"][data-tall][data-tools="left"] #app {
+  grid-template:
+    "tabs tabs tabs" var(--h-tabs) "bar bar bar" var(--h-bar) "stage panel side" minmax(0, 1fr) "overbar panel side" auto
+    "table panel side" auto "rail rail rail" var(--h-rail) "status status status" var(--h-status)
+    / minmax(0, 1fr) var(--w-panel, 0) var(--w-side);
+}
+
+/* ---- phone ------------------------------------------------------------- */
+[data-look="phone"] { --h-bar: 50px; --h-props: 52px; --h-dock: 62px; }
+[data-look="phone"] :is(#menus, #side, #tabs, #status) { display: none; }
+[data-look="phone"] #bar { display: contents; }
+[data-look="phone"] #topbar { grid-area: topbar; }
+[data-look="phone"] #props { grid-area: props; }
+[data-look="phone"] #app {
+  grid-template: "topbar" var(--h-bar) "stage" minmax(0, 1fr) "overbar" auto "table" auto "props" auto "rail" var(--h-dock) / minmax(0, 1fr);
+}
+[data-look="phone"]:not([data-tall]) #app {
+  grid-template: "topbar topbar" var(--h-bar) "stage rail" minmax(0, 1fr) "overbar rail" auto "table rail" auto "props rail" auto / minmax(0, 1fr) var(--h-dock);
+}
+
+/* ---- the panel beside the drawing ---------------------------------------- */
+/* It lies over the empty column of the grid. Under a box it waits in #waiting, in the same place. */
+#sheet[data-dock="side"], #waiting {
+  position: fixed; z-index: 8; width: var(--panel-w); display: grid; background: var(--paper);
+  top: calc(var(--safe-t) + var(--h-bar) + var(--dock-above)); bottom: calc(var(--safe-b) + var(--h-status) + var(--dock-below, 0px));
+  left: calc(var(--safe-l) + var(--w-side)); border-right: 1px solid var(--rule);
+}
+[data-look="pc"] { --dock-above: var(--h-menus); }
+[data-look="pad"] { --dock-above: var(--h-tabs); }
+[data-look="pad"][data-tall] { --dock-below: var(--h-rail); }
+[data-look="pad"][data-tools="left"] :is(#sheet[data-dock="side"], #waiting) { left: auto; right: calc(var(--safe-r) + var(--w-side)); border-right: 0; border-left: 1px solid var(--rule); }
+/* The edge that is dragged to make it wider: 6 px to take hold of, nothing to see but the pointer. */
+#panel-edge { position: absolute; top: 0; bottom: 0; right: -4px; width: 7px; z-index: 1; cursor: col-resize; touch-action: none; }
+#panel-edge:hover, #panel-edge.held { background: linear-gradient(to right, transparent 3px, var(--hand) 3px, var(--hand) 4px, transparent 4px); }
+
+/* ---- a box over a veil ---------------------------------------------------- */
+#sheet[data-dock="box"] { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 16px; background: var(--veil); }
+#sheet[data-dock="box"] .sheet-card { width: min(560px, 100%); max-height: min(86vh, 100%); border-radius: var(--r2); box-shadow: var(--shadow); }
+#sheet[data-dock="box"] .sheet-card.wide { width: min(900px, 100%); }
+/* On a phone it comes up from below and is as wide as the screen. */
+[data-look="phone"] #sheet[data-dock="box"] { place-items: end stretch; padding: calc(var(--safe-t) + 24px) 0 0; }
+[data-look="phone"] #sheet[data-dock="box"] .sheet-card { width: 100%; max-height: 100%; border-radius: 12px 12px 0 0; box-shadow: none; padding-bottom: var(--safe-b); }
+
+/* ---- the start page -------------------------------------------------------- */
+#home {
+  position: fixed; inset: 0; z-index: 20; overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--bar);
+  padding: calc(var(--safe-t) + 20px) calc(var(--safe-r) + 20px) calc(var(--safe-b) + 28px) calc(var(--safe-l) + 20px);
+}
+[data-look="pc"] #home { top: var(--h-menus); border-top: 1px solid var(--rule); padding-top: 28px; }
+/* With no drawing open there is nothing for the bars to do. */
+body[data-doc="0"] :is(#rail, #props, #status, #side, #tabs), body[data-doc="0"] #topbar > * > :not(#btn-files) { visibility: hidden; }
+
+/* ---- what lies on the drawing on a phone --------------------------------------- */
+/* The two buttons to go back and on, the one that shows the whole sheet, and the prompt. In the other looks they are part of
+   the status bar. */
+[data-look="phone"] #stage > .slot > .tb { position: absolute; bottom: 10px; z-index: 4; width: 46px; height: 46px; border-radius: 7px; background: var(--bar); box-shadow: 0 0 0 1px var(--rule); }
+[data-look="phone"] #stage #btn-prev { left: 10px; border-radius: 7px 0 0 7px; }
+[data-look="phone"] #stage #btn-next { left: 57px; border-radius: 0 7px 7px 0; }
+[data-look="phone"] #stage #btn-fit { right: 10px; }
+/* The reminder that layers are hidden stands in one line with them, beside the two for the sheets. */
+[data-look="phone"] #layerchip { margin-bottom: -2px; }
+[data-look="phone"] #stage:has(#btn-next:not([hidden])) #layerchip { left: 112px; }
+[data-look="phone"] #stage:has(> #polybar:not([hidden])) #layerchip { left: 10px; }
+[data-look="phone"] #stage > .slot > .tb:active:not(:disabled) { background: var(--rule-2); }
+#stage #hint {
+  position: absolute; left: 10px; top: 10px; z-index: 5; pointer-events: none; min-height: 34px; max-width: calc(100% - 20px); padding: 7px 12px;
+  border-radius: 6px; background: var(--ink); color: var(--paper);
+}
+body[data-doc="0"] #stage > .slot { display: none; }
+/* Where something else needs that corner. */
+#stage:has(> #polybar:not([hidden])) :is(#btn-prev, #btn-next) { display: none; }
+#stage.checking > .slot > .tb { bottom: calc(var(--carrybar, 100px) + 16px); }
+#stage.comparing > .slot > .tb { bottom: calc(var(--comparebar, 58px) + 20px); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .tb, .btn, .prop, .tool, .pan, .choice, .chip { transition: background-color .12s; }
+}

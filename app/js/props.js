@@ -1,7 +1,7 @@
-// The options bar: what the tool in hand, or what is picked, can be set to, and what can be done with it.
+// The properties (#props): what the tool in hand, or what is picked, is called and can be set to, and what can be done with it.
 import { icon } from './icons.js';
 import { TEXT_TYPES, MEASURE_TYPES, DASHES, measureOf, fmtSize, PIN_STATUS, statusOf } from './shapes.js';
-import { MODES, TOOL_NAME, COLORS } from './tooldefs.js';
+import { TOOLS, MODES, RELATIVES, TOOL_NAME, COLORS } from './tooldefs.js';
 import * as store from './store.js';
 
 const CAN_FAVOURITE = new Set(['cloud', 'cloudplus', 'callout', 'text', 'arrow', 'line', 'polyline', 'pen', 'hl', 'rect', 'ellipse', 'polygon', 'sketch', 'dim', 'path', 'area']);
@@ -51,20 +51,22 @@ const PROPS = {
   sketch: ['sketchShape', 'mm', 'color', 'fill', 'fillOpacity', 'width', 'dash', 'tag', 'opacity'],
   retype: [], snip: [], legend: [], ext: [],
 };
+/** The places of the bar, with a rule between them; whatever is not named here comes after, in the order of PROPS. */
+const PLACE = [['color', 'width', 'dash', 'head'], ['fill', 'opacity'], ['textColor', 'fontSize', 'bold', 'talign']];
 const LABEL = {
-  color: 'Line', fill: 'Fill', fillOpacity: 'Fill', textColor: 'Text', width: 'Width', fontSize: 'Size', head: 'Arrow', border: 'Border', bold: 'Bold', talign: 'Align',
+  color: 'Line', fill: 'Fill', fillOpacity: 'Fill opacity', textColor: 'Text', width: 'Width', fontSize: 'Size', head: 'Arrow', border: 'Border', bold: 'Bold', talign: 'Align',
   opacity: 'Opacity', markColor: 'Colour', scale: 'Size', rot: 'Turn', size: 'Size', shape: 'Shape', status: 'Status', row: 'Row', dash: 'Style', sketchShape: 'Shape', mm: 'True size', tag: 'Show size',
 };
 
 const headIcon = style => {
   const tip = { closed: '<path d="M21 12l-7-4v8z" fill="currentColor"/>', open: '<path d="M14 7.500l7 4.500-7 4.500"/>', dot: '<circle cx="18.500" cy="12" r="2.800" fill="currentColor"/>', none: '' }[style] || '';
-  return `<svg class="ic" width="28" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h${style === 'closed' ? 12 : 17}"/>${tip}</svg>`;
+  return `<svg class="ic" width="28" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h${style === 'closed' ? 12 : 17}"/>${tip}</svg>`;
 };
 
 /** A short sample of a line type. */
 const dashIcon = id => {
   const p = (DASHES[id] || DASHES.solid).pattern;
-  return `<svg class="ic" width="52" height="14" viewBox="0 0 52 14" fill="none" stroke="currentColor" stroke-width="2.5"${p ? ` stroke-dasharray="${p.map(v => v * 1.25).join(' ')}"` : ''}><path d="M2 7h48"/></svg>`;
+  return `<svg class="ic" width="34" height="14" viewBox="0 0 34 14" fill="none" stroke="currentColor" stroke-width="2"${p ? ` stroke-dasharray="${p.map(v => v * 1.25).join(' ')}"` : ''}><path d="M2 7h30"/></svg>`;
 };
 
 export function initProps(app) {
@@ -120,43 +122,72 @@ export function initProps(app) {
     return h('div', { class: 'size-pick' }, grid, h('div', { class: 'row tight' }, w, h('span', {}, '×'), ht, h('span', { class: 'muted' }, 'mm'), h('button', { class: 'btn slim primary', onclick: use }, 'Use')));
   }
 
+  /** One field: its name, its value, and on the PC a small arrow where a list drops down from it. */
   function propButton(type, key) {
-    const val = app.propValue(key);
+    const val = app.propValue(key), flips = key === 'border' || key === 'tag' || key === 'bold';
     let label = LABEL[key];
     if (key === 'color' && (PLAIN_COLOUR.has(type) || MEASURE_TYPES.has(type))) label = 'Colour';
-    const lbl = h('span', { class: 'lbl' }, label);
-    const b = h('button', { class: 'prop', 'data-key': key, 'aria-label': label });
-    if (key === 'color' || key === 'textColor' || key === 'fill' || key === 'markColor') b.append(type === 'many' && val == null ? h('span', { class: 'sw mixed' }) : swatch(val), lbl);
-    else if (key === 'width') b.append(widthLine(type === 'hl' ? val / 3 : val), lbl);
-    else if (key === 'fontSize') b.append(lbl, val === 'auto' ? 'Auto' : `${Math.round(val * 10) / 10} pt`);
-    else if (key === 'head') { b.innerHTML = headIcon(val); b.append(lbl); }
-    else if (key === 'dash') { b.innerHTML = dashIcon(val || 'solid'); b.append(lbl); }
-    else if (key === 'opacity' || key === 'fillOpacity' || key === 'scale') b.append(lbl, val == null ? 'Mixed' : pct(val));
-    else if (key === 'rot') b.append(lbl, `${val}°`);
-    else if (key === 'size') b.append(lbl, (PIN_SIZES.find(s => s[0] === val) || [0, pct(val)])[1]);
-    else if (key === 'shape') b.append(lbl, (CLOUD_SHAPES.find(s => s[0] === (val || 'box')) || CLOUD_SHAPES[0])[1]);
-    else if (key === 'status') { const st = PIN_STATUS[val] || PIN_STATUS.open; b.append(st.color ? swatch(st.color) : lbl, st.label); }
-    else if (key === 'talign') b.append(lbl, (TEXT_ALIGNS.find(x => x[0] === val) || TEXT_ALIGNS[0])[1]);
-    else if (key === 'row') b.append(lbl, (val || 1) > 1 ? String(val) : 'Off');
-    else if (key === 'sketchShape') b.append(lbl, (SKETCH_SHAPES.find(x => x[0] === val) || SKETCH_SHAPES[0])[1]);
-    else if (key === 'mm') b.append(lbl, val ? fmtSize(val) : '');
-    else if (key === 'border' || key === 'tag' || key === 'bold') { b.append(lbl); b.setAttribute('aria-pressed', String(!!val)); }
+    const b = h('button', { class: 'prop', 'data-key': key, 'aria-label': label, title: label, 'aria-pressed': flips ? String(!!val) : null, 'aria-haspopup': flips ? null : 'true' });
+    const pic = html => { const t = h('span', { html }); return t.firstElementChild; };
+    b.append(h('span', { class: 'lbl' }, label));
+    if (key === 'color' || key === 'textColor' || key === 'fill' || key === 'markColor') b.append(type === 'many' && val == null ? h('span', { class: 'sw mixed' }) : swatch(val));
+    else if (key === 'width') b.append(widthLine(type === 'hl' ? val / 3 : val), h('span', { class: 'figure' }, val == null ? '' : String(val)));
+    else if (key === 'fontSize') b.append(val === 'auto' ? 'Auto' : `${Math.round(val * 10) / 10} pt`);
+    else if (key === 'head') b.append(pic(headIcon(val)));
+    else if (key === 'dash') b.append(pic(dashIcon(val || 'solid')));
+    else if (key === 'opacity' || key === 'fillOpacity' || key === 'scale') b.append(val == null ? 'Mixed' : pct(val));
+    else if (key === 'rot') b.append(`${val}°`);
+    else if (key === 'size') b.append((PIN_SIZES.find(s => s[0] === val) || [0, pct(val)])[1]);
+    else if (key === 'shape') b.append((CLOUD_SHAPES.find(s => s[0] === (val || 'box')) || CLOUD_SHAPES[0])[1]);
+    else if (key === 'status') { const st = PIN_STATUS[val] || PIN_STATUS.open; if (st.color) b.append(swatch(st.color)); b.append(st.label); }
+    else if (key === 'talign') { const at = TEXT_ALIGNS.find(x => x[0] === val) || TEXT_ALIGNS[0]; b.append(h('span', { class: 'word' }, at[1]), pic(icon({ left: 'alLeft', center: 'alCentre', right: 'alRight' }[at[0]], 20))); }
+    else if (key === 'row') b.append((val || 1) > 1 ? String(val) : 'Off');
+    else if (key === 'sketchShape') b.append((SKETCH_SHAPES.find(x => x[0] === val) || SKETCH_SHAPES[0])[1]);
+    else if (key === 'mm') b.append(val ? fmtSize(val) : '');
+    if (!flips) b.append(pic(icon('caret', 14).replace('class="ic"', 'class="ic car"')));
     b.addEventListener('click', () => {
-      if (key === 'border' || key === 'tag' || key === 'bold') return app.setProp(key, !val);
+      if (flips) return app.setProp(key, !val);
       if (!pop.hidden && pop.dataset.key === key) return closePop();
       pop.dataset.key = key;
       openPop(b, choices(key, type, val));
     });
     return b;
   }
+  /** The fields in their places. `extra`: what the tool has besides, after them. */
+  function lay(type, keys, extra = []) {
+    const known = PLACE.flat(), sets = [...PLACE.map(p => p.filter(k => keys.includes(k))), keys.filter(k => !known.includes(k))].map(set => set.map(k => propButton(type, k)));
+    sets[3].unshift(...extra);
+    let any = false;
+    for (const set of sets) {
+      if (!set.length) continue;
+      if (any) props.append(h('i', { class: 'prop-rule' }));
+      props.append(...set);
+      any = true;
+    }
+  }
 
-  const act = (name, label, onclick, cls = '') => h('button', { class: `prop act ${cls}`, 'aria-label': label, html: `${icon(name, 22)}<span>${label}</span>`, onclick });
+  /** First of all: what this is about, and the lock that keeps the tool in the hand after a markup has been made. */
+  function heading(words, pic, { theirs = false, tool = null } = {}) {
+    const lock = h('button', {
+      class: 'keep', 'aria-label': 'Keep this tool in the hand', title: 'Keep this tool in the hand', 'aria-pressed': String(app.lock), html: icon(app.lock ? 'lock' : 'unlock', 18),
+      onclick: () => { app.lock = !app.lock; refresh(); toast(app.lock ? 'Tool stays on until you change it' : 'Back to Select after each markup'); },
+    });
+    const e = h('div', { class: theirs ? 'prop-title theirs' : 'prop-title', title: words, html: pic ? icon(pic) : '' });
+    e.append(h('span', { class: 'words' }, words));
+    if (tool) e.append(lock);
+    props.append(e);
+  }
+  const PICTURE = { ...Object.fromEntries(TOOLS.map(t => [t.id, t.icon])), retype: 'text', stamp: 'kit', sig: 'sign', legend: 'legend', ext: 'edit' };
+
+  // What everybody knows by its picture has no words in the bar, only in the tooltip.
+  const PLAIN = new Set(['copy', 'trash', 'star', 'group', 'ungroup', 'alLeft']);
+  const act = (name, label, onclick, cls = '') => h('button', { class: `prop act ${PLAIN.has(name) ? '' : 'said'} ${cls}`, 'aria-label': label, title: label, html: `${icon(name, 22)}<span>${label}</span>`, onclick });
 
   /** Several markups picked at once: what they can share, and what can be done with them together. */
   function renderMany(ms) {
     const oneGroup = ms.every(m => m.group && m.group === ms[0].group);
-    props.append(h('div', { class: 'prop-title' }, oneGroup ? `Group of ${ms.length}` : `${ms.length} picked`));
-    for (const key of ['color', 'width', 'dash', 'opacity']) if (ms.some(m => app.sharedValue(m, key) !== undefined)) props.append(propButton('many', key));
+    heading(oneGroup ? `Group of ${ms.length}` : `${ms.length} picked`, oneGroup ? 'group' : 'select');
+    lay('many', ['color', 'width', 'dash', 'opacity'].filter(key => ms.some(m => app.sharedValue(m, key) !== undefined)));
     const lineUp = act('alLeft', 'Line up', () => {
       if (!pop.hidden && pop.dataset.key === 'align') return closePop();
       pop.dataset.key = 'align';
@@ -178,25 +209,24 @@ export function initProps(app) {
   function renderProps() {
     closePop();
     props.textContent = '';
+    props.classList.toggle('idle', app.tool === 'select' && !app.picked().length);
     if (!app.doc) return;
     const many = app.picked();
     if (many.length > 1) return renderMany(many);
-    const m = app.selected(), type = m ? m.type : app.tool;
-    const seg = t => h('div', { class: 'seg' }, MODES[t].map(([id, name]) => h('button', { 'aria-pressed': String(id === t), onclick: () => app.setTool(id) }, name)));
-    if (type === 'select' || type === 'lasso') {
-      props.append(seg(type));
-      return;
+    const m = app.selected(), type = m ? m.type : app.tool, extra = [];
+    const line = m && m.type === 'arrow' && m.head === 'none', theirs = app.revuPanel.title(m);
+    heading(theirs || (m && m.type === 'stamp' ? m.name || 'Symbol' : m && m.type === 'pin' ? `Pin ${m.n}` : m && m.type === 'count' ? `${m.label || 'Count'}: ${m.pts.length}` : line ? 'Line' : TOOL_NAME[type] || ''),
+      line ? 'line' : PICTURE[type], { theirs: !!theirs, tool: m ? null : type });
+    if (!m && app.look.phone) {
+      // On the phone its relatives stand beside it as words.
+      const set = RELATIVES.find(r => r.includes(type === 'retype' ? 'text' : type));
+      if (set) props.append(h('div', { class: 'fam', role: 'group' }, set.map(id => h('button', { 'aria-pressed': String(id === type || (id === 'text' && type === 'retype')), onclick: () => app.setTool(id) }, TOOL_NAME[id]))));
     }
-    if (!m && MODES[type]) {
-      // Sister tools behind one rail button.
-      props.append(seg(type));
-    } else {
-      const line = m && m.type === 'arrow' && m.head === 'none', theirs = app.revuPanel.title(m);
-      props.append(h('div', { class: theirs ? 'prop-title theirs' : 'prop-title' }, theirs ? theirs : m && m.type === 'stamp' ? (m.name || 'Symbol') : m && m.type === 'pin' ? `Pin ${m.n}` : m && m.type === 'count' ? `${m.label || 'Count'}: ${m.pts.length}` : line ? 'Line' : TOOL_NAME[type] || ''));
-    }
-    if (!m && type === 'stamp') props.append(app.kit.currentButton());
-    if (!m && type === 'sig') props.append(h('button', { class: 'prop', onclick: () => app.kit.signaturePad() }, 'New signature'));
-    if (!m && MEASURE_TYPES.has(type)) props.append(h('button', { class: 'prop', onclick: () => app.ui.scaleSheet(), html: `${icon('scale', 22)}<span class="lbl">Scale</span>${app.scales.label(app.doc.pageIndex)}` }));
+    if (type === 'select' || type === 'lasso') return;
+    // Two tools behind one button.
+    if (!m && MODES[type]) props.append(h('div', { class: 'seg' }, MODES[type].map(([id, name]) => h('button', { 'aria-pressed': String(id === type), onclick: () => app.setTool(id) }, name))));
+    if (!m && type === 'stamp') extra.push(app.kit.currentButton());
+    if (!m && type === 'sig') extra.push(h('button', { class: 'prop', onclick: () => app.kit.signaturePad() }, 'New signature'));
     if (m && MEASURE_TYPES.has(type)) {
       const q = measureOf(m);
       props.append(h('div', { class: 'tip strong' }, type === 'area' ? `${q.label} · ${Math.round(q.length * 100) / 100} m round` : type === 'sketch' ? `${Math.round(q.area * 100) / 100} m²` : q.label));
@@ -205,22 +235,21 @@ export function initProps(app) {
       // The running total, and what is being counted.
       const c = app.tools.counting, label = c ? c.label : app.optionsOf('count').label;
       if (c) props.append(h('div', { class: 'tip strong' }, `${c.label || 'Counted'}: ${c.pts.length}`));
-      props.append(h('button', { class: 'prop', onclick: () => nameCount(c) }, h('span', { class: 'lbl' }, 'Counting'), label || 'not named'));
-      if (c) props.append(h('button', { class: 'prop', onclick: () => { app.tools.resetCount(); refresh(); toast('The next tap starts a new count'); } }, 'New count'));
+      extra.push(h('button', { class: 'prop', onclick: () => nameCount(c) }, h('span', { class: 'lbl' }, 'Counting'), label || 'not named'));
+      if (c) extra.push(h('button', { class: 'prop', onclick: () => { app.tools.resetCount(); refresh(); toast('The next tap starts a new count'); } }, 'New count'));
     }
-    for (const key of PROPS[type] || []) {
-      if (key === 'fillOpacity' && !app.propValue('fill') && type !== 'area') continue;      // only once a fill colour is chosen
-      if ((key === 'shape' || key === 'row') && m) continue;
-      if (key === 'status' && !m) continue;
-      if (key === 'color' && m && m.type === 'pin' && statusOf(m) !== 'open') continue;      // its status sets its colour
-      if (key === 'mode' || key === 'markColor') {
-        // Markup: the symbol in your markup colour. Design: as it is on the legend.
-        if (!(m ? app.kit.canTint(m) : app.kit.currentCanTint())) continue;
-        if (key === 'mode') { props.append(app.kit.modeSwitch(app.propValue('mode'), v => app.setProp('mode', v))); continue; }
-        if (app.propValue('mode') !== 'markup') continue;
-      }
-      props.append(propButton(type, key));
-    }
+    const keys = (PROPS[type] || []).filter(key => {
+      if (key === 'fillOpacity' && !app.propValue('fill') && type !== 'area') return false;      // only once a fill colour is chosen
+      if ((key === 'shape' || key === 'row') && m) return false;
+      if (key === 'status' && !m) return false;
+      if (key === 'color' && m && m.type === 'pin' && statusOf(m) !== 'open') return false;      // its status sets its colour
+      // Markup: the symbol in your markup colour. Design: as it is on the legend.
+      if (key === 'mode' || key === 'markColor') return (m ? app.kit.canTint(m) : app.kit.currentCanTint()) && (key === 'mode' || app.propValue('mode') === 'markup');
+      return true;
+    });
+    if (keys.includes('mode')) extra.push(app.kit.modeSwitch(app.propValue('mode'), v => app.setProp('mode', v)));
+    lay(type, keys.filter(k => k !== 'mode'), extra);
+    if (!m && MEASURE_TYPES.has(type)) props.append(h('button', { class: 'prop', title: 'Drawing scale', onclick: () => app.ui.scaleSheet() }, h('span', { class: 'lbl' }, 'Scale'), app.scales.label(app.doc.pageIndex)));
     // Kept in view at the right-hand end even when the options scroll.
     const actions = [];
     if (m) {
@@ -246,5 +275,31 @@ export function initProps(app) {
     if (m) { app.pushUndo(); m.label = label; app.changed(); } else refresh();
   }
 
-  app.on('state', renderProps);
+  // ---- the same in a panel, one under the other ----
+  // The bar shows as much as fits; the panel shows it all, with who made the markup and when.
+  const list = h('div', { class: 'props-panel' });
+  const day = at => { const d = new Date(at || NaN); return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); };
+  function paintPanel() {
+    if (app.ui.panel !== 'props' || !app.doc) return;
+    const ms = app.picked(), m = app.selected(), at = document.activeElement && list.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+    list.textContent = '';
+    const say = (text, cls = 'muted') => { if (text) list.append(h('p', { class: cls }, text)); };
+    if (!m) {
+      const n = app.markups.filter(x => x.page === app.doc.pageIndex && x.type !== 'legend').length;
+      list.append(h('h3', {}, ms.length > 1 ? `${ms.length} picked` : 'Nothing picked'));
+      if (ms.length < 2) say(n ? `${n} ${n === 1 ? 'markup' : 'markups'} on this sheet. ${app.look.pc ? 'Click' : 'Tap'} one to see what it is.` : 'No markups on this sheet yet.');
+      else list.append(...['color', 'width', 'dash', 'opacity'].filter(key => ms.some(x => app.sharedValue(x, key) !== undefined)).map(key => propButton('many', key)));
+    } else {
+      list.append(h('h3', {}, app.report.kindOf(m)));
+      say(app.report.wordsOf(m), 'said-here');
+      if (MEASURE_TYPES.has(m.type)) say(app.report.measureRow(m).slice(1).filter(Boolean).join(', '), 'figure');
+      say([app.report.authorOf(m), day(m.made)].filter(Boolean).join(', '));
+      list.append(...(PROPS[m.type] || []).filter(k => !['shape', 'row', 'mode', 'markColor'].includes(k) && (k !== 'fillOpacity' || app.propValue('fill') || m.type === 'area') && (k !== 'color' || m.type !== 'pin' || statusOf(m) === 'open')).map(k => propButton(m.type, k)));
+    }
+    const back = at && list.querySelector(`[data-key="${at}"]`);
+    if (back) back.focus({ preventScroll: true });
+  }
+  app.ui.registerPanel('props', { title: 'Properties', icon: 'props', open() { if (!app.doc) return; app.ui.openSheet('Properties', list, { panel: 'props' }); paintPanel(); } });
+
+  app.on('state', () => { renderProps(); paintPanel(); });
 }

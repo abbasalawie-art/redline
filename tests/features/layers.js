@@ -29,7 +29,8 @@ const covers = (a, b) => { const p = a.getBoundingClientRect(), q = b.getBoundin
 await T.fresh('/tests/test-features.pdf');
 await until(() => screen().grey > 100);
 // On screen small text has coloured edges, so there it is a matter of much less or much more than at first.
-const id = app.doc.id, plain = await cut(), first = screen(), noWalls = s => s.grey < first.grey * 0.5;
+const id = app.doc.id, plain = await cut(), noWalls = s => s.grey < first.grey * 0.5;
+let first = screen();
 const gone = (s, ...kinds) => kinds.every(k => s[k] < first[k] * 0.55);
 ok(plain.grey > 5000 && plain.blue > 50 && plain.red > 50 && !plain.purple, `as drawn: walls, lights and power, no note layer ${JSON.stringify(plain)}`);
 ok(Object.keys(app.layers.renderOptions(app.doc.pdf)).length === 0 && !app.layers.active && app.layers.count === 0, 'nothing changed: pdf.js is left alone');
@@ -40,13 +41,15 @@ const more = [...document.querySelectorAll('#sheet .choice')].find(b => b.queryS
 ok(!!more, 'it is in the More list');
 more.click();
 ok(await until(() => !panel.hidden && names().length > 0), 'opens');
-ok($('#sheet').hidden, 'the More list has gone');
+ok(!$('#sheet .choice') && !app.ui.boxOpen(), 'the More list has gone');
 ok(names().join() === '0,E-LIGHTING,E-NOTES,E-POWER' && !!line('XREF-GROUND') && !!line('XREF-GRID'), `own layers, then the two backgrounds (${names()})`);
 ok(line('XREF-GROUND').querySelector('small').textContent === '2 layers' && !isOn('E-NOTES') && isOn('E-POWER'), 'counts and switches are right');
 ok(app.viewer.view.scale * app.viewer.size.w <= app.el.stage.clientWidth, 'the whole page is in view');
 const page = app.el.layer.getBoundingClientRect(), pr = panel.getBoundingClientRect();
 ok(phone ? page.bottom <= pr.top + 1 : page.left >= pr.right - 1, 'and beside the panel, not under it');
 await T.wait(300); await shot(`layers-${tag}`);
+// In the room beside the panel the page is drawn smaller, with fewer pixels of every colour: that is what it is held against from here on.
+if (!phone) { const wide = app.el.base.width; app.viewer.refresh(); await until(() => app.el.base.width !== wide); first = screen(); ok(first.red > 5 && first.blue > 5 && first.grey > 500, `drawn again beside the panel ${JSON.stringify(first)}`); }
 
 button('Hide the background').click();
 ok(await until(() => noWalls(screen())), 'hiding the background takes the walls off the screen');
@@ -113,7 +116,7 @@ type('a-'); await T.wait(60); await shot(`layers-${tag}-find`);
 button('Hide').click(); input.blur(); input.dispatchEvent(new Event('blur'));
 ok(JSON.stringify(Object.keys(app.doc.layers).sort()) === JSON.stringify(['XREF-GROUND$0$A-ROOM-NAMES', 'XREF-GROUND$0$A-WALL']), 'everything found goes at once');
 button('Show').click(); ok(!app.doc.layers, 'and comes back at once');
-await T.wait(350); ok(panel.offsetHeight < app.el.stage.offsetHeight, 'and gives it back');
+await T.wait(350); ok(phone ? panel.offsetHeight < app.el.stage.offsetHeight : panel.getBoundingClientRect().bottom <= $('#sheet').getBoundingClientRect().bottom, 'and gives it back');      // beside the drawing it has a column of its own, and the search takes nothing
 type('zzz'); await T.wait(60); ok(/No layer/.test(panel.querySelector('.lay-note').textContent), 'says when nothing is found');
 type('');
 
@@ -253,12 +256,13 @@ flip('B'); flip('INSIDE'); ok(await until(() => { const s = screen(); return !s.
 
 await app.openBytes('none.pdf', await (async () => { const p = await PDFDocument.create(); p.addPage([400, 300]).drawText('No layers here'); return p.save(); })());
 await T.wait(200);
-ok(chip.hidden && panel.hidden, 'another drawing: panel and reminder are gone');
+// Beside the drawing it is one of the panels, and those stay when another drawing is opened: it says there what is the matter.
+ok(chip.hidden && (phone ? panel.hidden : !names().length && /came without layers/.test($('#sheet').innerText)), 'another drawing: panel and reminder are gone');
 $('#btn-more').click(); await T.wait(80);
 const none = [...document.querySelectorAll('#sheet .choice')].find(b => b.querySelector('b').textContent === 'Layers');
 ok(/without layers/.test(none.textContent), 'the More list says there are none');
 none.click(); await T.wait(100);
-ok(panel.hidden && /No layers in this PDF/.test($('#sheet').textContent), 'and tapping it says how to get them');
+ok(panel.hidden === phone && /No layers in this PDF/.test($('#sheet').textContent), 'and tapping it says how to get them');
 await shot(`layers-${tag}-none`);
 app.ui.closeSheet();
 await app.removeStored(app.doc.id); await T.wait(50);

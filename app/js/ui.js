@@ -1,6 +1,6 @@
 // Puts the parts around the drawing together, and holds what all of them use: boxes, small pop-ups, messages, the lines of
-// More. Each part draws one region: the rail (rail.js), the options bar (props.js), the boxes (dialogs.js), the start page
-// (home.js), the Pages sheet (pagessheet.js). They find what is here in app.ui, and add their own functions to it.
+// More. Which region stands where is for layout.js and css/frame.css; each part draws one of them: the tools (rail.js), the
+// properties (props.js), the boxes (dialogs.js), the start page (home.js), the Sheets panel (pagessheet.js). They find what is here in app.ui, and add their own functions to it.
 import { icon } from './icons.js';
 import { PROMPT } from './tooldefs.js';
 import { initRail } from './rail.js';
@@ -8,6 +8,7 @@ import { initProps } from './props.js';
 import { initDialogs } from './dialogs.js';
 import { initHome } from './home.js';
 import { initPagesSheet } from './pagessheet.js';
+import { initTheme } from './theme.js';
 
 export function h(tag, attrs = {}, ...kids) {
   const e = document.createElement(tag);
@@ -38,14 +39,10 @@ export function initUI(app) {
 
   // The prompt: the next step, never the last one. With nothing to say it is the first step of the tool in hand.
   let said = '';
-  const coarse = window.matchMedia('(pointer: coarse)');
-  // layout.js will know these two better, from the room there is for the app itself; until it runs, the window has to do.
-  const onPhone = () => (app.look ? app.look.phone : window.innerWidth <= 720 || window.innerHeight <= 500);
-  const onTouch = () => (app.look ? !app.look.pc : coarse.matches);
   function firstPrompt() {
     const t = app.tool, p = (t === 'cloud' && PROMPT[`cloud:${app.optionsOf('cloud').shape}`]) || PROMPT[t];
     // On a phone the drawing needs the room, and Select explains itself.
-    return !p || (t === 'select' && onPhone()) ? '' : onTouch() ? p.tap : p.click;
+    return !p || (t === 'select' && app.look.phone) ? '' : app.look.pc ? p.click : p.tap;
   }
   function paintHint() {
     const e = $('hint'), text = app.doc ? said || firstPrompt() : '';
@@ -100,7 +97,11 @@ export function initUI(app) {
     if (!PANELS.includes(name)) throw new Error(`There is no panel called "${name}"`);
     return panels.get(name) || null;
   }
-  /** Offer a panel. `open` puts it up with openSheet(..., { panel: name }); called again it brings it forward, it never closes it. */
+  /**
+   * Offer a panel. `open` puts it up with openSheet(..., { panel: name }); called again it brings it forward, it never closes
+   * it. It gets { again: true } when nobody asked just now: after a restart, or to show the drawing that has come up. Then it
+   * takes no cursor and asks nothing.
+   */
   function registerPanel(name, { title, short = title, icon: pic, order = PANELS.indexOf(name), open }) { panelOf(name); panels.set(name, { name, title, short, icon: pic, order, open }); }
   /** The panel that is open, or null. */
   const panelNow = () => (shown && shown.panel) || (waiting && waiting.panel) || (standing && standing.panel) || null;
@@ -109,16 +110,30 @@ export function initUI(app) {
   /** Which panel is open is remembered only when the person opens or closes one beside the drawing, never when the app does. */
   function keepPanel(name) { if ((app.prefs.panel || null) !== name) { app.prefs.panel = name; app.savePrefs(); } }
 
+  /** The grid has a column for the panel for as long as one is docked, under a box as well (frame.css). */
+  function column() {
+    const p = (shown && shown.docked && shown.panel) || (waiting && waiting.panel);
+    if (p) $('app').dataset.panel = p; else delete $('app').dataset.panel;
+  }
   function put(what) {
     shown = what;
     sheet.append(what.card);
     sheet.dataset.dock = what.docked ? 'side' : 'box';
     sheet.hidden = false;
+    column();
+    if (what.docked && app.look.pc) sheet.append(panelEdge());
   }
-  const scrollers = card => [card, card.querySelector('.sheet-body')].filter(Boolean);
+  function putUnder(what) {
+    waiting = Object.assign(what, { top: [] });
+    $('waiting').append(what.card);
+    $('waiting').hidden = false;
+    column();
+  }
+  const scrollers = card => [card, ...card.querySelectorAll('.sheet-body, .lay-body')];
   function park() {
     waiting = Object.assign(shown, { top: scrollers(shown.card).map(e => e.scrollTop) });
     shown = null;
+    sheet.textContent = '';
     $('waiting').append(waiting.card);
     $('waiting').hidden = false;
   }
@@ -131,9 +146,76 @@ export function initUI(app) {
       waiting = null;
       $('waiting').hidden = true;
       put(back);
-      scrollers(back.card).forEach((e, i) => { e.scrollTop = back.top[i]; });
+      scrollers(back.card).forEach((e, i) => { e.scrollTop = back.top[i] || 0; });
     }
+    column();
     if (was.onClose) was.onClose();
+    if (back && back.old && shown === back) refill();
+  }
+
+  /** The edge of the docked panel on the PC: drag it, or go there with Tab and use the arrow keys. */
+  function panelEdge() {
+    const { PANEL_LEAST, PANEL_MOST } = app.layout, wide = () => Math.round(sheet.getBoundingClientRect().width);
+    const e = h('div', { id: 'panel-edge', role: 'separator', tabindex: '0', 'aria-orientation': 'vertical', 'aria-label': 'Width of the panel', 'aria-valuemin': PANEL_LEAST, 'aria-valuemax': PANEL_MOST, 'aria-valuenow': wide() });
+    const set = w => { app.prefs.panelW = Math.round(Math.max(PANEL_LEAST, Math.min(PANEL_MOST, w))); app.layout.arrange(); e.setAttribute('aria-valuenow', app.prefs.panelW); };
+    let from = null;
+    e.addEventListener('pointerdown', ev => { if (ev.button) return; ev.preventDefault(); from = { x: ev.clientX, w: wide() }; e.classList.add('held'); try { e.setPointerCapture(ev.pointerId); } catch { /* pointer already gone */ } });
+    e.addEventListener('pointermove', ev => { if (from) set(from.w + ev.clientX - from.x); });
+    for (const t of ['pointerup', 'pointercancel']) e.addEventListener(t, () => { if (!from) return; from = null; e.classList.remove('held'); app.savePrefs(); });
+    e.addEventListener('keydown', ev => {
+      const by = { ArrowLeft: -16, ArrowRight: 16 }[ev.key];
+      if (by) { ev.preventDefault(); ev.stopPropagation(); set(wide() + by); app.savePrefs(); }
+    });
+    return e;
+  }
+
+  /** What the docked panel shows has changed under it (another drawing, another sheet): fill it again, once it is in front. */
+  // Some panels read something first, and a question may have come up by then: a panel nobody asked for goes under it.
+  const quiet = new Set();
+  function openQuietly(def) {
+    quiet.add(def.name);
+    Promise.resolve(def.open({ again: true })).catch(err => console.warn('panel', err)).then(() => quiet.delete(def.name));
+  }
+  function refill() {
+    const it = (shown && shown.docked && shown) || waiting, def = it && panels.get(it.panel);
+    if (!def) return;
+    if (it === waiting) { it.old = true; return; }
+    openQuietly(def);
+  }
+  // The first drawing after the start brings back the panel that was open the last time. A moment later, when all have heard
+  // of the drawing. Symbols are the same whatever is open.
+  let restored = false;
+  app.on('doc', () => queueMicrotask(() => {
+    if (!restored && !panelNow() && app.prefs.panel) reopen(app.prefs.panel); else if (panelNow() !== 'symbols') refill();
+    restored = true;
+  }));
+  app.on('page', () => { if (app.ui.panel === 'measure') refill(); });
+  // No drawing is open any more: the start page takes the place of everything, and a panel would go on showing what is gone.
+  // The next drawing brings back the one the person had opened.
+  app.on('close', () => { const it = (shown && shown.docked && shown) || waiting; if (it) { if (it.panel === app.prefs.panel) restored = false; drop(it.panel); } });
+
+  function drop(name) {
+    if (waiting && waiting.panel === name) {
+      const { onClose } = waiting;
+      waiting = null; $('waiting').hidden = true; $('waiting').textContent = '';
+      column();
+      if (onClose) onClose();
+    } else if (shown && shown.panel === name) leave();
+    else if (standing && standing.panel === name) standing.close();
+    tell();
+  }
+
+  /** The look is another one, so a panel stands otherwise: beside the drawing, or not. The one that was docked comes back with the room. */
+  function restand() {
+    const was = panelNow(), name = app.look.phone ? null : was || app.prefs.panel;
+    if (was) drop(was);
+    if (name && !boxOpen()) reopen(name);
+  }
+  /** Put a panel up that the person did not ask for just now: one that cannot come (Sheets with no drawing) stays away quietly. */
+  function reopen(name) {
+    const def = PANELS.includes(name) && panels.get(name);
+    if (def && app.doc && app.ui.docks(name)) openQuietly(def);
+    tell();
   }
 
   /**
@@ -153,15 +235,19 @@ export function initUI(app) {
     if (app.editing) app.commitEdit();
     closePop();
     app.menu.close();
-    if (boxOpen()) leave();
-    if (shown) { if (panel) leave(); else park(); }         // a panel takes the place of the one before it, a box goes over it
+    const under = docked && boxOpen() && quiet.has(panel);
+    if (under) { if (waiting) drop(waiting.panel); } else if (boxOpen()) leave();
+    // A panel takes the place of the one before it, or of itself as it was; a box goes over it.
+    const same = !!panel && !!shown && shown.panel === panel, top = same ? scrollers(shown.card).map(e => e.scrollTop) : null;
+    if (shown && !under) { if (panel) leave(); else park(); }
     const head = (docked && def && def.title) || title;
-    put({
+    (under ? putUnder : put)({
       card: h('div', { class: wide ? 'sheet-card wide' : 'sheet-card', role: docked ? 'complementary' : 'dialog', 'aria-label': head },
         h('div', { class: 'sheet-head' }, h('h2', {}, head), h('button', { class: 'tb icon', 'aria-label': 'Close', html: icon('close'), onclick: putAway })),
         h('div', { class: 'sheet-body' }, body)),
       panel, docked, onClose,
     });
+    if (top) scrollers(shown.card).forEach((e, i) => { e.scrollTop = top[i]; });
     tell();
   }
   /** The cross. */
@@ -223,11 +309,20 @@ export function initUI(app) {
   // ---- redrawing ----------------------------------------------------------
   /** Something that shows somewhere may have changed. Each part of the window looks after itself. */
   function refresh() { app.emit('state'); }
+  /** Which sheet this is: "E101 Ground floor 1 of 3", in parts, because on the phone they stand on two lines. */
+  function paintLabel(l) {
+    const text = l ? JSON.stringify(l) : '', e = $('page-label');
+    if (e.dataset.says === text) return;
+    e.dataset.says = text;
+    e.replaceChildren(...(l ? [h('span', { class: 'sheet' }, l.number ? h('b', { class: 'num' }, l.number) : null, l.number && l.name ? ' ' : null, l.name ? h('span', { class: l.number ? 'sheet-name' : 'sheet-only' }, l.name) : null), ' ', h('span', { class: 'q' }, l.of)] : []));
+    $('btn-pages').title = l ? [l.number, l.name].filter(Boolean).join(' ') : '';
+  }
   function paintBar() {
     const d = app.doc;
     document.body.dataset.doc = d ? '1' : '0';
     if ($('doc-name').textContent !== (d ? d.name : '')) { $('doc-name').textContent = d ? d.name : ''; fitName(); }
-    $('page-label').textContent = d ? app.sheets.label(d.pageIndex) : '';
+    paintLabel(d && app.sheets.label(d.pageIndex));
+    $('btn-prev').hidden = $('btn-next').hidden = !!d && d.pageCount < 2 && app.look.phone;
     $('btn-prev').disabled = !d || d.pageIndex === 0;
     $('btn-next').disabled = !d || d.pageIndex >= d.pageCount - 1;
     $('btn-undo').disabled = !app.undoStack.length;
@@ -237,7 +332,7 @@ export function initUI(app) {
     saveBtn.hidden = !canSave;
     saveBtn.disabled = !d;
     saveBtn.classList.toggle('unsaved', !!(d && d.dirty));
-    saveBtn.title = d && d.handle ? `Save to ${d.name} (Ctrl+S)` : 'Save (Ctrl+S)';
+    saveBtn.title = d && d.handle ? `Save to ${d.name}   Ctrl+S` : 'Save   Ctrl+S';
   }
 
   // ---- the parts ----------------------------------------------------------
@@ -246,19 +341,21 @@ export function initUI(app) {
     openSheet, closeSheet, boxOpen, registerPanel, togglePanel, panelStands, get panel() { return panelNow(); },
     /** The panels there are, in the order of the strip. */
     get panels() { return [...panels.values()].sort((a, b) => a.order - b.order); },
-    /** Is there room to dock this panel beside the drawing? layout.js answers; until it does, every panel is a box. */
-    docks: () => false,
+    /** Is there room to dock this panel beside the drawing? */
+    docks: () => !app.look.phone,
+    /** Take a panel away because the program has to, wherever it is. The person's choice of what is open stays. */
+    dropPanel: drop,
   };
   app.on('state', paintBar);
   initRail(app);
   initProps(app);
   app.on('state', paintHint);
-  app.on('look', paintHint);
-  coarse.addEventListener('change', paintHint);
+  app.on('look', () => { paintHint(); closePop(); app.menu.close(); refresh(); restand(); });
   initDialogs(app);
   initHome(app);
   initPagesSheet(app);
-  const { showHome, pagesSheet, exportSheet, settingsSheet, moreSheet } = app.ui;
+  initTheme(app);
+  const { exportSheet, settingsSheet, moreSheet } = app.ui;
 
   addMore('drawing', {
     order: 10, icon: 'list', title: 'Markups and report', text: 'Everything marked on this drawing, symbol counts, and the site report.', onclick: () => app.report.open(),
@@ -294,10 +391,13 @@ export function initUI(app) {
   });
 
   // ---- wiring -------------------------------------------------------------
-  $('btn-files').addEventListener('click', () => { if (app.editing) app.commitEdit(); showHome(true); });
+  $('btn-files').addEventListener('click', () => {
+    if (app.editing) app.commitEdit();
+    if (app.look.pc) app.files.openPicker(); else app.ui.togglePanel('files');
+  });
   $('btn-prev').addEventListener('click', () => app.goPage(app.doc.pageIndex - 1));
   $('btn-next').addEventListener('click', () => app.goPage(app.doc.pageIndex + 1));
-  $('btn-pages').addEventListener('click', pagesSheet);
+  $('btn-pages').addEventListener('click', () => app.ui.togglePanel('sheets'));
   $('btn-undo').addEventListener('click', () => app.undo());
   $('btn-redo').addEventListener('click', () => app.redo());
   $('btn-list').addEventListener('click', () => app.report.open());

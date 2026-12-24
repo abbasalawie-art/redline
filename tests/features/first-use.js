@@ -46,7 +46,7 @@ app.undo(); app.redo(); app.undo(); app.redo(); await T.wait(50);
 ok(app.scales.label(0) === '1:100 and 1:20', 'undo and redo of a length leave the scale alone');
 // With nothing measured yet, a scale is a step as well.
 await app.goPage(1); await T.wait(400); app.ui.scaleSheet(); await until(() => /1:50/.test(sheet())); await press('1:200'); await press('Use on this page');
-ok(!sheet() && app.scales.label(1) === '1:200', 'a sheet with one scale is not asked about');
+ok(!app.ui.boxOpen() && app.scales.label(1) === '1:200', 'a sheet with one scale is not asked about'); app.ui.closeSheet();
 app.undo(); ok(app.scales.label(1) === '1:50', 'a scale set on a sheet with nothing on it can be undone');
 app.redo(); ok(app.scales.label(1) === '1:200', 'and redone');
 
@@ -111,11 +111,11 @@ await shot(`${tag}-run`);
 await press('Done', $('polybar'));
 
 // ---- the name in the top bar -----------------------------------------------------------------------
-const name = $('doc-name'), room = () => name.clientWidth - 12, seen = () => getComputedStyle(name).color !== 'rgba(0, 0, 0, 0)';
+// It stands in the tab of the drawing now. What happens when there are more tabs than room is for tabs.js.
+const name = $('doc-name');
 $('app').style.width = phone ? '700px' : ''; await T.wait(100);
-ok(room() > 72 && seen() && name.textContent === 'touch.pdf', `with room the file name is there (${room()} px)`);
-$('app').style.width = `${$('app').clientWidth - room() + 40}px`; await T.wait(100);
-ok(room() < 72 && !seen(), `with room for a letter or two it is left out (${room()} px)`);
+ok(name.textContent === 'touch.pdf' && name.scrollWidth <= name.clientWidth, `with room the file name is there, all of it (${name.clientWidth} px)`);
+$('app').style.width = '390px'; await T.wait(100);
 ok($('btn-files').getBoundingClientRect().right <= $('btn-pages').getBoundingClientRect().left && /E101/.test($('page-label').textContent), 'the sheet is still named beside it');
 $('app').style.width = ''; app.viewer.resized(); await T.wait(300);
 
@@ -144,7 +144,7 @@ const ink = () => {
   return sum;
 };
 const full = ink();
-app.undoStack.length = 0; app.select(id); await press('Edit'); await until(() => ink() < full / 4, 3000);
+app.undoStack.length = 0; app.select(id); await press('Edit', $('props')); await until(() => ink() < full / 4, 3000);          // not the Edit of the menus
 ok(full > 40 && ink() < full / 4, `while a Revu note is being edited its old words are not under the new ones (${full} dark dots before, ${ink()} now)`);
 $('editor').value = 'Move it 500 mm clear'; $('editor').dispatchEvent(new Event('input')); await T.wait(100);
 await shot(`${tag}-revu-words`);

@@ -1,0 +1,56 @@
+/* The bar along the bottom (js/status.js): the sheet, the zoom, the prompt, the scale, the markups. */
+/* The line at the top is drawn inside, so that the buttons have the whole height. */
+#status { display: flex; align-items: stretch; box-shadow: inset 0 1px 0 var(--rule); background: var(--bar); white-space: nowrap; }
+/* Its parts, with a rule between them. A slot gives its place to what it holds, so the parts are boxes of their own. */
+.st { flex: none; display: flex; align-items: center; position: relative; }
+.st + .st::before { content: ""; position: absolute; left: 0; width: 1px; background: var(--rule); }
+#status button { padding: 0; border: 0; border-radius: 0; background: transparent; display: flex; align-items: center; justify-content: center; font-weight: 400; min-width: 0; height: 100%; }
+#status button:active:not(:disabled) { background: var(--rule-2); }
+@media (hover: hover) { #status button:hover:not(:disabled) { background: var(--rule-2); } }
+#btn-pages .sheet { display: inline-flex; align-items: baseline; gap: 6px; }
+#page-label .q, .st-scale .q { color: var(--ink-2); }
+#page-label .q { font-variant-numeric: tabular-nums; }
+.st-zoom { font-variant-numeric: tabular-nums; }
+#status .sheet { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+#status .st-scale button { gap: 6px; }
+.st-say { flex: 1 1 0; min-width: 0; overflow: hidden; }
+.st-say b { flex: none; }
+#status #hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#status #btn-list[aria-pressed="true"] { background: var(--lit); color: var(--lit-ink); }
+
+[data-look="pc"] .st { padding: 0 9px; gap: 2px; }
+[data-look="pc"] .st:first-child { padding-left: 14px; }
+[data-look="pc"] .st + .st::before { top: 7px; bottom: 7px; }
+[data-look="pc"] #status .tb.icon { width: 26px; }
+[data-look="pc"] #status .tb.icon .ic { width: 15px; height: 15px; }
+[data-look="pc"] #status #btn-fit .ic { width: 17px; height: 17px; }
+[data-look="pc"] #status #btn-pages { padding: 0 4px; }
+[data-look="pc"] #page-label { display: inline-flex; align-items: baseline; gap: 6px; }
+[data-look="pc"] #page-label .num { font-size: 15px; }
+[data-look="pc"] .st-zoom { width: 40px; }
+[data-look="pc"] .st-say { gap: 10px; padding-left: 14px; }
+[data-look="pc"] .st-list { padding: 0; }
+[data-look="pc"] #btn-list { padding: 0 14px; gap: 6px; }
+[data-look="pc"] #btn-list .ic { width: 17px; height: 17px; }
+
+[data-look="pad"] #status { padding: 0 4px; }
+[data-look="pad"] .st + .st::before { top: 12px; bottom: 12px; }
+[data-look="pad"] #status .tb.icon { width: 44px; }
+[data-look="pad"] #status .tb.icon .ic { width: 20px; height: 20px; }
+[data-look="pad"] #status #btn-pages { padding: 0 6px; }
+[data-look="pad"] #page-label { display: inline-flex; align-items: baseline; gap: 8px; }
+[data-look="pad"] #page-label .sheet { gap: 8px; }
+[data-look="pad"] #page-label .num { font-size: 18px; }
+[data-look="pad"] .st-zoom { width: 58px; min-width: 44px; }
+[data-look="pad"] .st-in, [data-look="pad"] .st-out { display: none !important; }     /* two fingers do that */
+[data-look="pad"] .st-say { padding: 0 12px; color: var(--ink-2); }
+[data-look="pad"] .st-say b { display: none; }                      /* it stands at the top, and is lit in the tools */
+[data-look="pad"] .st-scale { gap: 8px; }
+[data-look="pad"] #status .st-scale button { padding: 0 12px; gap: 8px; }
+[data-look="pad"] #btn-list { padding: 0 12px; gap: 8px; }
+[data-look="pad"] #btn-list .ic { width: 21px; height: 21px; }
+[data-look="pad"][data-tall] .sheet-name, [data-look="pad"][data-tall] #status .st-zoom { display: none; }
+/* What goes first when the window is narrow. */
+#status { container: status / inline-size; }
+@container status (max-width: 1100px) { .sheet-name { display: none; } }
+@container status (max-width: 560px) { .st-scale { display: none; } }

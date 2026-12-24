@@ -188,8 +188,7 @@ export function initTools(app) {
 
   /** Drag to move the page. What a plain tap does instead: pick a markup, fill in a form field, follow a link, or let go. */
   function startPan(e, tap) {
-    const v = view();
-    g = { kind: 'pan', sx: e.clientX, sy: e.clientY, tx: v.tx, ty: v.ty, moved: false, ...tap };
+    g = { kind: 'pan', sx: e.clientX, sy: e.clientY, held: pagePt(e), moved: false, ...tap };
   }
 
   /** Start dragging everything that is picked. `m` is the one under the finger. */
@@ -286,7 +285,7 @@ export function initTools(app) {
         if (!mpp) {
           g = { kind: 'none' };
           if (app.scales.ofPage(page)) return app.ui.toast('This spot is outside the scaled views. Tap inside one of them.');
-          app.ui.scaleSheet();
+          app.scales.open({ box: true });
           return app.ui.toast('Set the drawing scale first');
         }
         m = { ...base, mpp, mm: { ...app.optionsOf('sketch').mm }, rot: 0, rect: { x: p.x, y: p.y, w: 0, h: 0 } };
@@ -538,7 +537,7 @@ export function initTools(app) {
     else if (fingerPans) startSelect(e, true);
     else if (app.tool === 'lasso') startLasso(e);
     else if (app.tool === 'eraser') { g = { kind: 'erase', sx: e.clientX, sy: e.clientY, hit: false, last: null }; eraseTo(e); }
-    else if (app.tool === 'count' || tapsPoints(app.tool)) { const v = view(); g = { kind: app.tool === 'count' ? 'counttap' : 'polytap', sx: e.clientX, sy: e.clientY, tx: v.tx, ty: v.ty, moved: false }; }
+    else if (app.tool === 'count' || tapsPoints(app.tool)) g = { kind: app.tool === 'count' ? 'counttap' : 'polytap', sx: e.clientX, sy: e.clientY, held: pagePt(e), moved: false };
     else startDraw(e, app.tool);
   }
 
@@ -562,7 +561,11 @@ export function initTools(app) {
       case 'counttap':
         if (!g.moved && Math.hypot(dxs, dys) < (g.kind === 'pan' ? 4 : 8)) return;
         g.moved = true;
-        app.viewer.setView({ tx: g.tx + dxs, ty: g.ty + dys });
+        {
+          // By the point of the page that was taken hold of, not by how far the pointer went: the room may change on the way.
+          const r = stage.getBoundingClientRect(), s = view().scale;
+          app.viewer.setView({ tx: e.clientX - r.left - g.held.x * s, ty: e.clientY - r.top - g.held.y * s });
+        }
         break;
       case 'move': {
         if (!g.moved && Math.hypot(dxs, dys) < 6) return;

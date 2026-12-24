@@ -58,7 +58,7 @@ ok(/^(Page 1|E101)/.test(app.sheets.nameOf(0)), 'a name is there at once');
 await app.sheets.ready; await T.wait(400);
 ok(app.sheets.nameOf(0) === 'E101 - Ground floor - Lighting' && app.sheets.nameOf(2) === 'E201 - Riser details', `names: ${[0, 1, 2].map(app.sheets.nameOf).join(' | ')}`);
 ok(app.sheets.named && app.sheets.short(1) === 'E102', 'short name');
-ok($('page-label').textContent === (innerWidth > 720 ? 'E101 · 1 / 3' : 'E101 · 1'), `top bar: "${$('page-label').textContent}"`);
+ok(/^E101 .*1 of 3$/.test($('page-label').textContent.trim()) && $('page-label').querySelector('.num').textContent === 'E101', `top bar: "${$('page-label').textContent}"`);
 ok(app.sheets.find('e-102') === 1 && app.sheets.find('riser') === 2 && app.sheets.find('Page 3') === 2 && app.sheets.find('E999') === -1 && app.sheets.find('') === -1 && app.sheets.find(null) === -1, 'find by number, name and page');
 
 // ---- links on the page ------------------------------------------------------
@@ -219,11 +219,11 @@ await open('choice.pdf', {
     { t: 'PLANS-E102', to: 2 }, { t: 'E102 - LEVEL 2 - L', to: 2 }, { t: 'Model', to: 3 }, { t: 'Layout4', to: 3 }, { t: 'Gone', to: 'no such place' }, { t: 'x'.repeat(5000), to: 'no such place' }] }],
 });
 ok(['E100 - Notes', 'E101 - Level 1 - L', 'E102 - Level 2 - L', 'Page 4'].every((n, i) => app.sheets.nameOf(i) === n), `the sheet wins over headings and views: ${[0, 1, 2, 3].map(app.sheets.nameOf).join(' | ')}`);
-ok(app.sheets.label(3) === '4 / 4' && app.sheets.short(3) === '4', 'a page with nothing but clutter keeps its number');
+ok(app.sheets.label(3).number === '' && app.sheets.label(3).of === '4 of 4' && app.sheets.short(3) === '4', 'a page with nothing but clutter keeps its number');
 await open('labels.pdf', { pages: four, labels: ['E1.01', 'A-102 - ROOF', 'iv', null] });
 ok(['E1.01', 'A-102 - Roof', 'Page iv', 'Page 4'].every((n, i) => app.sheets.nameOf(i) === n), `labels alone: ${[0, 1, 2, 3].map(app.sheets.nameOf).join(' | ')}`);
 await open('plain.pdf', { pages: four, labels: [null, null, null, null] });
-ok(!app.sheets.named && app.sheets.nameOf(2) === 'Page 3' && app.sheets.label(2) === '3 / 4', 'plain numbers are not names');
+ok(!app.sheets.named && app.sheets.nameOf(2) === 'Page 3' && app.sheets.label(2).number === '' && app.sheets.label(2).name === 'Page 3' && app.sheets.label(2).of === '3 of 4', 'plain numbers are not names');
 await open('words.pdf', { pages: four, labels: ['E1', 'E2', 'E3', 'E4'], marks: [{ t: 'PLANS', to: 0, kids: [{ t: 'GROUND FLOOR', to: 0 }, { t: 'LEVEL 1', to: 1 }] }, { t: 'ROOF', to: 2, kids: [{ t: 'DETAIL A', to: 2 }] }] });
 ok(app.sheets.nameOf(0) === 'E1 - Ground floor' && app.sheets.nameOf(2) === 'E3 - Roof' && app.sheets.short(2) === 'E3', `a number from the label and a title from the bookmark: ${app.sheets.nameOf(0)} | ${app.sheets.nameOf(2)}`);
 

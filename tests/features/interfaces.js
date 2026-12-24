@@ -70,6 +70,8 @@ ok(app.tabs.list.length === 1 && app.tabs.list[0].id === app.doc.id && app.tabs.
   ok(app.ui.panels.map(p => p.name).join() === order.split(',').filter(n => app.ui.panels.some(p => p.name === n)).join() && ['sheets', 'layers', 'symbols', 'measure', 'find'].every(n => app.ui.panels.some(p => p.name === n)), `panels, in the order of the strip: ${app.ui.panels.map(p => p.name).join()}`);
   ok(/no panel called/.test(throws(() => app.ui.togglePanel('nonsense'))) && /no panel called/.test(throws(() => app.ui.registerPanel('nonsense', { open() {} }))) && /no panel called/.test(throws(() => app.ui.openSheet('x', [], { panel: 'nonsense' }))), 'a wrong name is an error');
   clear(); listen();
+  // First as it is where there is no room to dock a panel, whatever the screen this runs on; docked further down.
+  const docks = app.ui.docks; app.ui.docks = () => false;
   // Every old way in opens the same panel, and opens it again when it is open; only togglePanel closes.
   for (const [name, open, title] of [['sheets', () => app.ui.pagesSheet(), 'Pages'], ['measure', () => app.ui.scaleSheet(), 'Drawing scale'], ['measure', () => app.scales.open(), 'Drawing scale'], ['symbols', () => app.kit.open(), 'Symbols'], ['find', () => app.search.open(), 'Find text']]) {
     await open(); await T.wait(60); const one = app.ui.panel, t = head(); await open(); await T.wait(60);
@@ -84,7 +86,7 @@ ok(app.tabs.list.length === 1 && app.tabs.list[0].id === app.doc.id && app.tabs.
   ok(!('panel' in app.prefs) || app.prefs.panel === null, 'no panel is remembered where there is no room to dock one');
 
   // The rules for closing, with panels docked (layout.js says when; here they always are).
-  const docks = app.ui.docks; app.ui.docks = () => true;
+  app.ui.docks = () => true;
   const log = [], body = (n, onClose) => [h('p', {}, n), h('input', { type: 'search', class: `in-${n}` })];
   const panel = (name, n) => app.ui.openSheet(n, body(n), { panel: name, onClose: () => log.push(`${n} gone`) }), box = n => app.ui.openSheet(n, [...body(n), h('button', { class: 'btn', onclick: () => app.ui.closeSheet() }, 'OK')], { onClose: () => log.push(`${n} gone`) });
   await app.ui.togglePanel('sheets');
@@ -109,9 +111,9 @@ ok(app.tabs.list.length === 1 && app.tabs.list[0].id === app.doc.id && app.tabs.
   // A docked panel outlives what is picked in it, another drawing, and a question.
   await app.ui.togglePanel('sheets'); $$('.page-tile')[1].click(); await ready(); ok(app.doc.pageIndex === 1 && app.ui.panel === 'sheets', 'a sheet picked in it: the panel stays');
   await app.openStored(app.doc.id); await ready(); ok(app.ui.panel === 'sheets' && !app.ui.boxOpen(), 'a drawing opened: it stays'); app.ui.togglePanel('sheets');
-  app.ui.docks = docks; delete app.prefs.panel; app.savePrefs(); await app.goPage(0); await ready();
+  app.ui.docks = () => false; delete app.prefs.panel; app.savePrefs(); await app.goPage(0); await ready();
   // Where there is no room the same panel is a box, with the heading it always had, and a pick puts it away.
-  await app.ui.togglePanel('sheets'); ok(app.ui.boxOpen() && head() === 'Pages' && $('sheet').dataset.dock === 'box', `as a box its heading is "${head()}"`); $$('.page-tile')[0].click(); await T.wait(60); ok($('sheet').hidden, 'and a pick closes it'); }
+  await app.ui.togglePanel('sheets'); ok(app.ui.boxOpen() && head() === 'Pages' && $('sheet').dataset.dock === 'box', `as a box its heading is "${head()}"`); $$('.page-tile')[0].click(); await T.wait(60); ok($('sheet').hidden, 'and a pick closes it'); app.ui.docks = docks; }
 
 // ---- the lines of the More list, and the same as rows of the menus ----------------------------------------
 { clear(); const all = app.ui.moreEntries(), menus = ['file', 'edit', 'view', 'document', 'markup', 'measure', 'help'];

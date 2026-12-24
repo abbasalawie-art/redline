@@ -13,17 +13,15 @@ function ago(ts) {
 export function initHome(app) {
   const { h, closePop } = app.ui, home = document.getElementById('home');
 
-  async function showHome(show) {
-    home.hidden = !show;
-    if (!show) return;
-    closePop();
+  /** The drawings kept on this device, the newest first; null if there are none. `again` runs after one has been removed, `here` for a tap on the open one. */
+  async function drawings(again, here = id => app.openStored(id)) {
     let docs = [];
     try { docs = await store.listDocs(); } catch { /* storage unavailable */ }
     const list = h('div', { class: 'doc-list' });
     for (const d of docs) {
       const n = (d.markups || []).length;
-      list.append(h('div', { class: 'doc' },
-        h('button', { class: 'doc-open', onclick: () => app.openStored(d.id) },
+      list.append(h('div', { class: 'doc', 'aria-current': app.doc && app.doc.id === d.id ? 'true' : null },
+        h('button', { class: 'doc-open', title: d.name, onclick: () => (app.doc && app.doc.id === d.id ? here(d.id) : app.openStored(d.id)) },
           h('span', { class: 'doc-name' }, d.name),
           h('span', { class: 'doc-meta' }, `${d.pageCount || '?'} ${d.pageCount === 1 ? 'page' : 'pages'} · ${n} ${n === 1 ? 'markup' : 'markups'} · ${ago(d.updated)}`)),
         h('button', {
@@ -31,10 +29,19 @@ export function initHome(app) {
           onclick: async () => {
             if (!window.confirm(`Remove "${d.name}" and its markups from this device?`)) return;
             await app.removeStored(d.id);
-            showHome(true);
+            again();
           },
         })));
     }
+    return docs.length ? list : null;
+  }
+  const NONE = 'Nothing here yet. PDFs you open are kept on this device with their markups, so they are ready when there is no signal.';
+
+  async function showHome(show) {
+    home.hidden = !show;
+    if (!show) return;
+    closePop();
+    const list = await drawings(() => showHome(true));
     const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
     const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     home.textContent = '';
@@ -45,10 +52,24 @@ export function initHome(app) {
         app.doc ? h('button', { class: 'tb icon', 'aria-label': 'Back to drawing', html: icon('close'), onclick: () => showHome(false) }) : null),
       h('button', { class: 'big', html: `${icon('plus')}<span>Open a PDF</span>`, onclick: () => app.files.openPicker() }),
       h('h2', {}, 'On this device'),
-      docs.length ? list : h('div', { class: 'empty' }, 'Nothing here yet. PDFs you open are kept on this device with their markups, so they are ready when there is no signal.'),
+      list || h('div', { class: 'empty' }, NONE),
       h('button', { class: 'home-link', onclick: () => app.backup.open() }, 'Back up or restore everything on this device'),
       ios && !standalone ? h('div', { class: 'note', html: '<b>Install it:</b> tap the Share button in Safari, then <b>Add to Home Screen</b>. Redline then opens full screen and works offline.' }) : null));
   }
 
+  // ---- the same beside the drawing ----
+  async function filesPanel() {
+    // On a phone there is no room beside anything, and with no drawing there is nothing to stand beside: the start page.
+    if (app.look.phone || !app.doc) return showHome(true);
+    if (app.editing) app.commitEdit();
+    await app.saveNow();                       // the list tells how many markups there are now
+    const list = await drawings(filesPanel, () => {});
+    app.ui.openSheet('Files', h('div', { class: 'files-panel' },
+      h('button', { class: 'btn primary', html: `${icon('plus')}<span>Open a PDF</span>`, onclick: () => app.files.openPicker() }),
+      list || h('p', { class: 'muted' }, NONE),
+      h('button', { class: 'home-link', onclick: () => app.backup.open() }, 'Back up or restore')), { panel: 'files' });
+  }
+
   app.ui.showHome = showHome;
+  app.ui.registerPanel('files', { title: 'Files', icon: 'files', open: filesPanel });
 }

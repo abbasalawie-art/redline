@@ -1,50 +1,61 @@
-// The tool rail: a button for each tool, or for a few that belong together, and the lock that keeps a tool in the hand.
+// The tools (#rail): a button for each, in the order of tooldefs.js. On the PC and the iPad all 24 are there. On the phone
+// a row of six: five of the person's own (prefs.dock) and All tools, which brings the 24 up from below.
 import { icon } from './icons.js';
-import { RAIL, TOOL_NAME } from './tooldefs.js';
+import { TOOLS } from './tooldefs.js';
+
+const DOCK = ['select', 'cloudplus', 'callout', 'dim', 'pin'];
 
 export function initRail(app) {
-  const { h, toast } = app.ui, rail = document.getElementById('rail');
-  const last = {};        // rail entry → the tool it used last
-  for (const entry of RAIL) {
-    if (!entry) { rail.append(h('div', { class: 'rail-gap' })); continue; }
-    rail.append(h('button', {
-      class: entry.tools.length > 1 ? 'tool more' : 'tool', 'data-rail': entry.id, 'aria-label': entry.label, html: `${icon(entry.id)}<span>${entry.label}</span>`,
-      onclick: () => {
-        // Tapping the tool already in hand puts it down again.
-        if (entry.id === 'select' || entry.tools.includes(app.tool)) return app.setTool('select');
-        return entry.open ? entry.open(app) : app.setTool(entry.first ? entry.tools[0] : last[entry.id] || entry.tools[0]);
-      },
-    }));
+  const { h } = app.ui, rail = document.getElementById('rail');
+  const byId = new Map(TOOLS.map(t => [t.id, t]));
+  const inHand = () => TOOLS.find(t => t.tools.includes(app.tool));
+
+  function press(t) {
+    // Pressing the tool in hand puts it down again.
+    if (t.tools.includes(app.tool)) app.setTool('select');
+    else if (t.run) t.run(app); else app.setTool(t.id);
   }
-  const lockBtn = h('button', {
-    class: 'tool lock', 'aria-label': 'Keep the tool on',
-    onclick: () => { app.lock = !app.lock; app.ui.refresh(); toast(app.lock ? 'Tool stays on until you change it' : 'Back to Select after each markup'); },
+  const tip = t => `${t.name}${t.revu ? `, ${t.revu} in Revu` : ''}${t.key ? `   ${t.key}` : ''}`;
+  const button = (t, onclick = () => press(t)) => h('button', {
+    class: 'tool', 'data-rail': t.id, 'aria-label': t.name, title: app.look.pc ? tip(t) : null, 'aria-pressed': String(t.tools.includes(app.tool)), html: `${icon(t.icon)}<span>${t.name}</span>`, onclick,
   });
-  rail.append(lockBtn);
-  // On a phone the rail scrolls sideways: fade the edge that has more tools past it.
-  const railEdges = () => {
-    rail.classList.toggle('more-left', rail.scrollLeft > 2);
-    rail.classList.toggle('more-right', rail.scrollLeft + rail.clientWidth < rail.scrollWidth - 2);
-  };
-  rail.addEventListener('scroll', railEdges, { passive: true });
-  window.addEventListener('resize', railEdges);
-  requestAnimationFrame(railEdges);
 
-  /** Light the button of the tool in hand. */
-  function refresh() {
-    for (const entry of RAIL) {
-      if (!entry) continue;
-      const on = entry.tools.includes(app.tool);
-      if (on) last[entry.id] = app.tool;
-      const btn = rail.querySelector(`[data-rail="${entry.id}"]`);
-      btn.setAttribute('aria-pressed', String(on));
-      // A button that stands for several tools wears the one it will pick up.
-      const shown = entry.shows ? last[entry.id] || entry.tools[0] : null;
-      if (shown && btn.dataset.shown !== shown) { btn.dataset.shown = shown; btn.innerHTML = `${icon(shown)}<span>${TOOL_NAME[shown]}</span>`; btn.setAttribute('aria-label', TOOL_NAME[shown]); }
-    }
-    lockBtn.setAttribute('aria-pressed', String(app.lock));
-    lockBtn.innerHTML = `${icon(app.lock ? 'lock' : 'unlock')}<span>${app.lock ? 'Locked' : 'Lock'}</span>`;
+  // ---- PC and iPad ----
+  const groups = () => [1, 2, 3, 4].map(n => h('div', { class: 'tool-group', role: 'group' }, TOOLS.filter(t => t.group === n).map(t => button(t))));
+
+  // ---- phone ----
+  let grid = null;                  // the 24, while they are up
+  /** The five of the row. A tool that is not one of them stands in the last place while it is in the hand. */
+  function row() {
+    const kept = (Array.isArray(app.prefs.dock) ? app.prefs.dock : []).filter((id, i, all) => byId.has(id) && all.indexOf(id) === i);
+    const ids = [...kept, ...DOCK.filter(id => !kept.includes(id))].slice(0, DOCK.length), now = inHand();
+    if (now && !ids.includes(now.id)) ids[ids.length - 1] = now.id;
+    return ids;
   }
+  /** Something else is taken from the row while all the tools are up: they go. */
+  const putAway = () => { if (grid) app.ui.closeSheet({ soft: true }); };
+  function allTools() {
+    if (grid) return putAway();
+    if (app.editing) app.commitEdit();
+    const own = h('div', { class: 'all-tools' }, TOOLS.map(t => button(t, () => { putAway(); press(t); })));
+    app.ui.openSheet('All tools', own, { onClose: () => { if (grid === own) { grid = null; paint(); } } });
+    grid = own;
+    paint();
+  }
+  const dock = () => [
+    ...row().map(id => button(byId.get(id), () => { putAway(); press(byId.get(id)); })),
+    h('button', { class: 'tool', 'data-rail': 'all', 'aria-label': 'All tools', 'aria-expanded': String(!!grid), html: `${icon('grid')}<span>All tools</span>`, onclick: allTools }),
+  ];
 
-  app.on('state', refresh);
+  let drawn = '';                   // what stands in it now
+  function paint() {
+    const want = app.look.phone ? `phone ${row().join()}` : app.look.name;
+    if (want !== drawn) { drawn = want; rail.replaceChildren(...(app.look.phone ? dock() : groups())); }
+    for (const b of rail.querySelectorAll('.tool')) {
+      const t = byId.get(b.dataset.rail);
+      if (t) b.setAttribute('aria-pressed', String(t.tools.includes(app.tool))); else b.setAttribute('aria-expanded', String(!!grid));
+    }
+  }
+  app.on('state', paint);
+  app.on('look', () => { putAway(); paint(); });
 }

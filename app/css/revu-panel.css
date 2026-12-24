@@ -1,6 +1,6 @@
 /* Who made a markup, its review status and its replies (js/revu-panel.js) */
 :root { --rv-good: #1a7f45; }
-@media (prefers-color-scheme: dark) { :root { --rv-good: #5fd08c; } }
+:root[data-theme="dark"] { --rv-good: #5fd08c; }
 
 /* A state: its word, with a dot of its colour. */
 .rv-state { --rv: var(--muted); display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-weight: 600; white-space: nowrap; }
@@ -12,7 +12,6 @@
 .prop.rv[data-state="accepted"] .ic, .prop.rv[data-state="completed"] .ic { color: var(--rv-good); }
 .prop.rv[data-state="rejected"] .ic { color: var(--danger); }
 .prop.rv[data-state="cancelled"] .ic { color: var(--muted); }
-.prop-title.theirs { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Over the Status button */
 .rv-panel { width: 340px; max-width: 100%; padding: 4px; }
@@ -40,14 +39,10 @@
 .rv-count .ic { width: 16px; height: 16px; }
 
 /* A phone, or an iPad held upright: with all the buttons in the bar there would be no room left to reach the options. */
-@media (max-width: 1000px) {
-  .prop.rv-wide { display: none; }
-  .rv-more { display: flex; }
-}
-@media (max-width: 720px) {
-  /* Titles are left out on a phone, but whose markup this is has to be seen. */
-  .prop-title.theirs {
-    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-width: 116px; padding: 0 4px 0 2px;
-    font-size: 12px; line-height: 1.25; white-space: normal; overflow-wrap: anywhere;
-  }
+:is([data-look="phone"], [data-look="pad"][data-tall]) .prop.rv-wide { display: none; }
+:is([data-look="phone"], [data-look="pad"][data-tall]) .rv-more { display: flex; }
+/* On a phone there is little room for a title, but whose markup this is has to be seen. */
+[data-look="phone"] .prop-title.theirs { max-width: 116px; }
+[data-look="phone"] .prop-title.theirs .words {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 12px; line-height: 15px; white-space: normal; overflow-wrap: anywhere;
 }

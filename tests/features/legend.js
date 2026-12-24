@@ -183,7 +183,7 @@ app.viewer.fit();
   else {
     await shot(`legend-tray-${tag}`);
     b.click(); await T.wait(80);
-    ok(sheet.hidden && app.markups.length === n + 1 && app.selected().type === 'legend', 'the Symbols tray adds one too');
+    ok(!app.ui.boxOpen() && app.markups.length === n + 1 && app.selected().type === 'legend', 'the Symbols tray adds one too');
     app.undo();
   }
 }

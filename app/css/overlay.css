@@ -1,0 +1,4 @@
+/* A drawing laid over this one (js/overlay.js): its pictures are in #over, between the sheet and the markups; its bar is #overbar. */
+#over { position: absolute; inset: 0; pointer-events: none; }
+#over:empty { display: none; }
+#overbar { background: var(--paper); border-top: 1px solid var(--rule); }

@@ -134,16 +134,19 @@ export function createViewer(els, onView, hooks = {}) {
     onView(view);
   }
 
-  function limit() {
+  /** The middle of the stage stays on the page. `was`: where the view is now, which is allowed too if the scale is the same. */
+  function limit(was = null) {
     const s = stageSize();
     view.scale = clamp(view.scale, fitScale * 0.5, Math.max(MAX_SCALE, fitScale * 4));
-    view.tx = clamp(view.tx, s.w / 2 - W * view.scale, s.w / 2);
-    view.ty = clamp(view.ty, s.h / 2 - H * view.scale, s.h / 2);
+    const same = was && was.scale === view.scale, within = (v, lo, hi, old) => (same ? clamp(v, Math.min(lo, old), Math.max(hi, old)) : clamp(v, lo, hi));
+    view.tx = within(view.tx, s.w / 2 - W * view.scale, s.w / 2, same && was.tx);
+    view.ty = within(view.ty, s.h / 2 - H * view.scale, s.h / 2, same && was.ty);
   }
 
   function setView(v, { settle: doSettle = false } = {}) {
+    const was = { ...view };
     Object.assign(view, v);
-    limit();
+    limit(was);
     apply();
     if (doSettle) settle();
   }
@@ -404,11 +407,20 @@ export function createViewer(els, onView, hooks = {}) {
     if (!pdf) { hideDetail(); drop(base); }
   }
 
-  function resized() {
+  /**
+   * The room for the drawing has changed, and its top left corner has moved by dx, dy on the screen. A sheet that was all in
+   * view is fitted into the new room. Zoomed in, the drawing stays where it is on the screen: only what is uncovered changes.
+   */
+  function resized({ dx = 0, dy = 0 } = {}) {
     if (!page) return;
-    const old = fitScale, wasFit = Math.abs(view.scale - old) < 1e-6;
+    const wasFit = Math.abs(view.scale - fitScale) < 1e-6;
     computeFit();
-    if (wasFit) fit(); else setView({}, { settle: true });
+    if (wasFit) return fit();
+    view.tx -= dx; view.ty -= dy;
+    const s = stageSize(), out = view.tx > s.w - 40 || view.ty > s.h - 40 || view.tx + W * view.scale < 40 || view.ty + H * view.scale < 40;
+    if (out) limit();                       // nothing of it would be left in view
+    apply();
+    settle();
   }
 
   return {

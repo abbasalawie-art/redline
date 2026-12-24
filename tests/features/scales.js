@@ -6,6 +6,8 @@ const press = async label => { const b = [...$('sheet').querySelectorAll('button
 const until = async (test, ms = 6000) => { for (let t = 0; t < ms; t += 50) { if (test()) return true; await T.wait(50); } return false; };
 const pick = async tool => { app.setTool(tool); await T.wait(700); };
 const shut = () => app.ui.closeSheet();
+// Drawing scale is a panel now: beside the drawing it stays when something is picked in it. What has to go is a box.
+const free = () => !app.ui.boxOpen();
 const length = m => Math.hypot(m.p2.x - m.p1.x, m.p2.y - m.p1.y) * m.mpp;
 const settle = () => T.wait(500);
 
@@ -25,7 +27,7 @@ ok(app.scaleAt(0, [[1530, 1400]]) === null, 'between the views there is no scale
 
 // ---- measuring in each view ----
 await pick('dim');
-ok($('sheet').hidden && toastSays() === 'Scales 1:100 and 1:20, from the drawing', `all is well: only a short word (${toastSays()})`);
+ok(free() && toastSays() === 'Scales 1:100 and 1:20, from the drawing', `all is well: only a short word (${toastSays()})`);
 await shot('scales-ready');
 T.drag(300, 600, 500, 600); await T.wait(80);
 near(length(app.markups.at(-1)), 200 * 100 * R, 'a length in the 1:100 view');
@@ -54,7 +56,7 @@ await press('1:50'); await press('Use on this page');
 ok(/This sheet has views at 1:100 and 1:20\. With 1:50 set for this page/.test(text()) && app.scales.label(0) === '1:100 and 1:20', `a sheet with two scales: asked first: ${text()}`);
 await shot('scales-one-for-all');
 await press('Keep the drawing\'s scales');
-ok($('sheet').hidden && app.scales.label(0) === '1:100 and 1:20' && !app.doc.scale.pages[0], 'and nothing is touched if that was not meant');
+ok(free() && app.scales.label(0) === '1:100 and 1:20' && !app.doc.scale.pages[0], 'and nothing is touched if that was not meant');
 app.ui.scaleSheet(); await until(() => /1:100 @ A1/.test(text())); await press('1:50'); await press('Use on this page'); await press('Use 1:50');
 near(app.scaleOf(0), 50 * R, 'set by hand'); ok(toastSays() === 'Scale 1:50 on this page', toastSays());
 ok(app.markups.filter(m => m.type === 'dim').every(m => Math.abs(m.mpp - 50 * R) < 1e-12), 'every length on the page is measured again');
@@ -83,7 +85,7 @@ app.undo(); app.undo(); app.undo(); app.select(null);
 // ---- the title block differs ----
 await app.goPage(1); await settle();
 app.setTool('dim');
-await until(() => !$('sheet').hidden);
+await until(() => !free());
 ok(text().includes('The title block says 1:100 @ A1 but this sheet is plotted at 1:50. Measurements use 1:50.'), `says so: ${text()}`);
 ok(app.scales.warn(1), 'and marks the page');
 await shot('scales-differs');
@@ -93,7 +95,7 @@ app.scales.open(); await T.wait(80); await shot('scales-sheet-differs');
 ok(/Keep 1:50 Use 1:100/.test(text()) && /Differs from the drawing/.test(text()), 'the scale sheet says the same and offers the same');
 shut();
 app.setTool('select'); await pick('path');
-ok($('sheet').hidden, 'asked once, not every time');
+ok(free(), 'asked once, not every time');
 app.setTool('select'); app.setTool('dim'); T.drag(300, 700, 500, 700); await T.wait(80);
 near(length(app.markups.at(-1)), 200 * 50 * R, 'measured as plotted');
 [...document.querySelectorAll('#props .act')].find(b => /Check scale/.test(b.textContent)).click(); await T.wait(80);
@@ -113,7 +115,7 @@ ok(!app.scales.warn(1), 'and it stays settled after a restart');
 app.setTool('select'); app.setScale(100 * R, true); await app.goPage(1); await settle();
 ok(app.scales.warn(1) && app.scales.warn(0), 'a scale for every page is checked against each sheet, and against every view on it');
 app.setScale(100 * R, true); ok(app.undoStack.length === 1, 'setting what is set already is no step');
-app.setTool('dim'); await until(() => !$('sheet').hidden);
+app.setTool('dim'); await until(() => !free());
 ok(text().includes('Every page is set to 1:100 but this sheet is plotted at 1:50. Measurements use 1:100.'), text());
 await press('Use 1:50');
 ok(app.scales.label(1) === '1:50' && app.scales.label(2) === '1:100', 'this page follows the drawing again, the others stay as set');
@@ -122,7 +124,7 @@ app.doc.scale.def = null; app.doc.scale.pages = {}; app.changed();
 // ---- the turned page, in metres ----
 await app.goPage(2); await settle();
 await pick('dim');
-ok($('sheet').hidden && toastSays() === 'Scale 1:200, from the drawing', `turned page: ${toastSays()}`);
+ok(free() && toastSays() === 'Scale 1:200, from the drawing', `turned page: ${toastSays()}`);
 T.drag(700, 500, 700, 800); await T.wait(80);
 near(length(app.markups.at(-1)), 300 * 200 * R, 'a length on the turned page');
 await app.goPage(0);
@@ -135,8 +137,8 @@ const lines = [...$('sheet').querySelectorAll('button.sc-line')].map(b => b.inne
 ok(lines.length === 3 && /OK$/.test(lines[0]) && /1:50 1:100 @ A1 Differs$/.test(lines[1]) && /1:200 1:200 @ A1 OK$/.test(lines[2]), `the table: ${JSON.stringify(lines)}`);
 await shot('scales-check');
 $('sheet').querySelectorAll('button.sc-line')[1].click(); await settle();
-ok(app.doc.pageIndex === 1 && $('sheet').hidden, 'a tap goes to that sheet');
-app.scales.check(); shut(); await T.wait(300); ok($('sheet').hidden, 'closed half way through, it stays closed');
+ok(app.doc.pageIndex === 1 && free(), 'a tap goes to that sheet');
+app.scales.check(); shut(); await T.wait(300); ok(free(), 'closed half way through, it stays closed');
 
 // ---- saved and opened again ----
 app.markups = app.markups.filter(m => m.page !== 1); await app.goPage(0);
@@ -155,19 +157,19 @@ const without = async (size, edit) => {
   await settle();
 };
 await without(1);
-app.setTool('dim'); await until(() => !$('sheet').hidden);
+app.setTool('dim'); await until(() => !free());
 ok(text().includes('The title block says 1:100 @ A1. Use it?'), `no scale in the drawing: ${text()}`);
 await shot('scales-offer');
 await press('Use 1:100');
 near(app.scaleOf(0), 100 * R, 'the printed scale is used'); ok(app.tool === 'dim' && app.scaleOf(1) === null, 'on this page only, with the tool still in hand');
-await app.goPage(1); await until(() => !$('sheet').hidden);
+await app.goPage(1); await until(() => !free());
 ok(/Use it\?/.test(text()), 'the next page asks for itself');
 shut(); await app.goPage(0); await app.goPage(1); await T.wait(700);
-ok($('sheet').hidden, 'but only once while leafing through');
-app.setTool('dim'); await until(() => !$('sheet').hidden); ok(/Use it\?/.test(text()), 'picking the tool asks again');
+ok(free(), 'but only once while leafing through');
+app.setTool('dim'); await until(() => !free()); ok(/Use it\?/.test(text()), 'picking the tool asks again');
 await press('Measure something known');
 ok(app.tool === 'dim' && /dimension you know/.test($('hint').textContent) && !$('hint').hidden, 'measuring something known');
-T.drag(300, 700, 500, 700); await until(() => !$('sheet').hidden);
+T.drag(300, 700, 500, 700); await until(() => !free());
 ok(/How long is this line/.test(text()), 'asks for its real length');
 await shot('scales-calibrate');
 $('cal-len').value = '5,0'; await press('Set for this page');
@@ -179,21 +181,21 @@ app.setTool('dim');
 {
   const [a, b] = T.c(300, 700), [c, d] = T.c(500, 700);
   T.ev('pointerdown', a, b); T.ev('pointermove', c, d); await T.wait(900);
-  ok($('sheet').hidden && app.markups.length === 0, 'nothing pops up while a line is being drawn');
-  T.ev('pointerup', c, d); await until(() => !$('sheet').hidden);
+  ok(free() && app.markups.length === 0, 'nothing pops up while a line is being drawn');
+  T.ev('pointerup', c, d); await until(() => !free());
   ok(app.markups.length === 1 && /plotted at 1:50/.test(text()), 'the question comes once the line is done');
   await press('Use 1:100'); near(length(app.markups[0]), 200 * 100 * R, 'and the answer counts for that line too');
 }
 
 // ---- half size, on A3 ----
 await without(0.5);
-app.setTool('path'); await until(() => !$('sheet').hidden);
+app.setTool('path'); await until(() => !free());
 ok(text().includes('The title block says 1:100 @ A1. This sheet is A3, so that is 1:200 here. Use it?'), text());
 await press('Use 1:200'); near(app.scaleOf(0), 200 * R, 'the printed scale worked out for A3');
 
 // ---- nothing at all to go by ----
 await T.fresh('/tests/test-features-b.pdf'); await settle();
-app.setTool('area'); await until(() => !$('sheet').hidden);
+app.setTool('area'); await until(() => !free());
 await until(() => /Not to scale/.test(text()));
 ok(/Not set/.test(text()) && /Not to scale/.test(text()) && /Use on this page/.test(text()), `the scale sheet opens: ${text().slice(0, 160)}`);
 shut();

@@ -1,0 +1,19 @@
+/* The open drawings, side by side (js/tabs.js). */
+#tabs { display: flex; align-items: stretch; background: var(--bar-2); }
+#tablist { flex: 0 1 auto; min-width: 0; display: flex; align-items: stretch; }
+.tab { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; color: var(--ink-2); position: relative; white-space: nowrap; }
+.tab[aria-selected="true"] { color: var(--ink); font-weight: 600; }
+/* Changes that are not in the file yet. */
+.tab-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
+#doc-name { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#doc-name.tight { color: transparent; text-overflow: clip; }
+[data-look="pc"] .tab { height: 34px; padding: 0 14px; gap: 10px; }
+[data-look="pc"] .tab[aria-selected="true"] { background: var(--paper); }
+[data-look="pc"] .tab-dot { width: 7px; height: 7px; margin-right: -2px; }
+[data-look="pc"] #tabs .tb.icon { width: 32px; height: 34px; color: var(--ink-2); }
+[data-look="pc"] #tabs .tb.icon .ic { width: 17px; height: 17px; }
+[data-look="pad"] .tab { height: 48px; padding: 0 16px; gap: 9px; }
+[data-look="pad"] .tab[aria-selected="true"] { background: var(--bar); }
+[data-look="pad"] #tabs .tb.icon { height: 48px; }
+[data-look="pad"] #tabs #btn-more { width: 60px; }
+[data-look="pad"] #tabs #btn-export { margin-left: auto; margin-right: 6px; }

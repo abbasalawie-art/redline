@@ -75,6 +75,23 @@ const P = {
   warn: '<path d="M12 4l9 15.500H3z"/><path d="M12 10v4.500M12 17v.2"/>',
   eye: '<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/>',
   save: '<path d="M5.500 4h10.500l3.500 3.500V18.500a1.500 1.500 0 0 1-1.500 1.500h-12A1.500 1.500 0 0 1 4.500 18.500v-13A1.500 1.500 0 0 1 5.500 4z"/><path d="M8 4v5h7V4M8 20v-6.500h8V20"/>',
+  // the frame: menus, folding, panels, the table, the overlay
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  caret: '<path d="M8 10l4 4 4-4"/>',
+  up: '<path d="M7 14l5-5 5 5"/>',
+  down: '<path d="M7 10l5 5 5-5"/>',
+  minus: '<path d="M6 12h12"/>',
+  overlay: '<rect x="3.5" y="3.5" width="12" height="12" rx="1"/><rect x="8.500" y="8.500" width="12" height="12" rx="1"/><path d="M8.500 13l4.500-4.500M10.500 15.500l5-5"/>',
+  props: '<path d="M4 7h9M17 7h3M4 12h2M10 12h10M4 17h8M16 17h4"/><circle cx="15" cy="7" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="14" cy="17" r="2"/>',
+  eyeoff: '<path d="M4 4l16 16M9.500 6A9.500 9.500 0 0 1 12 5.500c6 0 9.500 6.500 9.500 6.500a16 16 0 0 1-3 3.700M6 8A16 16 0 0 0 2.500 12S6 18.500 12 18.500a9.300 9.300 0 0 0 3.500-.7"/>',
+  points: '<circle cx="7" cy="7" r="3"/><circle cx="17" cy="17" r="3"/><path d="M7 1.500v3M7 9.500v3M1.500 7h3M9.500 7h3M17 11.500v3M17 19.500v3M11.500 17h3M19.500 17h3"/>',
+  swap: '<path d="M4 8.500h14M15 5l3.500 3.500L15 12M20 15.500H6M9 12l-3.500 3.500L9 19"/>',
+  order: '<rect x="9" y="4" width="11" height="11" rx="1"/><path d="M6.500 9H5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-1.500"/>',
+  filter: '<path d="M4 6h16M7 12h10M10 18h4"/>',
+  table: '<rect x="3.500" y="4.500" width="17" height="15" rx="1.500"/><path d="M3.500 9.500h17M3.500 14.500h17M9.500 9.500v10"/>',
+  help: '<circle cx="12" cy="12" r="8.500"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.400-1 .8-1 1.700M12 16.500v.2"/>',
+  grid: '<g fill="currentColor" stroke="none"><circle cx="6" cy="6" r="1.900"/><circle cx="12" cy="6" r="1.900"/><circle cx="18" cy="6" r="1.900"/><circle cx="6" cy="12" r="1.900"/><circle cx="12" cy="12" r="1.900"/><circle cx="18" cy="12" r="1.900"/><circle cx="6" cy="18" r="1.900"/><circle cx="12" cy="18" r="1.900"/><circle cx="18" cy="18" r="1.900"/></g>',
+  dark: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>',
   // the marks of the object snaps, in AutoCAD's own shapes; and a pin that is still open
   's-end': '<rect x="5" y="5" width="14" height="14"/>',
   's-mid': '<path d="M12 5l8 14H4z"/>',
@@ -87,5 +104,5 @@ const P = {
 };
 
 export function icon(name, size = 24) {
-  return `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || ''}</svg>`;
+  return `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || ''}</svg>`;
 }

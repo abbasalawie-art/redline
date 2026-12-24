@@ -88,38 +88,14 @@ export const PROMPT = {
   pin: { click: 'Click where the photo or note belongs.', tap: 'Tap where the photo or note belongs.' },
 };
 
-// ---- the rail as it stands today ---------------------------------------------
-// Fewer buttons than tools. An entry with several tools remembers which one was used last (`shows`: and wears that tool's
-// icon and name), unless it is marked `first`, which always starts with its first tool. RAIL goes when each of TOOLS has a
-// button of its own.
-export const RAIL = [
-  { id: 'select', label: 'Select', tools: ['select', 'lasso'], first: true },
-  null,
-  { id: 'cloud', label: 'Cloud', tools: ['cloud'] },
-  { id: 'cloudplus', label: 'Cloud+', tools: ['cloudplus'] },
-  { id: 'callout', label: 'Callout', tools: ['callout'] },
-  { id: 'text', label: 'Text', tools: ['text', 'retype'] },
-  null,
-  { id: 'arrow', label: 'Arrow', tools: ['arrow', 'line', 'polyline'], shows: true },
-  { id: 'pen', label: 'Pen', tools: ['pen', 'eraser'], first: true },
-  { id: 'hl', label: 'Highlight', tools: ['hl'] },
-  { id: 'rect', label: 'Shape', tools: ['rect', 'ellipse', 'polygon', 'sketch'], shows: true },
-  null,
-  { id: 'kit', label: 'Symbols', tools: ['stamp', 'sig', 'snip'], open: openSymbols },
-  { id: 'pin', label: 'Pin', tools: ['pin'] },
-  { id: 'dim', label: 'Measure', tools: ['dim', 'path', 'area', 'count'] },
-];
-
-/** Sister tools, offered as words in the options bar: tool → [[tool, word]]. */
+/** Two tools behind one button, told apart by words in the bar: tool → [[tool, word]]. */
 export const MODES = {};
-for (const set of [
-  [['text', 'New text'], ['retype', 'Retype']],
-  [['select', 'Select'], ['lasso', 'Lasso']],
-  [['arrow', 'Arrow'], ['line', 'Line'], ['polyline', 'Polyline']],
-  [['pen', 'Pen'], ['eraser', 'Eraser']],
-  [['rect', 'Box'], ['ellipse', 'Ellipse'], ['polygon', 'Polygon'], ['sketch', 'To scale']],
-  [['dim', 'Length'], ['path', 'Run'], ['area', 'Area'], ['count', 'Count']],
-]) for (const [t] of set) MODES[t] = set;
+for (const set of [[['text', 'New text'], ['retype', 'Retype']]]) for (const [t] of set) MODES[t] = set;
+
+/** On a phone the row of tools is short, so a tool's relatives stand as words in the bar: one step, without All tools. */
+export const RELATIVES = [
+  ['dim', 'path', 'area', 'count'], ['cloud', 'cloudplus', 'callout', 'text'], ['line', 'arrow', 'polyline'], ['rect', 'ellipse', 'polygon'], ['pen', 'hl', 'eraser'],
+];
 
 export const COLORS = [
   ['#e11d2a', 'Red'], ['#ea580c', 'Orange'], ['#facc15', 'Yellow'], ['#16a34a', 'Green'], ['#0891b2', 'Teal'], ['#1d4ed8', 'Blue'],

@@ -2,11 +2,12 @@
 export function initPagesSheet(app) {
   const { h, openSheet, closeSheet } = app.ui;
 
+  let tiles = null;             // those of the list that was made last
   function pagesSheet() {
     const d = app.doc;
     if (!d) return;
     if (app.editing) app.commitEdit();
-    const grid = h('div', { class: 'page-grid' });
+    const grid = tiles = h('div', { class: 'page-grid' });
     const counts = {};
     for (const m of app.markups) counts[m.page] = (counts[m.page] || 0) + 1;
     const queue = [];
@@ -50,6 +51,14 @@ export function initPagesSheet(app) {
     const cur = grid.querySelector('[aria-current="true"]');
     if (cur) cur.scrollIntoView({ block: 'center' });
   }
+
+  // Beside the drawing the list stays while one goes from sheet to sheet: it marks the one in view.
+  app.on('page', () => {
+    if (app.ui.panel !== 'sheets' || !tiles || !tiles.isConnected || !app.doc) return;
+    for (const t of tiles.children) t.setAttribute('aria-current', String(Number(t.dataset.page) === app.doc.pageIndex));
+    const cur = tiles.querySelector('[aria-current="true"]');
+    if (cur) cur.scrollIntoView({ block: 'nearest' });
+  });
 
   app.ui.pagesSheet = pagesSheet;
   app.ui.registerPanel('sheets', { title: 'Sheets', icon: 'pages', open: pagesSheet });

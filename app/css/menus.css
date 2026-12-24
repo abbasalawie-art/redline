@@ -1,10 +1,20 @@
-/* The pop-up list. Plain for now: only what makes it readable, and rows a finger can hit. */
+/* The line of menus on the PC, and the one pop-up list (js/menu.js, js/menus.js). */
+#menus { display: flex; align-items: center; padding-right: 8px; background: var(--bar); }
+#menus .mark { width: 44px; display: grid; place-items: center; }
+#menus button { height: 26px; padding: 0 10px; border: 0; border-radius: 4px; background: transparent; }
+#menus button:hover, #menus button[aria-expanded="true"] { background: var(--rule-2); }
+#menus #find-top { margin-left: auto; display: flex; align-items: center; gap: 8px; width: 264px; height: 24px; padding: 0 8px; background: var(--paper); color: var(--ink-2); }
+#find-top .ic { width: 15px; height: 15px; }
+#find-top span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#find-top kbd { margin-left: auto; font: 12px/16px var(--ui); }
+body[data-doc="0"] #find-top { visibility: hidden; }
+
 .menu-rows {
   position: fixed; z-index: 50; min-width: 180px; max-width: min(340px, calc(100vw - 16px)); padding: 5px; overflow-y: auto; outline: none;
-  background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow);
+  background: var(--panel); color: var(--ink); border: 1px solid var(--rule); border-radius: var(--r2); box-shadow: var(--shadow);
 }
 .menu-row {
-  display: flex; align-items: center; gap: 9px; width: 100%; min-height: 28px; padding: 3px 10px; border: 0; border-radius: 6px;
+  display: flex; align-items: center; gap: 9px; width: 100%; min-height: 28px; padding: 3px 10px; border: 0; border-radius: var(--r);
   background: none; text-align: left;
 }
 .menu-row:focus { outline: none; background: var(--soft); box-shadow: inset 0 0 0 1px var(--line); }
@@ -15,7 +25,5 @@
 .menu-key { flex: none; padding-left: 18px; color: var(--muted); }
 .menu-more { flex: none; color: var(--muted); }
 .menu-rule { height: 1px; margin: 5px 8px; background: var(--line); }
-@media (pointer: coarse) {
-  .menu-row { min-height: 44px; padding: 6px 12px; }
-  .menu-key { display: none; }          /* there is no keyboard to press it on */
-}
+:root:not([data-look="pc"]) .menu-row { min-height: 44px; padding: 6px 12px; }
+:root:not([data-look="pc"]) .menu-key { display: none; }          /* there is no keyboard to press it on */

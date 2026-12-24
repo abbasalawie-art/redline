@@ -1,0 +1,58 @@
+/* The tools: one strip on the PC, a block of names on the iPad, a row of six on the phone. */
+.tool {
+  padding: 0; border: 0; background: transparent; color: var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 3px; border-radius: 6px; font-size: 11px; line-height: 13px; white-space: nowrap; min-width: 0;
+}
+.tool .ic { width: 23px; height: 23px; }
+.tool:active { background: var(--rule-2); }
+@media (hover: hover) { .tool:hover { background: var(--rule-2); } }
+/* The one solid colour of the frame: the tool in the hand. */
+.tool[aria-pressed="true"] { background: var(--hand); color: var(--hand-ink); font-weight: 600; }
+.tool[aria-expanded="true"] { background: var(--lit); color: var(--lit-ink); }
+
+#rail { background: var(--bar); overflow: hidden auto; scrollbar-width: none; }
+#rail::-webkit-scrollbar { display: none; }
+.tool-group { position: relative; }
+.tool-group + .tool-group::before { content: ""; position: absolute; top: 0; left: 6px; right: 6px; height: 1px; background: var(--rule); }
+
+/* ---- PC: pictures only, the name and the key in the tooltip --------------- */
+[data-look="pc"] #rail { border-left: 1px solid var(--rule); padding: 6px 0 0 3px; }
+[data-look="pc"] .tool-group { padding: 0 0 7px; display: grid; grid-template-columns: 36px; }
+[data-look="pc"] .tool-group + .tool-group { padding-top: 7px; }
+[data-look="pc"] .tool-group + .tool-group::before { left: 2px; right: 5px; }
+[data-look="pc"] .tool { width: 36px; height: 32px; border-radius: 5px; }
+[data-look="pc"] .tool .ic { width: 20px; height: 20px; }
+[data-look="pc"] .tool span { display: none; }
+[data-look="pc"][data-rail="close"] .tool { height: 28px; }
+[data-look="pc"][data-rail="two"] .tool-group { grid-template-columns: 36px 36px; }
+
+/* ---- iPad: two abreast at the side, or two rows of twelve under the drawing -- */
+/* 50 high; on a small iPad down to 44, so that all of them are in view. */
+[data-look="pad"] #rail { border-left: 1px solid var(--rule); padding: 3px 4px; container: rail / size; }
+[data-look="pad"][data-tools="left"] #rail { border-left: 0; border-right: 1px solid var(--rule); }
+[data-look="pad"] .tool-group { display: grid; grid-template-columns: 1fr 1fr; padding: 0 0 4px; }
+[data-look="pad"] .tool-group + .tool-group { padding-top: 4px; }
+[data-look="pad"] .tool-group:last-child { padding-bottom: 0; }
+[data-look="pad"] .tool { height: clamp(44px, (100cqh - 28px) / 12, 50px); }
+[data-look="pad"][data-tall] #rail, [data-look="pad"][data-tall][data-tools="left"] #rail { border: 0; border-top: 1px solid var(--rule); display: grid; grid-template-columns: repeat(12, 1fr); align-content: start; padding: 4px 5px 0; container: none; }
+[data-look="pad"][data-tall] .tool-group { display: contents; }
+[data-look="pad"][data-tall] .tool-group::before { display: none; }
+[data-look="pad"][data-tall] .tool { height: 50px; }
+
+/* ---- phone: a row of six ---------------------------------------------------- */
+[data-look="phone"] #rail { display: grid; grid-template-columns: repeat(6, 1fr); padding: 3px 4px; border-top: 1px solid var(--rule); overflow: hidden; }
+[data-look="phone"] .tool { height: 55px; gap: 4px; border-radius: 7px; font-size: 11.5px; line-height: 14px; }
+[data-look="phone"] .tool .ic { width: 24px; height: 24px; }
+[data-look="phone"]:not([data-tall]) #rail { grid-template-columns: 1fr; grid-template-rows: repeat(6, 1fr); padding: 4px 3px; border-top: 0; border-left: 1px solid var(--rule); }
+[data-look="phone"]:not([data-tall]) #rail .tool { height: auto; min-height: 44px; gap: 2px; font-size: 11px; line-height: 13px; }
+
+/* All tools, in a box from below: six to a row, in the order they have on the PC. */
+.all-tools { display: grid; grid-template-columns: repeat(6, 1fr); row-gap: 4px; }
+.all-tools .tool { height: 58px; font-size: 12px; }
+.sheet-card:has(.all-tools) .sheet-body { padding: 0 4px 8px; }
+/* The row stays in view under it, with All tools lit. */
+[data-look="phone"] #sheet:has(.all-tools) { bottom: calc(var(--safe-b) + var(--h-dock)); }
+[data-look="phone"]:not([data-tall]) #sheet:has(.all-tools) {
+  --out: calc(100% - var(--safe-r) - var(--h-dock)); --under: calc(var(--safe-t) + var(--h-bar));
+  bottom: 0; padding-right: calc(var(--safe-r) + var(--h-dock)); clip-path: polygon(0 0, 100% 0, 100% var(--under), var(--out) var(--under), var(--out) 100%, 0 100%);
+}

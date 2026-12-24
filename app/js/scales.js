@@ -584,7 +584,7 @@ export function initScales(app) {
   /** No scale in the drawing: offer what is printed on the sheet, if anything is. */
   async function offer(i, p) {
     const doc = app.doc, here = ratiosHere(p.said, p.paper).slice(0, 2);
-    if (!here.length) return open();
+    if (!here.length) return open({ box: true });
     const odd = !p.paper && p.said.list.some(s => s.paper);
     const say = odd ? `${who(p)} says ${p.said.text}, but this page is ${sizeText(p.info)}, so that may be wrong here. Measuring something you know is safer.`
       : !asPrinted(p) ? `${who(p)} says ${p.said.text}. This sheet is ${p.paper}, so that is ${andList(here.map(ratioText))} here. Use it?`
@@ -592,7 +592,7 @@ export function initScales(app) {
     const pick = await app.ui.choose('Set the scale', say, [...here.map(r => `Use ${ratioText(r)}`), 'Choose another', 'Measure something known']);
     if (app.doc !== doc || doc.pageIndex !== i || pick < 0) return;
     if (here[pick]) setHand(here[pick] * MPP_PER_RATIO, false);
-    else if (pick === here.length) open();
+    else if (pick === here.length) open({ box: true });
     else measureKnown();
   }
 
@@ -648,11 +648,18 @@ export function initScales(app) {
     ].filter(Boolean);
   }
 
-  function open() {
+  /**
+   * The Measurements panel. `box`: as a question in the middle, for when it is the app that asks: beside the drawing it would
+   * easily be missed, and would then stay there.
+   */
+  let front = null;            // paints the top of the panel anew
+  function open({ box = false } = {}) {
     if (!app.doc) return;
     if (app.editing) app.commitEdit();
     const doc = app.doc, i = doc.pageIndex, top = h('div', {});
-    const paint = () => { top.textContent = ''; top.append(...facts(i, known.get(i))); };
+    let says = '';
+    const state = () => `${label(i)} ${JSON.stringify(app.doc.scale || null)}`;
+    const paint = () => { says = state(); top.textContent = ''; top.append(...facts(i, known.get(i))); };
     let chosen = byHand(i);
     const custom = h('input', { type: 'text', inputmode: 'decimal', id: 'scale-custom', placeholder: 'e.g. 75', value: '' });
     const chips = h('div', { class: 'pop-row wide' });
@@ -679,7 +686,8 @@ export function initScales(app) {
       h('div', { class: 'row' },
         h('button', { class: 'btn slim', html: `${app.ui.icon('dim', 20)}<span>Measure something known</span>`, onclick: measureKnown }),
         doc.pageCount > 1 ? h('button', { class: 'btn slim', html: `${app.ui.icon('pages', 20)}<span>Check every sheet</span>`, onclick: check }) : null),
-    ], { panel: 'measure' });
+    ], box ? {} : { panel: 'measure' });
+    if (!box) front = () => { if (app.doc === doc && doc.pageIndex === i && top.isConnected && state() !== says) paint(); };
     (async () => {
       const there = () => app.doc === doc && top.isConnected;
       await ensure();
@@ -750,8 +758,10 @@ export function initScales(app) {
     if (measuring()) onMeasure(true);
   });
   app.on('props', ({ type, actions, act }) => { if (MEASURE_TYPES.has(type) && warn(app.doc.pageIndex)) actions.unshift(act('warn', 'Check scale', () => ask(app.doc.pageIndex), 'danger')); });
-  app.ui.scaleSheet = open;              // the name the tools and the options bar know it by
-  app.ui.registerPanel('measure', { title: 'Measurements', short: 'Measure', icon: 'scale', open });
+  // Set by hand, taken back with Undo, read from the drawing: a panel that is open says so at once.
+  app.on('state', () => { if (front) front(); });
+  app.ui.scaleSheet = () => open();              // the name the tools and the properties bar know it by
+  app.ui.registerPanel('measure', { title: 'Measurements', short: 'Measure', icon: 'scale', open: () => open() });
 
-  app.scales = { ofPage, at, remark, label, views, onMeasure: () => onMeasure(), open, ensure, warn, check, calibrate, printed: i => printedOf(i).then(p => p.said) };
+  app.scales = { ofPage, at, remark, label, views, onMeasure: () => onMeasure(), open: how => open(how), ensure, warn, check, calibrate, printed: i => printedOf(i).then(p => p.said) };
 }

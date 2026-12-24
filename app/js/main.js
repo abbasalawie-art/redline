@@ -11,6 +11,7 @@ import * as store from './store.js';
 import * as assets from './assets.js';
 import { initTools, newId } from './tools.js';
 import { initEditor } from './editor.js';
+import { initLayout } from './layout.js';
 import { initUI } from './ui.js';
 import { initKit } from './kit.js';
 import { initPins } from './pins.js';
@@ -38,6 +39,7 @@ import { initOverlay } from './overlay.js';
 import { initTabs } from './tabs.js';
 import { initTable } from './table.js';
 import { initStatus } from './status.js';
+import { initSide } from './side.js';
 
 const VERSION = '0.6.1';
 const asset = p => new URL(p, import.meta.url).href;
@@ -905,6 +907,7 @@ async function start() {
     hasFields: app.hasFields,
     PATH: pdfjs.OPS.constructPath,
   });
+  initLayout(app);         // which look, and which button stands where: the others build on it
   initUI(app);
   initKeys(app);           // early: the others say here what Esc does in them
   initMenu(app);
@@ -934,6 +937,7 @@ async function start() {
   initTable(app);
   initStatus(app);
   initMenus(app);
+  initSide(app);           // last: the panels have said by now what they are called
   app.ui.refresh();
 
   $('file').addEventListener('change', async e => {
@@ -959,7 +963,6 @@ async function start() {
     await app.openBytes(files[i].name, bytes, { handle, modified });
     app.sawFile(handle, bytes, modified);
   });
-  window.addEventListener('resize', () => app.viewer.resized());
   document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
   window.addEventListener('pagehide', saveNow);
   store.keepStorage();

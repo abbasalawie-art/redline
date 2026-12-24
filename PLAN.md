@@ -160,13 +160,17 @@ Ten things found by comparing Redline with Revu 21 and with what real drawing se
 
 ## 5. Screen layout
 
-The tool rail, top to bottom: Select · Cloud, Cloud+, Callout, Text · Arrow, Pen, Highlight, Shape · Symbols, Pin, Measure · Lock.
-The top bar: Files, the drawing's name, pages, undo and redo, the markups list, More, Export.
-The options bar along the bottom shows the options of the tool in hand or the markup selected.
+One page with three looks. `layout.js` takes the look from the size of the app and from what points at it (mouse or finger); `?look=pc`, `pad` or `phone` in the address sets it by hand.
 
-- iPad: tool rail on the left, options along the bottom.
-- iPhone: tool rail becomes a scrolling strip above the options bar.
-- Buttons are at least 48 px. Light and dark follow the device.
+- **PC:** menus; under them Open, Save, Export, Undo, Redo and the properties of the tool in hand; the panels as a strip at the left, the tools as a strip at the right; the status bar with the sheets, the zoom, the prompt, the scale and the markups.
+- **iPad:** the drawing's tab, Export and More; Undo, Redo and the properties; the panels with their names at the left; the tools with their names at the right, or along the bottom when the iPad stands upright; the status bar.
+- **iPhone:** More, the sheet, Undo, Redo and the markups at the top; five tools and *All tools* at the bottom, with the properties above them while a tool is in hand or a markup is picked.
+
+The tools stand in the order of a Revu strip: Select, Lasso · Text, Highlight, Pen, Eraser, Cloud, Cloud+, Callout, Symbols, Image, Snapshot · Line, Arrow, Polyline, Box, Ellipse, Polygon · Run, Area, Length, Count, To scale, Pin.
+
+A panel (Files, Sheets, Layers, Symbols, Properties, Measurements, Find) stands beside the drawing on the PC and the iPad and stays there; a question or a list stands in a box over it. On the iPhone all of them are boxes, except Layers.
+
+What a finger presses is at least 44 px. Light, dark or the same as the device is chosen in Settings.
 
 ## 6. How it is built
 
@@ -183,15 +187,21 @@ iPad app/
     index.html
     manifest.webmanifest
     sw.js               offline cache
-    css/app.css         and css/menus.css for the pop-up menu
+    css/app.css         colours, type and sizes; the drawing and what floats on it; what stands inside panels and boxes
+    css/frame.css       the grid of each look, the panel beside the drawing, boxes, the start page
+    css/                one file for each region: menus, bar, tabs, side, rail, status, table, overlay, panels, snap;
+                        toolsets and revu-panel for what stands in them
     js/
       main.js           start-up, shared state, undo, opening and saving
       ui.js             puts the parts around the drawing together; boxes and panels, small pop-ups, messages, the prompt, the lines of More
       tooldefs.js       every tool: name, order, icon, key, prompt; the colours
-      rail.js           the tool rail
-      props.js          the options bar
+      rail.js           the tools: the strip, the block with names, the phone's row and All tools
+      props.js          the properties of the tool in hand or of the markup picked
+      layout.js         which look the app takes, and what stands where in it
+      side.js           the strip with a button for each panel
+      theme.js, theme-early.js   light, dark or the same as the device; the early one before anything is drawn
       dialogs.js        More, Export, a finished file, Settings
-      home.js           the start page with the drawings on the device
+      home.js           the start page with the drawings on the device, and the same list as a panel
       pagessheet.js     the Pages sheet
       menu.js           the pop-up menu: right-click, holding a finger, its keys
       menus.js, table.js, status.js, tabs.js, snap.js, overlay.js

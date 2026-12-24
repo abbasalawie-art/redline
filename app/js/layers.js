@@ -217,8 +217,9 @@ export function initLayers(app) {
   }
 
   // ---- the panel ------------------------------------------------------------------
-  // Beside the drawing on an iPad or a PC, over its lower half on a phone: either way the drawing stays in view.
-  const narrow = window.matchMedia('(max-width: 720px)');
+  // On the PC and the iPad it is a panel like the others, in #sheet. On a phone it stands in an element of its own over the
+  // lower half of the drawing (at its side while the phone lies): either way the drawing stays in view.
+  const docked = () => app.ui.docks('layers');
   let scope = 'page', query = '', opened = null;       // `opened`: the groups that are open, once the list has been filled
 
   const status = h('span', { class: 'lay-status', 'aria-live': 'polite' });
@@ -243,9 +244,11 @@ export function initLayers(app) {
     h('p', { class: 'muted small' }, 'Only on this screen and in report pictures. The PDF you export keeps every layer.'),
     finder, rows);
   const panel = h('section', { id: 'layerpanel', role: 'dialog', 'aria-label': 'Layers', tabindex: '-1', hidden: true },
-    h('div', { class: 'lay-head' }, h('div', {}, h('h2', {}, 'Layers'), status), h('button', { class: 'tb icon', 'aria-label': 'Close', html: icon('close'), onclick: close })),
+    h('div', { class: 'lay-head' }, h('div', {}, h('h2', {}, 'Layers'), status), h('button', { class: 'tb icon', 'aria-label': 'Close', html: icon('close'), onclick: putAway })),
+    h('p', { class: 'muted lay-none' }, 'This PDF came without layers. In AutoCAD, tick "Include layer information" in the PDF options before plotting.'),
     body);
-  document.getElementById('app').append(panel);
+  const home = document.getElementById('app');
+  home.append(panel);
 
   const background = () => all.filter(l => l.xref !== null), ownLayers = () => all.filter(l => l.xref === null);
   const inScope = l => !(used && scope === 'page') || l.here;
@@ -319,7 +322,7 @@ export function initLayers(app) {
   };
   /** A switch in the list was tapped. On a phone the keyboard goes away, so the drawing can be seen to change. */
   function change(fn) {
-    if (narrow.matches) find.blur();
+    if (app.look.phone) find.blur();
     put(fn);
   }
 
@@ -384,59 +387,72 @@ export function initLayers(app) {
   find.addEventListener('blur', () => setTimeout(findRoom, 250));
   panel.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
+      if (docked() && !(e.target === find && find.value)) return;          // one of several panels: keys.js knows what goes first
       e.preventDefault(); e.stopPropagation();
-      if (e.target === find && find.value) { find.value = query = ''; findRoom(); paint(); } else close();
+      if (e.target === find && find.value) { find.value = query = ''; findRoom(); paint(); } else putAway();
     } else if (e.key === 'Enter' && e.target === find) find.blur();
     // Keys that work the panel. The rest (Undo, a tool) still go to the drawing.
     else if (!e.ctrlKey && !e.metaKey && !e.altKey && ['Tab', 'Enter', ' ', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) e.stopPropagation();
   });
 
-  async function open() {
-    const doc = app.doc;
+  /** `again`: the panel is open already, or was the last time, and has to show the drawing that is open now. */
+  async function open(how) {
+    const doc = app.doc, again = !!how && how.again === true;
     if (!doc) return;
     if (app.editing) app.commitEdit();
     await reading;
-    if (app.doc !== doc || !all) return;
-    if (!all.length) return app.ui.alert('No layers in this PDF', 'Layers are only there if they were included when the PDF was made. In AutoCAD, tick "Include layer information" in the PDF options before plotting, then open that PDF here.');
-    app.ui.closeSheet({ soft: true });
-    if (panel.hidden) {
+    if (app.doc !== doc || !all || (again && app.ui.panel && app.ui.panel !== 'layers')) return;
+    if (!all.length && !again) return app.ui.alert('No layers in this PDF', 'Layers are only there if they were included when the PDF was made. In AutoCAD, tick "Include layer information" in the PDF options before plotting, then open that PDF here.');
+    if (!docked()) app.ui.closeSheet({ soft: true });
+    const fresh = panel.hidden;
+    if (fresh || again) { find.value = query = ''; scope = 'page'; }
+    panel.classList.toggle('none', !all.length);
+    if (docked()) {
+      app.ui.openSheet('Layers', panel, { panel: 'layers', onClose: gone });
+      panel.hidden = false;
+    } else if (fresh) {
       panel.hidden = false;
       app.ui.panelStands('layers', close);
-      find.value = query = '';
-      scope = 'page';
-      body.scrollTop = 0;
-      panel.focus({ preventScroll: true });
       place();
       makeRoom();
     }
+    if (fresh) { body.scrollTop = 0; if (!again) panel.focus({ preventScroll: true }); }
     paintChip();
     await lookAtPage();
   }
 
-  function close() {
-    if (panel.hidden) return;
+  /** It is no longer to be seen. The element is kept, and stands ready under #app for the next time. */
+  function gone() {
     panel.hidden = true;
-    app.ui.panelStands('layers', null);
+    if (panel.parentNode !== home) home.append(panel);
     look++;
     used = looking = false;
     panel.classList.remove('tall', 'finding');
     built.clear();
     rows.textContent = '';
     paintChip();
+  }
+  function close() {
+    if (panel.hidden) return;
+    if (panel.parentNode !== home) return app.ui.dropPanel('layers');        // which calls gone()
+    gone();
+    app.ui.panelStands('layers', null);
     if (untouched()) app.viewer.fit();
     room = null;
   }
+  /** The person puts it away: that is remembered. */
+  function putAway() { if (docked() && app.ui.panel === 'layers') app.ui.togglePanel('layers'); else close(); }
 
   // ---- keeping the drawing in view ----------------------------------------------------
   let room = null;                      // the view as it was set to sit beside the panel
   const untouched = () => { const v = app.viewer.view; return !!room && !!app.doc && v.scale === room.scale && v.tx === room.tx && v.ty === room.ty; };
   /** With the whole page in view, make it fit in what the panel leaves free. Zoomed in, it stays where it is. */
   function makeRoom() {
-    if (panel.hidden || !app.doc || !app.doc.pageInfo) return;
+    if (panel.hidden || docked() || !app.doc || !app.doc.pageInfo) return;       // docked, the drawing has made room already
     const { view, size } = app.viewer, whole = Math.abs(view.scale - app.viewer.fitScale) < 1e-6;
     if (!whole && !untouched()) return;
     const st = stage.getBoundingClientRect(), p = panel.getBoundingClientRect(), m = 12;
-    const x = narrow.matches ? 0 : p.right - st.left, w = st.width - x, ht = narrow.matches ? p.top - st.top : st.height;
+    const under = app.look.tall, x = under ? 0 : p.right - st.left, w = st.width - x, ht = under ? p.top - st.top : st.height;
     if (w < 80 || ht < 80) return;
     const scale = Math.min((w - 2 * m) / size.w, (ht - 2 * m) / size.h);
     app.viewer.setView({ scale, tx: x + (w - size.w * scale) / 2, ty: (ht - size.h * scale) / 2 }, { settle: true });
@@ -468,15 +484,16 @@ export function initLayers(app) {
   }
   function place() {
     if (!chip.hidden) chip.style.bottom = `${clearance(chip)}px`;
-    if (!panel.hidden) panel.style.marginBottom = narrow.matches ? '' : `${clearance(panel)}px`;
   }
   // Those bars come and go, and wrap on a narrow screen: a change of size tells of both.
   const watch = new ResizeObserver(() => { place(); makeRoom(); draw(); });
+  watch.observe(body);
   const watched = new WeakSet([chip]);
   function watchBars() { for (const e of [stage, ...stage.querySelectorAll('.stage-ui')]) if (!watched.has(e)) { watched.add(e); watch.observe(e); } }
 
   // ---- wiring -----------------------------------------------------------------------------
-  app.on('doc', () => { room = null; close(); opened = null; watchBars(); read(); });
+  // Docked, it stays when another drawing comes up: ui.js has it opened again, which waits for the layers to be read.
+  app.on('doc', () => { room = null; if (docked()) { look++; used = looking = false; built.clear(); rows.textContent = ''; } else close(); opened = null; watchBars(); read(); });
   app.on('page', () => { room = null; if (!panel.hidden) { makeRoom(); lookAtPage(); } });
   app.on('close', () => { room = null; all = null; groups = []; close(); paintChip(); });
 

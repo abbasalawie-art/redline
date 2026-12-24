@@ -36,7 +36,7 @@ const open = async (name, pdf) => { app.setTool('select'); app.ui.closeSheet(); 
 const fresh = async (name, ...sheets) => { await clear(); await open(name, await make(...sheets)); };
 const go = async i => { await app.goPage(i); await T.wait(100); };
 /** Pick a scale from the list. What the app asks next, or nothing. */
-const set = async (label, every) => { app.scales.open(); await until(() => !/Reading/.test(sheet())); await press(label); await press(every ? 'Use on every page' : 'Use on this page'); return sheet(); };
+const set = async (label, every) => { app.scales.open(); await until(() => !/Reading/.test(sheet())); await press(label); await press(every ? 'Use on every page' : 'Use on this page'); return app.ui.boxOpen() ? sheet() : (app.ui.closeSheet(), ''); };          // Drawing scale is a panel: beside the drawing it stays, and is no question
 /** Pick Length. What the app asks, or nothing: then it says which scale it takes. */
 const pick = async () => { app.setTool('select'); app.ui.closeSheet(); app.ui.toast(''); app.setTool('dim'); await until(() => sheet() || toast(), 1500); return sheet(); };
 const draw = async (tool, a, b) => { app.setTool(tool); await T.wait(40); T.drag(...a, ...b); await T.wait(60); app.setTool('select'); return app.markups.at(-1); };
