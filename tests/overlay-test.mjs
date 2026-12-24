@@ -97,13 +97,17 @@ await test('opened in Redline again the pages are off, and nothing of them is le
   assert.ok(Math.abs(back.baseBytes.length - was.baseBytes.length) < 400, `${back.baseBytes.length} bytes, without it ${was.baseBytes.length}`);
   assert.equal(all(d).length, all(e).length, 'no more objects than without');
 });
-await test('a page somebody has written on stays, and is a page like any other from then on', async () => {
+await test('what somebody has written on such a page belongs to the sheet', async () => {
   const pdf = await L.PDFDocument.load((await laid()).bytes), page = pdf.getPage(2), c = pdf.context;
   page.node.set(N('Annots'), c.obj([c.register(c.obj({ Type: 'Annot', Subtype: 'Square', Rect: [10, 10, 60, 60], C: [1, 0, 0], NM: L.PDFString.of('x1') }))]));
   const back = await importPdf(L, await pdf.save()), d = await L.PDFDocument.load(back.baseBytes);
-  assert.equal(d.getPageCount(), 4); assert.equal(ocgs(d).length, 1, 'with its layer');
-  const again = await L.PDFDocument.load(await exportPdf(L, back.baseBytes, back.markups, { font, registry: back.foreign.registry }));
-  assert.ok(!again.getPages().some(p => p.node.get(N('RedlineOver'))), 'it is not marked any more');
+  assert.equal(d.getPageCount(), 3, 'the page is no sheet of the drawing'); assert.equal(ocgs(d).length, 0); assert.equal(back.foreign.markups.length, 1); assert.equal(back.foreign.markups[0].page, 1, 'the markup is on the sheet, where it was on the page');
+  assert.equal(d.getPage(1).node.Annots().size(), 1); assert.equal(String(d.getPage(1).node.Annots().lookup(0).get(N('P'))), String(d.getPage(1).ref));
+});
+await test('taken out of the file without its sheet, the page is all there is and stays: a page like any other from then on', async () => {
+  const from = await L.PDFDocument.load((await laid()).bytes), alone = await L.PDFDocument.create(), [p] = await alone.copyPages(from, [2]); alone.addPage(p);
+  const back = await importPdf(L, await alone.save()), d = await L.PDFDocument.load(back.baseBytes); assert.equal(d.getPageCount(), 1);
+  const again = await L.PDFDocument.load(await exportPdf(L, back.baseBytes, back.markups, { font, registry: back.foreign.registry })); assert.ok(!again.getPages().some(x => x.node.get(N('RedlineOver'))), 'it is not marked any more');
 });
 await test('the numbers of the sheets stay with them, there and back', async () => {
   const d = await L.PDFDocument.load(base), c = d.context, nums = ['COVER', 'E101', 'E102'].flatMap((t, i) => [i, c.obj({ P: L.PDFHexString.fromText(t) })]);

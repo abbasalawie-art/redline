@@ -262,7 +262,7 @@ export function initPages(app) {
       const tied = new Map();                      // Revu's that are grouped with one of Redline's: annotation → that group
       for (const m of (imp.foreign && imp.foreign.markups) || []) if (m.group && groups.has(m.group)) tied.set(refs.get(imp.foreign.registry[m.id].ref), groups.get(m.group));
       await commit(pdf, p => p, first, null, { fresh: p => p >= first, more, own, order, scales, tied });
-      app.ui.toast(`${src.getPageCount()} ${src.getPageCount() === 1 ? 'page' : 'pages'} added at the end`);
+      app.ui.toast(`${src.getPageCount()} ${src.getPageCount() === 1 ? 'page' : 'pages'} added at the end${imp.over ? '. The overlay in that file was left out' : ''}`);
     });
   });
 

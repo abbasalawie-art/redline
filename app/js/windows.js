@@ -7,7 +7,7 @@
 const nameOf = id => `redline drawing ${id}`;
 
 export function initWindows(app) {
-  const locks = navigator.locks, air = 'BroadcastChannel' in window ? new BroadcastChannel('redline windows') : null, mine = new Map();          // id → what lets go of it
+  const locks = navigator.locks, air = 'BroadcastChannel' in window ? new BroadcastChannel('redline windows') : null, mine = new Map(), asked = new Map();          // id → what lets go of it; id → its lock, asked for by settle and not here yet
   // Without locks (an old Safari, an address that is not secure), or as a page inside a page, all is as if there were one window.
   if (!locks || !air || window.top !== window) { app.windows = { own: async () => true, settle() {} }; return; }
 
@@ -22,7 +22,7 @@ export function initWindows(app) {
   });
 
   async function own(id, { ask = true } = {}) {
-    if (mine.has(id) || await take(id, 0)) return true;
+    if (mine.has(id) || await asked.get(id) || await take(id, 0)) return true;
     if (!ask) return take(id, 1200);
     const n = Math.random(), off = () => air.postMessage({ off: n });
     window.addEventListener('pagehide', off);
@@ -46,7 +46,7 @@ export function initWindows(app) {
 
   function settle(ids) {
     for (const [id, free] of [...mine]) if (!ids.includes(id)) { mine.delete(id); free(); }
-    for (const id of ids) if (!mine.has(id)) take(id, 0);
+    for (const id of ids) if (!mine.has(id) && !asked.has(id)) asked.set(id, take(id, 0).finally(() => asked.delete(id)));
   }
   app.windows = { own, settle };
 }

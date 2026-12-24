@@ -7,8 +7,10 @@
 // Each sheet with its overlays is a page more, behind that sheet, and marked: when the file comes back to Redline these pages
 // are taken off again (takeOff), because the overlay itself is kept with the drawing.
 import { times, invert } from './overlay-fit.js';
+import { shownBox } from './foreign.js';
 
-const OVER_KEY = 'RedlineOver', LABELS_KEY = 'RedlineLabels';        // on a page and a layer added here; the page labels as they were
+export const OVER_KEY = 'RedlineOver';
+const LABELS_KEY = 'RedlineLabels';        // on a page and a layer added here; the page labels as they were
 
 /** The darkest channel decides, as on screen: a yellow or pale blue line is a line too. r, g, b from 0 to 1. */
 const tinted = (r, g, b, c) => { const d = 1 - Math.min(r, g, b); return [1 - d * (1 - c[0]), 1 - d * (1 - c[1]), 1 - d * (1 - c[2])]; };
@@ -212,10 +214,13 @@ export class Tinter {
 }
 
 const fix = m => m.map(v => Math.round(v * 1e6) / 1e6);
-/** What pdf.js calls the viewport's transform at scale 1: PDF space → the page as displayed (top left, y down). */
+const cm = m => { const t = fix(m).join(' '); return t === '1 0 0 1 0 0' ? '' : `${t} cm `; };          // one that does nothing is left out, as programs that save space do
+/** So many points on the screen is one of the page: a very large sheet can have a unit of its own. */
+export function unitOf(page) { for (const [k, v] of page.node.entries()) if (String(k) === '/UserUnit') { const u = page.doc.context.lookup(v); return (u && u.asNumber && u.asNumber() > 0 && u.asNumber()) || 1; } return 1; }
+/** What pdf.js calls the viewport's transform at scale 1: PDF space → the page as displayed (top left, y down), its crop box as far as that lies on the paper. */
 export function viewOf(page) {
-  const b = page.getCropBox(), t = ((page.getRotation().angle % 360) + 360) % 360, x1 = b.x + b.width, y1 = b.y + b.height;
-  return t === 90 ? [0, 1, 1, 0, -b.y, -b.x] : t === 180 ? [-1, 0, 0, 1, x1, -b.y] : t === 270 ? [0, -1, -1, 0, y1, x1] : [1, 0, 0, -1, -b.x, y1];
+  const b = shownBox(page), t = ((page.getRotation().angle % 360) + 360) % 360, x1 = b.x + b.width, y1 = b.y + b.height, k = unitOf(page);
+  return (t === 90 ? [0, 1, 1, 0, -b.y, -b.x] : t === 180 ? [-1, 0, 0, 1, x1, -b.y] : t === 270 ? [0, -1, -1, 0, y1, x1] : [1, 0, 0, -1, -b.x, y1]).map(v => v * k);
 }
 
 /** All of a page's drawing as one form in `pdf`, with the pictures of its markups. Keeps to its own coordinates. */
@@ -263,25 +268,26 @@ function drawMarkups(L, page, copy, res, ctx, prefix) {
       const x0 = Math.min(...pts.map(p => p[0])), x1 = Math.max(...pts.map(p => p[0])), y0 = Math.min(...pts.map(p => p[1])), y1 = Math.max(...pts.map(p => p[1]));
       const rx = Math.min(R[0], R[2]), ry = Math.min(R[1], R[3]), sx = x1 - x0 ? Math.abs(R[2] - R[0]) / (x1 - x0) : 1, sy = y1 - y0 ? Math.abs(R[3] - R[1]) / (y1 - y0) : 1, name = `${prefix}${i}`;
       xo.set(N(name), copy(raw));
-      out.push(`q ${fix([sx, 0, 0, sy, rx - x0 * sx, ry - y0 * sy]).join(' ')} cm /${name} Do Q`);
+      out.push(`q ${cm([sx, 0, 0, sy, rx - x0 * sx, ry - y0 * sy])}/${name} Do Q`);
     } catch { /* a damaged markup is left out */ }
   });
   return out.join('\n');
 }
 
 /** A switchable layer in the PDF's own list. */
-function addLayer(L, pdf, name) {
+function addLayer(L, pdf, name, on = true) {
   const { PDFName, PDFDict, PDFArray, PDFHexString } = L, N = PDFName.of, ctx = pdf.context, sub = (o, k, make) => { let v = o.lookup(N(k)); if (!v || !(v instanceof make)) { v = make === PDFArray ? ctx.obj([]) : ctx.obj({}); o.set(N(k), v); } return v; };
   const ref = ctx.register(ctx.obj({ Type: 'OCG', Name: PDFHexString.fromText(name), [OVER_KEY]: true }));
   const props = sub(pdf.catalog, 'OCProperties', PDFDict), d = sub(props, 'D', PDFDict);
-  sub(props, 'OCGs', PDFArray).push(ref); sub(d, 'Order', PDFArray).push(ref); sub(d, 'ON', PDFArray).push(ref);
+  sub(props, 'OCGs', PDFArray).push(ref); sub(d, 'Order', PDFArray).push(ref); sub(d, on ? 'ON' : 'OFF', PDFArray).push(ref);
   return ref;
 }
 
 /**
  * Behind each of these sheets a page more: the sheet, its markups as they look, and what is laid over it. The drawing itself is not
  * copied: the new page uses the same streams. sheets: [{ index, pale, layers: [{ id, page (pdf-lib, of any document), m (that page as
- * displayed → this one as displayed), colour, fade, under, name }] }], the lowest layer first. A layer that is on several sheets
+ * displayed → this one as displayed), colour, fade, under, name }] }], the lowest layer first; one with
+ * `hidden` is switched off. `note`: what brings it all back (overlay-keep.js), kept on the page with the number of strokes that were `added`. A layer that is on several sheets
  * (the same `id`) is one layer in the file. Gives what was `left` in its own colours, by kind, and `to(page)`, where each page is now:
  * the numbers of the sheets go by position and are for the caller to put right. They are kept as they were for the way back.
  */
@@ -292,22 +298,22 @@ export function addOverlayPages(L, pdf, sheets) {
     const part = k => { let d = res.lookup(N(k)); if (!(d instanceof L.PDFDict)) { d = ctx.obj({}); res.set(N(k), d); } return d; };
     if (sheet.pale < 1) { part('ExtGState').set(N('RedlinePale'), ctx.obj({ Type: 'ExtGState', ca: 1 - sheet.pale })); lines.push(`q /RedlinePale gs 1 1 1 rg ${box.x} ${box.y} ${box.width} ${box.height} re f Q`); }
     sheet.layers.forEach((l, i) => {
-      if (!had.has(l.id)) had.set(l.id, { ref: addLayer(L, pdf, l.name), copier: L.PDFObjectCopier.for(l.page.doc.context, ctx), tint: l.colour ? new Tinter(L, pdf, l.colour) : null });
-      const layer = had.get(l.id), key = `RedlineOver${i}`, m = fix(times(back, times(l.m, viewOf(l.page))));
+      if (!had.has(l.id)) had.set(l.id, { ref: addLayer(L, pdf, l.name, !l.hidden), copier: L.PDFObjectCopier.for(l.page.doc.context, ctx), tint: l.colour ? new Tinter(L, pdf, l.colour) : null });
+      const layer = had.get(l.id), key = `RedlineOver${i}`, m = times(back, times(l.m, viewOf(l.page)));
       part('Properties').set(N(key), layer.ref);
       part('ExtGState').set(N(key), ctx.obj({ Type: 'ExtGState', BM: 'Multiply', ca: l.fade ?? 1, CA: l.fade ?? 1 }));
       part('XObject').set(N(key), pageForm(L, l.page, pdf, layer));
-      lines.push(`/OC /${key} BDC q /${key} gs ${m.join(' ')} cm /${key} Do Q EMC`);
+      lines.push(`/OC /${key} BDC q /${key} gs ${cm(m)}/${key} Do Q EMC`);
     });
     const marks = drawMarkups(L, base, r => r, res, ctx, 'RedlineM');
     const raw = node.get(N('Contents')), list = ctx.lookup(raw), refs = list instanceof L.PDFArray ? list.asArray() : raw ? [raw] : [];
-    const pre = ctx.register(ctx.flateStream(latin('q\n'), {})), post = ctx.register(ctx.flateStream(latin(`\nQ\n${lines.join('\n')}\n${marks}\n`), {}));
+    const pre = ctx.register(ctx.flateStream(latin('q\n'), {})), ends = `\nQ\n${lines.join('\n')}\n${marks}\n`, post = ctx.register(ctx.flateStream(latin(ends), {}));
     const page = pdf.insertPage(pdf.getPages().indexOf(base) + 1, [box.width, box.height]);
     for (const k of ['MediaBox', 'CropBox', 'Rotate', 'UserUnit', 'VP']) { const v = node.get(N(k)) || (node.getInheritableAttribute && node.getInheritableAttribute(N(k))); if (v) page.node.set(N(k), v); }
     page.node.set(N('Contents'), ctx.obj([pre, ...refs, post]));
     page.node.set(N('Resources'), res);
     page.node.set(N('Group'), ctx.obj({ S: 'Transparency', CS: 'DeviceRGB' }));
-    page.node.set(N(OVER_KEY), ctx.obj(true));
+    page.node.set(N(OVER_KEY), sheet.note ? L.PDFHexString.fromText(JSON.stringify({ ...sheet.note, added: ends.split(/\s+/).filter(t => /^(BDC|EMC|gs|cm|Do|rg|re|f)$/.test(t)).length })) : ctx.obj(true));
   }
   for (const { tint } of had.values()) if (tint) { for (const k in left) left[k] += tint.left[k]; for (const r of tint.old) ctx.delete(r); }          // the coloured ones took their place
   if (was) pdf.catalog.set(N(LABELS_KEY), ctx.obj({ Was: was, Count: count }));
@@ -315,11 +321,11 @@ export function addOverlayPages(L, pdf, sheets) {
   return { left, to: i => now.indexOf(all[i]) };
 }
 
-/** Take the pages off that were added above, with their layers and all that only they used. A page somebody has put markups on stays. True if there were any. */
-export function takeOff(L, pdf) {
+/** Take the pages off that were added above, with their layers and all that only they used. A page somebody has put markups on stays, and so do those in `stay`. True if there were any. */
+export function takeOff(L, pdf, stay = new Set()) {
   const { PDFName, PDFDict, PDFArray, PDFRef } = L, N = PDFName.of, ctx = pdf.context, all = pdf.getPages(), mine = all.filter(p => p.node.get(N(OVER_KEY)));
   if (!mine.length) return false;
-  const going = mine.filter(p => { const a = p.node.Annots(); return !(a && a.size()); });
+  const going = mine.filter(p => { const a = p.node.Annots(); return !(a && a.size()) && !stay.has(p); });
   if (!going.length) return false;
   /** Everything that can be reached from some objects. */
   const reach = (from, skip = new Set()) => {

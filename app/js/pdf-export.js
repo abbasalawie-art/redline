@@ -9,6 +9,7 @@ import { readForeign, reader, refOf, refId, geoOf, shownBox } from './foreign.js
 import { keepOriginals, pdfDateOf } from './foreign-write.js';
 import { readScales } from './scales.js';
 import { takeOff, unmark } from './overlay-pdf.js';
+import { inFile } from './overlay-keep.js';
 
 const DATA_KEY = 'RedlineData';     // on the main markup: the full Redline record (JSON)
 const PART_KEY = 'RedlinePart';     // on a companion markup (the cloud of a cloud + text)
@@ -635,6 +636,7 @@ const textOfObj = v => { try { return v.decodeText(); } catch { return ''; } };
  *   vps        the scales written into the drawing, page by page (see scales.js)
  *   scale      the scales set by hand in Redline, { def, pages }, or null if the file does not say
  *   lost       layers in the file that its list of layers leaves out (see ocg.js)
+ *   over       the overlays in it, if Redline wrote it with those: { over, files, changed } (see overlay-keep.js), else null
  *   writable   false if the file cannot be written to (viewing still works)
  *   secured    true if the author locked the PDF against changes (the export will be an unlocked copy)
  */
@@ -647,8 +649,9 @@ export async function importPdf(PDFLib, bytes, password, have = null) {
     return { baseBytes: bytes, markups: [], assets: [], writable: false, error: String((e && e.message) || e) };
   }
   const ctx = doc.context;
-  let off = false;                  // sheets with an overlay that Redline put in are out again
-  try { off = takeOff(PDFLib, doc); } catch (e) { console.warn('the pages with an overlay stay in', e && e.message); }
+  let off = false, laid = null;     // sheets with an overlay that Redline put in are out again, and what lay on them is known
+  try { laid = await inFile(PDFLib, doc); } catch (e) { console.warn('the overlay in this PDF could not be read', e && e.message); laid = { stay: new Set(doc.getPages()), over: () => null }; }          // then its pages stay in: nothing is lost
+  try { off = takeOff(PDFLib, doc, laid ? laid.stay : undefined); } catch (e) { console.warn('the pages with an overlay stay in', e && e.message); }
   const pages = doc.getPages();
   const found = [], ids = new Set(), owner = new Map(), store = doc.catalog.lookupMaybe(PDFName.of(ASSETS_KEY), PDFDict);
   const known = m => assetIds(m).every(id => (store && store.has(PDFName.of(id))) || (have && have.has(id)));
@@ -782,6 +785,7 @@ export async function importPdf(PDFLib, bytes, password, have = null) {
   const scale = scaleIn(PDFLib, doc, kept);
   let lost = null;
   try { lost = lostLayers(PDFLib, doc); } catch (e) { console.warn('layers not looked for', e && e.message); }
+  const over = off && laid ? laid.over(p => kept.indexOf(p)) : null;
   if (!found.length && !store && !extra && !off) return { baseBytes: bytes, markups: [], assets: [], foreign, vps: scales(), scale, lost, writable: true, secured };
 
   const doomed = new Set();         // objects only Redline's markups used
@@ -895,5 +899,5 @@ export async function importPdf(PDFLib, bytes, password, have = null) {
   for (const ref of doomed) ctx.delete(ref);
 
   const vps = scales();
-  return { baseBytes: await saveDoc(doc), markups: found, assets, foreign, vps, scale, lost, writable: true, secured };
+  return { baseBytes: await saveDoc(doc), markups: found, assets, foreign, vps, scale, lost, over, writable: true, secured };
 }
