@@ -56,7 +56,7 @@ export function initKeys(app) {
   }
   function editText() {
     const m = app.selected();
-    if (m && TEXT_TYPES.has(m.type) && m.box) app.startEdit(m);
+    if (m && TEXT_TYPES.has(m.type) && m.box) app.atMarkup(m, app.startEdit);
     else if (m && m.type === 'pin') app.pins.open(m);
   }
   function autosize() {

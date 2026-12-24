@@ -130,6 +130,19 @@ app.getMarkup = id => app.markups.find(m => m.id === id);
 app.selected = () => (app.sel ? app.getMarkup(app.sel) || null : null);
 /** Everything that is picked: one markup, several, or none. */
 app.picked = () => picks.map(app.getMarkup).filter(Boolean);
+/** The table goes through every sheet, so what is picked can lie on several. Is it all on one? */
+app.onOneSheet = () => new Set(app.picked().map(m => m.page)).size < 2;
+/** Why what is picked cannot be moved, lined up or put in order, in one line: nobody would see what happens on another sheet. '' if it can. */
+app.notHere = (to, them = to) => {
+  const ms = app.picked(), n = new Set(ms.map(m => m.page)).size;
+  return n > 1 ? `These are on ${n} sheets. Pick on one sheet to ${them}.` : n && app.doc.pageIndex !== ms[0].page ? `Go to ${ms.length > 1 ? 'their' : 'its'} sheet to ${ms.length > 1 ? them : to}.` : '';
+};
+const refused = why => { if (why) app.ui.toast(why); return !!why; };
+/** Do something to a markup where it is seen: on its own sheet, which comes up first if another is in view. */
+app.atMarkup = async (m, fn) => {
+  if (m.page !== app.doc.pageIndex) { const { id } = m; await app.reveal(m); m = app.doc && app.getMarkup(id); if (!m || m.page !== app.doc.pageIndex) return; }
+  fn(m);
+};
 app.shapesOf = (m, how) => buildShapes(m, app.font, assets, how);
 const unionBox = (a, b) => { const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y); return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y }; };
 
@@ -153,7 +166,7 @@ app.renderSelection = () => {
   const px = 1 / app.viewer.view.scale;
   const ms = app.doc ? app.picked().filter(m => m.page === app.doc.pageIndex) : [];
   // Several at once, or anything picked with the lasso: outlines only, no handles.
-  if (ms.length > 1 || (ms.length === 1 && app.tool === 'lasso')) return drawPicked(app.el.sel, ms.map(m => app.shapesOf(m).bbox), px);
+  if (ms.length && (picks.length > 1 || app.tool === 'lasso')) return drawPicked(app.el.sel, ms.map(m => app.shapesOf(m).bbox), px);
   const m = ms[0];
   drawSelection(app.el.sel, m ? app.shapesOf(m) : null, px, { editing: !!m && app.editing === m.id });
 };
@@ -393,7 +406,7 @@ app.nudge = (dx, dy) => {
   if (!picks.length) return;
   if (app.editing) app.commitEdit();
   const ms = app.picked();
-  if (!ms.length) return;
+  if (!ms.length || refused(app.notHere('move it', 'move them'))) return;
   // One press after another is one move, and one step back.
   const sel = picks.join(), now = Date.now(), more = now - nudged.at < 1000 && nudged.sel === sel && nudged.step === app.undoStack[app.undoStack.length - 1] && !app.redoStack.length;
   if (!more) app.pushUndo();
@@ -405,7 +418,7 @@ app.nudge = (dx, dy) => {
 /** Move what is picked in front of or behind the other markups on its page: 'up', 'down', 'front' or 'back'. */
 app.reorder = where => {
   const ms = app.picked();
-  if (!ms.length) return;
+  if (!ms.length || refused(app.notHere('change its order', 'change their order'))) return;
   const page = ms[0].page, set = new Set(ms), was = app.markups.filter(x => x.page === page);
   let peers = was.slice();
   if (where === 'front') peers = [...peers.filter(x => !set.has(x)), ...peers.filter(x => set.has(x))];
@@ -423,7 +436,7 @@ app.reorder = where => {
 app.group = () => {
   if (app.editing) app.commitEdit();
   const ms = app.picked();
-  if (ms.length < 2) return;
+  if (ms.length < 2 || refused(!app.onOneSheet() && app.notHere('group them'))) return;
   app.pushUndo();
   const id = newId();
   for (const m of ms) m.group = id;
@@ -449,6 +462,7 @@ function pieces() {
 /** Line up what is picked: to the 'left', 'centre', 'right', 'top', 'middle' or 'bottom' of the space it takes up. */
 app.align = how => {
   if (app.editing) app.commitEdit();
+  if (refused(app.notHere('line them up'))) return;
   const ps = pieces();
   if (ps.length < 2) return;
   const all = ps.map(p => p.box).reduce(unionBox);
@@ -464,6 +478,7 @@ app.align = how => {
 /** Space what is picked evenly between the two outermost: 'across' or 'down'. */
 app.spread = dir => {
   if (app.editing) app.commitEdit();
+  if (refused(app.notHere('space them evenly'))) return;
   const ax = dir === 'across' ? 'x' : 'y', sz = dir === 'across' ? 'w' : 'h';
   const mid = p => p.box[ax] + p.box[sz] / 2;
   const ps = pieces().sort((a, b) => mid(a) - mid(b));

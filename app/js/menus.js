@@ -33,6 +33,10 @@ export function initMenus(app) {
   /** What moves as one when it is lined up: a group is one piece; a group by itself is its members. */
   const pieces = ms => { const n = new Set(ms.map(m => m.group || m.id)).size; return n === 1 ? ms.length : n; };
   const loose = ms => !(ms[0].group && ms.every(m => m.group === ms[0].group));
+  /** Grey, and why, where what is picked is not all on the sheet in view. */
+  const here = (row, ...to) => { const why = none() ? '' : app.notHere(...to); return why ? { ...row, off: true, tip: why } : row; };
+  const LINE = ['line them up'], ORDERS = ['change its order', 'change their order'];
+  const groupRow = row => (app.onOneSheet() ? row : here(row, 'group them'));
 
   // ---- lists at the side -------------------------------------------------------
   const orderRows = () => ORDER.map(([title, key]) => keyed({ title, key }));
@@ -75,10 +79,10 @@ export function initMenus(app) {
     ['edit', 2, 50, { title: 'Duplicate', key: 'Ctrl+D', off: some }],
     ['edit', 2, 60, { title: 'Delete', icon: 'trash', key: 'Delete', off: some }],
     ['edit', 3, 10, { title: 'Select all', key: 'Ctrl+A', off: none }],
-    ['edit', 4, 10, { title: 'Line up', icon: 'alLeft', sub: alignRows, off: two }],
-    ['edit', 4, 20, { title: 'Group', icon: 'group', key: 'Ctrl+G', off: unless(() => app.picked().length > 1 && loose(app.picked())) }],
+    ['edit', 4, 10, () => here({ title: 'Line up', icon: 'alLeft', sub: alignRows, off: two }, ...LINE)],
+    ['edit', 4, 20, () => groupRow({ title: 'Group', icon: 'group', key: 'Ctrl+G', off: unless(() => app.picked().length > 1 && loose(app.picked())) })],
     ['edit', 4, 30, { title: 'Ungroup', icon: 'ungroup', key: 'Ctrl+Shift+G', off: unless(() => app.picked().some(m => m.group)) }],
-    ['edit', 4, 40, { title: 'Order', icon: 'order', sub: orderRows, off: some }],
+    ['edit', 4, 40, () => here({ title: 'Order', icon: 'order', sub: orderRows, off: some }, ...ORDERS)],
 
     ['view', 1, 10, { title: 'Fit page', icon: 'fit', key: 'Ctrl+9', off: none }],
     ['view', 1, 20, { title: 'Fit width', key: 'Ctrl+0', off: none }],
@@ -123,7 +127,7 @@ export function initMenus(app) {
     // Every panel there is. Some have said so already, with a line of their own.
     const panels = menu !== 'view' ? [] : app.ui.panels.map((p, i) => ({ part: 2, at: 10 * (i + 1), row: panel(p) })).filter(p => !theirs.some(t => t.row.title === p.row.title));
     const all = [...OWN.filter(o => o.menu === menu), ...theirs, ...panels].sort((a, b) => a.part - b.part || a.at - b.at), out = [];
-    for (const [i, { part, row }] of all.entries()) { if (i && part !== all[i - 1].part) out.push('-'); out.push(keyed(row)); }
+    for (const [i, { part, row }] of all.entries()) { if (i && part !== all[i - 1].part) out.push('-'); out.push(keyed(value(row))); }
     return out;
   }
 
@@ -179,19 +183,19 @@ export function initMenus(app) {
       { title: 'Edit text', icon: 'edit', key: 'F2', ...edits(m) },
       { title: 'Status', icon: (state.choices.find(c => c.id === state.now) || {}).sign || 'open', sub: () => statusRows([m]), off: m.type === 'legend' }, '-',
       ...(m.type === 'count' ? [
-        { title: 'Add more', icon: 'plus', onclick: () => { app.setTool('count'); app.tools.continueCount(m.id); app.ui.refresh(); } },
+        { title: 'Add more', icon: 'plus', onclick: () => app.atMarkup(m, () => { app.setTool('count'); app.tools.continueCount(m.id); app.ui.refresh(); }) },
         { title: 'Name', icon: 'tag', onclick: () => app.ui.nameCount(m) }, '-'] : []),
-      ...(m.type === 'dim' ? [{ title: 'Calibrate from this', icon: 'scale', onclick: () => app.scales.calibrate(m) }, '-'] : []),
+      ...(m.type === 'dim' ? [{ title: 'Calibrate from this', icon: 'scale', onclick: () => app.atMarkup(m, app.scales.calibrate) }, '-'] : []),
       COPY, CUT, { title: 'Duplicate', key: 'Ctrl+D' }, '-',
-      ...orderRows(), '-',
+      ...orderRows().map(r => here(r, ...ORDERS)), '-',
       { title: 'Save as my own tool', icon: 'star', onclick: () => app.kit.addFavourite(kind, styleOf(m, kind)), off: !kept },
       { title: 'Properties', icon: 'props', onclick: () => bringUp('props') }, ...backRow([m]), '-',
       DELETE,
     ];
   }
   const severalRows = ms => [
-    { title: 'Line up', icon: 'alLeft', sub: alignRows }, '-',
-    { title: 'Group', icon: 'group', key: 'Ctrl+G', off: !loose(ms) }, { title: 'Ungroup', icon: 'ungroup', key: 'Ctrl+Shift+G', off: !ms.some(m => m.group) }, '-',
+    here({ title: 'Line up', icon: 'alLeft', sub: alignRows }, ...LINE), '-',
+    groupRow({ title: 'Group', icon: 'group', key: 'Ctrl+G', off: !loose(ms) }), { title: 'Ungroup', icon: 'ungroup', key: 'Ctrl+Shift+G', off: !ms.some(m => m.group) }, '-',
     COPY, CUT, ...backRow(ms), '-',
     DELETE,
   ];
@@ -263,9 +267,9 @@ export function initMenus(app) {
   app.menu.attach(stage, onStage);
 
   app.menu.here = () => {
-    const r = stage.getBoundingClientRect(), ms = app.picked(), boxes = ms.map(m => app.shapesOf(m).bbox);
+    const r = stage.getBoundingClientRect(), ms = app.picked(), boxes = ms.filter(m => m.page === app.doc.pageIndex).map(m => app.shapesOf(m).bbox);
     let x = r.width / 2, y = r.height / 2;
-    if (ms.length) {
+    if (boxes.length) {
       const a = app.viewer.toStage(Math.min(...boxes.map(b => b.x)), Math.min(...boxes.map(b => b.y))), b = app.viewer.toStage(Math.max(...boxes.map(b => b.x + b.w)), Math.max(...boxes.map(b => b.y + b.h)));
       x = Math.max(0, Math.min(r.width, (a.x + b.x) / 2)); y = Math.max(0, Math.min(r.height, (a.y + b.y) / 2));
     }

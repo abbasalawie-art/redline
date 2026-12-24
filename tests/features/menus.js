@@ -393,3 +393,62 @@ if (app.ui.docks()) {
     app.ui.showHome(true); await T.wait(60); await drop('File'); const f = rows().filter(r => !r.off).map(r => r.title).join(); await drop('Edit'); const e = rows().filter(r => !r.off); await drop('Markup'); const m = rows().filter(r => !r.off); ok(f === 'Open,Back up or restore,Settings' || f === 'Open,Text to Word,Back up or restore,Settings', `under the start page: ${f}`); ok(!e.length && !m.length, 'and nothing that changes the drawing'); app.menu.close(); app.ui.showHome(false); }
 }
 return `${Math.round(performance.now() / 1000)} s`;
+
+// ---- picked on two sheets: the table can do that ------------------------------------------------------------------------------------------
+await T.fresh('/tests/test-features.pdf', 'E101 Ground floor.pdf'); await ready(); clear();
+{ const box = (id, page, x, y) => ({ id, page, type: 'rect', k: 1, color: '#e11d2a', width: 2, opacity: 1, fill: null, rect: { x, y, w: 160, h: 100 } });
+  const START = [box('s-a', 0, 300, 300), box('s-b', 0, 700, 420), box('s-c', 0, 1200, 640), box('s-d', 1, 420, 260), box('s-e', 1, 900, 500)];
+  const again = async () => { clear(); if (app.doc.pageIndex) { await app.goPage(0); await ready(); } app.markups = clone(START); app.undoStack.length = app.redoStack.length = 0; app.changed(); $('toast').textContent = ''; await T.wait(30); };
+  const all = () => JSON.stringify(app.markups), at0 = id => M(id).rect, words = () => $('toast').textContent, ON2 = /on 2 sheets/, picked = () => app.picked().map(m => m.id).join();
+  /** On the PC with Ctrl held on the rows of the table, which leaves the sheet in view; elsewhere the way the table's own bar does it. */
+  const pickThem = async (...ids) => {
+    if (!PC) return void app.selectMany(ids);
+    if (!app.table.open) app.table.toggle();
+    await until(() => $$('#table .tl-row').filter(seen).length >= 5); app.select(null);
+    for (const id of ids) {
+      const r = $$('#table .tl-row').filter(seen)[START.findIndex(m => m.id === id)].getBoundingClientRect(), p = [r.left + 200, r.top + r.height / 2];
+      await send(mouse('mouseMoved', ...p), mouse('mousePressed', ...p, { button: 'left', buttons: 1, clickCount: 1, modifiers: 2 }), mouse('mouseReleased', ...p, { button: 'left', clickCount: 1, modifiers: 2 })); await T.wait(30);
+    }
+    if (at() !== document.body) at().blur();
+  };
+  await again(); await pickThem('s-a', 's-b', 's-d'); ok(picked() === 's-a,s-b,s-d' && app.doc.pageIndex === 0, `three picked on two sheets, the first in view (${picked()})`);
+  ok(app.onOneSheet() === false, 'app.onOneSheet() says no'); app.selectMany(['s-a', 's-b']); ok(app.onOneSheet() === true, 'picked on one sheet it says yes'); app.select(null); ok(app.onOneSheet() === true, 'and with nothing picked');
+  for (const [k, what] of [['Ctrl+Alt+L', 'lining up'], ['Ctrl+Alt+M', 'lining up by the middle'], ['Ctrl+G', 'grouping'], ['Right', 'an arrow key'], ['Shift+Down', 'the bigger step'], ['Ctrl+]', 'the order'], ['Ctrl+Shift+[', 'to the back']]) {
+    await again(); await pickThem('s-a', 's-b', 's-d'); const was = all(), n = app.undoStack.length; await hand.key(k); await T.wait(40);
+    ok(all() === was && app.undoStack.length === n && ON2.test(words()) && words().length < 80, `${what} does nothing, and says why: "${words()}"`);
+  }
+  await again(); await pickThem('s-a', 's-b', 's-c', 's-d'); { const was = all(); app.spread('across'); ok(all() === was && ON2.test(words()), `spacing too: "${words()}"`); }
+  // Two on a sheet that is not in view are on one sheet, but nobody sees them move.
+  await again(); await pickThem('s-d', 's-e'); { const was = all(); await hand.key('Right'); await T.wait(40); ok(picked() === 's-d,s-e' && app.doc.pageIndex === 0 && all() === was && words() === 'Go to their sheet to move them.', `picked on the sheet behind: an arrow key does not move them unseen ("${words()}")`); }
+
+  // ---- the menus
+  await again(); await pickThem('s-a', 's-b', 's-d');
+  { const val = v => (typeof v === 'function' ? v() : v), list = app.menu.markupRows().filter(r => r !== '-'), of = t => list.find(r => val(r.title) === t) || {};
+    ok(['Line up', 'Group'].every(t => val(of(t).off) && ON2.test(of(t).tip)) && ['Copy', 'Cut', 'Delete'].every(t => !val(of(t).off)), `the list on the markups: ${list.map(r => val(r.title) + (val(r.off) ? ` (grey${r.tip ? `: ${r.tip}` : ''})` : '')).join(', ')}`); }
+  if (PC) {
+    await drop('Edit'); ok(['Line up', 'Group', 'Order'].every(t => row(t).off && ON2.test(row(t).b.title)) && !row('Copy').off && !row('Delete').off, `in Edit they are grey with the reason: "${row('Line up').b.title}"`);
+    clear(); app.selectMany(['s-a', 's-b']); await drop('Edit'); ok(['Line up', 'Group', 'Order'].every(t => !row(t).off && !row(t).b.title), 'on one sheet they are not'); clear();
+  }
+
+  // ---- with the hand on the drawing: only what is seen goes along
+  const pull = async (from, by) => { const [x, y] = T.c(...from); if (PC) await hand.drag(x, y, x + by[0], y + by[1]); else await send(glass('touchStart', [x, y]), ...[0.3, 0.6, 1].map(f => glass('touchMove', [x + by[0] * f, y + by[1] * f])), glass('touchEnd')); await T.wait(80); };
+  await again(); await pickThem('s-a', 's-b', 's-d');
+  { const [a, b, d] = ['s-a', 's-b', 's-d'].map(id => ({ ...at0(id) })); await pull([a.x + 40, a.y], [60, 30]); const [a2, b2, d2] = ['s-a', 's-b', 's-d'].map(at0);
+    ok(a2.x > a.x + 5 && Math.abs(b2.x - b.x - (a2.x - a.x)) < 0.1 && d2.x === d.x && d2.y === d.y && app.undoStack.length === 1, `dragged, the two in view move and the one behind stays (${Math.round(a2.x - a.x)}, ${Math.round(b2.x - b.x)}, ${d2.x - d.x})`);
+    ok(picked() === 's-a,s-b,s-d', 'all three stay picked'); }
+  await again(); await pickThem('s-a', 's-d', 's-e');
+  { const a = { ...at0('s-a') }, behind = () => JSON.stringify([at0('s-d'), at0('s-e')]), was = behind(), se = $$('#sel [data-handle]').filter(seen).find(e => e.dataset.handle === 'se');
+    if (se) { await pull([a.x + a.w, a.y + a.h], [50, 40]); const b = at0('s-a'); ok(Math.abs(b.x - a.x) < 0.1 && b.w > a.w + 5 && behind() === was, `by its handle the one in view grows, the two behind stay (${Math.round(a.w)} to ${Math.round(b.w)})`); } else ok(!$$('#sel [data-handle]').filter(seen).length && $('sel').children.length > 0, 'an outline and no handles, so nothing to pull at that would do nothing');
+    await again(); await pickThem('s-a', 's-d', 's-e'); { const p = T.c(at0('s-a').x + 40, at0('s-a').y); await (PC ? hand.click(...p) : hand.tap(...p)); } await T.wait(80); ok(picked() === 's-a', `a press without moving picks that one alone (${picked()})`); }
+
+  // ---- what makes sense on several sheets goes on working
+  await again(); await pickThem('s-a', 's-d'); app.setProp('color', '#1d4ed8'); ok(M('s-a').color === '#1d4ed8' && M('s-d').color === '#1d4ed8', 'a colour is for both'); app.setStatus(app.picked(), 'Accepted'); ok(['s-a', 's-d'].every(id => app.statusFor(M(id)).now === 'Accepted'), 'a status too');
+  await again(); await pickThem('s-a', 's-d'); await hand.key('Ctrl+C'); await hand.key('Ctrl+V'); await T.wait(80); ok(app.markups.length === 7, `Copy takes both, ${app.markups.length - 5} are put down`);
+  await again(); await pickThem('s-a', 's-d'); await hand.key('Delete'); await T.wait(40); ok(app.markups.map(m => m.id).join() === 's-b,s-c,s-e' && app.undoStack.length === 1, 'Delete takes both out'); app.undo(); ok(app.markups.length === 5, 'with one step back');
+
+  // ---- what is typed into, or counted on, is done where it is seen
+  await again(); app.markups.push({ id: 's-t', page: 1, type: 'text', k: 1, color: '#e11d2a', textColor: '#e11d2a', width: 1, opacity: 1, fontSize: 20, border: false, fill: null, text: 'Behind', box: { ax: 500, ay: 400, align: 'l', w: null } }); app.changed();
+  app.select('s-t'); await hand.key('F2'); await until(() => app.editing === 's-t' && app.doc.pageIndex === 1, 3000); ok(app.editing === 's-t' && app.doc.pageIndex === 1, `F2 on a text of the sheet behind goes there first (sheet ${app.doc.pageIndex + 1})`); if (app.editing) app.commitEdit();
+  await again(); app.markups.push({ id: 's-n', page: 1, type: 'count', k: 1, color: '#16a34a', size: 1, opacity: 1, label: 'GPO', pts: [[500, 700], [560, 700]] }); app.changed();
+  app.select('s-n'); app.menu.markupRows().find(r => r.title === 'Add more').onclick(); await until(() => app.doc.pageIndex === 1 && app.tool === 'count', 3000); await ready(); T.tap(640, 700); await T.wait(60); ok(M('s-n').pts.length === 3 && app.markups.length === 6, `Add more to a count of the sheet behind: it is that count that grows (${M('s-n').pts.length}, ${app.markups.length} markups)`);
+  await again(); clear(); }
