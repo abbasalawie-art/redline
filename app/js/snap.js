@@ -29,7 +29,7 @@ const BY_BIT = Object.fromEntries(KINDS.map(k => [k.bit, k]));
 
 const TOOLS = new Set(['dim', 'path', 'area', 'sketch', 'line', 'arrow', 'polyline', 'polygon', 'rect', 'ellipse']);
 const REACH = { mouse: 12, pen: 14, touch: 26 };           // how near is near enough, in screen pixels
-const MB_KEPT = 30;                                        // the lines of the last few sheets stay ready, up to this many megabytes
+const MB_KEPT = 20;                                        // the lines of the last few sheets stay ready, up to this many megabytes besides the sheet in view
 const LENS = 148, ZOOM = 2.6, EDGE = 12, FINGER = 24, ABOVE = 46, LAP = 10;      // the magnifier; the plate laps over its lower edge
 const NONE = {};
 
@@ -90,9 +90,18 @@ export function initSnap(app) {
     return boxes;
   }
 
+  /** Let go of what is too much besides the first. One too heavy to stay does not push out the light ones behind it. */
+  function trim() {
+    let mb = 0;
+    for (let i = 1; i < kept.length;) {
+      const w = kept[i].index.bytes / 1e6;
+      if (i <= app.viewer.room.pages && mb + w <= MB_KEPT) { mb += w; i++; } else kept.splice(i, 1);
+    }
+  }
   function use(k) {
     const at = kept.indexOf(k);
     if (at > 0) kept.unshift(...kept.splice(at, 1));
+    trim();
     here = k; job = null;
     const { lines: n, arcs, picture } = k.index, all = n + arcs;
     say(!all || (all < 40 && picture > 0.5) ? 'none' : 'on');           // a scan in a frame of a few lines is a picture all the same
@@ -116,7 +125,6 @@ export function initSnap(app) {
       index.picture = found.picture;
       api.took = { wait: t1 - t0, ms: performance.now() - t1, longest: rest.longest, pauses: rest.pauses, stat: found.stat };
       kept.unshift({ pdf, page, layers, index });
-      while (kept.length > 1 && (kept.length > app.viewer.room.pages + 1 || weigh() > MB_KEPT)) kept.pop();
       use(kept[0]);
     } catch (e) {
       if (job !== mine) return;
