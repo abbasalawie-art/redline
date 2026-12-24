@@ -811,4 +811,5 @@ try {
   if ($Work -like "*redline-desktop-test-*") { for ($i = 0; $i -lt 10; $i++) { Remove-Tree $Work; if (-not (Test-Path $Work)) { break }; Start-Sleep -Milliseconds 500 } }
 }
 Write-Host ("`n{0} ok, {1} FAILED, {2:n0} s" -f $script:good, $script:bad, $clock.Elapsed.TotalSeconds)
+if (-not ($script:good + $script:bad)) { Write-Host "Nothing was checked. There are: $(@($checks.GetEnumerator() | ForEach-Object { $_.Key }) -join ', ')"; exit 2 }
 exit $(if ($script:bad) { 1 } else { 0 })
