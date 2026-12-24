@@ -228,7 +228,8 @@ async function saveNow() {
 const scheduleSave = () => { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); };
 app.saveSoon = scheduleSave;
 
-const touched = () => { if (app.doc) { app.doc.dirty = true; app.doc.changedAt = Date.now(); } };
+/** `backAt` was for the state that it had after an Undo (timeTravel): with it, a change by a clock that is behind would count as that state still. */
+const touched = () => { if (app.doc) { app.doc.dirty = true; app.doc.changedAt = Date.now(); app.doc.backAt = null; } };
 app.changed = () => { touched(); app.emit('change'); app.renderAll(); app.ui.refresh(); scheduleSave(); };
 /** Something other than a markup changed (a form answer): remember it, and that the drawing now differs from its file. */
 app.touch = () => { touched(); if (app.doc) app.doc.filed = null; app.ui.refresh(); scheduleSave(); };

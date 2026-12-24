@@ -159,6 +159,13 @@ await part('backups, undone and full', async () => {
   id = await first(); await pack(); const all = [], want = []; await boxAt(200); for (const f of [null, app.undo, app.redo, app.undo, app.redo]) { if (f) f(); await T.wait(20); all.push(await pack()); want.push(app.markups.length); } await wipe(); const got = []; for (const z of all) { await restore(z); got.push((await store.listDocs())[0].markups.length); } ok(got.join() === want.join() && got.join() === '2,1,2,1,2', `undone and done again with a backup each time: ${got} of ${want}`);
   // Undone with no backup in between: it is still the state that both have.
   id = await first(); await pack(); const b0 = await leave(); await boxAt(200); app.undo(); await T.wait(20); const z = await pack(); await goTo(b0, id); await boxAt(300); said = await restore(z); ok(await here() === 'E101.pdf 1p 2m' && /1 already up to date/.test(said), `drawn and undone there between two backups, marked up here: no second drawing (${await here()})`);
+  // The clock of the other device is behind, and what is drawn there is drawn soon after the Undo here: by the clock it is older than that, and it is something new all the same.
+  { const clock = Date.now; let off = 0; Date.now = () => clock() + off;
+    try {
+      id = await first(); await boxAt(200); await pack(); app.undo(); await T.wait(20); const undone = await pack(), mine = await leave(); await boxAt(300); const next = await pack();
+      off = -10000; await wipe(); await restore(undone); await app.openStored(id); await idle(); await boxAt(400); await app.saveNow(); const theirs = await pack(); said = await restore(next); ok((await store.listDocs()).length === 2 && (await store.listDocs()).every(d => d.markups.length === 2), `drawn there with a clock that is behind, then the next backup from here: both are kept (${await here()}; ${said})`);
+      off = 60000; await goTo(mine, id); said = await restore(theirs); ok(await here() === 'E101.pdf 1p 2m' && /1 updated/.test(said), `and here the backup from there brings it (${await here()}; ${said})`);
+    } finally { Date.now = clock; } }
 
   // Full: what finds no room is named, the rest comes, and the same backup brings the rest later.
   const ov = app.overlay, plan = async (t, more = 0) => (await make([[[t, 60, 60], ['OFFICE 12', 200, 300], ['STORE 7', 300, 500], ['x'.repeat(more), 60, 700]]], { id: t.slice(0, 1).toLowerCase() + '1' })).save(), keys = async () => (await store.fileKeys()).filter(k => String(k).startsWith('over.')).length;
