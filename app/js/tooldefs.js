@@ -83,7 +83,7 @@ export const PROMPT = {
   path: { click: 'Click where the run starts.', tap: 'Tap where the run starts.' },
   area: { click: 'Click the first corner.', tap: 'Tap the first corner.' },
   dim: same('Drag from one end to the other.'),
-  count: { click: 'Click each one to count it', tap: 'Tap each one to count it' },
+  count: { click: 'Click each one to count it.', tap: 'Tap each one to count it.' },
   sketch: { click: 'Click to place one at its true size, or drag out a size.', tap: 'Tap to place one at its true size, or drag out a size.' },
   pin: { click: 'Click where the photo or note belongs.', tap: 'Tap where the photo or note belongs.' },
 };
@@ -92,8 +92,10 @@ export const PROMPT = {
 export const MODES = {};
 for (const set of [[['text', 'New text'], ['retype', 'Retype']]]) for (const [t] of set) MODES[t] = set;
 
-/** On a phone the row of tools is short, so a tool's relatives stand as words in the bar: one step, without All tools. */
+/** On a phone the row of tools is short, so a tool's relatives stand as words in the bar: one step, without All tools. Select and
+ *  Lasso are there when something is picked. */
 export const RELATIVES = [
+  ['select', 'lasso'],
   ['dim', 'path', 'area', 'count'], ['cloud', 'cloudplus', 'callout', 'text'], ['line', 'arrow', 'polyline'], ['rect', 'ellipse', 'polygon'], ['pen', 'hl', 'eraser'],
 ];
 

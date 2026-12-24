@@ -41,96 +41,159 @@
 .prop-title::before, .prop-rule, .actions::before { content: ""; flex: none; width: 1px; background: var(--rule); }
 .prop-title::before { position: absolute; left: 0; top: 0; bottom: 0; }
 .prop-title .ic { width: var(--ic); height: var(--ic); }
-.prop-title .words { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.prop-title .words { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.5; }
 .prop-title > .n { flex: none; margin-left: -8px; font-variant-numeric: tabular-nums; }          /* the gap taken back */
 .prop-title:has(> .n) .words { flex: 0 1 auto; }
-.prop-title .keep { flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r); background: transparent; color: var(--ink-2); }
-.prop-title .keep:hover { background: var(--rule-2); }
-.prop-title .keep[aria-pressed="true"] { background: var(--lit); color: var(--lit-ink); }
-[data-look="pc"] .prop-title { min-width: 146px; max-width: 260px; height: 32px; gap: 8px; padding: 0 4px 0 14px; }
-[data-look="pc"] .prop-title .keep { width: 28px; height: 28px; }
-[data-look="pc"] .prop-title .keep .ic { width: 18px; height: 18px; }
+.keep:not(.prop) { flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r); background: transparent; color: var(--ink-2); }
+.keep:not(.prop):hover { background: var(--rule-2); }
+.keep:not(.prop)[aria-pressed="true"] { background: var(--lit); color: var(--lit-ink); }
+/* As wide whatever the name, so that what follows does not move from one tool to the next. */
+[data-look="pc"] .prop-title { width: 146px; height: 32px; gap: 8px; padding: 0 4px 0 14px; }
+[data-look="pc"] .keep:not(.prop) { width: 28px; height: 28px; }
+[data-look="pc"] .keep:not(.prop) .ic { width: 18px; height: 18px; }
 [data-look="pad"] .prop-title { max-width: 250px; height: 46px; gap: 9px; padding: 0 8px 0 15px; }
 [data-look="pad"] .prop-title::before { top: 6px; bottom: 6px; }
-[data-look="pad"] .prop-title .keep { width: 44px; height: 44px; margin-right: -4px; }
-[data-look="pad"] .prop-title .keep .ic { width: 21px; height: 21px; }
+[data-look="pad"] .keep:not(.prop) { width: 44px; height: 44px; margin-right: -4px; }
+[data-look="pad"] .keep:not(.prop) .ic { width: 21px; height: 21px; }
 .prop-rule { align-self: center; height: 28px; margin: 0 5px 0 4px; }
 [data-look="pc"] .prop-rule { margin: 0 9px; }
 
-/* One property: its name, quiet, and its value. */
-.prop {
+/* One property: its name, quiet, and its value. A place whose property does not apply is .prop-off. */
+.prop, .prop-off {
   height: 46px; min-width: 44px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   border: 0; border-radius: var(--r); background: transparent; white-space: nowrap;
 }
-[data-look="pc"] .prop { height: 28px; min-width: 28px; padding: 0 7px; gap: 7px; }
+[data-look="pc"] :is(.prop, .prop-off) { height: 28px; min-width: 28px; padding: 0 7px; gap: 7px; }
 .prop .lbl { color: var(--ink-2); }
-.prop .car { width: 14px; height: 14px; margin-left: -3px; color: var(--ink-2); }
+.prop[aria-pressed="false"] .lbl { color: inherit; }            /* a switch: its name is all it has */
+:is(.prop, .prop-off) .car { width: 14px; height: 14px; margin-left: -3px; color: var(--ink-2); }
 .prop:active { background: var(--rule-2); }
 .prop[aria-pressed="true"], .prop[aria-expanded="true"] { background: var(--lit); color: var(--lit-ink); }
 .prop[aria-pressed="true"] :is(.lbl, .car), .prop[aria-expanded="true"] :is(.lbl, .car) { color: inherit; }
 @media (hover: hover) { .prop:hover:not([aria-pressed="true"], [aria-expanded="true"]) { background: var(--rule-2); } }
 .prop.danger { color: var(--danger); }
-.prop > .ic { max-height: var(--ic); }
+:is(.prop, .prop-off) > .ic { max-height: var(--ic); }
+.prop-off, .prop-off .car { color: var(--off); }
+.prop-off .sw { opacity: .5; }
 .wline { display: block; width: 22px; border-radius: 1px; background: currentColor; flex: none; }
+.figure { font-variant-numeric: tabular-nums; }
 .tip { padding: 0 8px; color: var(--ink-2); white-space: nowrap; }
-.tip.strong { padding: 0 10px; color: var(--ink); font-family: var(--num); font-weight: 600; font-size: calc(var(--title) + 1px); font-variant-numeric: tabular-nums; }
+.tip.strong { position: relative; top: .1em; padding: 0 10px; color: var(--ink); font-family: var(--num); font-weight: 600; font-size: calc(var(--title) + 1px); font-variant-numeric: tabular-nums; }     /* .1em: on one line with the words beside it */
+.prop.sym-now span { min-width: 0; }
+.prop.sym-now.bare span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+#props.tight > .sym-now, [data-look="phone"] #props > .sym-now { flex: 0 1 auto; min-width: 46px; }      /* its picture stays, its name is cut first */
+.prop.sym-now .ic { background: none; }      /* no symbol chosen yet: a picture of ours, not of a symbol on paper */
+.tip .round { font: var(--text)/var(--lead) var(--ui); color: var(--ink-2); }
+/* A running count: a long name is cut before its number, and before anything leaves the bar for it. */
+#props > .tip.strong:has(> .words) { display: flex; }
+.prop[data-key="counting"] { max-width: min(100%, 300px); }
+.prop > .named { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#props > .tip.strong.long { flex: 0 1 auto; min-width: 110px; }
+.tip.strong > .words { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tip.strong > .n { flex: none; white-space: pre; }
+#props > .ts-held { top: 0; flex: 0 1 auto; min-width: 90px; font-family: var(--ui); font-size: var(--text); }
 .spacer { flex: 1 1 auto !important; min-width: 6px; }
 
+/* On a wide window of the PC every property has a place, as wide whatever it is set to. */
+[data-look="pc"] [data-room="fixed"] > [data-place] { justify-content: flex-start; padding: 0 4px 0 7px; overflow: hidden; }
+[data-room="fixed"] [data-place="color"] { width: 93px; }
+[data-room="fixed"] [data-place="width"] { width: 95px; }
+[data-room="fixed"] [data-place="dash"] { width: 98px; }
+[data-room="fixed"] [data-place="head"] { width: 99px; }
+[data-room="fixed"] [data-place="fill"] { width: 71px; }
+[data-room="fixed"] [data-place="opacity"] { width: 110px; }
+[data-room="fixed"] [data-place="textColor"] { width: 77px; }
+[data-room="fixed"] [data-place="fontSize"] { width: 97px; }
+[data-room="fixed"] [data-place="talign"] { width: 50px; }
+[data-look="pc"] [data-room="fixed"] > [data-place="bold"] { justify-content: center; padding: 0; }
+
 /* What can be done with it: the pictures alone, their names in the tooltip and for a reader. They stay in view at the end
-   of the row when the properties have to scroll. */
+   of the row should it ever have to scroll. */
 .actions { position: sticky; right: -6px; display: flex; align-items: center; gap: 2px; margin-right: -6px; padding: 0 6px 0 9px; background: var(--bar); }
 .actions::before { position: absolute; left: 0; top: 6px; bottom: 6px; }
 [data-look="pc"] .actions::before { top: 0; bottom: 0; }
-.prop.act { width: 46px; padding: 0; }
-[data-look="pc"] .prop.act { width: 32px; height: 32px; }
-.prop.act > .ic { width: 22px; height: 22px; }
-[data-look="pc"] .prop.act > .ic { width: 19px; height: 19px; }
-.prop.act > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-/* Some say more than a picture can: how many replies, which status, a count of points. On the phone there is no room for it
-   beside the measured value and the name, which have to be read whole. */
-:root:not([data-look="phone"]) .prop.act.said { width: auto; padding: 0 10px; }
-:root:not([data-look="phone"]) .prop.act.said > span { position: static; width: auto; height: auto; clip-path: none; }
+[data-look="pc"] .actions .prop-rule { margin: 0 6px; }
+:is(.prop, .prop-off).act { width: 46px; padding: 0; }
+[data-look="pc"] :is(.prop, .prop-off).act { width: 32px; height: 32px; }
+:is(.prop, .prop-off).act > .ic { width: 22px; height: 22px; }
+[data-look="pc"] :is(.prop, .prop-off).act > .ic { width: 19px; height: 19px; }
+:is(.prop, .prop-off).act > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* Some say more than a picture can: how many replies, which status, that the scale is in doubt. The words are there for as
+   long as there is room, and on the phone in the rows of "More options". */
+:root:not([data-look="phone"]) #props:not(.tight) .prop.act:is(.said, .rv), .more-list :is(.prop, .prop-off).act, #props > .rest.act, #props > .actions.rest > .act { width: auto; padding: 0 10px; }
+:root:not([data-look="phone"]) #props:not(.tight) .prop.act:is(.said, .rv) > span, .more-list :is(.prop, .prop-off).act > span, #props > .rest.act > span, #props > .actions.rest > .act > span { position: static; width: auto; height: auto; clip-path: none; }
 
-/* ---- phone: the options of the tool, between the drawing and the tools ------- */
-[data-look="phone"] #props { height: var(--h-props); padding: 0 4px 0 5px; border-top: 1px solid var(--rule); }
-[data-look="phone"] #props.idle { display: none; }             /* Select in the hand and nothing picked */
-[data-look="phone"] .prop { height: 44px; padding: 0 9px; }
-[data-look="phone"] .prop.act { width: 44px; padding: 0; }
-[data-look="phone"] .prop-title { gap: 8px; height: 44px; padding: 0 2px 0 9px; }
-[data-look="phone"] .prop-title::before { display: none; }
-[data-look="phone"] .prop-title > .ic { display: none; }        /* it is lit in the row below */
-[data-look="phone"] .prop-title .words { max-width: 128px; }
-/* With a markup picked the buttons for it stand over the right-hand end of the row, up to five of them. What it measures is
-   read whole beside them: its kind can be seen on the drawing, and a long name is cut before its number. */
-[data-look="phone"] #props { container: props / inline-size; }
-[data-look="phone"] .prop-title:not(.theirs, :has(.keep)):has(+ .tip.strong) { padding: 0; }
-[data-look="phone"] .prop-title:not(.theirs, :has(.keep)):has(+ .tip.strong) .words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-[data-look="phone"] .prop-title:has(> .n) .words { max-width: clamp(40px, 100cqw - 290px, 128px); }
-[data-look="phone"] .prop-title .keep { width: 44px; height: 44px; }
-[data-look="phone"] .prop-title .keep .ic { width: 21px; height: 21px; }
-[data-look="phone"] .actions { right: -4px; margin-right: -4px; padding-right: 4px; }
+/* The list under "More options": the same buttons, one under the other, with their names in a line. */
+.more-list { display: flex; flex-direction: column; min-width: 210px; }
+[data-look] .more-list :is(.prop, .prop-off) { width: 100%; justify-content: flex-start; padding: 0 8px; }
+.more-list .lbl { flex: none; width: 82px; text-align: left; }
+.more-list .car { margin-left: auto; transform: rotate(-90deg); }
+.more-list .prop-rule { align-self: stretch; width: auto; height: 1px; margin: 6px 0; }
+.more-list .seg { align-self: flex-start; margin: 4px 8px; }
+/* Any other number, under the usual ones. */
+.any-number { display: flex; justify-content: flex-start; gap: 8px; }
+.size-pick .any-number input { width: 72px; }
+.size-pick:has(.any-number) { margin-bottom: 0; }
+.size-pick .any-number { margin: 8px 0 0; }
+.size-pick:has(> .pop-row > .chip.col), .size-pick > .pop-row:has(> .chip.col) { max-width: 400px; }         /* the seven widths side by side */
+.pop-row.line-up { display: grid; grid-template-columns: repeat(3, auto); }
+
 /* The ways of one tool as words side by side (New text and Retype; Symbol as drawn or in a colour). */
 #props .seg { margin: 0 4px; }
-[data-look="pc"] #props .seg { margin: 0 4px 0 9px; padding: 2px; }
+[data-look="pc"] #props .seg { margin: 0 4px 0 0; padding: 2px; }
 [data-look="pc"] #props .seg button { height: 24px; padding: 0 9px; }
 #props > .btn.slim { margin: 0 4px; }
-[data-look="phone"] .fam { order: -1; display: flex; gap: 1px; }
-.fam button { height: 44px; padding: 0 9px; border: 0; border-radius: 6px; background: transparent; white-space: nowrap; }
-.fam button[aria-pressed="true"] { background: var(--lit); color: var(--lit-ink); font-weight: 600; }
-.prop-title:has(+ .fam) .words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 :root:not([data-look="pc"]) .prop .car { display: none; }
-/* The width as a figure where there is room for a line as well, as a line alone on the phone. */
+/* The width as a figure; as a line as well in the row of the phone, where it has no name beside it. */
 .prop[data-key="width"] .wline { display: none; }
-[data-look="phone"] #props .prop[data-key="width"] .wline { display: block; }
-[data-look="phone"] #props .prop[data-key="width"] .figure { display: none; }
 /* Bold and the side the text keeps to: a sign, the word for a reader. */
-#props .prop[data-key="bold"]::after { content: "B"; font-weight: 700; font-size: 15px; }
-#props .prop:is([data-key="bold"], [data-key="talign"]) :is(.lbl, .word) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#props > :is([data-key="bold"], [data-place="bold"]):not(.rest)::after { content: "B"; font-weight: 700; font-size: 15px; }
+.prop[data-key="talign"] .word, #props > :is([data-key="bold"], [data-key="talign"], [data-place="bold"], [data-place="talign"]):not(.rest) .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 [data-look="pad"] #props .prop[data-key="bold"]::after { font-size: 18px; }
+/* An arrow without a head: on touch the word, since the line alone does not say what it is about. */
+[data-look="pc"] .none-word, .prop[data-key="head"]:not(:has(.none-word:empty)) .none-word:empty { display: none; }
+:root:not([data-look="pc"]) .prop[data-key="head"]:has(.none-word:not(:empty)) .ic { display: none; }
 /* On a narrower window the names of what shows itself go first; reader and tooltip keep them. */
-[data-look="pc"] #bar { container: bar / inline-size; }
-@container bar (max-width: 1359px) {
-  [data-look="pc"] #props .prop:is([data-key="color"], [data-key="fill"], [data-key="head"], [data-key="textColor"]) .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-}
-/* The colours need no name on the phone. */
-[data-look="phone"] #props .prop:has(> .sw) .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#props:is([data-room="short"], [data-room="least"]) .prop:is([data-key="color"], [data-key="fill"], [data-key="head"], [data-key="textColor"]) .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* ---- phone: the options of the tool, between the drawing and the tools ------- */
+[data-look="phone"] #props { position: relative; min-height: var(--h-props); padding: 0 4px 0 5px; border-top: 1px solid var(--rule); overflow: hidden; }
+[data-look="phone"] #props.idle { display: none; }             /* Select in the hand and nothing picked */
+[data-look="phone"] :is(.prop, .prop-off) { height: 44px; padding: 0 9px; }
+[data-look="phone"] .prop.act { width: 44px; padding: 0; }
+[data-look="phone"] .prop.act > .ic { width: 24px; height: 24px; }
+[data-look="phone"] #props > .prop-title { flex: 0 1 auto; min-width: 40px; max-width: 160px; height: 44px; gap: 8px; padding: 0 2px 0 9px; }
+[data-look="phone"] .prop-title::before { display: none; }
+[data-look="phone"] .prop-title > .ic { display: none; }        /* it is lit in the row below */
+/* What it measures is read whole: its kind can be seen on the drawing, and a long name is cut before its number. */
+[data-look="phone"] #props > .prop-title.silent { width: 0; min-width: 0; height: 0; padding: 0; }
+.prop-title.silent > :not(.ic) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+[data-look="phone"] #props > :is(.tip.strong.long, .ts-held) { flex: 0 1 auto; min-width: 60px; max-width: 220px; }
+[data-look="phone"] .actions { position: static; margin: 0; padding: 0; gap: 0; }
+[data-look="phone"] .actions::before { display: none; }
+[data-look="phone"] .prop-rule { height: 26px; margin: 0 4px; }
+.fam { display: flex; gap: 1px; }
+.fam button { height: 44px; min-width: 44px; padding: 0 9px; border: 0; border-radius: 6px; background: transparent; white-space: nowrap; }
+#props.tight .fam button { padding: 0 6px; }
+.fam button[aria-pressed="true"] { background: var(--lit); color: var(--lit-ink); font-weight: 600; }
+/* In the row a colour is its colour and a width its line; in the rows above everything has its name. */
+[data-look="phone"] #props > .prop:not(.rest):is(:has(> .sw), [data-key="width"], [data-key="status"]) .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+[data-look="phone"] #props > .prop[data-key="width"]:not(.rest) .wline { display: block; }
+[data-look="phone"] #props > .prop:not(.rest) > .sw { width: 25px; height: 25px; }
+.snap-now[aria-pressed="true"] { background: transparent; color: var(--snap); }
+:root[data-theme="dark"] .snap-now[aria-pressed="true"] { color: #3fc47f; }        /* the green of the marks is made for paper */
+.snap-now[aria-pressed="false"] { color: var(--off); }
+/* Something behind it asks to be looked at: the scale is in doubt. */
+.more-options { position: relative; }
+.more-options.warn::after { content: ""; position: absolute; right: 7px; top: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 2px var(--bar); }
+
+/* "More options" brings the rest up over the row, which stays where it is. Until then it takes no room; it is not taken out of
+   the page, so that the Tab key still comes to it (props.js opens it then). */
+.prop-break { display: none; }
+#props:not(.open) > .rest, #props:not(.open) > .rest * { position: absolute; left: 0; top: 0; width: 0 !important; min-width: 0; height: 0 !important; margin: 0; padding: 0 !important; border: 0; overflow: hidden; box-shadow: none; }
+#props.open { flex-wrap: wrap; align-content: flex-start; max-height: 50vh; padding-top: 4px; padding-bottom: 3px; overflow: hidden auto; overscroll-behavior: contain; }
+#props.open > * { order: 2; }
+#props.open > .rest { order: 0; }
+#props.open > .prop-break { display: block; order: 1; width: 100%; height: 1px; margin: 4px 0 3px; background: var(--rule-2); }
+#props.open > .actions.rest { display: contents; }
+.also { padding: 0 9px; color: var(--ink-2); }
