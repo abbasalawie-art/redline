@@ -1,7 +1,7 @@
 // The start page: the PDFs kept on this device.
 import { icon } from './icons.js';
 import * as store from './store.js';
-import { count, dayOf, onceAFrame } from './panel-parts.js';
+import { count, dayOf, onceAFrame, unlessPressed } from './panel-parts.js';
 
 /** "today 14:05", "yesterday", "5 days ago", "3 Nov 2026", by the days of the calendar. */
 function ago(ts) {
@@ -100,12 +100,12 @@ export function initHome(app) {
   async function fill() {
     const mine = ++reading, list = await drawings(fill, () => {});
     if (mine !== reading || !app.doc) return;
-    app.ui.redraw(files, () => files.replaceChildren(...[
+    unlessPressed([files], () => app.ui.redraw(files, () => files.replaceChildren(...[
       h('button', { class: 'btn', html: `${icon('plus', 18)}<span>Open a PDF</span>`, onclick: () => app.files.openPicker() }),
       list.open ? h('h3', {}, 'Open now') : null, list.open,
       list.rest ? h('h3', {}, 'On this device') : null, list.rest,
       list.open || list.rest ? null : h('p', { class: 'muted' }, NONE),
-      h('button', { class: 'home-link', onclick: () => app.backup.open() }, 'Back up or restore')].filter(Boolean)));
+      h('button', { class: 'home-link', onclick: () => app.backup.open() }, 'Back up or restore')].filter(Boolean))));
   }
   // The list is read again only when a drawing is opened or put away; what is done to the one in view is told in its own row.
   const showing = () => app.ui.panel === 'files' && files.isConnected && !!app.doc;

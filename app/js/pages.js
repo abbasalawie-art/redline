@@ -121,14 +121,15 @@ export function initPages(app) {
   const openDoc = () => loadDoc(PDFLib, app.doc.bytes, app.doc.password);
 
   // One at a time: each begins with the pages and the markups as the one before leaves them. No other drawing comes into view before it is done (main.js).
-  let running = null;
+  let running = null, mine = null;          // mine: the drawing it began on
   function run(label, fn) {
-    if (!running && app.opening()) return Promise.resolve();          // meant for the one that is going: not for the one that comes
+    if (!running && app.opening()) return Promise.resolve();          // a sheet of the one that is going: not of the one that comes
     if (!running) running = change(label, fn).finally(() => { running = null; });
     return running;
   }
   async function change(label, fn) {
     if (app.editing) app.commitEdit();
+    mine = app.doc;
     app.ui.busy(label);
     try { await fn(); reopen(); }
     catch (e) { console.error(e); app.ui.busy(null); app.ui.alert('That did not work', 'The pages of this PDF could not be changed.'); }
@@ -166,6 +167,7 @@ export function initPages(app) {
     }
     tidy(PDFLib, pdf);
     const bytes = await saveDoc(pdf);
+    if (app.doc !== mine) return;          // it should not come to that; the pages of one are never stored as those of another
     app.doc.scale = scale;
     await app.replaceBytes(bytes, markups, at, { vps, revu, lost: lostLayers(PDFLib, pdf), map, turned });
   }

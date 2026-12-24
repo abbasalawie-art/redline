@@ -1179,8 +1179,8 @@ async function start() {
   initPins(app);
   initForms(app);
   initPages(app);
-  // The pages of a drawing are changed when no other is on its way into view: read from the one, they would be stored as the other's.
-  for (const k of ['turn', 'blank', 'extract', 'remove']) { const now = app.pagesTool[k]; app.pagesTool[k] = async (...how) => { await app.whenFree(); return app.doc ? now(...how) : undefined; }; }
+  // Asked for while another drawing is on its way into view, a page is turned, added or deleted in that one, when it is there.
+  for (const k of ['turn', 'blank', 'extract', 'remove']) { const now = app.pagesTool[k]; app.pagesTool[k] = async (...how) => { while (app.opening()) await app.whenFree(); return app.doc ? now(...how) : undefined; }; }
   initSearch(app);
   initReport(app);
   initFiles(app);

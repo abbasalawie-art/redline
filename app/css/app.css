@@ -54,6 +54,7 @@
 
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
+html { overscroll-behavior: none; }          /* a finger drawn across the sheet from its edge is not the way back to the page before */
 body {
   position: fixed; inset: 0; overflow: hidden; overscroll-behavior: none;
   background: var(--bar); color: var(--ink);

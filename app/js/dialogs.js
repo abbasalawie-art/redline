@@ -50,10 +50,12 @@ export function initDialogs(app) {
     const withPhotos = h('input', { type: 'checkbox', id: 'exp-photos', checked: true });
     const run = async flatten => {
       busy('Building PDF…');
+      const doc = app.doc, was = doc.changedAt;
       try {
         const bytes = await app.buildPdf({ flatten, photoPages: withPhotos.checked });
-        // An editable copy holds everything, so once it has been handed over the drawing counts as saved.
-        deliver(bytes, flatten ? app.exportName('flattened') : app.doc.name, 'application/pdf', flatten ? 'Markups are part of the page and cannot be moved.' : 'Markups stay editable in Revu and other PDF apps. Saved over the original, it is the same drawing with your markups in it.', flatten ? null : () => app.markSaved());
+        // An editable copy holds everything, so once it has been handed over the drawing counts as saved: this one, as it was when it was built.
+        const saved = () => { if (app.doc === doc && doc.changedAt === was) app.markSaved(); };
+        deliver(bytes, flatten ? app.exportName('flattened') : app.doc.name, 'application/pdf', flatten ? 'Markups are part of the page and cannot be moved.' : 'Markups stay editable in Revu and other PDF apps. Saved over the original, it is the same drawing with your markups in it.', flatten ? null : saved);
       } catch (e) {
         console.error(e);
         alert('Export did not work', String((e && e.message) || e));

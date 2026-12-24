@@ -383,10 +383,10 @@ export function initProps(app) {
 
     const actions = [];
     if (m) {
-      if (TEXT_TYPES.has(m.type) && m.box) actions.push(act('edit', 'Edit', () => app.startEdit(m)));
+      if (TEXT_TYPES.has(m.type) && m.box) actions.push(act('edit', 'Edit', () => app.atMarkup(m, app.startEdit)));
       if (m.type === 'pin') actions.push(act('camera', 'Note', () => app.pins.open(m)));
-      if (m.type === 'count') actions.push(act('edit', 'Name', () => nameCount(m)), act('plus', 'Add more', () => { app.setTool('count'); app.tools.continueCount(m.id); refresh(); }));
-      if (m.type === 'dim') actions.push(act('scale', 'Calibrate', () => app.scales.calibrate(m)));
+      if (m.type === 'count') actions.push(act('edit', 'Name', () => nameCount(m)), act('plus', 'Add more', () => app.atMarkup(m, x => { app.setTool('count'); app.tools.continueCount(x.id); refresh(); })));
+      if (m.type === 'dim') actions.push(act('scale', 'Calibrate', () => app.atMarkup(m, x => app.scales.calibrate(x))));
       actions.push(...app.revuPanel.actions(m), ...copyAndDelete());
     } else if (CAN_FAVOURITE.has(type)) actions.push(act('star', 'Save', () => app.kit.addFavourite(type)));
 

@@ -130,7 +130,7 @@ const shift = (a, b) => Math.max(Math.abs(a.l - b.l), Math.abs(a.t - b.t), Math.
 const whole = () => { const v = app.viewer, s = rect($('stage')), p = paper(); return near(v.view.scale, v.fitScale, 1e-6) && near(p.l - s.l, s.r - p.r) && near(p.t - s.t, s.b - p.b); };
 if (!app.look.phone) {
   const names = [...$('side').querySelectorAll('button')].filter(seen).map(b => b.getAttribute('aria-label'));
-  ok(names.join() === 'Files,Sheets,Layers,Symbols,Properties,Measurements,Find,Overlay,Settings', `the strip: ${names.join(', ')}`);
+  ok(names.join() === `Files,Sheets,Layers,Symbols,Properties,Measurements,Find,${app.overlay.missing ? '' : 'Overlay,'}Settings`, `the strip: ${names.join(', ')}`);
   ok(app.ui.panel === null && !$('app').hasAttribute('data-panel'), 'at first no panel is open');
   zoomIn(); await painted(); const before = paper(), stage = rect($('stage'));
   pan('sheets').click(); await painted(); const during = paper(), now = rect($('stage')), sheet = rect($('sheet'));

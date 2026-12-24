@@ -67,7 +67,7 @@ export function initPropsPanel(app) {
   // ---- the parts --------------------------------------------------------------
   /** The words of a markup that has some: pressing them changes them where they stand. */
   function ownWords(m) {
-    const text = app.report.wordsOf(m), change = TEXT_TYPES.has(m.type) && m.box ? () => app.startEdit(m) : m.type === 'pin' ? () => app.pins.open(m) : m.type === 'count' ? () => app.ui.nameCount(m) : null;
+    const text = app.report.wordsOf(m), change = TEXT_TYPES.has(m.type) && m.box ? () => app.atMarkup(m, app.startEdit) : m.type === 'pin' ? () => app.pins.open(m) : m.type === 'count' ? () => app.ui.nameCount(m) : null;
     if (COMMENTED.has(m.type)) return null;
     const what = m.type === 'count' ? m.label : text, photos = m.type === 'pin' ? photosOf(m).length : 0;
     if (!change) return what ? part('Comment', words(what)) : null;
@@ -75,18 +75,17 @@ export function initPropsPanel(app) {
     return part(m.type === 'count' ? 'Counting' : m.type === 'pin' ? 'Note' : 'Words',
       h('button', { class: 'pp-edit', 'aria-label': m.type === 'count' ? 'Name' : m.type === 'pin' ? 'Note and photos' : 'Edit the words', onclick: change }, h('span', { class: 'pp-words' }, shown), pic('pen', 16)));
   }
-  /** What it comes to: one measurement, or several of them added up. */
+  /** What it comes to: one measurement, or several of them added up. One without a scale is in no sum, and the sum says so; what is counted under another name is another line. */
   function measured(ms) {
-    const got = ms.filter(m => MEASURE_TYPES.has(m.type)).map(m => ({ m, q: measureOf(m) })), ticks = ms.filter(m => m.type === 'count').reduce((n, m) => n + m.pts.length, 0), one = ms.length === 1;
-    const sum = (list, key) => list.reduce((n, x) => n + (Number.isFinite(x.q[key]) ? x.q[key] : 0), 0), runs = got.filter(x => x.q.area === undefined), areas = got.filter(x => x.q.area !== undefined);
-    const known = got.length && got.every(x => x.m.mpp), sketch = one && ms[0].type === 'sketch';
-    const scales = known ? [...new Set(got.map(x => app.scales.name(x.m.mpp)))] : [];
+    const one = ms.length === 1, got = ms.filter(m => MEASURE_TYPES.has(m.type)), known = got.filter(m => m.mpp), { sumOf, totalsOf } = app.report;
+    const areas = got.filter(m => measureOf(m).area !== undefined), runs = got.filter(m => !areas.includes(m)), round = areas.filter(m => known.includes(m)).reduce((n, m) => n + measureOf(m).length, 0);
+    const scales = known.length === got.length ? [...new Set(got.map(m => app.scales.name(m.mpp)))] : [], counts = totalsOf(ms.filter(m => m.type === 'count')), ticks = one || counts.length === 1;
     return part('Measured',
-      !known && got.length ? h('p', { class: 'muted' }, 'No scale is set, so there is no figure.') : null,
-      known && sketch ? figure('True size', measureOf(ms[0]).label) : null,
-      known && runs.length ? figure(one ? 'Length' : `${count(runs.length, 'length')}`, fmtLength(sum(runs, 'length'))) : null,
-      known && areas.length ? [figure(one ? 'Area' : count(areas.length, 'area'), fmtArea(sum(areas, 'area'))), figure('Round', fmtLength(sum(areas, 'length')))] : null,
-      ticks ? figure('Count', String(ticks)) : null,
+      !known.length && got.length ? h('p', { class: 'muted' }, 'No scale is set, so there is no figure.') : null,
+      one && known.length && ms[0].type === 'sketch' ? figure('True size', measureOf(ms[0]).label) : null,
+      known.length && runs.length ? figure(one ? 'Length' : count(runs.length, 'length'), sumOf(runs).text) : null,
+      known.length && areas.length ? [figure(one ? 'Area' : count(areas.length, 'area'), sumOf(areas).text), round ? figure('Round', fmtLength(round)) : null] : null,
+      counts.map(t => figure(ticks ? 'Count' : t.name, t.text)),
       scales.length ? figure('Scale', scales.length === 1 ? scales[0] : 'Several') : null);
   }
   /** Who, when and on which layer; for several what they share. */
