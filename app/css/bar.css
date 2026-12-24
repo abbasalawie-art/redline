@@ -79,6 +79,9 @@
 .figure { font-variant-numeric: tabular-nums; }
 .tip { padding: 0 8px; color: var(--ink-2); white-space: nowrap; }
 .tip.strong { position: relative; top: .1em; padding: 0 10px; color: var(--ink); font-family: var(--num); font-weight: 600; font-size: calc(var(--title) + 1px); font-variant-numeric: tabular-nums; }     /* .1em: on one line with the words beside it */
+.prop.sym-now span { min-width: 0; }
+.prop.sym-now.bare span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+#props.tight > .sym-now, [data-look="phone"] #props > .sym-now { flex: 0 1 auto; min-width: 46px; }      /* its picture stays, its name is cut first */
 .prop.sym-now .ic { background: none; }      /* no symbol chosen yet: a picture of ours, not of a symbol on paper */
 .tip .round { font: var(--text)/var(--lead) var(--ui); color: var(--ink-2); }
 /* A running count: a long name is cut before its number, and before anything leaves the bar for it. */

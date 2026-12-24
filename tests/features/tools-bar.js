@@ -173,6 +173,18 @@ for (const [w, h] of WIDTHS) {
     a.setTool('select');
   }
 
+  // Which symbol the next tap places is what matters most with that tool: it stays in the bar, its picture whole, its name cut if need be.
+  {
+    const said = [], name = a.kit.entries().find(e => !e.use && e.name.length > 12) || a.kit.entries().find(e => !e.use), was = a.prefs.tools.stamp.lib;
+    for (const lib of [null, name.id]) {
+      a.prefs.tools.stamp.lib = lib; await put('stamp'); const b = F('props').querySelector('.sym-now'), pic = b && b.querySelector('svg, img');
+      if (!b || !seen(b) || !pic || rect(pic).w < 14 || rect(pic).r > rect(b).r + 0.5) said.push(`${lib ? name.name : 'none chosen'}: ${b ? `picture ${say(rect(pic))} in ${say(rect(b))}` : 'not in the bar'}`);
+      else if (look === 'pc' && lib && !b.title.includes(name.name)) said.push(`${name.name}: the name is not under the mouse`);
+      said.push(...trouble());
+    }
+    ok(!said.length, `${w}: the symbol in the hand stays in the bar${said.length ? `: ${said.join('; ')}` : ''}`); a.prefs.tools.stamp.lib = was; a.setTool('select');
+  }
+
   // ---- the PC: fixed places in a wide window, fewer in a narrow one
   if (look === 'pc') {
     const places = () => Object.fromEntries([...F('props').querySelectorAll('[data-place]')].filter(seen).map(e => [e.dataset.place, rect(e)])), first = [];

@@ -391,6 +391,8 @@ export function initProps(app) {
     props.replaceChildren(all.title, ...all.value, ...Object.values(all.fields), ...all.own);
     const mine = new Set(props.children);
     app.emit('props', { m, type, props, actions, act });
+    const symbol = app.look.pc && props.querySelector('.sym-now');
+    if (symbol && !symbol.title) symbol.title = symbol.textContent;                 // its name may be cut in the bar
     for (const e of [...props.children]) if (!mine.has(e)) (e.classList.contains('tip') ? all.value : all.own).push(e);
     for (const b of actions) {
       const name = b.dataset.act;
@@ -486,11 +488,16 @@ export function initProps(app) {
       const cut = value.matches('.ts-held') || !!value.querySelector('.words');
       value.style.flex = `0 0 ${cut ? room : Math.max(room, value.getBoundingClientRect().width)}px`; value.style.maxWidth = 'none';
     }
-    const order = leavingOrder([...sets.flat(), ...acts, ...(star && (pad || size === 'least') ? [star] : [])].filter(b => !b.matches('.tip') && !b.dataset.place));
+    // The symbol in the hand does not leave: others go for its name, then the name is cut, and at the very end its picture stands alone.
+    const symbol = all.own.find(e => e.matches('.sym-now')), least = w => { symbol.style.flex = 'none'; const full = symbol.offsetWidth; symbol.style.flex = ''; symbol.style.minWidth = `${Math.min(w, full)}px`; };
+    if (symbol) least(130);
+    const order = leavingOrder([...sets.flat(), ...acts, ...(star && (pad || size === 'least') ? [star] : [])].filter(b => b !== symbol && !b.matches('.tip') && !b.dataset.place));
     for (let missing = props.scrollWidth - props.clientWidth; missing > 0 && order.length; missing = props.scrollWidth - props.clientWidth) {
       while (missing > 0 && order.length) { const b = order.shift(); missing -= b.offsetWidth; folded.push(b); }
       show();
     }
+    if (symbol && over()) least(86);
+    if (symbol && over()) { symbol.style.minWidth = ''; symbol.classList.add('bare'); }
     // Beside the fixed places the room is small and the fields are wide: where one has gone, a smaller one may stand after all.
     if (fixed) for (const b of [...folded].reverse()) { const at = folded.indexOf(b); folded.splice(at, 1); show(); if (over()) { folded.splice(at, 0, b); show(); } }
     props.classList.remove('tight');
@@ -544,7 +551,7 @@ export function initProps(app) {
       if (over() || spacer.offsetWidth < 7 || w - spacer.offsetWidth < 1) { fields[0].remove(); break; }
       fields.shift();
     }
-    for (const e of [title, ...value]) if (!e.classList.contains('silent')) e.style.flex = `0 0 ${Math.ceil(e.getBoundingClientRect().width)}px`;       // in several rows nothing gives way any more
+    for (const e of [title, ...value, ...(symbol ? [symbol] : [])]) if (!e.classList.contains('silent')) e.style.flex = `0 0 ${Math.ceil(e.getBoundingClientRect().width)}px`;       // in several rows nothing gives way any more
     const inPlace = PLACE.flat(), place = e => { const i = inPlace.indexOf(e.dataset.key); return i < 0 ? inPlace.length : i; };
     fields.sort((a, b) => place(a) - place(b));
     const last = [...acts, ...ENDS.map(e => ends[e[0]]).filter(Boolean)];
