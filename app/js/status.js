@@ -117,7 +117,7 @@ export function initStatus(app) {
     snaps.classList.toggle('is-on', on);
     snaps.classList.toggle('is-said', !!text);
     snaps.classList.toggle('is-none', on && (state === 'none' || state === 'failed'));
-    if (pc) { word.setAttribute('aria-pressed', String(on)); word.title = `Snaps on or off   F3${app.overlay.on ? '\nSnaps to this drawing, not to the overlay.' : ''}`; }
+    if (pc) { word.setAttribute('aria-pressed', String(on)); word.title = `Snaps on or off   F3${app.overlay.on && !app.snap.matching ? '\nSnaps to this drawing, not to the overlay.' : ''}`; }
     kinds.forEach((k, i) => { if (pc) { marks[i].setAttribute('aria-pressed', String(k.on)); marks[i].disabled = !on; } else marks[i].hidden = !on || !k.on; });
     if (!pc && app.ui.popIn(snaps)) paintList();
   }
@@ -130,7 +130,7 @@ export function initStatus(app) {
       const set = (b, on, off) => { b.setAttribute('aria-pressed', String(on)); b.disabled = !!off; b.firstChild.innerHTML = on ? icon('check', 18) : ''; };
       set(all, app.snap.on); set(level, app.snap.level);
       app.snap.kinds.forEach((k, i) => set(kinds[i], k.on, !app.snap.on));
-      note.hidden = !app.overlay.on;
+      note.hidden = !app.overlay.on || app.snap.matching;
     };
     paintList();
     return withArrows(h('div', { class: 'st-pop', role: 'group', 'aria-label': 'Snap' }, all, note, h('i', { class: 'st-line' }), ...kinds, h('i', { class: 'st-line' }), level));
@@ -138,7 +138,7 @@ export function initStatus(app) {
   app.menu.attach(snaps, () => (app.look.pc ? [
     ...app.snap.kinds.map(k => ({ title: k.name, icon: k.icon, checked: k.on, off: !app.snap.on, onclick: () => app.snap.setKind(k.id, !k.on) })), '-',
     { title: 'Level and upright', key: 'F8', checked: app.snap.level, onclick: () => { app.snap.level = !app.snap.level; } },
-    ...(app.overlay.on ? ['-', { title: 'Snaps to this drawing, not to the overlay', off: true }] : []),
+    ...(app.overlay.on && !app.snap.matching ? ['-', { title: 'Snaps to this drawing, not to the overlay', off: true }] : []),
   ] : null));
 
   // ---- the parts ---------------------------------------------------------------------------

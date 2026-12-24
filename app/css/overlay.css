@@ -138,11 +138,11 @@
 #over-glass:has(.over-mark), #stage.pointing #over-glass { cursor: crosshair; }
 #over-marks { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .over-mark { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; border: 2px solid var(--c); box-shadow: 0 0 0 1.5px #fff, inset 0 0 0 1.5px #fff; }
+.over-mark.loose { border-style: dashed; }          /* it has caught no line */
 .over-mark::before, .over-mark::after { content: ""; position: absolute; left: 50%; top: 50%; background: var(--c); }
 .over-mark::before { width: 1.5px; height: 40px; margin: -20px 0 0 -.75px; }
 .over-mark::after { height: 1.5px; width: 40px; margin: -.75px 0 0 -20px; }
 .over-mark { font: 600 13px/18px var(--num); color: transparent; }
-#over-loupe { position: absolute; width: 148px; height: 148px; border-radius: 50%; pointer-events: none; box-shadow: 0 0 0 2.5px #14201c, 0 0 0 3.5px rgba(255, 255, 255, .55), 0 6px 18px rgba(10, 20, 16, .32); }
 
 /* A message with something to press in it. */
 #toast button { margin: -4px -8px -4px 10px; padding: 4px 8px; min-height: 28px; border: 0; border-radius: 4px; background: transparent; color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; pointer-events: auto; }

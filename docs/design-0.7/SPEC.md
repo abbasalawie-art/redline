@@ -248,7 +248,7 @@ A state worth knowing takes the place of the snap word: "Reading lines…", "A p
 Seven kinds, in this order: Endpoint, Midpoint, Intersection, Centre, Quadrant, Perpendicular, Nearest. On at first: all but Quadrant and Nearest. Marks are the trial's shapes in `--snap`, line 2.6, white line 5 behind; 16 px on the PC, 20 on touch. Name tag 14 px right of and below the cursor, white on `--snap`, 13/600. Reach: mouse 12, Pencil 14, finger 26 px.
 
 - Works for Length, Run, Area, Calibrate, To scale, Line, Arrow, Polyline, Polygon, Box, Ellipse, and for dragging their ends. **Not** for Cloud, Pen, Highlight, Eraser, Text.
-- It catches the lines of this drawing and the markups on it, not those of an overlay (the trial reads `app.doc.pdf` only). While an overlay is on, the snap list says so: "Snaps to this drawing, not to the overlay."
+- It catches the lines of this drawing and the markups on it, not those of an overlay (the trial reads `app.doc.pdf` only). While an overlay is on, the snap list says so: "Snaps to this drawing, not to the overlay." The one exception is Match points (5.4): there the first point of a pair is caught on the lines of the overlay, where they lie at that moment, and the second on this drawing. No drawing tool has to have been in hand before
 - F3 on or off (next match only while there are matches to go through: the Find bar is on the drawing, or the Find panel lists some). Tab: next snap near the cursor. Alt held: no snap. F8: Level and upright (`prefs.snap`, today's setting).
 - Keep the trial's click, click: a click at one end, the line follows, a click at the other. Dragging still works.
 - Drop the trial's floating `#snapbox`, `#snapswitch`, `#snapmore`; the status bar has the switches, filled from `app.snap.kinds`. `#snapmenu` becomes the iPad's list in `#pop`. Green `#0a8f3c` becomes `--snap`.
@@ -261,7 +261,7 @@ While the plate or the magnifier shows, the draft (or the markup whose end is dr
 
 ### 5.3 Magnifier (touch)
 
-Holding the finger still 0.25 s, or starting a drag with a snapping tool, opens it: round, 148 across, 2.6 times, 46 above the finger; beside it near the top of the screen; always 12 px inside the edge. At its lower edge the plate: name of the snap on green, then the reading. While it is open the plate on the line is away. Lift to place. A tap without holding places at once, snapped. Pencil: no magnifier; the tag and the plate as on the PC.
+Holding the finger still 0.25 s, or starting a drag with a snapping tool, opens it: round, 148 across, 2.6 times, 46 above the finger; beside it near the top of the screen; always 12 px inside the edge. At its lower edge the plate: name of the snap on green, then the reading. While it is open the plate on the line is away. Lift to place. A tap without holding places at once, snapped. It opens in Match points too; the drawing that is not aimed at is paler in it. An overlay is shown in it as it lies, turned and cut as on the sheet. Pencil: no magnifier; the tag and the plate as on the PC.
 
 ### 5.4 Overlay (`overlay.js`, `overlay-fit.js`, `overlay-pdf.js` from the trial)
 
@@ -269,10 +269,13 @@ Holding the finger still 0.25 s, or starting a drag with a snapping tool, opens 
 
 **The bar** (`#overbar`): PC 44, iPad 60, phone two rows of 48 (in place of the options row while Select is in hand). Left to right:
 
-1. eye (show, hide); colour, 26 square (a click changes it); name over what happened, with a dot: green "Lined up by itself", amber "Lined up by 14 words only. Check it.", red "Could not line this up", grey "Placed by hand", grey "Not on this sheet"
+1. eye (show, hide); colour, 26 square (a click changes it); name over what happened, with a dot: green "Lined up by itself", amber "Lined up by 14 words only. Check it.", red "Could not line this up", grey "Not lined up yet" (it was stopped), green "Matched by hand" (the lines meet: no corner of the sheet is out by more than half a millimetre on paper), amber "Placed by hand. The lines do not meet." (phone: "By hand. The lines do not meet."), grey "Placed by hand" (too few lines to tell, or placed before 0.7.1), grey "Not on this sheet"
 2. Overlay mode: Fade, a slider in the overlay's colour, 0 to 100, first 80. What changed mode: the key, "Only in this drawing" blue, "Only in the overlay" orange
 3. segment **Overlay | What changed**
-4. Line up: Match points, Drag it, Line up by itself again. By hand, the bar shows the prompt with Undo, Cancel, Done, as in the trial
+4. Line up: Match points, Drag it, Line up by itself again. By hand, the bar shows the prompt with Undo, Cancel, Done, as in the trial. While it lines up by itself the button stays in use: it takes over by hand, or stops it (Stop, or Esc)
+   - After each pair the lines close by settle the place, also with a small error in size or turn, and the bar says how good it is: "Matched: the lines meet", or "The lines do not meet yet. Zoom in and match once more." with Match points still in hand. Green is said only when it is so to half a millimetre on paper at the far corners. A scan has no lines to read; there the pictures are compared
+   - A point that caught nothing says so and has a dashed mark
+   - Dragged, it clicks in when the lines close by meet. The arrow keys place it to a hair and never click in; the words follow
 5. "…": Its own colours or one colour; On top or under; How strong this drawing is; Another page; Add another PDF; Move up; Export with the overlay
 6. x takes it off, with "Undo" in the toast
 
@@ -488,7 +491,7 @@ All keys in `keys.js` stay as they are. Changed or new:
 | Alt+L, Alt+U | markups table (phone: the sheet) |
 | Alt+T, Alt+X, Ctrl+F | Sheets, Symbols, Find panel; again closes it. Ctrl+F with Find open and the cursor elsewhere puts the cursor in its field, with the old word marked; only from there does it close it |
 | Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+W | next drawing, the one before, close the drawing; in a browser tab these stay with the browser |
-| Esc | in this order, one step at a press: menu or pop-up, box, overlay being placed by hand, what is held down and being dragged (it goes back), half-drawn shape, tool, picked markup |
+| Esc | in this order, one step at a press: menu or pop-up, box, overlay being placed by hand, what is held down and being dragged (it goes back), half-drawn shape, tool, picked markup, overlay being lined up by itself |
 | With the cursor in a field of a docked panel | Ctrl+F, Alt+T, Alt+X, F3, F8, F1, Ctrl+S, Ctrl+Shift+S, Ctrl+E, Ctrl+P, Ctrl+O, Ctrl+K, Alt+L, Alt+U and the tab keys still work, and what is being typed is taken in first; Esc empties the field, then closes the panel. All other keys belong to the field |
 
 F1 lists them from the same table `DEFS`, new ones included.

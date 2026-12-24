@@ -12,10 +12,14 @@
 //   find(p, e, how)                      the snap the pointer means, or null
 //   show(e, what)                        where the point in hand goes and what is measured so far
 //   standing(p, skip), clear(), placed(), hold(on), free(e)
+// For overlay-hand.js, where two drawings are matched point by point:
+//   match(how | null)                    from now on points are caught on this sheet, or on the drawing that lies over it
+//   linesOf(page, how)                   the lines of any page
 import { keptSteps, readLines, tidy, makeIndex, indexNow, rests, STOPPED, Lines, CEN, QUA, NEA, PER, END, USUAL } from './snap-lines.js';
 import { el } from './render-svg.js';
 import { measureOf } from './shapes.js';
 import { polyCentre, ptsBounds, rotatedCorners, clamp } from './geometry.js';
+import { times, invert, apply } from './overlay-fit.js';
 
 // In the order they are shown. `bit` is the kind's place in prefs.osnap.kinds and its number in snap-lines.js; `mark` is drawn
 // 16 px across, as AutoCAD has them.
@@ -31,7 +35,7 @@ const TOOLS = new Set(['dim', 'path', 'area', 'sketch', 'line', 'arrow', 'polyli
 const REACH = { mouse: 12, pen: 14, touch: 26 };           // how near is near enough, in screen pixels
 const MB_KEPT = 20;                                        // the lines of the last few sheets stay ready, up to this many megabytes besides the sheet in view
 const LENS = 148, ZOOM = 2.6, EDGE = 12, FINGER = 24, ABOVE = 46, LAP = 10;      // the magnifier; the plate laps over its lower edge
-const NONE = {};
+const NONE = {}, NOTHING = { find: () => null, every: () => [] };
 
 export function initSnap(app) {
   const { h, icon } = app.ui, stage = app.el.stage;
@@ -46,6 +50,8 @@ export function initSnap(app) {
   let here = null;                 // { pdf, page, layers, index }: the lines in use
   let job = null;                  // { pdf, page, layers }: what is being read
   const kept = [];                 // like `here`, the last used first
+  const guests = [];               // the same of pages that lie over this one, or are compared with it
+  const asked = [];                // { pdf, page, layers, asks, done }: pages being read. Two that want the same one share it
   let told = null;                 // the sheet a message was given for
   const now = () => { const d = app.doc; return d && d.pdf ? { pdf: d.pdf, page: d.pageIndex, layers: d.layers || NONE } : null; };
   const same = (a, b) => !!a && !!b && a.pdf === b.pdf && a.page === b.page && a.layers === b.layers;
@@ -56,25 +62,28 @@ export function initSnap(app) {
   function say(s) {
     if (s !== state) { state = s; if (pref.on) app.emit('snap'); }
     // A phone has no status bar to say it in.
-    if (WORDS[s] && app.look.phone && TOOLS.has(app.tool) && !same(told, now())) { told = now(); app.ui.toast(WORDS[s]); }
+    if (WORDS[s] && app.look.phone && (match ? !match.over : TOOLS.has(app.tool)) && !same(told, now())) { told = now(); app.ui.toast(WORDS[s]); }
   }
+  /** Whether there is anything to catch. A scan in a frame of a few lines is a picture all the same. */
+  const worth = ({ lines: n, arcs, picture }) => (!(n + arcs) || (n + arcs < 40 && picture > 0.5) ? 'none' : 'on');
   /** A tool in hand that takes snaps, or an end that can be taken hold of. */
   const wanted = () => {
     if (!pref.on || !app.doc || !app.doc.pageInfo) return false;
+    if (match) return true;
     if (TOOLS.has(app.tool)) return true;
     const m = app.tool === 'select' && app.selected();
     return !!m && takesEnd(m, m.p1 ? 'p1' : m.pts ? 'v0' : 'nw');
   };
 
-  /** The steps the sheet was drawn by. pdf.js keeps them; only if this one keeps them elsewhere is the sheet read again. */
-  async function stepsOf(page, stale) {
+  /** The steps the page was drawn by. pdf.js keeps them; only if this one keeps them elsewhere, or they have been let go, is the page read again. */
+  async function stepsOf(page, stale, drawing, patience) {
     const wait = ms => new Promise(r => setTimeout(r, ms));
-    for (let idle = 0; page._intentStates && idle < 5000;) {
+    for (let idle = 0; page._intentStates && idle < patience;) {
       if (stale()) throw STOPPED;
-      const drawing = app.el.layer.classList.contains('loading'), steps = !drawing && keptSteps(page);
+      const busy = drawing(), steps = !busy && keptSteps(page);
       if (steps) return steps;
       await wait(60);
-      if (!drawing) idle += 60;
+      if (!busy) idle += 60;
     }
     if (stale()) throw STOPPED;
     try { return await page.getOperatorList({ annotationMode: 0 }); } finally { app.viewer.letGo(page); }
@@ -100,32 +109,49 @@ export function initSnap(app) {
   }
   function use(k) {
     const at = kept.indexOf(k);
-    if (at > 0) kept.unshift(...kept.splice(at, 1));
+    if (at) { if (at > 0) kept.splice(at, 1); kept.unshift(k); }
     trim();
     here = k; job = null;
-    const { lines: n, arcs, picture } = k.index, all = n + arcs;
-    say(!all || (all < 40 && picture > 0.5) ? 'none' : 'on');           // a scan in a frame of a few lines is a picture all the same
-    app.tools.linesReady();
+    say(worth(k.index));
+    if (match) match.ready(); else app.tools.linesReady();
+  }
+  /** Read a page: { pdf, page, layers, index }. `drawing`: is it being drawn just now? Then its steps are on their way. */
+  async function read(want, stale, drawing, patience) {
+    const { pdf, page, layers } = want, t0 = performance.now(), p = await pdf.getPage(page + 1), steps = await stepsOf(p, stale, drawing, patience), vp = p.getViewport({ scale: 1 });
+    const oc = await (app.viewer.options(pdf).optionalContentConfigPromise || pdf.getOptionalContentConfig()), words = await lettering(pdf, page, vp.transform);
+    if (stale()) throw STOPPED;
+    const t1 = performance.now(), rest = rests(8, stale), found = await readLines({ steps, OPS: app.pdfjs.OPS, vp, shows: w => oc.isVisible(w), words, rest });
+    const index = await makeIndex(await tidy(found, rest), rest), k = { pdf, page, layers, index };
+    if (stale()) throw STOPPED;
+    index.picture = found.picture;
+    if (!same(want, now())) { guests.unshift(k); while (guests.length > 1 && (guests.length > 2 || guests.reduce((n, g) => n + g.index.bytes, 0) / 1e6 > MB_KEPT)) guests.pop(); return k; }
+    api.took = { wait: t1 - t0, ms: performance.now() - t1, longest: rest.longest, pauses: rest.pauses, stat: found.stat };
+    kept.unshift(k); trim();
+    return k;
+  }
+  const had = want => kept.find(k => same(k, want)) || guests.find(k => same(k, want));
+  /** The lines of a page, kept or read now. When nobody asks any more (`stale` of each) it is given up, and STOPPED is thrown. */
+  function load({ pdf, page, layers }, stale, drawing = () => app.el.layer.classList.contains('loading'), patience = 5000) {
+    const want = { pdf, page, layers: layers || NONE }, k = had(want);
+    if (k) return Promise.resolve(k);
+    let r = asked.find(o => same(o, want));
+    if (r) { r.asks.push(stale); return r.done; }
+    r = { ...want, asks: [stale] };
+    asked.push(r);
+    r.done = read(want, () => r.asks.every(f => f()), drawing, patience).finally(() => asked.splice(asked.indexOf(r), 1));
+    return r.done;
   }
   async function prepare() {
     if (!wanted()) return;
-    const want = now(), had = kept.find(k => same(k, want));
-    if (had) { if (had !== here || state === 'reading') use(had); return; }
+    const want = now(), k = had(want);
+    if (k) { if (k !== here || state === 'reading') use(k); return; }
     if (same(job, want)) return;
-    const mine = job = want, { pdf, page, layers } = want, stale = () => job !== mine || !same(mine, now());
+    const mine = job = want, stale = () => job !== mine || !same(mine, now());
     here = null; say('reading');
-    const t0 = performance.now();
     try {
-      const p = await pdf.getPage(page + 1), steps = await stepsOf(p, stale), vp = p.getViewport({ scale: 1 });
-      const oc = await (app.viewer.options(pdf).optionalContentConfigPromise || pdf.getOptionalContentConfig()), words = await lettering(pdf, page, vp.transform);
+      const got = await load(want, stale);
       if (stale()) throw STOPPED;
-      const t1 = performance.now(), rest = rests(8, stale), found = await readLines({ steps, OPS: app.pdfjs.OPS, vp, shows: w => oc.isVisible(w), words, rest });
-      const index = await makeIndex(await tidy(found, rest), rest);
-      if (stale()) throw STOPPED;
-      index.picture = found.picture;
-      api.took = { wait: t1 - t0, ms: performance.now() - t1, longest: rest.longest, pauses: rest.pauses, stat: found.stat };
-      kept.unshift({ pdf, page, layers, index });
-      use(kept[0]);
+      use(got);
     } catch (e) {
       if (job !== mine) return;
       job = null;
@@ -134,6 +160,38 @@ export function initSnap(app) {
       say('failed');
     }
   }
+
+  // ---- the lines of a drawing that lies over it, while two are matched point by point ------------------
+  let match = null;                // { over, guest, drawing, at, colour, again, ready }: see match() below
+  let other = null, otherState = 'on';
+  async function prepareOther() {
+    if (!pref.on || !match || !match.guest || same(other, match.guest)) return;
+    const mine = match.guest, stale = () => !match || !same(match.guest, mine) || !pref.on, tell = s => { otherState = s; app.emit('snap'); if (match.over && WORDS[s] && app.look.phone) app.ui.toast(WORDS[s]); };
+    if (asked.some(r => same(r, mine))) return;
+    other = null; otherState = 'reading';
+    try { const got = await load(mine, stale, match.drawing, 600); if (stale()) return; other = got; tell(worth(got.index)); match.ready(); } catch (e) {
+      if (e === STOPPED || stale()) return;
+      console.warn('the lines of the overlay were not read', e);
+      tell('failed');
+    }
+  }
+  /** Lines as they lie on this sheet: `m` takes the points of their own page there. It answers like what makeIndex() gives. */
+  function laidBy(ix, m) {
+    const s = Math.hypot(m[0], m[1]), b = invert(m), turn = Math.atan2(m[1], m[0]), out = q => q && { ...q, ...apply(m, q), d: q.d * s }, there = o => ({ ...o, from: o.from ? apply(b, o.from) : null, scale: o.scale * s });
+    return {
+      find: (x, y, R, kinds, o) => { const p = apply(b, { x, y }); return out(ix.find(p.x, p.y, R / s, kinds, there(o))); },
+      every: (x, y, R, kinds, o) => { const p = apply(b, { x, y }); return ix.every(p.x, p.y, R / s, kinds, there(o)).map(out); },
+      along: () => null,
+      within(x0, y0, x1, y1, line, bow) {
+        const q = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([x, y]) => apply(b, { x, y })), xs = q.map(p => p.x), ys = q.map(p => p.y);
+        ix.within(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), (a, c, d, e) => { const p = apply(m, { x: a, y: c }), r = apply(m, { x: d, y: e }); line(p.x, p.y, r.x, r.y); }, (cx, cy, r, a0, sweep) => { const c = apply(m, { x: cx, y: cy }); bow(c.x, c.y, r * s, a0 + turn, sweep); });
+      },
+    };
+  }
+  /** What points are caught on just now. */
+  const caught = (over = !!match && match.over) => (over ? (other && match ? laidBy(other.index, match.at()) : null) : lines());
+  /** Go over the pointer again: something else has changed what it means. */
+  const again = () => (match ? match.again() : app.tools.again());
 
   // ---- the markups on it ----------------------------------------------------------------------------
   let own = null;                  // { list, n, page, skip, index }
@@ -179,7 +237,7 @@ export function initSnap(app) {
   }
   /** Level or upright from the last point, up to a line of the drawing: the clear width between two walls. */
   function level(p, R, from) {
-    const ix = lines();
+    const ix = caught();
     if (!from || !ix || !api.level) return null;
     const dx = Math.abs(p.x - from.x), dy = Math.abs(p.y - from.y);
     if (Math.min(dx, dy) > Math.max(dx, dy) * 0.07 && Math.min(dx, dy) >= R * 0.5) return null;
@@ -196,7 +254,7 @@ export function initSnap(app) {
     tried = { p, R, opt, from, skip, extra, x: e.clientX, y: e.clientY };
     if (held && Math.hypot(held.x - e.clientX, held.y - e.clientY) < 10) return (last = held.q);
     held = null;
-    const ix = lines(), mine = markups(skip), a = ix && ix.find(p.x, p.y, R, kinds, opt), b = mine.find(p.x, p.y, R, kinds, opt);
+    const ix = caught(), mine = match && match.over ? NOTHING : markups(skip), a = ix && ix.find(p.x, p.y, R, kinds, opt), b = mine.find(p.x, p.y, R, kinds, opt);
     let q = a && b ? (b.d <= a.d + 2 / s ? b : a) : a || b;                               // between equals the person's own mark
     if (extra && pref.kinds & END) for (const [x, y] of extra) { const d = Math.hypot(x - p.x, y - p.y); if (d < R && (!q || d < q.d)) q = { x, y, kind: END, d }; }
     if (!q) q = level(p, R, from);
@@ -207,9 +265,9 @@ export function initSnap(app) {
   }
   /** Every snap within reach of what was last asked, the best first, one for each place. */
   function around({ p, R, opt, from, skip, extra }) {
-    const all = [lines(), markups(skip)].flatMap(ix => (ix ? ix.every(p.x, p.y, R, pref.kinds & ~NEA, opt) : [])), out = [], near = 1.5 / opt.scale;
+    const ix = caught(), all = [ix, match && match.over ? null : markups(skip)].flatMap(ix => (ix ? ix.every(p.x, p.y, R, pref.kinds & ~NEA, opt) : [])), out = [], near = 1.5 / opt.scale;
     for (const [x, y] of extra || []) { const d = Math.hypot(x - p.x, y - p.y); if (d < R && pref.kinds & END) all.push({ x, y, kind: END, d, s: d / R }); }
-    const l = level(p, R, from), n = pref.kinds & NEA && lines() && lines().find(p.x, p.y, R, NEA, opt);
+    const l = level(p, R, from), n = pref.kinds & NEA && ix && ix.find(p.x, p.y, R, NEA, opt);
     if (l) all.push({ ...l, s: 2 });
     if (n) all.push({ ...n, s: 3 });
     for (const q of all.sort((a, b) => a.s - b.s)) if (!out.some(o => Math.abs(o.x - q.x) < near && Math.abs(o.y - q.y) < near)) out.push({ ...named(q, from), skip });
@@ -328,10 +386,30 @@ export function initSnap(app) {
     for (let n = e; n && n !== app.el.layer; n = n.parentElement) { const c = getComputedStyle(n); if (c.display === 'none' || c.visibility === 'hidden') return null; alpha *= Number(c.opacity); if (c.mixBlendMode !== 'normal') mix = c.mixBlendMode; }
     return { alpha, mix };
   }
+  /** From the pixels of a picture's own box to points of the sheet, through everything that turns, sizes or moves it (an overlay is laid by CSS). */
+  function lies(pic) {
+    let m = [1, 0, 0, 1, 0, 0];
+    const u = app.viewer.size.w / (parseFloat(getComputedStyle(app.el.layer).width) || 1), px = v => parseFloat(v) || 0;
+    for (let n = pic; n && n !== app.el.layer; n = n.parentElement) {
+      const c = getComputedStyle(n), [ox, oy] = c.transformOrigin.split(' ').map(px), t = c.transform === 'none' ? null : c.transform.match(/-?[\d.]+(?:e-?\d+)?/g).map(Number);
+      if (t && t.length === 6) m = times([t[0], t[1], t[2], t[3], ox - t[0] * ox - t[2] * oy + t[4], oy - t[1] * ox - t[3] * oy + t[5]], m);
+      m = times([1, 0, 0, 1, px(c.left), px(c.top)], m);
+    }
+    return times([u, 0, 0, u, 0, 0], m);
+  }
+  /** The part of it that is not cut away: the coarse picture of an overlay makes way where the sharp one lies. */
+  function cutOf(style, w, h) {
+    const [, how, list] = /^polygon\((?:(evenodd|nonzero),\s*)?(.*)\)$/.exec(style.clipPath) || [];
+    if (!list) return null;
+    const path = new Path2D(), at = (v, of) => (v.endsWith('%') ? (parseFloat(v) / 100) * of : parseFloat(v));
+    list.split(',').forEach((q, i) => { const [x, y] = q.trim().split(/\s+/); path[i ? 'lineTo' : 'moveTo'](at(x, w), at(y, h)); });
+    path.closePath();
+    return [path, how || 'nonzero'];
+  }
   function paintLens() {
     const s = view().scale, d = Math.min(window.devicePixelRatio || 1, 3), z = s * ZOOM, half = LENS / 2, X = x => (x - mid.x) * z + half, Y = y => (y - mid.y) * z + half;
     if (glass.width !== Math.round(LENS * d)) glass.width = glass.height = Math.round(LENS * d);
-    const g = glass.getContext('2d'), ground = getComputedStyle(app.el.layer).backgroundColor, sheet = app.el.layer.getBoundingClientRect();
+    const g = glass.getContext('2d'), ground = getComputedStyle(app.el.layer).backgroundColor;
     g.setTransform(d, 0, 0, d, 0, 0);
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
     g.fillStyle = getComputedStyle(stage).backgroundColor; g.fillRect(0, 0, LENS, LENS);
@@ -340,15 +418,20 @@ export function initSnap(app) {
     for (const pic of app.el.layer.querySelectorAll('canvas')) {
       const how = pic.width > 1 && laid(pic);
       if (!how) continue;
-      const b = pic.getBoundingClientRect();
-      g.globalAlpha = how.alpha; g.globalCompositeOperation = how.mix === 'normal' ? 'source-over' : how.mix;
-      g.drawImage(pic, X((b.left - sheet.left) / s), Y((b.top - sheet.top) / s), b.width * ZOOM, b.height * ZOOM);
+      // Two drawings are being matched: the one that a point is wanted on is strong, the other pale.
+      const c = getComputedStyle(pic), w = parseFloat(c.width), hh = parseFloat(c.height), cut = cutOf(c, w, hh), pale = match && match.over !== !!pic.closest('#over') ? 0.3 : 1;
+      g.save();
+      g.setTransform(...times([d * z, 0, 0, d * z, d * X(0), d * Y(0)], lies(pic)));
+      if (cut) g.clip(...cut);
+      g.globalAlpha = how.alpha * pale; g.globalCompositeOperation = how.mix === 'normal' ? 'source-over' : how.mix;
+      g.drawImage(pic, 0, 0, w, hh);
+      g.restore();
     }
     // Enlarged, that picture is soft: the lines themselves go over it, sharp and thin.
-    const ix = lines(), by = half / z;
+    const ix = caught(), by = half / z;
     if (ix) {
       const [r1, g1, b1] = (ground.match(/[\d.]+/g) || [255, 255, 255]).map(Number);
-      g.globalCompositeOperation = 'source-over'; g.globalAlpha = 0.6; g.lineWidth = 1; g.strokeStyle = r1 + g1 + b1 > 380 ? '#14201c' : '#ffffff';
+      g.globalCompositeOperation = 'source-over'; g.globalAlpha = 0.6; g.lineWidth = 1; g.strokeStyle = (match && match.over && match.colour) || (r1 + g1 + b1 > 380 ? '#14201c' : '#ffffff');
       g.beginPath();
       ix.within(mid.x - by, mid.y - by, mid.x + by, mid.y + by, (x1, y1, x2, y2) => { g.moveTo(X(x1), Y(y1)); g.lineTo(X(x2), Y(y2)); }, (cx, cy, r, a0, sw) => { g.moveTo(X(cx + r * Math.cos(a0)), Y(cy + r * Math.sin(a0))); g.arc(X(cx), Y(cy), r * z, a0, a0 + sw); });
       g.stroke();
@@ -394,7 +477,7 @@ export function initSnap(app) {
       const k = KINDS.find(x => x.id === id);
       if (!k) throw new Error(`There is no snap called "${id}"`);
       const kinds = on ? pref.kinds | k.bit : pref.kinds & ~k.bit;
-      if (kinds !== pref.kinds) { pref.kinds = kinds; last = held = null; changed(); app.tools.again(); }
+      if (kinds !== pref.kinds) { pref.kinds = kinds; last = held = null; changed(); again(); }
     },
     get on() { return pref.on; },
     toggle(on = !pref.on) {
@@ -402,26 +485,26 @@ export function initSnap(app) {
       pref.on = !!on; last = held = null;
       if (!on) { job = null; state = here && same(here, now()) ? state : 'on'; }
       changed();
-      prepare();
-      app.tools.again();
+      prepare(); prepareOther();
+      again();
     },
     /** Level and upright: a line that is nearly so is made exactly so. */
     get level() { return app.prefs.snap !== false; },
-    set level(on) { if (!!on !== (app.prefs.snap !== false)) { app.prefs.snap = !!on; last = held = null; changed(); app.tools.again(); } },
-    get state() { return pref.on ? state : 'off'; },
+    set level(on) { if (!!on !== (app.prefs.snap !== false)) { app.prefs.snap = !!on; last = held = null; changed(); again(); } },
+    get state() { return !pref.on ? 'off' : match && match.over ? otherState : state; },
     /**
      * The next snap near the cursor, while a point is being placed. False if there is none: then Tab is for the markups, which
      * puts the tool down. So half-way through a shape it is never false.
      */
     next() {
       const all = tried ? around(tried) : [];
-      if (!all.some(q => !at(q, last))) return half();
+      if (!all.some(q => !at(q, last))) return match ? !!tried : half();
       held = { q: all[(all.findIndex(q => at(q, last)) + 1) % all.length], x: tried.x, y: tried.y };
-      app.tools.again();
+      again();
       return true;
     },
     /** The mouse, or a finger held down, is over the drawing with a tool in hand that takes snaps: a point is being set. */
-    get aiming() { return !!tried && TOOLS.has(app.tool); },
+    get aiming() { return !!tried && (!!match || TOOLS.has(app.tool)); },
     takes: t => TOOLS.has(t), takesEnd, find, show, clear, free,
     /** A point has been set down: the next one begins afresh. */
     placed() { held = last = null; },
@@ -433,12 +516,33 @@ export function initSnap(app) {
       for (const ix of [lines(), markups(skip)]) { const q = ix && ix.find(p.x, p.y, 0.02, pref.kinds & ~(PER | NEA), { scale: 1e4 }); if (q) return BY_BIT[q.kind].id; }
       return null;
     },
+    /**
+     * Two drawings are being matched point by point (overlay-hand.js), or no longer (null). From now on a point is caught on this sheet,
+     * or with `over` on the drawing that lies over it: `guest`, its page { pdf, page, layers }; `drawing()`, is that being drawn just now;
+     * `at()`, the matrix by which it lies here; `colour`, of its lines. `again()` is called when something else than the pointer changes
+     * what it means, `ready()` when the lines of one of the two have been read.
+     */
+    match(how) {
+      const was = api.state;
+      match = how && { ...how, guest: how.guest && { ...how.guest, layers: how.guest.layers || NONE } }; last = held = null;
+      if (how) { prepare(); prepareOther(); } else { clear(); other = null; otherState = 'on'; }
+      if (api.state !== was) app.emit('snap');
+    },
+    get matching() { return !!match; },
+    /** The snap nearest to a point that was set down before the lines of its drawing were there, or null. `over`: on the overlay. */
+    nearTo(p, e, over) { const ix = pref.on && match && caught(over), q = ix && ix.find(p.x, p.y, reach(e), pref.kinds & ~NEA, { from: null, scale: view().scale }); return q ? { ...q, id: BY_BIT[q.kind].id } : null; },
+    /** The lines of any page, { pdf, page, layers }, or of the sheet in view: null if there are none to speak of. `stale`: given up when it says so. */
+    async linesOf(want, { stale = () => false, drawing } = {}) {
+      const k = await load(want || now(), stale, ...(drawing ? [drawing, 600] : []));
+      if (stale()) throw STOPPED;
+      return worth(k.index) === 'on' ? k.index : null;
+    },
     // For the tests, and for a look from the console.
     get index() { return lines(); }, get kept() { return { sheets: kept.length, mb: weigh() }; }, took: null,
   };
 
   // Alt held: no snap. Pressed alone it would open the menu of the browser.
-  const setAlt = (e, on) => { if (alt === on || (on && !(tried || half() || TOOLS.has(app.tool)))) return; alt = on; e.preventDefault(); app.tools.again(); };
+  const setAlt = (e, on) => { if (alt === on || (on && !(tried || half() || match || TOOLS.has(app.tool)))) return; alt = on; e.preventDefault(); again(); };
   document.addEventListener('keydown', e => { if (e.key === 'Alt') { if (alt) e.preventDefault(); else setAlt(e, true); } });
   document.addEventListener('keyup', e => { if (e.key === 'Alt') setAlt(e, false); });
   window.addEventListener('blur', () => { alt = false; });
@@ -449,9 +553,9 @@ export function initSnap(app) {
   app.on('layers', () => { own = null; prepare(); });
   app.on('change', () => { own = null; });
   app.on('state', () => { if (app.tool === 'select') prepare(); });
-  app.on('view', () => { if (due || (!last && tip.hidden && plate.hidden && lens.hidden && !app.tools.tapping)) return; due = requestAnimationFrame(() => { due = 0; app.tools.again(); }); });
-  app.on('doc', () => { clear(); own = here = job = null; for (let i = kept.length; i--;) if (!app.doc || kept[i].pdf !== app.doc.pdf) kept.splice(i, 1); });
-  app.on('close', () => { clear(); own = here = job = told = null; kept.length = 0; state = 'on'; });
+  app.on('view', () => { if (due || (!last && tip.hidden && plate.hidden && lens.hidden && !app.tools.tapping)) return; due = requestAnimationFrame(() => { due = 0; again(); }); });
+  app.on('doc', () => { clear(); own = here = job = null; guests.length = 0; for (let i = kept.length; i--;) if (!app.doc || kept[i].pdf !== app.doc.pdf) kept.splice(i, 1); });
+  app.on('close', () => { clear(); own = here = job = told = null; kept.length = guests.length = 0; state = 'on'; });
 
   // ---- the settings ---------------------------------------------------------------------------------------------------
   app.ui.addSetting({ order: 30, build() {

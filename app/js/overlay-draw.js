@@ -281,7 +281,7 @@ export function createPictures(app, over, { layers, on, placeOf, pdfOf, lost, wo
     ready: l => { const v = live.get(l.id), at = placeOf(l); return !!v && !!at && v.what === whatOf(l, at.page); },
     /** The pictures on screen, for looking at the lines without drawing either sheet again. */
     picOf: l => { const v = boxFor(l); return v.what ? { canvas: v.base, k: v.k, ink: true } : null; },
-    mainPic: () => { const c = app.el.base, W = app.viewer.size.w; return last.base && last.base.page === app.doc.pageIndex && !app.viewer.comparing && c.width > 1300 ? { canvas: c, k: c.width / W, ground: app.viewer.ground } : null; },
+    mainPic: () => { const c = app.el.base, W = app.viewer.size.w; return last.base && last.base.page === app.doc.pageIndex && !app.viewer.comparing && c.width > 1300 ? { canvas: c, k: Math.abs(last.base.s * W - c.width) < 1 ? last.base.s : c.width / W, ground: app.viewer.ground } : null; },
     /** While it is dragged its pictures move with the pointer, by points on the sheet. */
     shift(l, dx, dy) { const s = app.viewer.view.scale; boxFor(l).box.style.transform = dx || dy ? `translate(${dx * s}px, ${dy * s}px)` : ''; },
     /** It lies differently. `glide`: seen to move there. */
