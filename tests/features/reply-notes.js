@@ -1,0 +1,31 @@
+// A reply typed in Revu is not marked as hidden in the file (F 28), and yet neither Revu nor Redline draws its yellow note on the sheet.
+const PDFLib = await import('/vendor/pdf-lib/pdf-lib.esm.min.js'), { PDFName: N, PDFString: S } = PDFLib;
+const src = new Uint8Array(await (await fetch('/tests/test-form.pdf')).arrayBuffer());
+const doc = await PDFLib.PDFDocument.load(src), ctx = doc.context, page = doc.getPages()[0], H = page.getHeight();
+const note = ctx.register(ctx.stream('1 1 0 rg 0 0 18 20 re f', { Type: 'XObject', Subtype: 'Form', FormType: 1, BBox: [0, 0, 18, 20], Resources: {} }));
+const add = o => { const r = ctx.register(ctx.obj({ Type: 'Annot', P: page.ref, F: 28, C: [1, 1, 0], T: S.of('M. Tester'), CreationDate: S.of("D:20261224183837+11'00'"), M: S.of("D:20261224183844+11'00'"), ...o })); page.node.addAnnot(r); return r; };
+const at = (x, y) => [x, H - y - 20, x + 18, H - y];
+const box = add({ Subtype: 'Square', F: 4, NM: S.of('BOXAAAAAAAAAAAAA'), Subj: S.of('Rectangle'), C: [1, 0, 0], Rect: at(300, 300), BS: { W: 1 } });
+const reply = (to, x, words, more = {}) => add({ Subtype: 'Text', Name: 'Note', Subj: S.of('Re: Rectangle'), Contents: S.of(words), NM: S.of(`REPLY${x}`), IRT: to, Rect: at(x, 300), AP: { N: note, D: note }, ...more });
+const first = reply(box, 340, 'Typed in Revu.');
+reply(first, 380, 'An answer to the reply.');
+reply(ctx.nextRef(), 420, 'What this one answered is gone.');
+add({ Subtype: 'Text', Name: 'Note', Subj: S.of('Note'), Contents: S.of('A sticky note.'), NM: S.of('STICKYAAAAAAAAAA'), Rect: at(460, 300), AP: { N: note, D: note } });
+const bytes = await doc.save(), cv = document.getElementById('base');
+const px = x => { const s = cv.width / app.doc.pageInfo.w; return [...cv.getContext('2d').getImageData(Math.round((x + 9) * s), Math.round(310 * s), 1, 1).data].slice(0, 3).join(); };
+const yellow = c => c === '255,255,0';
+const fresh = async (name, b) => { await app.openBytes(name, b); await T.wait(900); };
+
+await fresh('plain.pdf', src); const fields = document.querySelectorAll('#stage input, #stage textarea, #stage select').length;
+await fresh('replies.pdf', bytes);
+ok(!yellow(px(340)) && !yellow(px(380)), `a reply, and an answer to it, leave no note on the sheet (${px(340)}, ${px(380)})`);
+ok(!yellow(px(420)), 'nor does a reply to something that is no longer there');
+ok(yellow(px(460)), 'a sticky note is still drawn');
+ok(document.querySelectorAll('#stage input, #stage textarea, #stage select').length === fields, `form fields as before: ${fields}`);
+ok(app.revu.isGhost(app.getMarkup('BOXAAAAAAAAAAAAA')), 'the markup itself stays the original');
+const pic = await app.viewer.renderRegion(0, { x: 330, y: 290, w: 160, h: 40 }, 2, { background: '#ffffff' }), at2 = x => [...pic.getContext('2d').getImageData((x + 9 - 330) * 2, 40, 1, 1).data].slice(0, 3).join();
+ok(!yellow(at2(340)) && !yellow(at2(380)) && yellow(at2(460)), 'the same in pictures for reports');
+const m = app.getMarkup('BOXAAAAAAAAAAAAA'); app.select(m.id); app.deleteSelected(); await T.wait(700); app.undo(); await T.wait(900);
+ok(!yellow(px(340)) && yellow(px(460)), 'and after a markup was hidden and is back');
+const out = await PDFLib.PDFDocument.load(await app.buildPdf({})), texts = out.getPages()[0].node.Annots().asArray().map(r => out.context.lookup(r)).filter(d => d.get(N.of('IRT')) && d.get(N.of('Subtype')) === N.of('Text'));
+ok(texts.length === 3 && texts.every(d => d.get(N.of('F')).asNumber() === 28), 'in the saved PDF they are as they were');
