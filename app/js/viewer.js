@@ -15,7 +15,7 @@ const invert = ([a, b, c, d, e, f]) => {
 };
 
 // ---- what changed ----------------------------------------------------------------
-const PALE = 20, STRIP = 256, REACH = 2, TILE = 64, WALL = 6;          // from how dark on a point counts as ink (0 to 255); rows at a time; how far round a dot its surroundings go; the thickest line, a wall, in points of the sheet
+const PALE = 20, STRIP = 256, REACH = 2, TILE = 64, WALL = 6, LONG = 24;          // from how dark on a point counts as ink (0 to 255); rows at a time; how far round a dot its surroundings go; the thickest line, a wall, and how long one is at least, in points of the sheet
 const taken = hex => [1, 3, 5].map(i => 1 - parseInt(hex.slice(i, i + 2), 16) / 255);          // what the colour takes from the white of the paper
 /** How dark each point of a picture is, 0 to 255. In strips: a second copy of a large picture is more than an iPad may have to spare. */
 export function inkOf(ctx, w, h) {
@@ -35,6 +35,7 @@ export function inkOf(ctx, w, h) {
  * the other pushed by a dot, the way its surroundings fit best (`gone`, on softened pictures, where half a dot is a quarter of a line). That is blind to a
  * 10 A that became 16 A: a stroke of a small figure is no more than a dot. So the plain difference counts as well, as far as it is more than the way the
  * two sheets lie explains (`slack`): where their lines are on each other to a hair and as dark, as in most issues of one drawing, that is all of it.
+ * Whatever the two say, a wall that is only paler or thinner on one of the sheets is no change (`paler`): the plan under the services is often screened.
  *
  * `s`: dots a point of the sheet. A wall that is black on one sheet and grey on the other is the same at every size it is looked at, a grey floor is none.
  */
@@ -50,6 +51,40 @@ function* changesIn(mine, other, w, h, put, s) {
   const line = (ink, x, y, least) => {
     const end = (u, v, most) => { for (let k = 1, a = x + u, b = y + v; k <= most && a >= 0 && b >= 0 && a < w && b < h; k++, a += u, b += v) if (ink[b * w + a] <= least) return k; return 0; };
     for (const [u, v] of [[1, 0], [0, 1], [1, 1], [1, -1]]) { const k = end(u, v, wall); if (k && end(-u, -v, wall + 1 - k)) return true; }
+    return false;
+  };
+  const long = Math.max(8, Math.round(LONG * s)), went = [new Int32Array(h).fill(-1), new Int32Array(w).fill(-1)];          // `went`: of each row and column, how far the last line asked about goes on it, and the answer
+  /** How far from a dot a line ends to both sides; `v` from dot to dot, `at` its place among the `n` that way. Null if it is wider than a wall. */
+  const ends = (ink, j, v, at, n, least) => {
+    let lo = 1, hi = 1;
+    while (lo <= wall && at - lo >= 0 && ink[j - lo * v] > least) lo++;
+    while (hi <= wall && at + hi < n && ink[j + hi * v] > least) hi++;
+    return at - lo < 0 || at + hi >= n || lo + hi > wall + 1 ? null : [lo, hi];
+  };
+  /**
+   * Does a dot that is darker in A lie on a long line, level or upright, that B has in the same place, only paler or thinner? Across it the line ends on
+   * both, and B is nowhere the darker one: that would be a line that has moved. Along it the difference stays. Where the line of B goes on past the dark
+   * part in A as well, as a ceiling grid does past a new fitting, something was laid on it, and that is new.
+   */
+  const paler = (A, B, x, y, way) => {
+    const j = y * w + x, p = A[j], t = p / 4;
+    for (const up of [0, 1]) {
+      const at = up ? y : x, n = up ? h : w, u = up ? w : 1, by = up ? x : y, m = up ? w : h, v = up ? 1 : w, was = went[up][by];
+      if (at <= was >> 2 && (was & 1) === way) { if (was & 2) return true; continue; }
+      const edge = ends(A, j, v, by, m, p * 0.4);
+      if (!edge) continue;
+      let top = 0, o = 0, over = false;
+      for (let k = -Math.min(by, edge[0] + 1); k <= edge[1] + 1 && by + k < m; k++) { const q = B[j + k * v]; if (q > A[j + k * v] + PALE) over = true; if (q > top && k >= -edge[0] && k <= edge[1]) { top = q; o = k; } }
+      if (over || top < PALE || !ends(B, j + o * v, v, by + o, m, top * 0.6)) continue;
+      const least = (p - B[j]) / 2, on = k => { const a = A[j + k * u], b = B[j + k * u + o * v]; return a >= p - t && a - B[j + k * u] >= least && b >= top * 0.6 && b - top <= Math.max(0, a - p) + t; };
+      const past = (e, d) => [1, 2, 3].every(i => { const k = e + i * d, q = j + k * u + o * v; return at + k >= 0 && at + k < n && !on(k) && Math.min(A[q], B[q]) >= top * 0.5; });          // not where it is only crossed
+      let from = -1, to = 1;
+      while (at + to < n && on(to)) to++;
+      while (at + from >= 0 && on(from)) from--;
+      const same = to - from - 1 >= long && !past(to, 1) && !past(from, -1);
+      went[up][by] = ((at + to - 1) << 2) | (same ? 2 : 0) | way;
+      if (same) return true;
+    }
     return false;
   };
   let last = 0;                           // how far `other` had to be pushed where it last fitted, as steps in the row of dots: it is much the same all over the sheet
@@ -85,7 +120,12 @@ function* changesIn(mine, other, w, h, put, s) {
       if (p < PALE && q < PALE) continue;
       const by = p > q ? p - q : q - p, most = p > q ? p : q;
       let part = 0;                       // how much of it is new
-      if (by > PALE) { const m = slack(x, y); if (!m || by > PALE + m * span(mine, other, j, w, h)) part = Math.min(1, (2.5 * by) / most); if (part < 1 && (p > q ? gone(M, O, x, y - y0, 1) : gone(O, M, x, y - y0, -1))) part = 1; }
+      if (by > PALE) {
+        const m = slack(x, y);
+        if (!m || by > PALE + m * span(mine, other, j, w, h)) part = Math.min(1, (2.5 * by) / most);
+        if (part < 1 && (p > q ? gone(M, O, x, y - y0, 1) : gone(O, M, x, y - y0, -1))) part = 1;
+        if (part && (p > q ? paler(mine, other, x, y, 1) : paler(other, mine, x, y, 0))) part = 0;
+      }
       const grey = most * 0.5 * (1 - part), hue = strong[most] * part, C = p > q ? H : T;
       d[i] = 255 - grey - hue * C[0]; d[i + 1] = 255 - grey - hue * C[1]; d[i + 2] = 255 - grey - hue * C[2];
     }

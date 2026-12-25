@@ -29,7 +29,7 @@ const made = async (news, { pale = false } = {}) => {
 const NOW = await made(true, { pale: true }), WAS = await made(false), page = async b => (await app.loadPdfjs(b.slice())).getPage(1), now = await page(NOW), was = await page(WAS);
 /** How dark each dot of a sheet is at a scale, `out` dots beside its place. */
 const ink = async (p, s, out = [0, 0]) => { const c = document.createElement('canvas'); c.width = Math.round(W * s); c.height = Math.round(H * s); const x = c.getContext('2d', { alpha: false, willReadFrequently: true }); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); await p.render({ canvas: c, canvasContext: x, viewport: p.getViewport({ scale: s, offsetX: out[0], offsetY: out[1] }) }).promise; return V.inkOf(x, c.width, c.height); };
-const mix = (a, b, w, h) => { const o = new Uint8ClampedArray(w * h * 4); V.changesOf(a, b, w, h, (d, y) => o.set(d, y * w * 4)); return o; };
+const mix = (a, b, w, h, s) => { const o = new Uint8ClampedArray(w * h * 4); V.changesOf(a, b, w, h, (d, y) => o.set(d, y * w * 4), s); return o; };
 /** As 0.7.0 mixed them. */
 const before = (a, b, w, h) => { const o = new Uint8ClampedArray(w * h * 4).fill(255); for (let j = 0, i = 0; j < w * h; j++, i += 4) { if (a[j] < 20 && b[j] < 20) continue; const both = Math.min(a[j], b[j]), n = a[j] - both, g = b[j] - both; o[i] = 255 - both * 0.5 - n * 0.86 - g * 0.12; o[i + 1] = 255 - both * 0.5 - n * 0.62 - g * 0.86; o[i + 2] = 255 - both * 0.5 - n * 0.06 - g * 0.86; } return o; };
 /** Dots with a colour that is seen, blue and orange (red before), in a part of the sheet: x, y of its lower left corner, width, height. */
@@ -72,6 +72,25 @@ for (const [s, name] of [[96 / 72, '100 %'], [2, '150 %'], [4, '300 %']]) {
     const got = seen(mix(a, b, w, h)); ok(got.join() === all.join() && all[0] > 50, `${pct} %: a hatched ceiling, every fitting that changed is coloured (${got[0]} of ${all[0]} beside another hatch, ${got[1]} of ${all[1]} elsewhere)`);
     const thick = seen(mix(a, await draw(heavy, s), w, h)); ok(thick[0] + thick[1] >= 0.9 * (all[0] + all[1]), `${pct} %: also when the old issue has heavier lines (${thick.join(' and ')})`);
     const beside = seen(mix(a, await draw(there, s, 0.1 * s), w, h), 0.5); ok(beside[0] + beside[1] >= 0.85 * (all[0] + all[1]), `${pct} %: also when it lies a tenth of a point off (${beside.join(' and ')})`);
+  } }
+
+// The plan under the services is often screened: its walls are grey there, and thin, and black on the architect's sheet. That is no change, and what did
+// change is coloured all the same. Nor may something new be taken for it that was laid exactly on a line both have, a fitting on a ceiling grid.
+{ const CW = 1400, CH = 1000, STEP = 17, at = (x, y) => [60 + x * STEP, 60 + y * STEP];
+  const plan = async ({ news = false, wall = 0, thick = 0.9, only = false } = {}) => {
+    const pdf = await PDFDocument.create(), f = await pdf.embedFont(StandardFonts.Helvetica), p = pdf.addPage([CW, CH]), K = rgb(0, 0, 0), line = (x, y, u, v, t, c = K) => p.drawLine({ start: { x, y }, end: { x: u, y: v }, thickness: t, color: c });
+    for (const x of [40, 300, 610, 1000, 1360]) for (const o of [0, 5]) line(x + o, 40, x + o, 965, thick, grayscale(wall)); for (const y of [40, 480, 700, 960]) for (const o of [0, 5]) line(40, y + o, 1365, y + o, thick, grayscale(wall)); if (only) return page(await pdf.save());
+    for (let i = 0; i <= 14; i++) line(at(i, 0)[0], 60, at(i, 0)[0], 468, 0.25, grayscale(0.55)); for (let i = 0; i <= 24; i++) line(60, at(0, i)[1], 298, at(0, i)[1], 0.25, grayscale(0.55));          // a ceiling grid
+    for (const [x, w] of [[318, 280], [628, 360], [1018, 330]]) for (let d = -430; d < w; d += 5) { const a = Math.max(0, d), b = Math.min(w, d + 430); line(x + a, 48 + a - d, x + b, 48 + b - d, 0.25, grayscale(0.45)); }
+    if (news) for (const [x, y, w, h] of LAID) { const [u, v] = at(x, y); for (const e of [[u, v, u + w * STEP, v], [u, v + h * STEP, u + w * STEP, v + h * STEP], [u, v, u, v + h * STEP], [u + w * STEP, v, u + w * STEP, v + h * STEP]]) line(...e, 0.5); }
+    for (let i = 0; i < 24; i++) { const x = 340 + (i % 8) * 125, y = 90 + Math.floor(i / 8) * 130; if (i % 3 !== 1 || news) p.drawRectangle({ x, y, width: 24, height: 6, borderWidth: 0.5, borderColor: K }); p.drawText(i % 4 === 1 && news ? '16A' : '10A', { x, y: y + 20, size: 7, font: f, color: K }); p.drawText('OFFICE', { x: 60 + i * 50, y: 800, size: 7, font: f, color: K }); }
+    return page(await pdf.save());
+  }, LAID = [[1, 2, 2, 1], [6, 2, 4, 2], [2, 6, 1, 4], [5, 8, 8, 1], [1, 14, 12, 6]];
+  const new1 = await plan({ news: true }), same = await plan(), walls = await plan({ only: true }), draw = async (p, s) => { const c = document.createElement('canvas'); c.width = Math.round(CW * s); c.height = Math.round(CH * s); const x = c.getContext('2d', { alpha: false, willReadFrequently: true }); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); await p.render({ canvas: c, canvasContext: x, viewport: p.getViewport({ scale: s }) }).promise; return V.inkOf(x, c.width, c.height); };
+  const grey = await plan({ wall: 0.5 }); for (const [what, old] of [['walls in mid grey', grey], ['thin ones in light grey', await plan({ wall: 0.7, thick: 0.35 })]]) for (const pct of [33, 60, 100, 200]) {
+    const s = (pct / 100) * (96 / 72), w = Math.round(CW * s), h = Math.round(CH * s), a = await draw(new1, s), z = await draw(same, s), b = await draw(old, s), m = await draw(walls, s), o = mix(a, b, w, h, s), e = mix(a, z, w, h, s), n = { wall: 0, grey: 0, news: 0, seen: 0 }, seen = (o, i) => Math.abs(o[i + 2] - o[i]) >= 40;
+    for (let j = 0, i = 0; j < w * h; j++, i += 4) if (Math.abs(a[j] - z[j]) > 50) { n.news++; if (seen(e, i)) n.seen++; } else if (m[j] > 60) { n.wall++; if (!seen(o, i)) n.grey++; }
+    ok(n.grey >= n.wall * (pct < 50 ? 0.85 : 0.95), `${pct} %, ${what}: the walls stay grey (${n.grey} of ${n.wall} dots)`); if (old === grey) ok(n.seen >= n.news * 0.99 && n.news > 500, `${pct} %, walls equal: what is new is coloured, also on the lines of a ceiling grid (${n.seen} of ${n.news})`);
   } }
 
 // Through the app: the new issue is open, the one before lies over it.
