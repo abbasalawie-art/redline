@@ -1,0 +1,25 @@
+/* The strip at the left: a button for each panel, the overlay, the settings (js/side.js). */
+#side { display: flex; flex-direction: column; align-items: center; background: var(--bar); border-right: 1px solid var(--rule); overflow: hidden auto; scrollbar-width: none; }
+#side::-webkit-scrollbar { display: none; }
+[data-tools="left"] #side { border-right: 0; border-left: 1px solid var(--rule); }
+#side :is(.pan, .tb) {
+  flex: none; padding: 0; border: 0; border-radius: var(--r2); background: transparent; color: var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 3px; width: 58px; min-width: 0; height: 54px; margin-bottom: 2px; font-size: 11px; line-height: 13px; font-weight: 400;
+}
+#side :is(.pan, .tb) .ic { width: 23px; height: 23px; }
+#side :is(.pan, .tb):active { background: var(--rule-2); }
+@media (hover: hover) { #side :is(.pan, .tb):hover { background: var(--rule-2); } }
+#side :is(.pan, .tb)[aria-pressed="true"] { background: var(--lit); color: var(--lit-ink); }
+#side .sep { flex: none; width: 44px; height: 1px; margin: 5px 0 7px; background: var(--rule); }
+#side .end { margin-top: auto; margin-bottom: 4px; }
+[data-look="pad"] #side { padding-top: 4px; }
+[data-look="pad"] #side > .pan[data-panel="files"] { display: none; }           /* there #btn-files is the button for it */
+/* On a short iPad the last ones have to be reached without scrolling: lower, down to 44. */
+@supports (height: 1cqh) { [data-look="pad"] #side { container: side / size; } [data-look="pad"] #side :is(.pan, .tb) { height: clamp(44px, (100cqh - 39px) / 9 - 2px, 54px); } }
+
+[data-look="pc"] #side { padding: 6px 0; }
+[data-look="pc"] #side :is(.pan, .tb) { width: 36px; height: 36px; border-radius: 5px; }
+[data-look="pc"] #side :is(.pan, .tb) .ic { width: 20px; height: 20px; }
+[data-look="pc"] #side .pan span { display: none; }
+[data-look="pc"] #side .sep { width: 32px; }
+[data-look="pc"] #side .end { margin-bottom: 0; }

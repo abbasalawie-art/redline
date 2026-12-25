@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Redline</title>
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob: data:; object-src 'none'">
+<meta name="description" content="Simple PDF markup for site work: clouds, callouts, symbols, photos and measuring.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Redline">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#dfe6e3">
+<meta name="format-detection" content="telephone=no">
+<script src="js/theme-early.js"></script>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/frame.css">
+<link rel="stylesheet" href="css/bar.css">
+<link rel="stylesheet" href="css/rail.css">
+<link rel="stylesheet" href="css/side.css">
+<link rel="stylesheet" href="css/tabs.css">
+<link rel="stylesheet" href="css/status.css">
+<link rel="stylesheet" href="css/panels.css">
+<link rel="stylesheet" href="css/table.css">
+<link rel="stylesheet" href="css/overlay.css">
+<link rel="stylesheet" href="css/snap.css">
+<link rel="stylesheet" href="css/revu-panel.css">
+<link rel="stylesheet" href="css/toolsets.css">
+<link rel="stylesheet" href="css/menus.css">
+</head>
+<body data-doc="0">
+
+<!--
+  One grid, #app, and every region in it from the start. js/layout.js says which look it takes (data-look on <html>) and which
+  button stands in which slot (data-slot); a slot belongs to layout.js alone. What a region draws itself goes beside the slots.
+-->
+<div id="app">
+  <div id="menus" role="menubar" aria-label="Menus"></div>
+  <div id="bar">
+    <header id="topbar">
+      <div class="slot" data-slot="bar-first">
+        <button class="tb icon" id="btn-files" aria-label="Files"><span data-icon="files"></span><span class="tb-label">Files</span></button>
+        <button class="tb icon" id="btn-save" aria-label="Save" hidden><span data-icon="save"></span></button>
+        <button class="tb icon" id="btn-export" aria-label="Export"><span data-icon="share"></span></button>
+      </div>
+      <div class="slot" data-slot="bar-undo">
+        <button class="tb icon" id="btn-undo" aria-label="Undo"><span data-icon="undo"></span></button>
+        <button class="tb icon" id="btn-redo" aria-label="Redo"><span data-icon="redo"></span></button>
+      </div>
+    </header>
+    <div id="props" role="toolbar" aria-label="Properties"></div>
+  </div>
+  <nav id="side" aria-label="Panels"><div class="slot" data-slot="side-files"></div></nav>
+  <div id="tabs" role="tablist" aria-label="Open drawings">
+    <div class="slot" data-slot="tabs-first"></div>
+    <div id="tablist"><div class="tab" role="tab" aria-selected="true"><i class="tab-dot" hidden></i><div class="slot" data-slot="tab"><span id="doc-name"></span></div></div></div>
+    <div class="slot" data-slot="tabs-last"></div>
+  </div>
+
+  <main id="stage" data-tool="select">
+    <div id="layer" class="loading">
+      <canvas id="base"></canvas>
+      <canvas id="detail"></canvas>
+      <div id="over"></div>
+      <svg id="overlay" xmlns="http://www.w3.org/2000/svg"><defs></defs><g id="fields"></g><g id="found"></g><g id="marks"></g><g id="draft"></g><g id="sel"></g></svg>
+    </div>
+    <textarea id="editor" spellcheck="false" autocomplete="off" autocorrect="off" aria-label="Markup text"></textarea>
+    <div class="slot" data-slot="stage-sheets"></div>
+    <div class="slot" data-slot="stage-fit"></div>
+    <div class="slot" data-slot="stage-prompt"></div>
+    <div id="toast" role="status" hidden></div>
+  </main>
+
+  <section id="overbar" aria-label="Overlay" hidden></section>
+  <section id="table" aria-label="Markups" hidden></section>
+  <nav id="rail" aria-label="Tools"></nav>
+  <footer id="status">
+    <div class="slot" data-slot="status-sheet">
+      <button class="tb icon stage-ui" id="btn-prev" aria-label="Previous page"><span data-icon="prev"></span></button>
+      <button id="btn-pages" aria-label="Pages"><span id="page-label"></span><span class="slot" data-slot="heading"></span></button>
+      <button class="tb icon stage-ui" id="btn-next" aria-label="Next page"><span data-icon="next"></span></button>
+    </div>
+    <div class="slot" data-slot="status-fit"><button id="btn-fit" class="tb icon stage-ui" aria-label="Fit page to screen"><span data-icon="fit"></span></button></div>
+    <div class="slot" data-slot="status-prompt"><div id="hint" hidden></div></div>
+    <div class="slot" data-slot="status-markups"><button class="tb" id="btn-list" aria-label="Markups and report"><span data-icon="table"></span><span class="tb-label">Markups</span></button></div>
+  </footer>
+  <div class="slot" data-slot="away" hidden><button class="tb icon" id="btn-more" aria-label="More"><span data-icon="menu"></span></button></div>
+</div>
+
+<div id="home" hidden></div>
+<div id="pop" hidden></div>
+<div id="sheet" hidden></div>
+<div id="waiting" hidden></div>
+<div id="menu" hidden></div>
+<div id="busy" hidden><div class="spinner"></div><span id="busy-text"></span></div>
+<input type="file" id="file" accept="application/pdf,.pdf" multiple hidden>
+<input type="file" id="file-camera" accept="image/*" capture="environment" hidden>
+<input type="file" id="file-photo" accept="image/*" hidden>
+<input type="file" id="file-kit" hidden>
+<input type="file" id="file-merge" accept="application/pdf,.pdf" hidden>
+
+<noscript><p style="padding:24px;font:16px sans-serif">Redline needs JavaScript turned on.</p></noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
