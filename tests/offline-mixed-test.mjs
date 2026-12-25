@@ -41,7 +41,7 @@ const home = `http://localhost:${site.address().port}/redline/`;
 // ---- the browser ----
 const exe = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(p => fs.existsSync(p));
 const cdp = await new Promise(res => { const s = net.createServer().listen(0, '127.0.0.1', () => { const n = s.address().port; s.close(() => res(n)); }); }), profile = path.join(work, 'profile');
-const chrome = spawn(exe, ['--headless=new', `--remote-debugging-port=${cdp}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', 'about:blank'], { stdio: 'ignore' });
+const chrome = spawn(exe, ['--headless=new', `--remote-debugging-port=${cdp}`, `--user-data-dir=${path.join(profile, 'redline-test')}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', 'about:blank'], { stdio: 'ignore' });
 async function end() {
   clearTimeout(dog); chrome.kill(); site.closeAllConnections(); site.close();
   for (let i = 0; i < 12; i++) { await wait(250); try { fs.rmSync(work, { recursive: true, force: true }); break; } catch { /* still letting go */ } }

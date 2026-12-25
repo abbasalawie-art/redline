@@ -42,10 +42,12 @@ const freePort = () => new Promise(res => { const s = net.createServer().listen(
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 const port = await freePort(), cdp = await freePort();
+// Chrome names an entry of Windows after the folder of its profile, and that entry stays until the PC is restarted. There is room for 16,384 of them, for all
+// programs together: so the folder itself has the same name every time.
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'redline-drive-'));
 const server = spawn(process.execPath, [path.join(root, 'tools/serve.mjs'), '--port', String(port)], { stdio: 'ignore' });
 const chrome = spawn(browser, [
-  '--headless=new', `--remote-debugging-port=${cdp}`, `--user-data-dir=${profile}`, `--window-size=${W},${H}`,
+  '--headless=new', `--remote-debugging-port=${cdp}`, `--user-data-dir=${path.join(profile, 'redline-test')}`, `--window-size=${W},${H}`,
   '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--hide-scrollbars', '--mute-audio', 'about:blank',
 ], { stdio: 'ignore' });
 

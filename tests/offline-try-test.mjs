@@ -38,7 +38,7 @@ const stop = () => new Promise(r => { site.closeAllConnections(); site.close(r);
 const exe = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(p => fs.existsSync(p));
 const cdp = await new Promise(res => { const s = net.createServer().listen(0, '127.0.0.1', () => { const n = s.address().port; s.close(() => res(n)); }); });
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'redline-try-'));
-const chrome = spawn(exe, ['--headless=new', `--remote-debugging-port=${cdp}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-background-networking', '--mute-audio', 'about:blank'], { stdio: 'ignore' });
+const chrome = spawn(exe, ['--headless=new', `--remote-debugging-port=${cdp}`, `--user-data-dir=${path.join(profile, 'redline-test')}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-background-networking', '--mute-audio', 'about:blank'], { stdio: 'ignore' });
 async function end() {
   clearTimeout(dog);
   chrome.kill();
