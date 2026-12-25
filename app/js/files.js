@@ -126,7 +126,12 @@ export function initFiles(app) {
       app.ui.busy('Saving…');
       const was = doc.changedAt, built = await app.overlay.forSave().catch(e => { console.error(e); return null; });
       if (left(doc)) return;
-      if (!built) { app.ui.busy(null); return void app.ui.alert('That did not save', 'Redline could not put the PDF together, so the file is as it was. Close other drawings and try again.'); }
+      if (!built) {
+        app.ui.busy(null);
+        // A file that was there already is emptied by the window of Windows as soon as it is chosen in it.
+        return void app.ui.alert('That did not save', handle === own ? 'Redline could not put the PDF together, so the file is as it was. Close other drawings and try again.'
+          : `Redline could not put the PDF together, so ${handle.name} is empty for now, also if it was there before. Your drawing is still here with all its markups. Close other drawings, then save to that file again.`);
+      }
       const { bytes, without, absent } = built;
       // Overlays that the file has and that are not to be had here: they would be gone for everybody who opens it. Of a file from the window that was asked before.
       if (without.length && handle === own) {
