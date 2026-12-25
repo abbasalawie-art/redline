@@ -909,7 +909,7 @@ app.openBytes = (name, bytes, { handle = null, modified = 0, behind = false, qui
         closePdf(pdf);
         const more = twin && !(twin.dirty ?? (twin.markups || []).length > 0) && (await app.overlay.lacking(twin)).length ? await overlaysAgain(twin.id, bytes, probe.password) : null;          // the file has an overlay that is not here. With changes that are not in the file its sheets may be others by now
         const pages = async () => (await importPdf(PDFLib, bytes, probe.password)).baseBytes;
-        if (behind) await joinTab(old, { handle, pages, time: (old.srcSum ? old.srcSum === sum : old.srcSize === bytes.length) ? modified : 1 });
+        if (behind) await joinTab((more && await store.getDoc(old.id)) || old, { handle, pages, time: (old.srcSum ? old.srcSum === sum : old.srcSize === bytes.length) ? modified : 1 });
         else await openStoredNow(old.id, handle, { pages, again: true });
         if (!twin && !behind) app.ui.toast('Carried on with the copy on this device');
         if (more && !behind) { const also = app.overlay.tell(more.over ? more : null); app.ui.toast([more.said || (also ? '' : 'Opened again, with the overlay that was missing here'), also ? also.text : ''].filter(Boolean).join(' '), (also && also.act) || undefined); }

@@ -77,11 +77,10 @@ export function initFiles(app) {
   const askWithout = (handle, names) => app.ui.choose(`Saving takes ${names.length === 1 ? 'an overlay' : 'overlays'} out of this file`,
     `${handle.name} has ${names.join(' and ')} over it, and Redline cannot get at ${names.length === 1 ? 'that' : 'those'} on this device. Once it is saved, ${names.length === 1 ? 'the overlay is' : 'they are'} gone for everyone who opens the file.`,
     ['Save as a new file', 'Save without the overlay', 'Cancel']);
-  /** The same, for a drawing that does not know its file. Asked before the window of Windows: a file that is chosen there is emptied at once. */
+  /** The same before the window of Windows, where that very file may be chosen: it is emptied then at once, and a Cancel after it would leave it so. */
   const askLacking = (doc, names) => app.ui.choose(`The ${names.length === 1 ? 'overlay' : 'overlays'} will not be in it`,
     `${doc.name} came with ${names.join(' and ')} over it, and Redline cannot get at ${names.length === 1 ? 'that' : 'those'} on this device. If you choose the file it came from, ${names.length === 1 ? 'the overlay is' : 'they are'} gone for everyone who opens it.`,
     ['Choose where to save', 'Cancel']);
-  const isSame = async (a, b) => !!b && (a === b || (!!a.isSameEntry && await a.isSameEntry(b).catch(() => false)));
 
   /**
    * Has another drawing come into view since Save was asked for? It should not: Save and what brings one in wait for each other. If it has,
@@ -102,7 +101,8 @@ export function initFiles(app) {
     if (!doc.writable) return app.ui.alert('This PDF cannot be saved to', 'Redline can show this file but cannot write markups into it. Try re-saving it from Revu or printing it to a new PDF first.');
     saving = true;
     try {
-      let handle = as ? null : doc.handle, pick = 0, now = null;
+      const own = as ? null : doc.handle;
+      let handle = own, pick = 0, now = null;
       if (handle) {
         if (!(await allowed(handle))) return app.ui.toast('Not saved: Redline was not allowed to write to that file');
         // Has someone else changed the file since it was opened here (the iPad, Revu, a colleague)?
@@ -117,23 +117,24 @@ export function initFiles(app) {
         }
         if (pick !== 0 && pick !== 1) return;
       }
-      const gone = doc.handle ? [] : await app.overlay.lacking(doc);
-      if (gone.length && await askLacking(doc, gone) !== 0) return;
-      if ((!handle || pick === 1) && !(handle = await askWhere(doc))) return;
+      if (!handle || pick === 1) {
+        const gone = await app.overlay.lacking(doc);
+        if (gone.length && await askLacking(doc, gone) !== 0) return;
+        if (!(handle = await askWhere(doc))) return;
+      }
       if (left(doc)) return;
       app.ui.busy('Saving…');
       const was = doc.changedAt, built = await app.overlay.forSave().catch(e => { console.error(e); return null; });
       if (left(doc)) return;
       if (!built) { app.ui.busy(null); return void app.ui.alert('That did not save', 'Redline could not put the PDF together, so the file is as it was. Close other drawings and try again.'); }
       const { bytes, without, absent } = built;
-      // Overlays that the file has and that are not to be had here: they would be gone for everybody who opens it.
-      while (without.length && await isSame(handle, doc.handle)) {
+      // Overlays that the file has and that are not to be had here: they would be gone for everybody who opens it. Of a file from the window that was asked before.
+      if (without.length && handle === own) {
         app.ui.busy(null);
         const n = await askWithout(handle, without);
         if (n !== 0 && n !== 1) return;
         if (n === 0 && !(handle = await askWhere(doc))) return;
         app.ui.busy('Saving…');
-        if (n === 1) break;
       }
       // A large drawing takes seconds to build. Revu, or a colleague, may have saved the file in them.
       const then = pick === 0 && now && handle === doc.handle && await handle.getFile().catch(() => null);
