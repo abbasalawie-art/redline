@@ -64,6 +64,15 @@ ok(!claims, `${N} pairs of strangers: ${claims} of them claim to fit`); ok(!laid
   ok(!say.length, `a schedule and a few rooms, laid exactly: not certain, and nothing is said against it (${say.join('; ')})`);
 }
 {
+  // Equal bays, laid a whole bay to the side or down: where another place is clearly better it is said that the lines do not meet; a right one is never told so.
+  let wrong = 0, told = 0, denied = 0, claimed = 0;
+  for (let i = 0; i < 30; i++) {
+    const q = P.dice(i + 9), g = P.plan(500 + i, { kind: 'grid', w: 20 + q() * 34, h: 14 + q() * 24, part: 0.1 + q() * 0.3 }), of = b => { const a = P.segments(b); return { n: a.length / 4, a, w: P.A1[0], h: P.A1[1] }; }, A = of(g), B = of(i % 2 ? P.revised(g) : g), bay = v => (v[1] - v[0]) * P.METRE;
+    for (const [dx, dy] of [[0.1, -0.1], [bay(g.xs), 0], [0, bay(g.ys)], [2 * bay(g.xs), 0]]) { const f = await settle(B, A, [1, 0, 0, 1, dx, dy], { at: { x: 190 + 0.4 * g.xs.at(-1) * P.METRE, y: 170 + 0.4 * g.ys.at(-1) * P.METRE }, near: 6, grow: 0.004, spin: 0.004 }); if (dx < 1 && dy < 1) { if (f.met === false) denied++; } else { wrong++; if (f.met) claimed++; if (f.met === false) told++; } }
+  }
+  ok(!claimed && !denied && told >= wrong * 0.6, `equal bays, laid a bay or two off ${wrong} times: ${told} times the lines do not meet, ${claimed} times they do; laid right 30 times, ${denied} times it is denied`);
+}
+{
   // Two jobs of one office: the frame and the title block are the same to the hair.
   let same = 0; for (let i = 0; i < 6; i++) { const A = await walls(await P.sheet(L, P.plan(200 + i))), B = await walls(await P.sheet(L, P.plan(300 + i), { as: 'arch' })), f = await seek(B, A, {}), g = await settle(B, A, [1, 0, 0, 1, 0, 0], { near: 6, grow: 0.004, spin: 0.004 }); if ((f && f.met) || g.met) same++; }
   ok(!same, `two jobs in the same frame, 6 times: ${same} claim to fit`);

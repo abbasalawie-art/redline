@@ -310,9 +310,9 @@ const LEAD = 10;                          // and so many more than for the next 
 export async function settle(over, main, m, how = {}) {
   const r = await weighed(over, main, m, how);
   if (r.met) return innerToo(over, main, r.m) ? r : { ...r, m, moved: 0, met: false };
-  return liesHere(over, main, m, how, r.sure ?? 0) ? { ...r, met: null, fits: true } : r;
+  return liesHere(over, main, m, how, Math.max(r.sure ?? 0, r.elsewhere ?? 0)) ? { ...r, met: null, fits: true } : r;
 }
-/** Do the lines lie on lines where it is now, with no other place clearly better (`than`: what speaks for the best one)? */
+/** Do the lines lie on lines where it is now, with no other place clearly better (`than`: what speaks for the best one, close by or bays away)? */
 function liesHere(over, main, m, { at = { x: main.w * 0.4, y: main.h * 0.45 } }, than) {
   if (!(sizeOf(m) > 0)) return false;
   const swap = over.n > 2 * main.n, t = swap ? back(m) : m, pair = swap ? pairUp(main, over, t, 0.002) : pairUp(over, main, t, 0.002), [w, h] = swap ? [over.w, over.h] : [main.w, main.h], p = go(pair.frame, ...(swap ? go(t, at.x, at.y) : [at.x, at.y])), c = { u: p[0], v: p[1] }, still = { u: 0, v: 0, g: 0, r: 0 };
