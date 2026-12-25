@@ -133,7 +133,10 @@ await part('each drawing keeps its own', async () => {
   there.overlay.toggleAll(); await until(() => there.overlay.pics.ready(there.overlay.layers()[0])); ok(there.overlay.on && !frame.contentDocument.getElementById('overbar').hidden && /Lined up by itself/.test(frame.contentDocument.getElementById('overbar').textContent) && JSON.stringify(there.overlay.placeOf(there.overlay.layers()[0])) === JSON.stringify(place()), 'and shown again it lies where it lay'); frame.remove();
   if (b) await press(b); else ov.toggleAll(); await until(() => ov.on); await until(() => ov.pics.ready(layer()));
   // The browser ended the app in the middle of drawing it: the next time it is not drawn unasked.
-  await app.saveNow(); ok(localStorage.getItem('redline.overlay') === null, 'nothing is noted once it is drawn'); localStorage.setItem('redline.overlay', app.doc.id); there = await again();
+  await app.saveNow(); ok(localStorage.getItem('redline.overlay') === null, 'nothing is noted once it is drawn');
+  // Both have the same storage, and this one may still draw, and clear the note, before the one in the frame has read it: it leaves it alone until then.
+  const { removeItem } = Storage.prototype; Storage.prototype.removeItem = function (k) { if (k !== 'redline.overlay') removeItem.call(this, k); };
+  localStorage.setItem('redline.overlay', app.doc.id); try { there = await again(); } finally { Storage.prototype.removeItem = removeItem; }
   const said = () => [...frame.contentDocument.querySelectorAll('button')].find(x => x.textContent === 'Show' && x.getClientRects().length); await until(said); ok(!there.overlay.on && /The overlay is hidden\. Redline stopped while drawing it\./.test(frame.contentDocument.body.innerText), 'after a stop in the middle of drawing it stays hidden, and says so');
   said().click(); ok(await until(() => there.overlay.on && there.overlay.pics.ready(there.overlay.layers()[0])), 'Show brings it back'); frame.remove();
 });
