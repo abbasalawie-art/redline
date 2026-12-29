@@ -541,7 +541,7 @@ static class Shell {
 
   if (Part 'The window') {
     Open-Window $v1 $root
-    Ok ((Texts) -contains 'Install Redline' -and (Texts) -contains $prog) 'says what it does and where it goes'
+    Ok (Wait-Until { (Texts) -contains 'Install Redline' -and (Texts) -contains $prog } 5) 'says what it does and where it goes'
     Ok ((Control 'Shortcut on the desktop' 44).On -and (Control 'Offer Redline under Open with for PDF files' 44).On) 'both boxes are ticked'
     Ok ((Control 'Install' 43).About -like 'Install Redline. Opens PDF drawings*') 'whoever hears it hears what the page says with the first button'
     (Control 'Shortcut on the desktop' 44).Press()
@@ -553,11 +553,11 @@ static class Shell {
     Ok (Wait-Until { Test-Path -LiteralPath "$data\started.txt" }) 'and Redline is open'
     New-Item -ItemType Directory "$data\WebView2" -Force | Out-Null; [IO.File]::WriteAllText("$data\WebView2\drawing", 'kept'); [IO.File]::WriteAllText("$data\refuse", '')
     Open-Window $v2 $root
-    Ok ((Texts) -contains 'Update Redline' -and ((Texts) -like '*1.0.0*1.1.0*')) 'the next one says that it updates, and from what to what'
+    Ok (Wait-Until { (Texts) -contains 'Update Redline' -and ((Texts) -like '*1.0.0*1.1.0*') } 5) 'the next one says that it updates, and from what to what'
     Ok (-not (Control 'Shortcut on the desktop' 44).On) 'and remembers the box'
     Press 'Update'
     Ok (Says 'Redline is still open') 'if Redline does not close, it says so'
-    Ok ((Texts) -like '*as it was*') 'and that nothing has changed'
+    Ok (Says 'as it was') 'and that nothing has changed'
     Remove-Item -LiteralPath "$data\refuse"
     Press 'Try again'
     Ok (Says 'Redline is now version 1.1.0') 'Try again does it at once, and it works'
@@ -573,7 +573,7 @@ static class Shell {
     Press 'Close'; Ok ((Ended) -eq 0) 'ends with 0'
     Open-Window $v1 $root; Ok (Says 'Go back to Redline 1.0.0') 'an older one says that it goes back'; [Help]::CloseWindow([Help]::Window($script:proc.Id)); [void](Ended)
     Open-Window "$prog\Uninstall.exe" $root @('/uninstall')
-    $dots = @([Help]::Things($script:win) | Where-Object Role -eq 45)
+    [void](Wait-Until { $script:dots = @([Help]::Things($script:win) | Where-Object Role -eq 45); $script:dots.Count -eq 2 -and $script:dots[0].On } 5); $dots = $script:dots
     Ok ($dots.Count -eq 2 -and $dots[0].Name -like 'No*' -and $dots[0].On -and -not $dots[1].On) 'removing asks about the drawings, No first and chosen'
     Press 'Cancel'; Ok ((Ended) -eq 3 -and (Test-Path -LiteralPath "$prog\Redline.exe")) 'called off: 3, and all is there'
     Open-Window "$prog\Uninstall.exe" $root @('/uninstall')
