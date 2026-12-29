@@ -2,15 +2,10 @@
 import { icon } from './icons.js';
 import * as store from './store.js';
 import { DOT, intoOf, isDirty } from './tabs.js';
-import { count, dayOf, onceAFrame, unlessPressed } from './panel-parts.js';
+import { count, onceAFrame, unlessPressed } from './panel-parts.js';
+import { ago } from './days.js';
+import { draftsOf, notSent } from './drafts.js';
 
-/** "today 14:05", "yesterday", "5 days ago", "3 Nov 2026", by the days of the calendar. */
-function ago(ts) {
-  const d = new Date(ts), midnight = new Date().setHours(0, 0, 0, 0), days = Math.ceil((midnight - d) / 864e5);
-  if (days <= 0) return `today ${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
-  if (days === 1) return 'yesterday';
-  return days < 14 ? `${days} days ago` : dayOf(ts);
-}
 const sizeOf = n => (n >= 1e6 ? `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} MB` : `${Math.max(1, Math.round(n / 1e3))} kB`);
 const marked = markups => (markups || []).filter(m => m.type !== 'legend').length;
 
@@ -37,7 +32,8 @@ export function initHome(app) {
         h('button', {
           class: 'doc-del', 'aria-label': `Remove ${d.name}`, title: 'Remove from this device', html: icon('trash', 22),
           onclick: async () => {
-            if (!window.confirm(`Remove "${d.name}" and its markups from this device?`)) return;
+            const words = draftsOf(inView ? { drafts: app.doc.drafts, markups: app.markups } : d).length;
+            if (!window.confirm(`Remove "${d.name}" and its markups from this device?${words ? ` ${notSent(words)} ${words === 1 ? 'goes' : 'go'} with it.` : ''}`)) return;
             if (inView) await app.tabs.close(d.id, { quiet: true });          // the one beside it comes into view; that it stays under Files is not said of one that goes for good
             await app.removeStored(d.id);
             again();
@@ -73,6 +69,7 @@ export function initHome(app) {
       none ? h('div', { class: 'empty' }, NONE) : null,
       none && app.desktop ? h('div', { class: 'empty' }, app.desktop.note) : null,
       h('button', { class: 'home-link', onclick: () => app.backup.open() }, 'Back up or restore everything on this device'),
+      app.setcheck.ready ? h('button', { class: 'home-link', onclick: () => app.setcheck.open() }, 'Check a drawing set') : null,
       ios && !standalone ? h('div', { class: 'note', html: '<b>Install it:</b> tap the Share button in Safari, then <b>Add to Home Screen</b>. Redline then opens full screen and works offline.' }) : null));
     home.scrollTop = stayed;
     app.ui.guard();                            // what had the cursor may have gone with the old list
@@ -80,7 +77,13 @@ export function initHome(app) {
 
   // ---- the same beside the drawing ----
   const files = h('div', { class: 'files-panel' });
-  let reading = 0;
+  let reading = 0, attached = false;
+  /** Right-click or hold on a drawing: beside the one in view it can only be put if it is another one. */
+  function rowsOf(e) {
+    const row = e.target.closest('.doc'), id = row && row.dataset.doc;
+    if (!id || !app.split.ready || app.look.phone || !app.doc || id === app.doc.id) return null;
+    return [{ title: 'Open on the other side', icon: 'split', onclick: () => app.split.beside({ id }) }];
+  }
   async function filesPanel() {
     // On a phone there is no room beside anything, and with no drawing there is nothing to stand beside: the start page.
     if (app.look.phone || !app.doc) return showHome(true);
@@ -88,6 +91,7 @@ export function initHome(app) {
     // Up at once, and filled when the list has been read: whatever is asked for meanwhile stays in front. Up already, it keeps
     // the old list until the new one is there.
     if (!files.isConnected) files.textContent = '';
+    if (!attached) { attached = true; app.menu.attach(files, rowsOf); }          // the menu comes to be after this panel
     app.ui.openSheet('Files', files, { panel: 'files' });
     await app.saveNow();                       // the list tells when it was worked on last
     await fill();

@@ -112,11 +112,11 @@ export function initSearch(app) {
 
   async function show(i) {
     at = i;
-    const r = results[i];
+    const r = results[i], { view: mine } = app;
     if (!r) return;
     if (r.page !== app.doc.pageIndex) await app.goPage(r.page); else render();
     if (at !== i || !app.doc) return;
-    if (r.page !== app.doc.pageIndex || !cache.get(r.page)) return paintBar();          // gone on already: the bar still says which one is up
+    if (r.page !== app.doc.pageIndex || app.view !== mine || !cache.get(r.page)) return paintBar();          // gone on already: the bar still says which one is up
     const it = cache.get(r.page)[r.item], q = quad(it, r.a, r.b);
     const cx = (q[0][0] + q[2][0]) / 2, cy = (q[0][1] + q[2][1]) / 2;
     const st = app.el.stage.getBoundingClientRect(), v = app.viewer.view;
@@ -225,8 +225,9 @@ export function initSearch(app) {
   // ---- cover and retype ---------------------------------------------------
   /** Tap on a line of text: put a white patch over it with the same words, ready to change. */
   async function retypeAt(p) {
-    const page = app.doc.pageIndex, k = app.doc.pageInfo.k;
-    const hits = (await itemsOf(page)).filter(it => Math.abs(it.ang) < 0.03 && p.x >= it.x - 2 && p.x <= it.x + it.w + 2 && p.y >= it.base - it.size && p.y <= it.base + it.size * 0.3);
+    const page = app.doc.pageIndex, k = app.doc.pageInfo.k, { doc, view } = app, words = await itemsOf(page);
+    if (app.doc !== doc || app.view !== view) return;          // the other half is in hand by now: this was not for that one
+    const hits = words.filter(it => Math.abs(it.ang) < 0.03 && p.x >= it.x - 2 && p.x <= it.x + it.w + 2 && p.y >= it.base - it.size && p.y <= it.base + it.size * 0.3);
     if (!hits.length) return app.ui.toast('No typed text there. Drag a box over it to cover it and type on top.');
     const it = hits.sort((a, b) => a.w * a.size - b.w * b.size)[0];
     const size = clamp(Math.round(it.size * 10) / 10, 4, 144);
@@ -310,7 +311,7 @@ export function initSearch(app) {
       }
       app.ui.busy(null);
       if (!words) return app.ui.alert('No text to copy', 'This PDF has no typed text in it. Its words are drawn as lines, or it is a scan.');
-      app.ui.deliver(docx(blocks, { title, author: app.prefs.author || 'Redline' }), app.exportName('text', 'docx'), DOCX_MIME, `${words} words from ${doc.pageCount} ${doc.pageCount === 1 ? 'page' : 'pages'}. Plain text only.`);
+      app.ui.deliver(docx(blocks, { title, author: app.me.name || 'Redline' }), app.exportName('text', 'docx'), DOCX_MIME, `${words} words from ${doc.pageCount} ${doc.pageCount === 1 ? 'page' : 'pages'}. Plain text only.`);
     } catch (e) {
       console.error(e);
       app.ui.busy(null);

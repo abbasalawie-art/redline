@@ -47,7 +47,7 @@ async function end() {
   console.log(failed ? `${failed} FAILED` : 'all good');
   process.exit(failed ? 1 : 0);
 }
-const dog = setTimeout(() => { ok(false, 'gave up after 60 s'); end(); }, 60000);
+const dog = setTimeout(() => { ok(false, 'gave up after 120 s'); end(); }, 120000);
 
 try {
   let page = null;
@@ -98,5 +98,21 @@ try {
   ok(await isApp(), 'Redline opens without the site');
   await go(`${home}?file=nothing`);
   ok(await isApp(), 'and at an address of its own with something behind it');
+
+  // Whatever is only fetched when it is needed is there as well: every file, and with them a count, the check of a set, stamps and the list for a trade.
+  const files = fs.readdirSync(app, { recursive: true, withFileTypes: true }).filter(f => f.isFile() && !/^(sw\.js|\..*|LICENSE.*|.*\.(svg|md|map))$/.test(f.name)).map(f => path.relative(app, path.join(f.parentPath, f.name)).replaceAll('\\', '/'));
+  const lacking = await run(async list => { const out = []; for (const f of list) { const r = await fetch(f).catch(() => null); if (!r || !r.ok) out.push(f); } return out; }, files);
+  ok(files.length > 140 && !lacking.length, `all ${files.length} files are on the device${lacking.length ? `, but for ${lacking.slice(0, 5).join(', ')}` : ''}`);
+  const did = await run(async b64 => {
+    const app = window.redline, wait = async f => { for (let i = 0; i < 300; i++) { if (await f()) return true; await new Promise(r => setTimeout(r, 50)); } return false; }, $ = id => document.getElementById(id), out = {};
+    await app.openBytes('Set.pdf', Uint8Array.from(atob(b64), c => c.charCodeAt(0))); await wait(() => app.doc && $('busy').hidden && app.sheets.named); app.me.set({ name: 'M. Tester', firm: 'Example Engineers' }); app.job.set({ number: 'NH-104', address: '45 Example Street', rev: 'A' });
+    app.alike.start(); app.alike.tap({ x: 204.8, y: 214 }); out.count = await wait(() => app.alike.showing && !app.alike.run.busy && app.alike.run.items && app.alike.run.items.size > 0) ? app.alike.run.items.size : 0; app.alike.close(); app.setTool('select');
+    app.reviewStamp.open(); await wait(() => document.querySelector('.rs-tile')); [...document.querySelectorAll('#sheet button')].find(b => /^Put on (all|both)/.test(b.textContent.trim())).click(); await wait(() => app.markups.some(m => m.rs)); out.stamps = app.markups.filter(m => m.rs).length; app.ui.closeSheet();
+    app.setcheck.open(); await wait(() => app.setcheck.now && !app.work.on); out.check = app.setcheck.now ? app.setcheck.now.rows.length : 0; app.ui.closeSheet();
+    app.markups.push({ id: 'PINOFFLINEAAAAAA', type: 'pin', page: 0, k: app.doc.pageInfo.k, n: 1, p: { x: 200, y: 200 }, color: '#e11d2a', size: 1, opacity: 1, photo: null, note: 'Loose cover', trade: 'Electrical' }); app.changed();
+    const { buildLists } = await import(new URL('js/trade-lists.js', location.href)); for (const kind of ['pdf', 'docx', 'xlsx']) out[kind] = (await buildLists(app, ['Electrical'], { kind, sheets: kind === 'pdf' ? 'sheets' : 'pictures' }, { say() {}, breath: async () => true })).lists.length;
+    return out;
+  }, fs.readFileSync(new URL('test-symbols.pdf', import.meta.url)).toString('base64'));
+  ok(did.stamps === 9 && did.check === 9 && did.pdf === 1 && did.docx === 1 && did.xlsx === 1 && did.count > 0, `without a connection: ${JSON.stringify(did)}`);
 } catch (e) { ok(false, e.stack); }
 await end();

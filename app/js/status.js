@@ -16,7 +16,7 @@ const MM = 25.4 / 72;
 const say = (e, text) => { if (e.textContent !== text) e.textContent = text; };
 
 export function initStatus(app) {
-  const { h } = app.ui, { viewer } = app, { stage } = app.el, status = document.getElementById('status'), pages = document.getElementById('btn-pages'), markups = document.getElementById('btn-list');
+  const { h } = app.ui, { stage } = app.el, status = document.getElementById('status'), pages = document.getElementById('btn-pages'), markups = document.getElementById('btn-list');
   const slot = name => status.querySelector(`[data-slot="${name}"]`);
 
   // ---- the sheet ---------------------------------------------------------------
@@ -58,9 +58,9 @@ export function initStatus(app) {
   });
 
   // ---- the zoom ------------------------------------------------------------------
-  /** 100% is the true size on the screen, as in "Actual size". */
-  const percent = () => Math.round(viewer.view.scale * 75);
-  const zoomBy = f => { const r = stage.getBoundingClientRect(); viewer.zoomAt(f, r.width / 2, r.height / 2); };
+  /** 100% is the true size on the screen, as in "Actual size". Always app.viewer itself: with two sheets side by side it is another one from time to time. */
+  const percent = () => Math.round(app.viewer.view.scale * 75);
+  const zoomBy = f => { const r = stage.getBoundingClientRect(); app.viewer.zoomAt(f, r.width / 2, r.height / 2); };
   const step = (id, pic, label, key, f) => h('button', { class: `tb icon ${id}`, 'aria-label': label, title: `${label}   ${key}`, html: icon(pic), onclick: () => zoomBy(f) });
   const figure = h('button', { class: 'st-zoom', 'aria-haspopup': 'true', onclick: () => {
     if (app.ui.popIn(figure)) return app.ui.closePop();
@@ -76,12 +76,12 @@ export function initStatus(app) {
       const t = /^\s*(\d+(?:[.,]\d+)?)\s*%?\s*$/.exec(f.value), v = t && parseFloat(t[1].replace(',', '.'));
       if (!v) return f.select();
       app.ui.closePop();
-      zoomBy(v / 75 / viewer.view.scale);
+      zoomBy(v / 75 / app.viewer.view.scale);
     };
     const row = (text, key, run, on) => h('button', { class: 'st-row', 'aria-pressed': on === undefined ? null : String(on), onclick: () => { app.ui.closePop(); run(); } }, h('span', {}, text), key ? h('span', { class: 'q' }, key) : null);
     const box = h('div', { class: 'st-pop', role: 'group', 'aria-label': 'Zoom' },
-      h('label', { class: 'st-field' }, f, h('span', { class: 'q' }, '%')), ...ZOOMS.map(z => row(`${z}%`, '', () => zoomBy(z / 75 / viewer.view.scale), z === now)), h('i', { class: 'st-line' }),
-      row('Fit page', 'Ctrl+9', () => viewer.fit()), row('Fit width', 'Ctrl+0', () => viewer.fitWidth()), row('Actual size', 'Ctrl+8', () => viewer.actualSize()));
+      h('label', { class: 'st-field' }, f, h('span', { class: 'q' }, '%')), ...ZOOMS.map(z => row(`${z}%`, '', () => zoomBy(z / 75 / app.viewer.view.scale), z === now)), h('i', { class: 'st-line' }),
+      row('Fit page', 'Ctrl+9', () => app.viewer.fit()), row('Fit width', 'Ctrl+0', () => app.viewer.fitWidth()), row('Actual size', 'Ctrl+8', () => app.viewer.actualSize()));
     f.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); use(); } });
     return withArrows(box);
   }
@@ -163,7 +163,7 @@ export function initStatus(app) {
   function paintPlace() {
     asked = 0;
     if (!app.look.pc) return;
-    const { w, h: high } = viewer.size, p = mouse && app.doc ? viewer.toPage(mouse.x, mouse.y) : null, on = !!p && p.x >= 0 && p.y >= 0 && p.x <= w && p.y <= high, at = on ? app.scales.placeOf(app.doc.pageIndex, p, high) : null;
+    const { w, h: high } = app.viewer.size, p = mouse && app.doc ? app.viewer.toPage(mouse.x, mouse.y) : null, on = !!p && p.x >= 0 && p.y >= 0 && p.x <= w && p.y <= high, at = on ? app.scales.placeOf(app.doc.pageIndex, p, high) : null;
     say(X.v, at ? far(at.x, at.mpp) : '');
     say(Y.v, at ? far(at.y, at.mpp) : '');
   }
@@ -207,7 +207,7 @@ export function initStatus(app) {
     named.hidden = none || /scales$/.test(s);
     say(ratio, none ? 'Scale not set' : s);
     ratio.classList.toggle('st-none', none);
-    const { w, h: high } = viewer.size;
+    const { w, h: high } = app.viewer.size;
     say(paper, `${Math.round(w * MM)} × ${Math.round(high * MM)} mm`);
     say(many, String(app.markups.reduce((n, m) => n + (m.type !== 'legend'), 0)));
     if (app.look.phone) markups.removeAttribute('aria-pressed'); else markups.setAttribute('aria-pressed', String(app.table.open));

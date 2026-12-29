@@ -9,7 +9,7 @@
 //   { type: 'offline' }                               the offline copy of the app has been made
 //   { type: 'broken' }                                a script failed before the app was up
 //   { type: 'behind' }                                the offline copy is older than this program, and the address does not answer
-//   { type: 'pick', id, how, name, many }             the person is to choose a file: how is 'open' or 'save'
+//   { type: 'pick', id, how, name, many }             the person is to choose a file: how is 'open', 'save' or 'folder' (name: 'read' or 'readwrite')
 // To the page:
 //   { type: 'open', refused: [{ name, why }] } with handles   open these PDFs, and say which could not be
 //   { type: 'picked', id, failed } with handles       what the person chose; no handles: called off
@@ -441,7 +441,7 @@ namespace Redline
             });
         }
 
-        /// <summary>The page wants a file chosen. The engine has windows of its own for that, but they speak of a "site"; these are the usual ones, and a test can answer them.</summary>
+        /// <summary>The page wants a file or a folder chosen. The engine has windows of its own for that, but they speak of a "site"; these are the usual ones, and a test can answer them.</summary>
         void Pick(object id, string how, string name, bool many)
         {
             List<object> handles = new List<object>();
@@ -451,8 +451,22 @@ namespace Redline
                 picking = true;
                 try
                 {
-                    string[] files = how == "open" ? AskWhich(many) : new[] { AskWhere(name, "pdfs") };
-                    foreach (string f in files) if (f != null) handles.Add(environment.CreateWebFileSystemFileHandle(f, CoreWebView2FileSystemHandlePermission.ReadWrite));
+                    if (how == "folder")
+                    {
+                        // To write into: the lists for the trades. To read: a set of drawings, from where the PDFs are.
+                        bool write = name == "readwrite";
+                        string key = write ? "lists" : "pdfs", folder = FolderWindow.Ask(this, Folder(key));
+                        if (folder != null)
+                        {
+                            handles.Add(environment.CreateWebFileSystemDirectoryHandle(folder, write ? CoreWebView2FileSystemHandlePermission.ReadWrite : CoreWebView2FileSystemHandlePermission.ReadOnly));
+                            kept[key] = folder;
+                        }
+                    }
+                    else
+                    {
+                        string[] files = how == "open" ? AskWhich(many) : new[] { AskWhere(name, "pdfs") };
+                        foreach (string f in files) if (f != null) handles.Add(environment.CreateWebFileSystemFileHandle(f, CoreWebView2FileSystemHandlePermission.ReadWrite));
+                    }
                 }
                 catch (Exception e) { Log.Error("choosing a file", e); failed = true; }
                 finally { picking = false; }
@@ -568,7 +582,7 @@ namespace Redline
                 case "broken": Broken(); break;
                 case "pick":
                     object call, many;
-                    if (m.TryGetValue("id", out call) && call is int && (Word(m, "how") == "open" || Word(m, "how") == "save"))
+                    if (m.TryGetValue("id", out call) && call is int && (Word(m, "how") == "open" || Word(m, "how") == "save" || Word(m, "how") == "folder"))
                         Later(delegate { Pick(call, Word(m, "how"), SafeName(Word(m, "name")), m.TryGetValue("many", out many) && many is bool && (bool)many); });
                     break;
                 case "behind":
@@ -598,7 +612,8 @@ namespace Redline
         {
             name = Files.NameOf(name ?? "");
             foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
-            return name.Length > 150 ? name.Substring(0, 150) : name;
+            string ext = Path.GetExtension(name);                 // without it the window would not know what kind of file it asks for
+            return name.Length <= 150 ? name : ext.Length > 12 ? name.Substring(0, 150) : name.Substring(0, 150 - ext.Length).TrimEnd() + ext;
         }
 
         static string Word(Dictionary<string, object> m, string key) { object v; return m.TryGetValue(key, out v) ? v as string : null; }

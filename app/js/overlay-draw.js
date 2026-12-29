@@ -5,6 +5,7 @@
 //   fine    the whole page as it lies on the sheet, dot for dot as the viewer has the sheet itself. A picture that the browser makes
 //           smaller loses its thin lines, and one that does not lie dot on dot loses half of them: these are as strong as the drawing's own
 //   detail  the part in view, as sharp as the screen, when zoomed in
+// With two sheets side by side each half has a set of its own (`half`: an entry of app.views, main.js), and goes on with it whichever is in hand.
 // Fading, switching and recolouring need no new drawing. Moved, sized or turned they are laid by CSS until they are drawn anew.
 import { matrixOf, times, invert, apply } from './overlay-fit.js';
 import { layer, onFills, turned } from './dark.js';
@@ -53,8 +54,8 @@ export function toInk(from, to, w, h, colour, dark = false, thick = null, words 
 }
 
 /** `working(is)` is told while a page is being drawn. `on(l)`: is this layer to be seen; `placeOf(l, page)`: how it lies there; `pdfOf(l)`: its PDF, or an error that `lost(l, error)` is told of. */
-export function createPictures(app, over, { layers, on, placeOf, pdfOf, lost, working }) {
-  const { h } = app.ui, live = new Map();          // layer id → { box, base, fine, detail, what: the picture in it, page, w, h, k, colour, whole, sharp, part }
+export function createPictures(app, half, { layers, on, placeOf, pdfOf, lost, working }) {
+  const { h } = app.ui, { viewer: sheet, el: { over } } = half, live = new Map();          // layer id → { box, base, fine, detail, what: the picture in it, page, w, h, k, colour, whole, sharp, part }
   const shelf = new Map();                         // finished pictures of the last pages, by what they show: a sheet turned back to has its overlay at once
   const boxes = new Map();                         // where on its page each stroke is, by what was drawn: the part in view then draws only the strokes that touch it
   const held = new Map();                          // pages whose drawing steps pdf.js still has → MB
@@ -75,13 +76,13 @@ export function createPictures(app, over, { layers, on, placeOf, pdfOf, lost, wo
   /** The colour of a layer as it is drawn: on a dark sheet the one that stands out as much from black as its own does from white. */
   const inkOf = l => (l.color && app.darkSheet.on ? turned(l.color, '#000000') : l.color);
   /** What a picture of a page of this layer depends on, its colour aside: one colour is made another by a wash. */
-  const whatOf = (l, page) => `${l.key} ${page} ${l.color ? 'ink' : app.darkSheet.on ? 'own dark' : 'own'} ${JSON.stringify(app.doc.layers || 0)}`;
+  const whatOf = (l, page) => `${l.key} ${page} ${l.color ? 'ink' : app.darkSheet.on ? 'own dark' : 'own'} ${JSON.stringify(half.doc.layers || 0)}`;
 
   /** Order, fade, on or off: all by style, nothing is drawn. The first in the list lies on top. */
   function dress() {
-    const list = layers(), here = new Set(list.map(l => l.id)), pale = 1 - ((app.doc && app.doc.over && app.doc.over.pale) ?? 1);
+    const list = layers(), here = new Set(list.map(l => l.id)), pale = 1 - ((half.doc && half.doc.over && half.doc.over.pale) ?? 1);
     for (const [id, v] of live) if (!here.has(id)) { away(v); live.delete(id); }
-    const seen = list.filter(l => on(l) && placeOf(l) && !app.viewer.comparing);
+    const seen = list.filter(l => on(l) && placeOf(l) && !sheet.comparing);
     // This drawing paler: paper over it, below the overlays.
     if (pale > 0 && seen.length) { veil.style.opacity = pale; over.prepend(veil); } else veil.remove();
     for (const l of list.slice().reverse()) {
@@ -94,7 +95,7 @@ export function createPictures(app, over, { layers, on, placeOf, pdfOf, lost, wo
   }
   /** Lay the pictures by its place. Clear paper on clear paper: where the sharp part lies the coarse picture has to make way. */
   function lie(l) {
-    const v = boxFor(l), at = placeOf(l), { w: W, h: H } = app.viewer.size, c = v.base, fits = !!at && !!v.what && v.page === at.page;
+    const v = boxFor(l), at = placeOf(l), { w: W, h: H } = sheet.size, c = v.base, fits = !!at && !!v.what && v.page === at.page;
     v.box.style.visibility = fits ? '' : 'hidden';           // the picture may still be of the page before
     if (!fits) return;
     const m = matrix(at), d = v.sharp, whole = v.whole && v.whole.what === v.what ? v.whole : null;
@@ -109,7 +110,7 @@ export function createPictures(app, over, { layers, on, placeOf, pdfOf, lost, wo
   }
   /** The style that takes a picture of a part of the sheet from where its lines lay, by `was`, to where they lie now. Only pushed along it stays on whole dots of the screen. */
   function since(was, now, x0, y0, x1, y1) {
-    const [a, b, c, d, e, f] = times(now, invert(was)), k = app.viewer.view.scale * (window.devicePixelRatio || 1), still = Math.abs(a - 1) + Math.abs(b) + Math.abs(c) + Math.abs(d - 1) < 1e-7, on = v => (still ? Math.round(v * k) / k : v), x = on(e), y = on(f);
+    const [a, b, c, d, e, f] = times(now, invert(was)), k = sheet.view.scale * (window.devicePixelRatio || 1), still = Math.abs(a - 1) + Math.abs(b) + Math.abs(c) + Math.abs(d - 1) < 1e-7, on = v => (still ? Math.round(v * k) / k : v), x = on(e), y = on(f);
     if (still && !x && !y) return '';
     return `translate(${x / (x1 - x0) * 100}%, ${y / (y1 - y0) * 100}%)${still ? '' : ` matrix(${[a, b, c, d].map(n => n.toFixed(9)).join(', ')}, 0, 0)`}`;
   }
@@ -145,18 +146,18 @@ export function createPictures(app, over, { layers, on, placeOf, pdfOf, lost, wo
    * second one beside that of the drawing. Kept are those of the pages that show now, the light ones, so that zooming is quick.
    */
   function letGo(page, what) {
-    const mb0 = app.viewer.weight(page);
+    const mb0 = sheet.weight(page);
     if (mb0 < 1e6) weights.set(what, Math.max(mb0, weights.get(what) || 0));
     held.delete(page); held.set(page, mb0);
     const now = new Set(layers().filter(on).map(l => { const v = live.get(l.id); return v && v.from; }));
     let mb = 0;
-    for (const [p, m] of [...held].reverse()) if (!now.has(p) || (mb += m) > ROOM.steps) { held.delete(p); app.viewer.letGo(p); }
+    for (const [p, m] of [...held].reverse()) if (!now.has(p) || (mb += m) > ROOM.steps) { held.delete(p); sheet.letGo(p); }
   }
   /** Two dense sheets at the same time can be more than there is: then the one drawn already lets go of its steps before the other is read. */
   let told = false;
   function makeRoom(what) {
     const mine = weights.get(what);
-    if (!app.viewer.spare(Math.max(ROOM.steps, ROOM.both - (mine ?? ROOM.both / 2))) || told || !mine) return;
+    if (!sheet.spare(Math.max(ROOM.steps, ROOM.both - (mine ?? ROOM.both / 2))) || told || !mine) return;
     told = true;
     app.ui.toast('Both sheets are dense. Zooming takes longer with the overlay on.');
   }
@@ -201,7 +202,7 @@ export function createPictures(app, over, { layers, on, placeOf, pdfOf, lost, wo
     page.recordedBBoxes = null;
     makeRoom(what);
     let ctx;
-    try { ctx = await render(page, w, hh, { transform: [s, 0, 0, s, 0, 0], ...app.viewer.options(pdf), recordOperations: true }); } catch (e) { letGo(page, what); throw e; }
+    try { ctx = await render(page, w, hh, { transform: [s, 0, 0, s, 0, 0], ...sheet.options(pdf), recordOperations: true }); } catch (e) { letGo(page, what); throw e; }
     remember(what, page);
     const words = my === run && await wordsIn(l, ctx, w, hh, my);
     if (my !== run || words === false) return letGo(page, what);
@@ -216,7 +217,7 @@ export function createPictures(app, over, { layers, on, placeOf, pdfOf, lost, wo
   }
   /** The same page as it lies on the sheet, in the dots of the viewer's own picture of it. `read`: its page, if it is there already. */
   async function drawFine(l, my, read = null) {
-    const area = last.base, at = placeOf(l), v = boxFor(l), { w: W, h: H } = app.viewer.size;
+    const area = last.base, at = placeOf(l), v = boxFor(l), { w: W, h: H } = sheet.size;
     if (!area || !at || l.fitting || my !== run || !v.what || v.page !== at.page) return;
     const m = matrix(at), had = v.whole, what = v.what, same = had && had.what === what && had.s === area.s && had.W === W && had.H === H;
     if (same && had.m.every((x, i) => Math.abs(x - m[i]) < 1e-6)) return;
@@ -226,7 +227,7 @@ export function createPictures(app, over, { layers, on, placeOf, pdfOf, lost, wo
     if (!read) { v.from = page; makeRoom(what); }
     const t0 = performance.now();
     let ctx;
-    try { ctx = await render(page, w, hh, { transform: times([s, 0, 0, s, 0, 0], m), ...app.viewer.options(await pdfOf(l)) }); } finally { if (!read) letGo(page, what); }
+    try { ctx = await render(page, w, hh, { transform: times([s, 0, 0, s, 0, 0], m), ...sheet.options(await pdfOf(l)) }); } finally { if (!read) letGo(page, what); }
     const words = my === run && await wordsIn(l, ctx, w, hh, my);
     if (my === run && v.gliding) await v.gliding;
     if (my !== run || words === false) return;
@@ -241,13 +242,13 @@ export function createPictures(app, over, { layers, on, placeOf, pdfOf, lost, wo
   async function drawPart(l, area, my) {
     const pdf = await pdfOf(l), at = placeOf(l, area.page), v = boxFor(l);
     if (!at || my !== run || !v.what || v.page !== at.page) return;
-    const page = await pdf.getPage(at.page + 1), { w: W, h: H } = app.viewer.size, px = (area.x1 - area.x0) * (area.y1 - area.y0) * area.s ** 2, s = area.s * Math.min(1, Math.sqrt(share(ROOM.part, count()) / px)), w = Math.max(1, Math.round((area.x1 - area.x0) * s)), hh = Math.max(1, Math.round((area.y1 - area.y0) * s));
+    const page = await pdf.getPage(at.page + 1), { w: W, h: H } = sheet.size, px = (area.x1 - area.x0) * (area.y1 - area.y0) * area.s ** 2, s = area.s * Math.min(1, Math.sqrt(share(ROOM.part, count()) / px)), w = Math.max(1, Math.round((area.x1 - area.x0) * s)), hh = Math.max(1, Math.round((area.y1 - area.y0) * s));
     if (my !== run) return;
     v.from = page;
     makeRoom(v.what);
     const what = v.what, m = matrix(at), t0 = performance.now();
     let ctx;
-    try { ctx = await render(page, w, hh, { transform: times([s, 0, 0, s, -area.x0 * s, -area.y0 * s], m), ...app.viewer.options(pdf), ...touching(at, v.what, area) }); } finally { letGo(page, what); }
+    try { ctx = await render(page, w, hh, { transform: times([s, 0, 0, s, -area.x0 * s, -area.y0 * s], m), ...sheet.options(pdf), ...touching(at, v.what, area) }); } finally { letGo(page, what); }
     const words = my === run && await wordsIn(l, ctx, w, hh, my);
     if (my === run && v.gliding) await v.gliding;
     if (my !== run || words === false) return;
@@ -261,10 +262,10 @@ export function createPictures(app, over, { layers, on, placeOf, pdfOf, lost, wo
   }
   /** Draw what is not there yet: first all pages, then the part in view of each, then what is round it. `only`: one layer. */
   async function draw(only = null) {
-    const my = ++run, page = app.doc && app.doc.pageIndex;
+    const my = ++run, { page } = half;
     try { if (task) task.cancel(); } catch { /* done */ }
     for (const kind of ['base', 'part', 'fine']) for (const l of layers()) {
-      if ((only && l !== only) || !on(l) || !placeOf(l) || app.viewer.comparing || app.viewer.shown !== page || (kind === 'part' && (!last.detail || last.detail.page !== page || boxFor(l).part === last.detail))) continue;
+      if ((only && l !== only) || !on(l) || !placeOf(l) || sheet.comparing || sheet.shown !== page || (kind === 'part' && (!last.detail || last.detail.page !== page || boxFor(l).part === last.detail))) continue;
       try { if (kind === 'base') await drawBase(l, my); else if (kind === 'part') await drawPart(l, last.detail, my); else await drawFine(l, my); } catch (e) {
         if (e && e.name === 'RenderingCancelledException') return;
         console.warn('overlay', e && e.message);
@@ -282,7 +283,7 @@ export function createPictures(app, over, { layers, on, placeOf, pdfOf, lost, wo
       last = { base: null, detail: null };
       for (const v of live.values()) { noPart(v); noFine(v); v.box.style.visibility = 'hidden'; }
       dress();
-      if (!app.viewer.comparing) for (const l of layers()) { const at = placeOf(l); if (at && on(l) && (boxFor(l).what === whatOf(l, at.page) || takeDown(l, whatOf(l, at.page)))) lie(l); }
+      if (!sheet.comparing) for (const l of layers()) { const at = placeOf(l); if (at && on(l) && (boxFor(l).what === whatOf(l, at.page) || takeDown(l, whatOf(l, at.page)))) lie(l); }
       return;
     }
     if (what === 'detail') last.detail = area;
@@ -308,7 +309,7 @@ export function createPictures(app, over, { layers, on, placeOf, pdfOf, lost, wo
   function leave() {
     for (const [id, v] of live) { if (v.what && !v.what.startsWith('self ')) putBy(v); away(v); live.delete(id); }
     forget('self');
-    for (const p of held.keys()) app.viewer.letGo(p);
+    for (const p of held.keys()) sheet.letGo(p);
     held.clear(); veil.remove(); blank(scratch); last = { base: null, detail: null };
   }
   /** Everything of one PDF, or of all: its pages are other ones now, or the drawing is closed. */
@@ -319,7 +320,7 @@ export function createPictures(app, over, { layers, on, placeOf, pdfOf, lost, wo
     for (const [what, s] of shelf) if (its(what)) { blank(s.base); shelf.delete(what); }
     for (const what of [...boxes.keys()]) if (its(what)) boxes.delete(what);
     for (const [id, v] of live) if (key === null || (v.what && its(v.what))) { away(v); live.delete(id); }
-    if (key === null) { for (const p of held.keys()) app.viewer.letGo(p); held.clear(); veil.remove(); blank(scratch); last = { base: null, detail: null }; }
+    if (key === null) { for (const p of held.keys()) sheet.letGo(p); held.clear(); veil.remove(); blank(scratch); last = { base: null, detail: null }; }
   }
 
   /** For whoever draws a page of a layer himself (What changed): the strokes noted the first time, only those that touch a part after that, and nothing kept that is heavy. */
@@ -327,7 +328,7 @@ export function createPictures(app, over, { layers, on, placeOf, pdfOf, lost, wo
     const what = () => whatOf(l, at.page);
     return {
       more: (page, part) => { working(true); makeRoom(what()); if (part) return touching(at, what(), part); if (boxes.has(what())) return {}; page.recordedBBoxes = null; return { recordOperations: true }; },
-      done: page => { working(false); weights.set(what(), app.viewer.weight(page)); remember(what(), page); if (app.viewer.weight(page) > ROOM.steps) try { page.cleanup(); } catch { /* closed */ } },
+      done: page => { working(false); weights.set(what(), sheet.weight(page)); remember(what(), page); if (sheet.weight(page) > ROOM.steps) try { page.cleanup(); } catch { /* closed */ } },
     };
   };
 
@@ -337,9 +338,9 @@ export function createPictures(app, over, { layers, on, placeOf, pdfOf, lost, wo
     ready: l => { const v = live.get(l.id), at = placeOf(l); return !!v && !!at && v.what === whatOf(l, at.page); },
     /** The pictures on screen, for looking at the lines without drawing either sheet again. */
     picOf: l => { const v = boxFor(l); return v.what ? { canvas: v.base, k: v.k, ink: true } : null; },
-    mainPic: () => { const c = app.el.base, W = app.viewer.size.w; return last.base && last.base.page === app.doc.pageIndex && !app.viewer.comparing && c.width > 1300 ? { canvas: c, k: Math.abs(last.base.s * W - c.width) < 1 ? last.base.s : c.width / W, ground: app.viewer.ground } : null; },
+    mainPic: () => { const c = half.el.base, W = sheet.size.w; return last.base && last.base.page === half.page && !sheet.comparing && c.width > 1300 ? { canvas: c, k: Math.abs(last.base.s * W - c.width) < 1 ? last.base.s : c.width / W, ground: sheet.ground } : null; },
     /** While it is dragged its pictures move with the pointer, by points on the sheet. */
-    shift(l, dx, dy) { const s = app.viewer.view.scale, r = window.devicePixelRatio || 1, px = v => Math.round(v * s * r) / r; boxFor(l).box.style.transform = dx || dy ? `translate(${px(dx)}px, ${px(dy)}px)` : ''; },
+    shift(l, dx, dy) { const s = sheet.view.scale, r = window.devicePixelRatio || 1, px = v => Math.round(v * s * r) / r; boxFor(l).box.style.transform = dx || dy ? `translate(${px(dx)}px, ${px(dy)}px)` : ''; },
     /** It lies differently. `glide`: seen to move there. */
     moved(l, { glide = false } = {}) {
       const v = boxFor(l), end = glide ? new Promise(go => setTimeout(go, 450)) : null;

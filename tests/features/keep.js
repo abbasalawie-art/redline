@@ -181,6 +181,17 @@ await part('backups, undone and full', async () => {
   await wipe();
 });
 
+// ---- a drawing whose file the web engine keeps no link to ----------------------------------------------------------
+await part('no link kept', async () => {
+  // WebView2 gives back none for a PDF opened from a mail, and takes back all that is stored together with one: DataError, "Failed to write blobs".
+  await wipe(); const from = await folder.getFileHandle('From a mail.pdf', { create: true }), id = await open('From a mail.pdf', await (await make([[['E301', 60, 60]]], { id: 'c1' })).save()); await draw('rect', 100, 100); app.doc.handle = from; await app.saveNow();
+  await open('E302.pdf', await (await make([[['E302', 60, 60]]], { id: 'c2' })).save()); await draw('rect', 100, 100); await app.saveNow(); const { put } = IDBObjectStore.prototype, { warn } = console; let refused = 0;
+  IDBObjectStore.prototype.put = function (v, k) { const r = put.call(this, ...(k === undefined ? [v] : [v, k])), t = this.transaction; if (this.name === 'docs' && v.handle) { refused++; r.addEventListener('success', () => { Object.defineProperty(t, 'error', { get: () => new DOMException('Failed to write blobs (Error)', 'DataError') }); t.abort(); }); } return r; };
+  console.warn = () => {}; told.length = 0; given = null; try { await pack(); } finally { IDBObjectStore.prototype.put = put; console.warn = warn; }
+  ok(refused && given && !told.length, `a backup is made all the same (${told.join() || `refused ${refused} times`})`); if (!given) return;
+  const [a, b] = [(await store.getDoc(id)).synced, (await store.getDoc(app.doc.id)).synced]; ok(a && a.length === 1 && b && b.length === 1, 'and noted with both drawings'); await wipe(); await restore(zip); ok(await here() === 'E302.pdf 1p 1m, From a mail.pdf 1p 1m', `both are in it (${await here()})`);
+});
+
 // ---- backups: many rounds between three devices ------------------------------------------------------------------
 await part('rounds', async () => {
   // Only the store is used, so it is quick. Everybody only ever adds something; second copies are removed now and then. Then nothing may be missing after a backup was

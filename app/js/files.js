@@ -101,6 +101,7 @@ export function initFiles(app) {
     if (!doc.writable) return app.ui.alert('This PDF cannot be saved to', 'Redline can show this file but cannot write markups into it. Try re-saving it from Revu or printing it to a new PDF first.');
     saving = true;
     try {
+      if (!(await app.drafts.settle('save')) || left(doc)) return;
       const own = as ? null : doc.handle;
       let handle = own, pick = 0, now = null;
       if (handle) {
@@ -179,6 +180,6 @@ export function initFiles(app) {
     });
   }
 
-  // idle: when a Save that is running is over, however it ends. The Windows program does not close before that.
-  app.files = { canPick, openPicker, openHandle, openAll, save, allowed, answers, idle: () => writing.then(() => {}, () => {}) };
+  // idle: when a Save that is running is over, however it ends. The Windows program does not close before that. saving: is one running?
+  app.files = { canPick, openPicker, openHandle, openAll, save, allowed, answers, idle: () => writing.then(() => {}, () => {}), get saving() { return saving; } };
 }

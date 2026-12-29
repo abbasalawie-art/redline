@@ -8,6 +8,8 @@
 // are taken off again (takeOff), because the overlay itself is kept with the drawing.
 import { times, invert } from './overlay-fit.js';
 import { shownBox } from './foreign.js';
+import { dropHidden, hiddenOnes } from './off-layers.js';
+import { reached } from './pdf-export.js';
 
 export const OVER_KEY = 'RedlineOver';
 const LABELS_KEY = 'RedlineLabels';        // on a page and a layer added here; the page labels as they were
@@ -224,7 +226,7 @@ export function viewOf(page) {
 }
 
 /** All of a page's drawing as one form in `pdf`, with the pictures of its markups. Keeps to its own coordinates. */
-function pageForm(L, page, pdf, { copier, tint = null }) {
+function pageForm(L, page, pdf, { copier, tint = null, off = null }) {
   const N = L.PDFName.of, src = page.doc, node = page.node, ctx = pdf.context, box = page.getCropBox();
   const streams = [], list = node.Contents();
   for (const s of list instanceof L.PDFArray ? list.asArray().map(r => src.context.lookup(r)) : list ? [list] : []) {
@@ -235,7 +237,7 @@ function pageForm(L, page, pdf, { copier, tint = null }) {
   for (const b of streams) { bytes.set(b, at); at += b.length; bytes[at++] = 10; }
   // The page's resources without what copying would drag along (the page itself, its neighbours). Another page of the same PDF may
   // share them, so this one has a list of its own.
-  const own = node.Resources(), res = own ? ownList(L, copier.copy(own), ctx) : ctx.obj({}), extra = drawMarkups(L, page, r => copier.copy(r), res, ctx, `RedlineA${src.getPages().indexOf(page)}x`);
+  const own = node.Resources(), res = own ? ownList(L, copier.copy(own), ctx) : ctx.obj({}), extra = drawMarkups(L, page, r => copier.copy(r), res, ctx, `RedlineA${src.getPages().indexOf(page)}x`, off);
   if (extra) { const b = latin(`\nQ\n${extra}`), all = new Uint8Array(2 + bytes.length + b.length); all.set(latin('q\n')); all.set(bytes, 2); all.set(b, 2 + bytes.length); bytes = all; }
   if (tint) bytes = tint.content(bytes, res, true);
   return ctx.register(ctx.flateStream(bytes, {
@@ -249,8 +251,11 @@ function ownList(L, res, ctx) {
   for (const [k, v] of res.entries()) { const o = ctx.lookup(v); out.set(k, o instanceof L.PDFDict ? L.PDFDict.fromMapWithContext(new Map(o.entries()), ctx) : v); }
   return out;
 }
-/** The markups on the page as they look, for the form: annotations are not part of a page's drawing. `copy` brings a picture into the file. */
-function drawMarkups(L, page, copy, res, ctx, prefix) {
+/**
+ * The markups on the page as they look, for the form: annotations are not part of a page's drawing. `copy` brings a picture into the file. One on a layer is
+ * drawn on that layer; those on a layer that is `off` in a PDF of its own are left out.
+ */
+function drawMarkups(L, page, copy, res, ctx, prefix, off = null) {
   const N = L.PDFName.of, from = page.doc.context, list = page.node.Annots(), out = [];
   if (!list) return '';
   let xo = res.lookup(N('XObject'));
@@ -259,6 +264,8 @@ function drawMarkups(L, page, copy, res, ctx, prefix) {
     try {
       const a = from.lookup(r), f = a.lookup(N('F')), flags = f ? f.asNumber() : 0;
       if (flags & 2 || flags & 32 || ['Popup', 'Link'].includes(String(a.get(N('Subtype'))).slice(1))) return;
+      const oc = a.get(N('OC'));
+      if (oc && off && off(oc)) return;
       let ap = a.lookup(N('AP')), raw = ap && ap.get(N('N')), n = ap && ap.lookup(N('N'));
       if (n instanceof L.PDFDict) { const s = a.lookup(N('AS')); raw = s && n.get(s); n = s && n.lookup(s); }
       if (!n || !n.dict) return;
@@ -268,7 +275,12 @@ function drawMarkups(L, page, copy, res, ctx, prefix) {
       const x0 = Math.min(...pts.map(p => p[0])), x1 = Math.max(...pts.map(p => p[0])), y0 = Math.min(...pts.map(p => p[1])), y1 = Math.max(...pts.map(p => p[1]));
       const rx = Math.min(R[0], R[2]), ry = Math.min(R[1], R[3]), sx = x1 - x0 ? Math.abs(R[2] - R[0]) / (x1 - x0) : 1, sy = y1 - y0 ? Math.abs(R[3] - R[1]) / (y1 - y0) : 1, name = `${prefix}${i}`;
       xo.set(N(name), copy(raw));
-      out.push(`q ${cm([sx, 0, 0, sy, rx - x0 * sx, ry - y0 * sy])}/${name} Do Q`);
+      const draw = `q ${cm([sx, 0, 0, sy, rx - x0 * sx, ry - y0 * sy])}/${name} Do Q`;
+      if (!oc || page.doc.context !== ctx) { out.push(draw); return; }
+      let layers = res.lookup(N('Properties'));
+      if (!(layers instanceof L.PDFDict)) { layers = ctx.obj({}); res.set(N('Properties'), layers); }
+      layers.set(N(name), oc);
+      out.push(`/OC /${name} BDC ${draw} EMC`);
     } catch { /* a damaged markup is left out */ }
   });
   return out.join('\n');
@@ -293,12 +305,20 @@ function addLayer(L, pdf, name, on = true) {
  */
 export function addOverlayPages(L, pdf, sheets) {
   const N = L.PDFName.of, ctx = pdf.context, all = pdf.getPages(), count = all.length, had = new Map(), left = { shadings: 0, pictures: 0, spaces: 0 }, was = pdf.catalog.get(N('PageLabels'));
+  // What the PDF of an overlay has on a layer that is switched off is not on the screen, and nobody has looked whether it may go out: it does not come along.
+  // In this file it would even be seen, since its layers are not on the list here. A sheet of the drawing itself has the layers it has there.
+  const offs = new Map();
+  for (const doc of new Set(sheets.flatMap(s => s.layers.map(l => l.page.doc)))) if (doc !== pdf) {
+    const off = hiddenOnes(L, doc), pages = [...new Set(sheets.flatMap(s => s.layers.map(l => l.page)))].filter(p => p.doc === doc);
+    if (off) { offs.set(doc, off); dropHidden(L, doc, { pages, there: reached(L, doc, pages.map(p => p.node.Resources()).filter(Boolean)) }); }
+  }
+  const copierOf = from => { const c = L.PDFObjectCopier.for(from, ctx), props = from === ctx ? pdf.catalog.lookup(N('OCProperties')) : null, own = props instanceof L.PDFDict ? props.lookup(N('OCGs')) : null; if (own instanceof L.PDFArray) for (const r of own.asArray()) c.traversedObjects.set(r, r); return c; };
   for (const sheet of sheets) {
     const base = all[sheet.index], node = base.node, own = node.Resources(), res = own ? ownList(L, own, ctx) : ctx.obj({}), box = base.getCropBox(), back = invert(viewOf(base)), lines = [];
     const part = k => { let d = res.lookup(N(k)); if (!(d instanceof L.PDFDict)) { d = ctx.obj({}); res.set(N(k), d); } return d; };
     if (sheet.pale < 1) { part('ExtGState').set(N('RedlinePale'), ctx.obj({ Type: 'ExtGState', ca: 1 - sheet.pale })); lines.push(`q /RedlinePale gs 1 1 1 rg ${box.x} ${box.y} ${box.width} ${box.height} re f Q`); }
     sheet.layers.forEach((l, i) => {
-      if (!had.has(l.id)) had.set(l.id, { ref: addLayer(L, pdf, l.name, !l.hidden), copier: L.PDFObjectCopier.for(l.page.doc.context, ctx), tint: l.colour ? new Tinter(L, pdf, l.colour) : null });
+      if (!had.has(l.id)) had.set(l.id, { ref: addLayer(L, pdf, l.name, !l.hidden), copier: copierOf(l.page.doc.context), off: offs.get(l.page.doc), tint: l.colour ? new Tinter(L, pdf, l.colour) : null });
       const layer = had.get(l.id), key = `RedlineOver${i}`, m = times(back, times(l.m, viewOf(l.page)));
       part('Properties').set(N(key), layer.ref);
       part('ExtGState').set(N(key), ctx.obj({ Type: 'ExtGState', BM: 'Multiply', ca: l.fade ?? 1, CA: l.fade ?? 1 }));

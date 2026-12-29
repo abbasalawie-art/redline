@@ -5,12 +5,12 @@ import { MEASURE_TYPES, TEXT_TYPES, measureOf, photosOf, fmtLength, fmtArea, sta
 import { isoOf } from './foreign.js';
 import { PROPS } from './props.js';
 import { TOOLS } from './tooldefs.js';
-import { count, dayOf, onceAFrame, unlessPressed } from './panel-parts.js';
+import { count, onceAFrame, unlessPressed } from './panel-parts.js';
+import { timeText } from './days.js';
 
 /** What can be given a comment here. The rest has words of its own (a note, a pin, the name of what is counted), or a figure in that place in Revu. */
 const COMMENTED = new Set(['cloud', 'rect', 'ellipse', 'polygon', 'line', 'arrow', 'polyline', 'pen', 'hl']);
 const NOT_HERE = new Set(['shape', 'row', 'mode', 'markColor', 'status']);         // of the tool, not of a markup; the status has a line of its own
-const FEW = 12;                 // notes shown on one markup; the rest are a press away
 
 export function initPropsPanel(app) {
   const { h, icon } = app.ui, top = h('div', {}), rest = h('div', {});
@@ -46,6 +46,7 @@ export function initPropsPanel(app) {
     if (!typed) { app.pushUndo(); typed = true; }
     const text = said.value.replace(/\r\n?/g, '\n').slice(0, 4000);
     if (text.trim()) m.says = text; else delete m.says;
+    app.typing();
     clearTimeout(later);
     later = setTimeout(settle, 1500);
     grow();
@@ -95,25 +96,25 @@ export function initPropsPanel(app) {
     const layer = same(m => (m.oc && app.layers.nameOf(m.oc)) || '');
     return part('',
       line('Author', by === null ? count(new Set(ms.map(m => app.report.authorOf(m) || '')).size, 'person', 'people') : by),
-      one ? line('Date', dayOf(isoOf(ms[0].made), true)) : null,
+      one ? line('Date', timeText(isoOf(ms[0].made))) : null,
       line('Layer', layer === null ? 'Several' : layer));
   }
   /** The status, with its sign, and who gave it. The choices drop down from it, the same as on the drawing and in the table. */
   function standing(ms) {
     const s = app.statusFor(ms), is = s.choices.find(c => c.id === s.now), one = ms.length === 1 ? ms[0] : null, ids = ms.map(m => m.id);
     if (!s.choices.length || ms.every(m => m.type === 'legend')) return null;
-    const name = is ? is.name : 'Mixed';
+    const name = is ? is.name : s.now || 'Mixed';
     const b = h('button', { class: 'prop pp-status', 'data-key': 'review', 'aria-haspopup': 'menu', 'aria-label': `Status: ${name}`, 'data-state': String(s.now || '').toLowerCase(), onclick: () => app.menu.open(app.statusFor(ids.map(app.getMarkup)).choices.map(c => ({ title: c.name, checked: c.id === s.now, onclick: () => app.setStatus(ids.map(app.getMarkup).filter(Boolean), c.id) })), b) },
       h('span', { class: 'lbl' }, 'Status'), is && is.sign ? h('span', { class: 'pp-sign', html: icon(is.sign, 16) }) : null, h('span', {}, name), h('span', { class: 'car', html: icon('caret', 14) }));
-    const given = one && (one.type === 'pin' ? (one.statusAt && statusOf(one) !== 'open' ? dayOf(one.statusAt, true) : '') : one.review && one.review.state !== 'None' ? [one.review.by, dayOf(one.review.at, true)].filter(Boolean).join(', ') : '');
+    const given = one && (one.type === 'pin' ? (one.statusAt && statusOf(one) !== 'open' ? timeText(one.statusAt) : '') : one.review && one.review.state !== 'None' ? [one.review.by, timeText(one.review.at)].filter(Boolean).join(', ') : '');
     return part('', b, given ? h('p', { class: 'muted pp-by' }, given) : null);
   }
+  /** The last thing said about it, and the way to the rest and to answer. */
   function replies(m) {
-    const { notes, note } = app.revuPanel, all = notes(m), says = all.some(n => n.text);
-    if (all.length < 2 && !says) return null;                   // one status is said above already
-    return part(says ? 'Replies' : 'History', h('div', { class: 'rv-notes' }, all.slice(-FEW).map(note)),
-      all.length > FEW ? h('button', { class: 'btn slim', onclick: () => app.revuPanel.showReplies(app.getMarkup(m.id)) }, `Read all ${all.length}`) : null,
-      says ? h('p', { class: 'muted small' }, 'New ones are written in Revu.') : null);
+    if (m.type === 'legend' || !app.replies.ready) return null;
+    const { note } = app.revuPanel, said = app.replies.talk(m).filter(n => n.text && !n.state), last = said[said.length - 1];
+    return part('Replies', last ? h('div', { class: 'rv-notes' }, note(last)) : null,
+      h('button', { class: 'btn slim', id: 'pp-reply', html: icon('reply', 18), onclick: () => app.replies.open(app.getMarkup(m.id)) }, h('span', {}, said.length > 1 ? `${said.length} replies` : 'Reply')));
   }
   const wayBack = ms => (app.revuPanel.canPutBack(ms) ? part('', h('p', { class: 'muted' }, ms.length === 1 ? 'Changed since it came with the file.' : 'Some were changed since they came with the file.'),
     h('button', { class: 'btn slim', html: `${icon('undo', 18)}<span>${ms.length === 1 ? 'Put it back' : 'Put them back'}</span>`, onclick: () => app.revuPanel.putBack(app.picked()) })) : null);

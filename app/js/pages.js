@@ -1,14 +1,28 @@
 // Page tools: turn, move, add, merge, pull out and delete pages of the open drawing.
 import { lostLayers } from './ocg.js';
 import { icon } from './icons.js';
-import { rotateQuarter, toMiddle, MEASURE_TYPES } from './shapes.js';
+import { rotateQuarter, turnOpen, toMiddle, MEASURE_TYPES } from './shapes.js';
 import { newId } from './tools.js';
-import { loadDoc, importPdf, saveDoc, listFields } from './pdf-export.js';
+import { loadDoc, importPdf, saveDoc, listFields, reached, tidy } from './pdf-export.js';
 import { readScales, scalesFrom } from './scales.js';
 import { refId } from './foreign.js';
 import { assetKeys } from './store.js';
+import { followRefs } from './talk.js';
+import { draftsOf, notSent } from './drafts.js';
+
+export { reached, tidy };
 
 const clone = o => JSON.parse(JSON.stringify(o));
+/** The places of a count on page `page` that nobody has looked at yet, by the numbers the pages have afterwards. */
+const openAt = (a, page, map) => (Array.isArray(a.open) ? a.open : []).map(o => ({ ...o, page: map((o && o.page) ?? page) })).filter(o => o.page >= 0);
+/** The first count of a search also says what is open on sheets where nothing was counted, and which were not searched. If its sheet goes, the next one of that name says it. */
+function handOn(gone, stay, map) {
+  for (const m of gone) {
+    const next = m.alike && stay.find(c => c.alike && c.label === m.label); if (!next) continue;
+    const missed = [...new Set([...(m.alike.missed || []), ...(next.alike.missed || [])])];
+    next.alike = { ...next.alike, open: [...openAt(m.alike, m.page, map), ...(next.alike.open || [])], ...(missed.length ? { missed } : null) };
+  }
+}
 
 /** "2-5, 8" → [1, 2, 3, 4, 7] (zero-based, in order, no repeats), or null if it makes no sense. */
 export function parseRange(text, count) {
@@ -24,14 +38,13 @@ export function parseRange(text, count) {
 }
 
 /**
- * Links between the pages of a PDF whose pages are about to be copied into another one. Takes each one off its page (copied
- * as it is, it would bring a second copy of the sheet it leads to) and gives back what puts them on the new pages.
+ * Where links and bookmarks of a PDF lead. rawOf(d): what a link or a bookmark says of it, if it is a place in this file. goes(raw): { ref, how }, the
+ * page and how to show it, or null; a place may have a name, and the names stand in one of two lists.
  */
-export function liftLinks(PDFLib, src) {
-  const { PDFName, PDFArray, PDFDict, PDFString, PDFHexString, PDFRef } = PDFLib, N = PDFName.of, ctx = src.context;
-  const at = new Map(src.getPages().map((p, i) => [String(p.ref), i])), named = new Map();
+export function destinations(PDFLib, pdf) {
+  const { PDFName, PDFArray, PDFDict, PDFString, PDFHexString, PDFRef } = PDFLib, N = PDFName.of, ctx = pdf.context, named = new Map();
   const text = o => (o instanceof PDFString || o instanceof PDFHexString || o instanceof PDFName ? o.decodeText() : null);
-  const old = src.catalog.lookup(N('Dests')), names = src.catalog.lookup(N('Names'));
+  const old = pdf.catalog.lookup(N('Dests')), names = pdf.catalog.lookup(N('Names'));
   if (old instanceof PDFDict) for (const [k, v] of old.entries()) named.set(k.decodeText(), v);
   const walk = (node, deep) => {
     if (!(node instanceof PDFDict) || deep > 30) return;
@@ -44,16 +57,67 @@ export function liftLinks(PDFLib, src) {
     let d = ctx.lookup(raw);
     if (text(d) != null) d = ctx.lookup(named.get(text(d)));
     if (d instanceof PDFDict) d = d.lookup(N('D'));
-    const to = d instanceof PDFArray && d.size() ? d.get(0) : null, page = to instanceof PDFRef ? at.get(String(to)) : undefined;
-    return page === undefined ? null : { page, how: d.asArray().slice(1) };
+    const ref = d instanceof PDFArray && d.size() ? d.get(0) : null;
+    return ref instanceof PDFRef ? { ref, how: d.asArray().slice(1) } : null;
   };
+  const rawOf = d => { const act = d.lookup(N('A')); return d.get(N('Dest')) || (act instanceof PDFDict && act.lookup(N('S')) === N('GoTo') ? act.get(N('D')) : null) || null; };
+  return { goes, rawOf };
+}
+
+/** Sheets are gone: with them go the links, the bookmarks and the names of places that led there. Left in, each would keep its sheet in the file, for nobody to see but there. */
+function cutLoose(PDFLib, pdf, dead) {
+  const { PDFName, PDFArray, PDFDict, PDFNumber } = PDFLib, N = PDFName.of, ctx = pdf.context, { goes, rawOf } = destinations(PDFLib, pdf);
+  const lost = raw => { const to = raw && goes(raw); return !!to && dead.has(String(to.ref)); }, dict = v => (v instanceof PDFDict ? v : null);
+  for (const p of pdf.getPages()) {
+    const list = p.node.Annots();
+    for (let k = list ? list.size() - 1 : -1; k >= 0; k--) { const a = dict(list.lookup(k)); if (a && a.lookup(N('Subtype')) === N('Link') && lost(rawOf(a))) list.remove(k); }
+  }
+  // Bookmarks: one that leads nowhere goes, unless there are others under it that lead somewhere.
+  const seen = new Set(), under = (node, deep) => {
+    const kept = [];
+    for (let ref = node.get(N('First')), d; deep < 40 && (d = dict(ctx.lookup(ref))) && !seen.has(d); ref = d.get(N('Next'))) {
+      seen.add(d);
+      const had = d.has(N('First')), left = under(d, deep + 1), gone = lost(rawOf(d));
+      if (gone) for (const k of ['Dest', 'A', 'SE']) d.delete(N(k));
+      if (!gone || left) kept.push({ ref, d });
+      if (had && !left) for (const k of ['First', 'Last', 'Count']) d.delete(N(k));
+    }
+    kept.forEach(({ d }, i) => { for (const [k, x] of [['Prev', kept[i - 1]], ['Next', kept[i + 1]]]) if (x) d.set(N(k), x.ref); else d.delete(N(k)); });
+    if (!kept.length) return 0;
+    const count = node.lookup(N('Count')), closed = count instanceof PDFNumber && count.asNumber() < 0;
+    const open = kept.reduce((n, { d }) => { const c = d.lookup(N('Count')); return n + 1 + (c instanceof PDFNumber ? Math.max(0, c.asNumber()) : 0); }, 0);
+    node.set(N('First'), kept[0].ref); node.set(N('Last'), kept[kept.length - 1].ref); node.set(N('Count'), PDFNumber.of(closed ? -open : open));
+    return kept.length;
+  };
+  const root = dict(pdf.catalog.lookup(N('Outlines')));
+  if (root && root.has(N('First')) && !under(root, 0)) pdf.catalog.delete(N('Outlines'));
+  const prune = (node, deep) => {
+    const list = node.lookup(N('Names')), kids = node.lookup(N('Kids'));
+    if (list instanceof PDFArray) for (let i = list.size() - 2; i >= 0; i -= 2) if (lost(list.get(i + 1))) { list.remove(i + 1); list.remove(i); }
+    if (kids instanceof PDFArray && deep < 30) for (let i = 0; i < kids.size(); i++) { const d = dict(kids.lookup(i)); if (d) prune(d, deep + 1); }
+  };
+  const names = dict(pdf.catalog.lookup(N('Names'))), places = names && dict(names.lookup(N('Dests'))), old = dict(pdf.catalog.lookup(N('Dests')));
+  if (places) prune(places, 0);
+  if (old) for (const [k, v] of old.entries()) if (lost(v)) old.delete(k);
+  const first = pdf.catalog.get(N('OpenAction')), act = dict(ctx.lookup(first));
+  if (first && lost(act ? act.get(N('D')) : first)) pdf.catalog.delete(N('OpenAction'));
+}
+
+/**
+ * Links between the pages of a PDF whose pages are about to be copied into another one. Takes each one off its page (copied
+ * as it is, it would bring a second copy of the sheet it leads to) and gives back what puts them on the new pages.
+ */
+export function liftLinks(PDFLib, src) {
+  const { PDFName, PDFDict } = PDFLib, N = PDFName.of;
+  const at = new Map(src.getPages().map((p, i) => [String(p.ref), i])), { goes: to, rawOf } = destinations(PDFLib, src);
+  const goes = raw => { const d = to(raw), page = d ? at.get(String(d.ref)) : undefined; return page === undefined ? null : { page, how: d.how }; };
   const found = [];
   src.getPages().forEach((p, i) => {
     const list = p.node.Annots();
     for (let k = 0; list && k < list.size(); k++) {
-      const a = list.lookup(k), act = a instanceof PDFDict ? a.lookup(N('A')) : null;
+      const a = list.lookup(k);
       if (!(a instanceof PDFDict) || a.lookup(N('Subtype')) !== N('Link')) continue;
-      const raw = a.get(N('Dest')) || (act instanceof PDFDict && act.lookup(N('S')) === N('GoTo') ? act.get(N('D')) : null);
+      const raw = rawOf(a);
       if (!raw) continue;
       const to = goes(raw);
       a.delete(N('Dest')); a.delete(N('A'));
@@ -81,8 +145,11 @@ function joinForm(PDFLib, pdf, src, pages, used) {
   for (const [k, v] of fonts.entries()) if (!to.has(k)) to.set(k, copier.copy(v));
 }
 
-/** Take pages out for good. Form fields that were only on them go too: the PDF's list of its fields would keep them, with what was answered. */
-function dropPages(PDFLib, pdf, drop) {
+/**
+ * Take pages out for good, `drop` are their places. Form fields that were only on them go too: the PDF's list of its fields would keep them, with what
+ * was answered. So do links and bookmarks that led to them. What nothing leads to any more is still in the file until tidy().
+ */
+export function dropPages(PDFLib, pdf, drop) {
   const { PDFName, PDFDict, PDFArray, PDFNumber } = PDFLib, N = PDFName.of, ctx = pdf.context, gone = new Set(), left = new Set();
   pdf.getPages().forEach((p, i) => { const annots = p.node.Annots(); for (const r of annots ? annots.asArray() : []) (drop.includes(i) ? gone : left).add(r); });
   for (const r of left) gone.delete(r);                   // some programs copy a sheet and let both have the same fields
@@ -98,21 +165,9 @@ function dropPages(PDFLib, pdf, drop) {
   };
   const form = pdf.catalog.lookup(N('AcroForm'));
   if (form instanceof PDFDict) prune(form.lookup(N('Fields')), 0);
-  for (let i = pdf.getPageCount() - 1; i >= 0; i--) if (drop.includes(i)) pdf.removePage(i);
-}
-
-/** Take out what nothing in the file leads to any more: a sheet that was removed leaves its drawing and its pictures behind. */
-function tidy(PDFLib, pdf) {
-  const { PDFRef, PDFDict, PDFArray } = PDFLib, ctx = pdf.context, seen = new Set(), todo = Object.values(ctx.trailerInfo);
-  while (todo.length) {
-    let v = todo.pop();
-    if (v instanceof PDFRef) { if (seen.has(v)) continue; seen.add(v); v = ctx.lookup(v); }
-    // What pdf-lib could not read is kept as it was written: what it leads to is in its bytes.
-    if (v instanceof PDFLib.PDFInvalidObject) for (const [, n, g] of new TextDecoder('latin1').decode(v.data).matchAll(/(\d+)\s+(\d+)\s+R(?![A-Za-z])/g)) todo.push(PDFRef.of(Number(n), Number(g)));
-    if (v && v.dict instanceof PDFDict) v = v.dict;
-    if (v instanceof PDFArray || v instanceof PDFDict) for (const x of v instanceof PDFDict ? v.values() : v.asArray()) todo.push(x);
-  }
-  for (const [ref] of ctx.enumerateIndirectObjects()) if (!seen.has(ref)) ctx.delete(ref);
+  const dead = new Set();
+  for (let i = pdf.getPageCount() - 1; i >= 0; i--) if (drop.includes(i)) { dead.add(String(pdf.getPage(i).ref)); pdf.removePage(i); }
+  if (dead.size) cutLoose(PDFLib, pdf, dead);
 }
 
 export function initPages(app) {
@@ -140,16 +195,20 @@ export function initPages(app) {
    * Save the edited PDF and carry markups and per-page scales over to the new page numbers. `fresh(page)` picks the pages
    * whose own markups have to be read again; `more` are markups that come with new pages; `turned` is { page, quarters }.
    */
-  async function commit(pdf, map, at, edit, { fresh = null, more = [], own = {}, order = null, scales = {}, tied = new Map(), turned = null } = {}) {
-    let markups = [];
+  async function commit(pdf, map, at, edit, { fresh = null, more = [], own = {}, order = null, scales = {}, tied = new Map(), turned = null, locked = [] } = {}) {
+    let markups = []; const gone = [];
     for (const m of app.markups) {
       const p = map(m.page);
-      if (p < 0) continue;
+      if (p < 0) { gone.push(m); continue; }
       const c = clone(m);
       if (edit) edit(c);
       c.page = p;
+      if (c.alike && c.alike.open) c.alike = { ...c.alike, open: openAt(c.alike, m.page, map) };
       markups.push(c);
     }
+    handOn(gone, markups, map);
+    // What was said about markups that are locked: it goes with their sheet.
+    const said = (app.doc.lockedTalk || []).flatMap(t => { const c = clone(t), page = map(t.page); if (page < 0) return []; if (edit) edit(c); return [{ ...c, page }]; }).concat(locked);
     // A sheet's own scale, and what was answered about it, go with the sheet.
     const moved = o => { const out = {}; for (const [k, v] of Object.entries(o || {})) { const p = map(Number(k)); if (p >= 0) out[p] = v; } return out; };
     const scale = { ...app.doc.scale, pages: { ...moved(app.doc.scale.pages), ...scales }, settled: moved(app.doc.scale.settled) };
@@ -168,8 +227,7 @@ export function initPages(app) {
     tidy(PDFLib, pdf);
     const bytes = await saveDoc(pdf);
     if (app.doc !== mine) return;          // it should not come to that; the pages of one are never stored as those of another
-    app.doc.scale = scale;
-    await app.replaceBytes(bytes, markups, at, { vps, revu, lost: lostLayers(PDFLib, pdf), map, turned });
+    await app.replaceBytes(bytes, markups, at, { vps, revu, lost: lostLayers(PDFLib, pdf), map, turned, scale, lockedTalk: said.length || app.doc.lockedTalk ? said : null });
   }
 
   // Each of these is for the sheet in view, or for sheet `i`; the sheet in view stays in view.
@@ -179,11 +237,11 @@ export function initPages(app) {
 
   /** Turn a page clockwise by `quarters` quarter turns (3 = one turn anticlockwise). */
   const turn = (quarters = 1, i = inView()) => run('Turning…', async () => {
-    const { w, h: ph } = i === inView() ? app.doc.pageInfo : await app.viewer.pageInfo(i);
+    const { w, h: ph } = await app.viewer.pageInfo(i, app.doc.pdf);          // not app.doc.pageInfo: a sheet that is just being turned to has still the size of the one before
     const pdf = await openDoc(), page = pdf.getPage(i);
     page.setRotation(PDFLib.degrees((page.getRotation().angle + 90 * quarters) % 360));
     await commit(pdf, p => p, inView(), m => {
-      if (m.page !== i) return;
+      if (m.page !== i) { for (let q = 0; q < quarters; q++) turnOpen(m, i, q % 2 ? w : ph); return; }
       const lw = m.type === 'legend' ? app.shapesOf(m).bbox.w : 0, mid = m.box ? toMiddle(m, app.shapesOf(m).textBox) : null;
       for (let q = 0, pw = w, hh = ph; q < quarters; q++, [pw, hh] = [hh, pw]) {
         rotateQuarter(m, pw, hh, mid);
@@ -214,13 +272,15 @@ export function initPages(app) {
   const remove = (i = inView()) => {
     const d = app.doc;
     if (d.pageCount < 2) return app.ui.toast('A PDF needs at least one page');
-    const n = app.markups.filter(m => m.page === i).length;
-    if (!window.confirm(`Delete ${called(i)}${n ? ` and its ${n} ${n === 1 ? 'markup' : 'markups'}` : ''}? This cannot be undone.`)) return;
+    const on = app.markups.filter(m => m.page === i), n = on.length, words = draftsOf({ drafts: d.drafts, markups: on });
+    const also = [on.some(app.repliedTo) ? `what others replied to ${n === 1 ? 'it' : 'them'}` : '', words.length ? notSent(words.length) : ''].filter(Boolean).join(' and ');
+    if (!window.confirm(`Delete ${called(i)}${n ? ` and its ${n} ${n === 1 ? 'markup' : 'markups'}${also ? `, with ${also}` : ''}` : ''}? This cannot be undone.`)) return;
     run('Deleting…', async () => {
       const pdf = await openDoc();
       dropPages(PDFLib, pdf, [i]);
       const map = p => (p === i ? -1 : p > i ? p - 1 : p), seen = map(inView());
       await commit(pdf, map, seen < 0 ? Math.min(i, d.pageCount - 2) : seen);
+      if (app.doc && app.doc.id === d.id) for (const w of words) app.drafts.drop(w.key);          // there is no way back to them
     });
   };
 
@@ -228,12 +288,13 @@ export function initPages(app) {
     const f = e.target.files[0];
     e.target.value = '';
     if (!f || !app.doc) return;
-    run('Adding pages…', async () => {
+    run('Adding pages…', () => app.assets.bringing(async () => {
       const first = app.doc.pageCount;
       const pdf = await openDoc();
       // Redline's own markups in the other PDF come along as markups; the ones from Revu are read once their pages are in.
       const bytes = new Uint8Array(await f.arrayBuffer()), imp = await importPdf(PDFLib, bytes, undefined, new Set(await assetKeys().catch(() => [])));
       for (const a of imp.assets) await app.assets.put(a);
+      app.me.credit(imp.markups, imp.by);
       // An id is also taken by a markup out of Revu that was deleted here: the list of those goes on saying what is to go on its sheet.
       const src = await loadDoc(PDFLib, imp.baseBytes), taken = new Set([...app.markups.map(m => m.id), ...Object.keys(app.doc.revu || {})]), groups = new Map();
       const relink = liftLinks(PDFLib, src), copies = await pdf.copyPages(src, src.getPageIndices());
@@ -255,31 +316,44 @@ export function initPages(app) {
         if (taken.has(c.id)) c.id = newId();
         const e = imp.foreign && imp.foreign.registry[m.id];
         if (imp.foreign && imp.foreign.order) order.set(c.id, imp.foreign.order.get(m.id));
-        if (e && e.own) own[c.id] = { ...e, page: e.page + first, replies: e.replies.map(r => refs.get(r)).filter(Boolean) };
-        if (c.group) { if (!groups.has(c.group)) groups.set(c.group, newId()); c.group = groups.get(c.group); }
+        if (e && e.own) own[c.id] = { ...e, page: e.page + first, replies: e.replies.map(r => refs.get(r)).filter(Boolean), ...(e.notes ? { notes: followRefs(e.notes, refs) } : null) };
+        if (c.talk) c.talk = followRefs(c.talk, refs, true);
+        if (c.alike && c.alike.open) c.alike = { ...c.alike, open: c.alike.open.map(o => ({ ...o, page: (o.page ?? m.page) + first })) };
+        // A group is one of its own here, and so are the stamps that were put on every sheet of that file.
+        const its = id => { if (!groups.has(id)) groups.set(id, newId()); return groups.get(id); };
+        if (c.group) c.group = its(c.group);
+        if (c.rs && c.rs.set) c.rs = { ...c.rs, set: its(c.rs.set) };
         return c;
       });
       const tied = new Map();                      // Revu's that are grouped with one of Redline's: annotation → that group
       for (const m of (imp.foreign && imp.foreign.markups) || []) if (m.group && groups.has(m.group)) tied.set(refs.get(imp.foreign.registry[m.id].ref), groups.get(m.group));
-      await commit(pdf, p => p, first, null, { fresh: p => p >= first, more, own, order, scales, tied });
+      await commit(pdf, p => p, first, null, { fresh: p => p >= first, more, own, order, scales, tied, locked: followRefs(imp.lockedTalk, refs).map(t => ({ ...t, page: t.page + first, notes: followRefs(t.notes, refs) })) });
       app.ui.toast(`${src.getPageCount()} ${src.getPageCount() === 1 ? 'page' : 'pages'} added at the end${imp.over ? '. The overlay in that file was left out' : ''}`);
-    });
+    }));
   });
 
-  const extract = (i = inView()) => {
+  const extract = async (i = inView()) => {
     const d = app.doc;
     const text = window.prompt(`Which pages to pull out into a new PDF? (1 to ${d.pageCount}, e.g. 2-5, 8)`, String(i + 1));
     if (text == null) return;
     const keep = parseRange(text, d.pageCount);
     if (!keep) return app.ui.toast('Type page numbers like 2-5, 8');
+    const at = p => keep.indexOf(p), page = id => (app.getMarkup(id) || { page: -1 }).page;
+    if (app.drafts.list().some(x => at(page(x.id)) >= 0) && !(await app.drafts.settle('export'))) return;
+    if (app.doc !== d) return;
     run('Building PDF…', async () => {
-      const pdf = await loadDoc(PDFLib, await app.buildPdf({ photoPages: false, markups: app.markups.filter(m => keep.includes(m.page)) }));
+      const markups = app.markups.filter(m => at(m.page) >= 0).map(m => (m.alike ? { ...m, alike: { ...m.alike, open: openAt(m.alike, m.page, at) } } : m));
+      handOn(app.markups.filter(m => at(m.page) < 0), markups, at);
+      const pdf = await loadDoc(PDFLib, await app.buildPdf({ photoPages: false, markups }));
       dropPages(PDFLib, pdf, pdf.getPageIndices().filter(i => !keep.includes(i)));
       await app.sheets.carryLabels(pdf, i => keep.indexOf(i));
+      // Files that hang on the whole drawing go along, and are not to be seen on any of these sheets: whoever sends them on is told.
+      const files = [...((await d.pdf.getAttachments().catch(() => null)) || new Map()).values()].map(f => f.filename || 'a file');
       tidy(PDFLib, pdf);
       const bytes = await saveDoc(pdf);
       reopen = () => {};
-      app.ui.deliver(bytes, app.exportName('pages'), 'application/pdf', `${keep.length} ${keep.length === 1 ? 'page' : 'pages'}, with their markups still editable.`);
+      const told = !files.length ? '' : `${files.length === 1 ? 'A file' : `${files.length} files`} attached to the drawing ${files.length === 1 ? 'is' : 'are'} in it too: ${files.slice(0, 3).join(', ')}${files.length > 3 ? ' …' : ''}.`;
+      app.ui.deliver(bytes, app.exportName('pages'), 'application/pdf', `${keep.length === 1 ? '1 page, with its' : `${keep.length} pages, with their`} markups still editable.${told && ` ${told}`}`, null, told);
     });
   };
 

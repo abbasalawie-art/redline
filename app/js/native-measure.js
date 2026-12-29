@@ -7,6 +7,7 @@
 import * as G from './geometry.js';
 import { DASHES, dashPattern, fitSketch, measureOf } from './shapes.js';
 import { reader, hexOf } from './foreign.js';
+import { countWords } from './counted.js';
 
 const PT = 0.0254 / 72;                                               // metres in one PDF point
 const r2 = v => Math.round(v * 100) / 100 || 0;
@@ -58,9 +59,9 @@ function measureDict(PDFLib, mpp, unit) {
   };
 }
 
-/** The keys every kind has: scale, value, words and their look. `lines` = the caption, the label (if there is one) first. */
-function common(m, w, { name, unit, types, lines, look }) {
-  const { PDFString, PDFHexString } = w.PDFLib, label = oneLine(m.label), all = label ? [label, ...lines] : lines, D = dashPattern(m);
+/** The keys every kind has: scale, value, words and their look. `lines` = the caption, the label (if there is one) first; `words` stand there instead of both. */
+function common(m, w, { name, unit, types, lines, look, words = '' }) {
+  const { PDFString, PDFHexString } = w.PDFLib, label = oneLine(m.label), all = words ? [words] : label ? [label, ...lines] : lines, D = dashPattern(m);
   const style = `Helvetica ${f7(look.size)}pt; text-align:center; line-height:${f7(look.size * 1.15)}pt; color:${look.color.toUpperCase()}`;
   const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const keys = {
@@ -148,7 +149,7 @@ function countParts(m, shapes) {
       for (let j = 0; j < outline.length; j += 2) V.push(...at(x + outline[j] * scale, y - outline[j + 1] * scale));
       const d = {
         Subtype: 'Polygon', IT: 'PolygonCount', Version: 1, CountStyle: style, CountScale: scale, NumCounts: n, Vertices: V,
-        ...common(m, w, { name, unit: 'm', types: SHOWS.label, lines: [String(n)], look }), IC: w.rgb(m.color), BS: { Type: 'Border', W: 0, S: 'S' },
+        ...common(m, w, { name, unit: 'm', types: SHOWS.label, lines: [String(n)], look, words: i === 0 ? countWords(m) : '' }), IC: w.rgb(m.color), BS: { Type: 'Border', W: 0, S: 'S' },
       };
       if (i === 0 && n > 1) d.GroupNesting = [d.Subj, ...m.pts.map((_, j) => w.PDFLib.PDFName.of(w.nm(j)))];
       return d;

@@ -52,6 +52,7 @@
 [data-look="pc"] #status .st-mark:disabled { background: transparent; color: var(--off); }
 .st-mark .ic { stroke-width: 2; }
 .st-snap.is-none .st-marks, .st-snap.is-none .st-mark { display: none; }
+[data-look="pc"] .st-at { gap: 10px; }
 [data-look="pc"] .st-at .num { min-width: 50px; font-size: 14px; }
 [data-look="pc"] .st-y .num { min-width: 44px; }
 [data-look="pc"] #btn-list { padding: 0 14px; gap: 6px; }

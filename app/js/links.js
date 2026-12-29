@@ -89,7 +89,7 @@ export function initLinks(app) {
     const pdf = app.doc.pdf;
     if (!cache.has(pdf)) cache.set(pdf, new Map());
     const pages = cache.get(pdf);
-    if (!pages.has(i)) pages.set(i, readPage(pdf, i).catch(e => { console.warn('links not read', e && e.message); return []; }));
+    if (!pages.has(i)) { const p = readPage(pdf, i).catch(e => { console.warn('links not read', e && e.message); return []; }).then(list => (p.list = list)); pages.set(i, p); }
     return pages.get(i);
   }
   async function readPage(pdf, i) {
@@ -112,7 +112,7 @@ export function initLinks(app) {
     const doc = app.doc, pdf = doc && doc.pdf, i = doc && doc.pageIndex;
     wipe();
     if (!doc) return;
-    const list = await linksOf(i);
+    const p = linksOf(i), list = p.list || await p;          // read before, they are there at once: the press that has just taken this half in hand may be on one
     if (app.doc !== doc || doc.pdf !== pdf || doc.pageIndex !== i) return;
     layer.textContent = '';
     const all = document.createDocumentFragment();
@@ -166,8 +166,8 @@ export function initLinks(app) {
     return follow(l.dest);
   }
   async function follow(dest) {
-    const doc = app.doc, to = await placeOf(doc.pdf, dest);
-    if (app.doc !== doc || moving) return;
+    const { doc, view } = app, to = await placeOf(doc.pdf, dest);
+    if (app.doc !== doc || app.view !== view || moving) return;          // the other half may have been taken in hand: the link was not on that sheet
     if (!to) return app.ui.toast('The page this link goes to is not in this drawing');
     return go(to.page, to.dest);
   }
@@ -216,10 +216,10 @@ export function initLinks(app) {
 
   /** Show the page, and the part of it the destination asks for. Gives what to light up, or null if it did not get there. */
   async function arrive(page, dest, scaleBefore) {
-    const doc = app.doc;
+    const { doc, view } = app;
     if (page !== doc.pageIndex) await app.goPage(page);
     const pg = await doc.pdf.getPage(page + 1);
-    if (app.doc !== doc || doc.pageIndex !== page) return null;
+    if (app.doc !== doc || app.view !== view || doc.pageIndex !== page) return null;
     const vp = pg.getViewport({ scale: 1 }), st = stageBox(), { w: W, h: H } = app.viewer.size, fit = app.viewer.fitScale;
     const how = dest[1] && dest[1].name, n = dest.slice(2, 6).map(num), whole = { x: 0, y: 0, w: W, h: H };
     /** Put a point of the page at the top left, but never leave empty space where the page could be. */
@@ -256,10 +256,10 @@ export function initLinks(app) {
 
   /** Light up the place for a moment, once the page can be seen. */
   async function flash({ point, rect }) {
-    const doc = app.doc, i = doc.pageIndex, mine = ++flashes;
+    const { doc, view } = app, { layer: sheet } = app.el, i = doc.pageIndex, mine = ++flashes;
     landed.textContent = '';
-    for (let t = 0; t < 5000 && app.el.layer.classList.contains('loading'); t += 60) await new Promise(r => setTimeout(r, 60));
-    if (mine !== flashes || app.doc !== doc || doc.pageIndex !== i) return;
+    for (let t = 0; t < 5000 && sheet.classList.contains('loading'); t += 60) await new Promise(r => setTimeout(r, 60));
+    if (mine !== flashes || app.doc !== doc || app.view !== view || doc.pageIndex !== i) return;
     const s = app.viewer.view.scale;
     const mark = point ? el('circle', { cx: point.x, cy: point.y, r: 24 / s }) : el('rect', { x: rect.x, y: rect.y, width: rect.w, height: rect.h });
     landed.append(mark);
@@ -292,16 +292,20 @@ export function initLinks(app) {
   }
   function forget() { trail = []; ahead = []; turned = 0; paintBack(); }
 
+  /** Open the other drawing. If it stands on the other side of two sheets that half is in hand then, and the way back goes along as ever. */
+  async function cross(id) {
+    crossing = true;
+    try { await app.openStored(id); } finally { crossing = false; }
+    half = app.view;
+    return !!app.doc && app.doc.id === id;
+  }
   /** Exactly the page and view it was. Opens the other drawing first if it was in another one. */
   async function visit(to) {
-    if (to.doc !== app.doc.id) {
-      await app.openStored(to.doc);
-      if (!app.doc || app.doc.id !== to.doc) return false;
-    }
-    const doc = app.doc;
+    if (to.doc !== app.doc.id && !(await cross(to.doc))) return false;
+    const { doc, view } = app;
     if (to.page >= doc.pageCount) return false;
     if (to.page !== doc.pageIndex) await app.goPage(to.page);
-    if (app.doc !== doc || doc.pageIndex !== to.page) return false;
+    if (app.doc !== doc || app.view !== view || doc.pageIndex !== to.page) return false;
     const st = stageBox(), dx = (st.w - to.w) / 2, dy = (st.h - to.h) / 2;       // the screen may have been turned since
     if (to.fit && (dx || dy)) app.viewer.fit();
     else app.viewer.setView({ scale: to.scale, tx: to.tx + dx, ty: to.ty + dy }, { settle: true });
@@ -315,7 +319,7 @@ export function initLinks(app) {
     try {
       app.select(null);
       landed.textContent = '';
-      if (await visit(to)) { from.pop(); onto.push(was); } else { trail = []; ahead = []; }
+      if (await visit(to)) { from.pop(); onto.push(was); } else if (app.view === half) { trail = []; ahead = []; }
     } finally { moved(); }
   }
   const back = () => step(trail, ahead), forward = () => step(ahead, trail);
@@ -353,11 +357,11 @@ export function initLinks(app) {
 
   // ---- other drawings -------------------------------------------------------
   async function otherFile(l) {
-    const doc = app.doc, want = looseName(l.name), name = cut(l.name, 120);
+    const { doc, view } = app, want = looseName(l.name), name = cut(l.name, 120);
     if (want && looseName(doc.name) === want) return follow(l.dest);                      // the link is to the very drawing it is in
     let docs = [];
     try { docs = await store.listDocs(); } catch { /* storage unavailable */ }
-    if (app.doc !== doc) return;
+    if (app.doc !== doc || app.view !== view) return;
     const hit = want && docs.find(d => looseName(d.name) === want);
     if (hit) {
       const pick = await app.ui.choose(`Open ${cut(hit.name, 120)}?`, 'This link goes to another drawing, and it is on this device. Your markups here are kept.', ['Open it', 'Stay here']);
@@ -377,11 +381,10 @@ export function initLinks(app) {
     const from = here();
     moving = true;
     try {
-      await app.openStored(id);
-      if (!app.doc || app.doc.id !== id) { trail = []; ahead = []; return; }              // it would not open, and that has been said
+      if (!(await cross(id))) { trail = []; ahead = []; return; }              // it would not open, and that has been said
       remember(from);
       const doc = app.doc, to = await placeOf(doc.pdf, dest);
-      if (app.doc !== doc) return;
+      if (app.doc !== doc || app.view !== half) return;
       if (!to) return app.ui.toast('The page this link goes to is not in that drawing');
       const spot = await arrive(to.page, to.dest, 0);
       if (spot) flash(spot);
@@ -392,21 +395,23 @@ export function initLinks(app) {
   // Each drawing that is open has a way back of its own, but for a link that leads from one to the other: that one goes along.
   const ways = new WeakMap();             // drawing → { trail, ahead }
   let on = null;                          // the drawing the trail at hand belongs to
+  let half = app.view, crossing = false;          // the half of two sheets it was made in; a link, or Back, is opening another drawing
   app.on('doc', doc => {
     wipe(); seen = -1;
     if (on && on !== doc) ways.set(on, { trail: [...trail], ahead: [...ahead] });
     const same = on === doc, was = ways.get(doc);
     on = doc;
-    if (moving) return;
+    if (moving && (crossing || app.view === half)) return;
     forget();                             // another drawing, or this one with its pages changed
     if (was && !same) { ({ trail, ahead } = was); paintBack(); }
   });
   app.on('close', () => { wipe(); seen = -1; on = null; forget(); });
   app.on('page', i => {
     draw();
-    const changed = i !== seen;
-    seen = i;
-    if (moving || !changed || !trail.length) return;
+    const changed = i !== seen && app.view === half;          // the other half taken in hand is no sheet turned
+    seen = i; half = app.view;
+    if (moving || !trail.length) return;
+    if (!changed) return paintBack();
     const last = trail[trail.length - 1];
     if (last.doc === app.doc.id && last.page === i) { trail.pop(); turned = 0; }           // back there by hand
     else if (++turned >= FEW_PAGES) return forget();

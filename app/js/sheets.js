@@ -11,11 +11,11 @@ const AT_ONCE = 25;               // bookmarks looked up together before the pag
 
 // ---- reading a title --------------------------------------------------------
 const CLUTTER = /^(sheets?( and views)?|views?|models?( space)?|(paper ?)?layouts? ?\d*( ?\(\d+\))?|paper ?space|bookmarks?|drawings?|untitled|new bookmark|initial view|current view|default|page ?\d*|\d{1,2}|(rev|revision|issue)[ .:_-]*([a-z]|[a-z]?\d{1,2}))$/i;
-// E102, A-101, DA-12, H01, ME-2.01, A-0-1010, E101A, and with a space only where it cannot be a word: DA 012.
+// E102, A-101, DA-12, H01, ME-2.01, A-0-2040, E101A, and with a space only where it cannot be a word: DA 012.
 const CODE_FIRST = /^((?:[A-Z]{1,3}[-._]?|[A-Z]{1,2} (?=\d\d))(?:\d{1,2}[.-]\d{1,5}|\d{1,5}(?:[.-]\d{1,3})?)[A-Z]{0,2})(?![A-Z0-9])/i;
 const CODE_INSIDE = /(?:^|[^A-Z0-9])([A-Z]{1,3}[-.]?(?:\d{1,2}-\d{3,5}|\d{2,5}(?:[.-]\d{1,3})?)[A-Z]?)(?![A-Z0-9])/i;       // PLANS-E102, 2134-E102
 const NUMBER_FIRST = /^(\d{3,5}[A-Z]?|0\d)(?= *[-–:_] *\S)/i;                                          // 101 - GROUND FLOOR
-const JOB_FIRST = /^(?:\d{4,6}|\d{2}-\d{3})[-_](?=[A-Z]{1,3}[-._]?\d)/i;                                    // 2134-E102, 26-007-A-0-1010
+const JOB_FIRST = /^(?:\d{4,6}|\d{2}-\d{3})[-_](?=[A-Z]{1,3}[-._]?\d)/i;                                    // 2134-E102, 26-419-A-0-2040
 const NOT_A_CODE = /^(rev|no|pg|vp|iso|lot|fig)[-._ ]?\d/i;
 const key = s => String(s).toUpperCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
@@ -43,7 +43,7 @@ export function readTitle(raw) {
 }
 
 // Shouting made quieter: "GROUND FLOOR - LIGHTING" to "Ground floor - lighting". Codes and initials stay as they are.
-const LOWER = new Set('AND OF THE TO FOR IN ON AT BY OR ALL KEY PIT CAR NEW OLD BIN GAS AIR ROW BAY OUT OFF NOT PER AS IS NO VIA LOW'.split(' '));
+const LOWER = new Set('AND OF THE TO FOR IN ON AT BY OR ALL KEY PIT CAR NEW OLD BIN GAS AIR ROW BAY OUT OFF NOT PER AS IS NO VIA LOW DRY WET'.split(' '));
 const KEEP = new Set('HVAC MATV SMATV DGPO EWIS OWIS BOWIS PABX RCBO ACMV BESS EVSE NBNCO WIFI RFID UPS LED AHD NCC BCA AEP'.split(' '));
 export function calm(text) {
   if (/\p{Ll}/u.test(text) || !/\p{Lu}{4}/u.test(text)) return text;        // it already has small letters, or is all codes
@@ -211,55 +211,56 @@ export function carryLabels(PDFLib, pdf, labels, map) {
 export function initSheets(app) {
   const { h, icon } = app.ui;
 
-  let now = null;                 // what has been read of the open drawing: { names, codes, labels }
-  let ready = Promise.resolve(), full = Promise.resolve();        // read from bookmarks and labels; from the sheets as well
-
-  // What was read of a drawing holds until its pages are changed, which only the one in view can be: one that comes back to the front has its names at once.
-  const read = new WeakMap();
+  // What was read of each open drawing: { pdf, now: { names, codes, labels }, ready: read from bookmarks and labels, full: from the sheets as well, done, going }.
+  // It holds until its pages are changed, which only the one in view can be: one that comes back to the front has its names at once. It goes on being
+  // read while the sheet stands on the other side (split.js).
+  const NONE = { now: null, ready: Promise.resolve(), full: Promise.resolve() }, read = new WeakMap();
+  const its = (doc = app.doc) => ((doc && typeof doc === 'object' ? doc : app.doc) && read.get(doc && typeof doc === 'object' ? doc : app.doc)) || NONE;          // `doc` may be the second thing that map() gives: a number
   let last = null;
-  app.on('close', () => { now = last = null; });
+  app.on('close', () => { last = null; });
   app.on('doc', doc => {
-    now = (doc !== last && read.get(doc)) || null;
-    if (!now) read.delete(doc);
+    const had = doc !== last && read.get(doc);
     last = doc;
-    if (now) { ready = full = Promise.resolve(now); return void queueMicrotask(() => app.emit('sheets')); }
-    const pdf = doc.pdf, wanted = () => app.doc === doc && doc.pdf === pdf;
-    ready = readSheets(pdf, wanted).catch(e => { console.warn('sheet names not read', e && e.message); return null; }).then(got => {
-      if (!got || !wanted()) return;
-      now = got;
+    if (had && (had.done || (had.going && had.pdf === doc.pdf))) return void (had.now && queueMicrotask(() => app.emit('sheets')));
+    const { pdf } = doc, me = { pdf, now: null, full: Promise.resolve(), done: false, going: true }, wanted = () => read.get(doc) === me && doc.pdf === pdf && app.views.some(v => v.doc === doc);
+    read.set(doc, me);
+    me.ready = readSheets(pdf, wanted).catch(e => { console.warn('sheet names not read', e && e.message); return null; }).then(got => {
+      if (!got || !wanted()) { me.going = false; return; }
+      me.now = got;
       const tell = () => { app.emit('sheets'); app.ui.refresh(); };
       if (got.names.some(Boolean)) tell();
       // The rest is on the sheets themselves. That takes reading them, so the page in view is drawn first.
-      full = (async () => {
-        if (got.codes.every(Boolean)) return void read.set(doc, got);
+      me.full = (async () => {
+        if (got.codes.every(Boolean)) return void (me.done = true);
         await new Promise(r => setTimeout(r, 1200));
         const more = wanted() && await readTitleBlocks(pdf, got, i => app.annotsOf(i, pdf), wanted).catch(e => { console.warn('title blocks not read', e && e.message); return null; });
         if (!more || !wanted()) return;
-        now = more;
-        read.set(doc, more);
+        me.now = more; me.done = true;
         tell();
-      })();
+      })().finally(() => { me.going = false; });
     });
   });
 
+  // All of these are about the drawing in hand, or about `doc`.
   const pageNo = i => String(i + 1);
-  const nameOf = i => (now && now.names[i]) || `Page ${pageNo(i)}`;
-  function short(i) {
+  const nameOf = (i, doc) => { const { now } = its(doc); return (now && now.names[i]) || `Page ${pageNo(i)}`; };
+  function short(i, doc) {
+    const { now } = its(doc);
     if (!now) return pageNo(i);
     const name = now.names[i] || '';
     return now.codes[i] ? now.codes[i].slice(0, 12) : name && name.length <= 8 ? name : pageNo(i);
   }
   /** What the bar says of a page: its sheet number if it has one, its name without that number, and which it is of how many. */
-  function label(i) {
-    const of = `${pageNo(i)} of ${app.doc ? app.doc.pageCount : i + 1}`, number = (now && now.codes[i]) || '', whole = nameOf(i);
+  function label(i, doc = app.doc) {
+    const { now } = its(doc), of = `${pageNo(i)} of ${doc ? doc.pageCount : i + 1}`, number = (now && now.codes[i]) || '', whole = nameOf(i, doc);
     const name = number && whole.toUpperCase().startsWith(number.toUpperCase()) ? whole.slice(number.length).replace(/^[\s\-–—:_|.,·]+/, '') : whole === number ? '' : whole;
     return { number, name, of };
   }
 
   /** The page a sheet number, a name or a page number means, or -1. A whole sheet number beats part of a name. */
-  function find(text) {
-    const want = key(text ?? '');
-    if (!want || !app.doc) return -1;
+  function find(text, doc = app.doc) {
+    const want = key(text ?? ''), { now } = its(doc);
+    if (!want || !doc) return -1;
     if (now) {
       for (const test of [i => key(now.codes[i]) === want, i => key(now.names[i]) === want, i => key(now.names[i]).startsWith(want)]) {
         const i = now.names.findIndex((_, k) => now.names[k] && test(k));
@@ -267,7 +268,7 @@ export function initSheets(app) {
       }
     }
     const n = /^\s*(?:page\s*)?(\d+)\s*$/i.exec(String(text));
-    if (n) return Number(n[1]) >= 1 && Number(n[1]) <= app.doc.pageCount ? Number(n[1]) - 1 : -1;
+    if (n) return Number(n[1]) >= 1 && Number(n[1]) <= doc.pageCount ? Number(n[1]) - 1 : -1;
     return now && want.length > 2 ? now.names.findIndex(s => key(s).includes(want)) : -1;
   }
 
@@ -325,8 +326,9 @@ export function initSheets(app) {
     paint(); relabel(); filter();
     // Opened before the names had been read, or straight after the pages were changed: put them in when they come.
     const again = () => { if (grid.isConnected && app.doc === doc) { relabel(); filter(); } };
-    if (!now) ready.then(again);
-    ready.then(() => full).then(again);
+    const me = its(doc);
+    if (!me.now) me.ready.then(again);
+    me.ready.then(() => me.full).then(again);
     return h('div', { class: 'pages-find', hidden: tiles.length < 2 }, findField(h, input, seg), none);
   }
 
@@ -337,11 +339,11 @@ export function initSheets(app) {
     /** The names in another PDF: { names, codes, labels }. */
     read: pdf => readSheets(pdf),
     /** For pages.js, before it saves an edited set: keeps each sheet's number on its own page. */
-    carryLabels: async (pdf, map) => { await ready; carryLabels(app.PDFLib, pdf, now && now.labels, map); },
-    get ready() { return ready; },
+    carryLabels: async (pdf, map) => { const me = its(); await me.ready; carryLabels(app.PDFLib, pdf, me.now && me.now.labels, map); },
+    get ready() { return its().ready; },
     /** Also the names read off the title blocks. */
-    get full() { return ready.then(() => full); },
-    get named() { return !!now && now.names.some(Boolean); },
+    get full() { const me = its(); return me.ready.then(() => me.full); },
+    get named() { const { now } = its(); return !!now && now.names.some(Boolean); },
   };
   initLinks(app);
 }

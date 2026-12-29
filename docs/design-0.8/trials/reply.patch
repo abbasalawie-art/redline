@@ -1097,7 +1097,7 @@ index 0000000..1c6f456
 +      extra.replaceChildren(...[
 +        d.name ? field('rs-name', 'Your name', app.replies.name, 'e.g. A. Smith', v => { if (v.trim()) app.setName(v); paint(); }) : null,
 +        d.firm ? field('rs-firm', 'Firm', firm(), 'e.g. Example Engineers', v => { app.prefs.report.company = v.trim(); app.savePrefs(); paint(); }) : null,
-+        d.job ? field('rs-job', 'Job number of this drawing', j.number, 'e.g. ES2621', v => { j.number = v.trim(); app.saveSoon(); paint(); }) : null,
++        d.job ? field('rs-job', 'Job number of this drawing', j.number, 'e.g. 2411', v => { j.number = v.trim(); app.saveSoon(); paint(); }) : null,
 +        d.rev ? field('rs-rev', 'Revision of this drawing', j.rev, 'e.g. C', v => { j.rev = v.trim(); app.saveSoon(); paint(); }) : null,
 +        d.sign && !app.prefs.signature ? h('button', { class: 'btn slim', onclick: () => { save(); app.kit.signaturePad(); } }, 'Add your signature') : null,
 +      ].filter(Boolean));

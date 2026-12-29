@@ -7,7 +7,7 @@ import { onceAFrame } from './panel-parts.js';
 const MPP_PER_RATIO = 0.0254 / 72;       // metres per page point at 1:1
 
 /** "1:100", or the plain figure when the scale is not a round ratio. */
-function scaleLabel(mpp) {
+export function scaleLabel(mpp) {
   if (!mpp) return 'not set';
   const n = mpp / MPP_PER_RATIO;
   return Math.abs(n - Math.round(n)) < 0.02 * Math.max(1, n / 50) ? `1:${Math.round(n)}` : `1:${n.toFixed(1)}`;

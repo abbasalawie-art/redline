@@ -92,6 +92,15 @@ const P = {
   help: '<circle cx="12" cy="12" r="8.500"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.400-1 .8-1 1.700M12 16.500v.2"/>',
   grid: '<g fill="currentColor" stroke="none"><circle cx="6" cy="6" r="1.900"/><circle cx="12" cy="6" r="1.900"/><circle cx="18" cy="6" r="1.900"/><circle cx="6" cy="12" r="1.900"/><circle cx="12" cy="12" r="1.900"/><circle cx="18" cy="12" r="1.900"/><circle cx="6" cy="18" r="1.900"/><circle cx="12" cy="18" r="1.900"/><circle cx="18" cy="18" r="1.900"/></g>',
   dark: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>',
+  // 0.8: counting all alike, the check of a set, replies, review stamps, defects by trade, two sheets side by side
+  alike: '<circle cx="6.500" cy="7" r="3"/><circle cx="17.500" cy="7" r="3"/><circle cx="6.500" cy="17.500" r="3"/><path d="M13.500 17.500l2.500 2.500 5-5.500"/>',
+  setcheck: '<path d="M20.500 11V6A1.500 1.500 0 0 0 19 4.500H5A1.500 1.500 0 0 0 3.500 6v12A1.500 1.500 0 0 0 5 19.500h6.500"/><path d="M7 9h6M7 13h3"/><path d="M13.500 17l2.700 2.700 5-5.500"/>',
+  reply: '<path d="M4 5h16v11h-8.500l-5 4v-4H4z"/><path d="M8 9h8M8 12.500h5"/>',
+  review: '<path d="M10 14c0-2.200-1.700-3.200-1.700-5.700a3.700 3.700 0 0 1 7.400 0c0 2.500-1.700 3.500-1.700 5.700"/><path d="M4.500 17.500V16a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v1.500z"/><path d="M5 20.500h14"/>',
+  defects: '<path d="M9 5H6.500A1.500 1.500 0 0 0 5 6.500v13A1.500 1.500 0 0 0 6.500 21h11a1.500 1.500 0 0 0 1.500-1.500v-13A1.500 1.500 0 0 0 17.500 5H15"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M8.500 14l2.500 2.500 4.500-5"/>',
+  split: '<rect x="3.500" y="5" width="17" height="14" rx="1.500"/><path d="M12 5v14"/>',
+  mail: '<rect x="3.500" y="5.500" width="17" height="13" rx="1.500"/><path d="M4 7l8 6 8-6"/>',
+  folder: '<path d="M3.500 8V7a2 2 0 0 1 2-2h4l2 2.500h7a2 2 0 0 1 2 2V10"/><path d="M3.500 10h17l-1.500 7.500a2 2 0 0 1-2 1.500H6.500a2 2 0 0 1-2-1.700z"/>',
   // the marks of the object snaps, in AutoCAD's own shapes; and a pin that is still open
   's-end': '<rect x="5" y="5" width="14" height="14"/>',
   's-mid': '<path d="M12 5l8 14H4z"/>',

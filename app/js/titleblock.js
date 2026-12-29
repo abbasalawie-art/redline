@@ -3,7 +3,7 @@
 // does. The title block sits in one spot, so the sheet number is what stands in the same place on every sheet and is
 // different on each. Everything here works on plain lists of words, { text, x, y, size }, in view units.
 
-const CODE = /^((?:[A-Z]{1,4}[-._ ]?)(?:\d{1,2}[.-]\d{1,5}|\d{1,5}(?:[.-]\d{1,3})?)[A-Z]?|\d{2,4}[A-Z]?)(?: +(?:REV\.? *)?[A-Z0-9]{1,2})?$/i;   // "CD01.01 a": number and revision
+const CODE = /^((?:[A-Z]{1,4}[-._ ]?)(?:\d{1,2}[.-]\d{1,5}|\d{1,5}(?:[.-]\d{1,3})?)[A-Z]?|\d{2,4}[A-Z]?)(?: +(?:REV\.? *)?[A-Z0-9]{1,2})?$/i;   // "KD07.03 a": number and revision
 const CAPTION = /^(?:(?:SHEET|DRAWING|DRG|DWG)\b[ .]*(?:NUMBER|NO)?|(?:NUMBER|NO)\b)[ .:#-]*/i;
 const JOB = /^(?:\d{4,6}|\d{2}-\d{3})[-_](?=[A-Z]{1,4}[-._]?\d)/i;                  // 2134-E102: the job in front is the same on every sheet
 const NOT_ONE = /^(?:A[0-5]|(?:DB|MSB|MSSB|FFL|SSL|DN|GPO|RCD|CB|IP|REV|PAGE|PG|UNIT|ROOM|TYPE|ITEM|NSW|VIC|QLD|LOT|DP|SP|RL|AS|NZS)[-. ]?\d.*)$/i;

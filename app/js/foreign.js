@@ -13,7 +13,7 @@ import { readNative, REVU_NAMES } from './native-measure.js';
 const HIDDEN = 2, NO_VIEW = 32, LOCKED = 128;          // bits of /F
 const NOT_MARKUPS = new Set(['Link', 'Widget', 'Popup', 'PrinterMark', 'TrapNet', 'Watermark', 'Screen', 'Movie', 'Sound', '3D', 'RichMedia', 'Redact']);
 const HEADS = { None: 'none', OpenArrow: 'open', ClosedArrow: 'closed', Circle: 'dot' };
-const MAX_MARKUPS = 6000, MAX_POINTS = 20000;
+const MAX_MARKUPS = 6000, MAX_POINTS = 20000, MAX_WORDS = 20000;          // of one reply: what is longer can be read as far as that, not changed
 const PART_KEY = 'RedlinePart';
 
 const r2 = v => Math.round(v * 100) / 100;
@@ -361,11 +361,14 @@ export function refOf(PDFLib, id) { const t = /^(\d+)R(\d*)$/.exec(String(id || 
  * Every markup in the drawing that Redline did not make: { markups, registry }.
  * `pages` = the PDF pages in the order they will have, `only(i)` = false for pages to pass over, `skip(ref, dict)` = true for
  * what is dealt with already, `taken` = ids in use, `ours` = Redline's own annotations (dict → id), which are about to be
- * taken out: replies made to those in Revu are noted as registry[id] = { own: true, page, notes, replies: ['12R'], review }.
- * Locked and hidden markups are left alone: they stay part of the page.
+ * taken out: replies made to those are noted as registry[id] = { own: true, page, notes, replies: ['12R'], review }.
+ * A note is { ref, by, at, made, text, state, model, to, cut }: `made` only if it was changed later, `to` is the reply it answers, if it answers
+ * one, `cut` if it is so long that not all of it was read.
+ * Locked and hidden markups are left alone: they stay part of the page. What was said about a locked one can be read all the same:
+ * lockedTalk = [{ ref, page, rect, kind, by, made, text, notes }], and only for those with something said about them.
  */
 export function readForeign(PDFLib, doc, pages, { only = () => true, skip = () => false, taken = new Set(), ours = new Map() } = {}) {
-  const { PDFName, PDFDict, PDFRef } = PDFLib, ctx = doc.context, markups = [], registry = {}, joined = new Map(), ids = new Set(taken);
+  const { PDFName, PDFDict, PDFRef } = PDFLib, ctx = doc.context, markups = [], registry = {}, joined = new Map(), lockedTalk = [], ids = new Set(taken);
   pages.forEach((page, index) => {
     let annots;
     if (!only(index)) return;
@@ -393,11 +396,12 @@ export function readForeign(PDFLib, doc, pages, { only = () => true, skip = () =
     }
     const kids = d => children.get(String(refsOf.get(d))) || [];
     const owner = new Map(ours);             // annotation → id of the markup it is part of
-    const read = new Map(), part = new Set();
+    const read = new Map(), part = new Set(), locked = new Map();          // locked: annotation → what is told of it
     for (const e of list) {
       if (markups.length + read.size >= MAX_MARKUPS) break;
       const f = e.r.num('F', 0);
-      if (ours.has(e.d) || skip(refId(e.ref), e.d) || (f & (HIDDEN | NO_VIEW | LOCKED)) || e.r.bool('Locked')) continue;
+      if (ours.has(e.d) || skip(refId(e.ref), e.d) || (f & (HIDDEN | NO_VIEW))) continue;
+      if ((f & LOCKED) || e.r.bool('Locked')) { if (!NOT_MARKUPS.has(e.r.name('Subtype')) && !(e.to && !e.grouped && e.r.name('Subtype') === 'Text')) locked.set(e.d, e); continue; }
       try {
         const got = readAnnot(PDFLib, ctx, e.d, geo, kids);
         if (!got) continue;
@@ -434,18 +438,25 @@ export function readForeign(PDFLib, doc, pages, { only = () => true, skip = () =
     }
     for (const [top, members] of groups) if (members.length > 1 && members.some(m => !m.own)) for (const m of members) { m.group = `g-${top.ref.objectNumber}`; if (m.own) joined.set(m.id, m.group); }
     // Replies and statuses belong to what they were made on, however long the chain.
-    const states = new Map();                  // on Redline's own markups: every status, those set here too
+    const states = new Map(), tops = new Map();                  // on Redline's own markups: every status, those set here too; and where each chain ends, or one of thousands is walked from end to end for every answer in it
     for (const e of threads) {
       let up = byRef.get(String(e.to));
       const seen = new Set([e]);
-      while (up && !seen.has(up) && up.r.name('Subtype') === 'Text' && up.to && !up.grouped) { seen.add(up); up = byRef.get(String(up.to)); }
-      const id = up && owner.get(up.d);
-      if (!id) continue;
-      const note = { by: e.r.text('T').slice(0, 200), at: isoOf(e.r.text('M') || e.r.text('CreationDate')) };
+      while (up && !seen.has(up) && !tops.has(up) && up.to && !up.grouped && up.r.name('Subtype') === 'Text') { seen.add(up); up = byRef.get(String(up.to)); }
+      if (tops.has(up)) up = tops.get(up);
+      for (const x of seen) tops.set(x, up);
+      const id = up && owner.get(up.d), shut = up && !id && locked.get(up.d);
+      if (!id && !shut) continue;
+      const note = { ref: refId(e.ref), by: e.r.text('T').slice(0, 200), at: isoOf(e.r.text('M') || e.r.text('CreationDate')) };
+      const made = isoOf(e.r.text('CreationDate')), first = byRef.get(String(e.to));
+      if (made && made !== note.at) note.made = made;                    // changed later: it keeps its place in the conversation
+      if (first !== up && !owner.has(first.d)) note.to = refId(e.to);     // an answer to a reply, not to the markup itself
       const state = e.r.text('State') || e.r.name('State'), model = e.r.text('StateModel') || e.r.name('StateModel'), text = e.r.text('Contents').replace(/\r\n?/g, '\n').trim();
       if (state) Object.assign(note, { state: state.slice(0, 80), model: model.slice(0, 80) });
-      if (text) note.text = text.slice(0, 4000);
+      if (text) note.text = text.slice(0, MAX_WORDS);
+      if (text.length > MAX_WORDS) note.cut = true;
       if (note.model === 'Marked') delete note.text;                 // Revu's tick box, not something somebody wrote
+      if (shut) { if (note.model !== 'Marked' && (note.state || note.text)) (shut.notes = shut.notes || []).push(note); continue; }
       const mark = ours.has(up.d);
       if (mark && !registry[id]) registry[id] = { own: true, page: index, replies: [] };
       if (mark && ours.has((byRef.get(String(e.to)) || {}).d) && !ours.has(e.d)) registry[id].replies.push(refId(e.ref));
@@ -465,6 +476,12 @@ export function readForeign(PDFLib, doc, pages, { only = () => true, skip = () =
       }
       e.was = JSON.parse(JSON.stringify(m));
     }
+    for (const e of locked.values()) {
+      const R = e.notes && rectOf(e.r);
+      if (!R) continue;
+      const words = e.r.text('Contents').replace(/\r\n?/g, '\n').trim().slice(0, 4000);
+      lockedTalk.push({ ref: refId(e.ref), page: index, rect: viewRect(geo, R), kind: (e.r.text('Subj') || e.r.name('Subtype')).slice(0, 80), by: e.r.text('T').slice(0, 200), made: isoOf(e.r.text('CreationDate') || e.r.text('M')), text: words, notes: e.notes });
+    }
   });
-  return { markups, registry, joined };
+  return { markups, registry, joined, lockedTalk };
 }

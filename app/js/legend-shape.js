@@ -10,6 +10,7 @@ const LINE = 1.15;            // from one line of a name to the next
 const PIC_H = 1.75, PIC_W = 4; // the most room a symbol gets
 const NAME = 16;              // the widest a name may be before it breaks
 const TITLE = 1.2;            // the title's letters
+const FOOT = 0.8;             // those of what is still open, under the table
 
 const MAX_ROWS = 500;         // a record can come out of any PDF: never draw without end
 const FULL = 0.9;             // how much of the page's height a table may take before it starts another column
@@ -96,7 +97,10 @@ function layout(m, font, assets) {
   const W = colW * cols.length;
   title = title && cut(font, title, tSize, W - 2 * pad + 0.01);
   const bodyH = none ? ROW * size : Math.max(...cols.map(high));
-  return { size, pad, tSize, counts, rows, cols, none, title, sum, titleH, sumH, bodyH, colW, picW, w: W, h: titleH + bodyH + sumH };
+  // What is not sure about the numbers goes with them. It never makes the table wider: it takes as many lines as it needs.
+  const fSize = FOOT * size, notes = counts && Array.isArray(m.foot) ? m.foot.slice(0, MAX_ROWS).map(s => plain(font, s)).filter(Boolean) : [];
+  const foot = notes.flatMap(s => font.wrap(s, fSize, W - 2 * pad)), footH = foot.length ? foot.length * 1.3 * fSize + pad : 0;
+  return { size, pad, tSize, fSize, counts, rows, cols, none, title, sum, foot, notes, titleH, sumH, bodyH, footH, colW, picW, w: W, h: titleH + bodyH + sumH + footH };
 }
 
 /** How much room a legend takes up on the page. */
@@ -146,6 +150,8 @@ export function legendParts(m, font, assets, { path, stampItems }) {
     say('Total', x0 + pad, end + L.sumH / 2);
     say(L.sum, x1 - pad - font.width(L.sum, size), end + L.sumH / 2);
   }
+  const under = end + L.sumH;
+  if (L.foot.length) thick.push(['M', x0, under], ['L', x1, under]);
 
   const items = [path(rectPath(box), { fill: '#ffffff', opacity })];
   if (thin.length) items.push(path(thin, { stroke: pale(ink), w: 0.05 * size, opacity, cap: 'butt' }));
@@ -153,10 +159,11 @@ export function legendParts(m, font, assets, { path, stampItems }) {
   items.push(...pics);
   if (L.title) items.push({ t: 'text', lines: [{ s: L.title, x: x0 + pad, y: y0 + L.titleH / 2 + L.tSize * 0.36 }], size: L.tSize, color: ink, opacity });
   if (lines.length) items.push({ t: 'text', lines, size, color: ink, opacity });
+  if (L.foot.length) items.push({ t: 'text', lines: L.foot.map((s, i) => ({ s, x: x0 + pad, y: under + pad / 2 + (i + 0.95) * 1.3 * L.fSize })), size: L.fSize, color: ink, opacity });
   // The frame goes on last, just inside the edge, so nothing of the table sticks out past its box.
   items.push(path(rectPath({ x: x0 + lw / 2, y: y0 + lw / 2, w: L.w - lw, h: L.h - lw }), { stroke: ink, w: lw, opacity, join: 'miter' }));
 
-  const text = L.rows.map(r => (L.counts ? `${r.label} ${r.count}` : r.label)).join(', ') || L.title || 'Legend';
+  const text = [L.rows.map(r => (L.counts ? `${r.label} ${r.count}` : r.label)).join(', ') || L.title || 'Legend', ...L.notes].join('. ');
   return { items, box, text };
 }
 

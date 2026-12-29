@@ -6,6 +6,7 @@
 //   app.menu.bar()           into the line of menus, from the keyboard, and out of it again
 import { icon } from './icons.js';
 import { TEXT_TYPES } from './shapes.js';
+import { tally } from './trades.js';
 import { TOOLS, TOOL_NAME } from './tooldefs.js';
 
 const MARK = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect width="24" height="24" rx="4" fill="#d3141f"/><path d="M5 18.500L18.500 5.500" stroke="#fff" stroke-width="2.600" stroke-linecap="round"/><path d="M5 13v5.500h5.500" stroke="#fff" stroke-width="2.600" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -89,7 +90,7 @@ export function initMenus(app) {
     ['view', 1, 30, { title: 'Actual size', key: 'Ctrl+8', off: none }],
     ['view', 1, 40, { title: 'Zoom in', icon: 'plus', key: 'Ctrl+=', off: none }],
     ['view', 1, 50, { title: 'Zoom out', icon: 'minus', key: 'Ctrl+-', off: none }],
-    ['view', 2, 90, { title: 'Markups table', icon: 'list', key: 'Alt+L', checked: () => app.table.open, off: none }],
+    ['view', 2, 990, { title: 'Markups table', icon: 'list', key: 'Alt+L', checked: () => app.table.open, off: none }],
     ...(app.overlay.missing ? [] : [['view', 3, 10, { title: 'Overlay', icon: 'overlay', checked: () => app.overlay.on, onclick: () => app.overlay.toggleAll(), off: none }]]),
     ['view', 3, 30, { title: 'Snaps', icon: 's-end', sub: snapRows, off: none }],
     ['view', 3, 40, { title: 'Level and upright', key: 'F8', checked: () => app.snap.level, off: none }],
@@ -124,8 +125,8 @@ export function initMenus(app) {
       part: e.part ?? 9, at: e.menuOrder ?? 50,
       row: { title: value(e.menuTitle || e.title), icon: e.icon, key: e.key, onclick: e.onmenu || e.onclick, checked: e.checked, sub: e.sub, off: () => (e.group !== 'files' && none()) || !!(e.when && !e.when()) },
     }));
-    // Every panel there is. Some have said so already, with a line of their own.
-    const panels = menu !== 'view' ? [] : app.ui.panels.map((p, i) => ({ part: 2, at: 10 * (i + 1), row: panel(p) })).filter(p => !theirs.some(t => t.row.title === p.row.title));
+    // Every panel there is, each at the place it has in the strip. Some have said so already, with a line of their own.
+    const panels = menu !== 'view' ? [] : app.ui.panels.map(p => ({ part: 2, at: 10 * (p.order + 1), row: panel(p) })).filter(p => !theirs.some(t => t.row.title === p.row.title));
     const all = [...OWN.filter(o => o.menu === menu), ...theirs, ...panels].sort((a, b) => a.part - b.part || a.at - b.at), out = [];
     for (const [i, { part, row }] of all.entries()) { if (i && part !== all[i - 1].part) out.push('-'); out.push(keyed(value(row))); }
     return out;
@@ -168,8 +169,9 @@ export function initMenus(app) {
   const DELETE = { title: 'Delete', icon: 'trash', key: 'Delete' }, COPY = { title: 'Copy', icon: 'copy', key: 'Ctrl+C' }, CUT = { title: 'Cut', key: 'Ctrl+X' };
 
   function oneRows(m) {
-    const kind = m.type === 'arrow' && m.head === 'none' ? 'line' : m.type, kept = !!app.prefs.tools[kind] && !NOT_KEPT.has(kind), state = app.statusFor(m);
+    const kind = m.type === 'arrow' && m.head === 'none' ? 'line' : m.type, answers = app.replies.ready && m.type !== 'legend', kept = !!app.prefs.tools[kind] && !NOT_KEPT.has(kind), state = app.statusFor(m);
     return [
+      ...(answers ? [{ title: 'Reply', icon: 'reply', onclick: () => app.replies.open(m) }, '-'] : []),
       { title: 'Edit text', icon: 'edit', key: 'F2', ...edits(m) },
       { title: 'Status', icon: (state.choices.find(c => c.id === state.now) || {}).sign || 'open', sub: () => statusRows([m]), off: m.type === 'legend' }, '-',
       ...(m.type === 'count' ? [
@@ -197,7 +199,8 @@ export function initMenus(app) {
     return [
       { title: 'Paste here', off: !app.canPaste, onclick: () => app.paste(false, p) }, '-',
       start('Text here', 'text'), start('Cloud+ here', 'cloudplus'), start('Callout here', 'callout'), start('Pin here', 'pin'), '-',
-      start('Measure from here', 'dim'), '-',
+      start('Measure from here', 'dim'),
+      app.alike.ready && app.look.pc ? { title: 'Count all like this', icon: 'alike', onclick: () => { app.alike.start(); app.alike.tap(p); } } : null, '-',
       keyed({ title: 'Fit page', icon: 'fit', key: 'Ctrl+9' }), '-',
       { title: 'Layers', icon: 'layers', onclick: () => bringUp('layers') }, { title: 'Drawing scale', icon: 'scale', onclick: () => bringUp('measure') },
     ];
@@ -266,6 +269,40 @@ export function initMenus(app) {
     x += r.left; y += r.top;
     app.menu.open(app.tools.tapping ? halfRows() : app.tools.pending ? noteRows() : ms.length ? app.menu.markupRows() : sheetRows(app.viewer.toPage(x, y)), { x, y }, { first: true });
   };
+
+  // ---- the lines of 0.8 ------------------------------------------------------------
+  // Each is there from the moment its part of the program is (`ready`); they are kept here, not with the parts, so that their order
+  // can be seen. In the strip, on the PC and on the iPad, there are Replies and Defects already.
+  const { addMore } = app.ui, pins = () => app.markups.filter(m => m.type === 'pin');
+  /** "25 to do, 7 overdue." */
+  const toDo = () => { const n = tally(pins()); return n.todo ? `${n.todo} to do${n.late ? `, ${n.late} overdue` : ''}. Send each trade its own list.` : n.all ? 'Nothing to do.' : 'No pins yet. Put one on with the Pin tool.'; };
+  const waiting = () => { const n = app.replies.waiting().length; return n ? `${n} to answer.` : 'What was said about the markups, and your replies.'; };
+  addMore('drawing', {
+    order: 12, icon: 'defects', title: 'Defects', text: toDo, there: () => app.defects.ready && !app.look.pad,
+    onclick: () => app.ui.togglePanel('defects'), checked: () => app.ui.panel === 'defects', menu: 'markup', part: 6, menuOrder: 10,
+  });
+  addMore('drawing', {
+    order: 13, icon: 'reply', title: 'Replies', text: waiting, there: () => app.replies.ready && !app.look.pad,
+    onclick: () => app.ui.togglePanel('replies'), checked: () => app.ui.panel === 'replies', menu: 'markup', part: 6, menuOrder: 20,
+  });
+  addMore('drawing', { order: 14, only: 'pc', title: 'Next one to answer', key: 'Alt+N', there: () => app.replies.ready, onclick: () => app.replies.next(), menu: 'markup', part: 6, menuOrder: 30 });
+  addMore('drawing', {
+    order: 16, icon: 'alike', title: 'Count a symbol', text: 'Tap one downlight: Redline counts those drawn like it and asks about the ones it is not sure of. This sheet or the whole drawing.', there: () => app.alike.ready,
+    onclick: () => { app.ui.closeSheet({ soft: true }); app.alike.start(); }, menu: 'measure', part: 1, menuOrder: 3.5,
+  });
+  addMore('drawing', {
+    order: 17, icon: 'review', title: 'Review stamps', text: 'Reviewed, approved or revise and resubmit, with your name and the date. On one sheet or on all.', there: () => app.reviewStamp.ready, when: () => app.doc && app.doc.writable,
+    onclick: () => app.reviewStamp.open(), menu: 'markup', part: 4, menuOrder: 30,
+  });
+  addMore('drawing', {
+    order: 27, icon: 'split', get title() { return app.split.title; }, text: 'The plan beside its schedule, two levels, or two drawings.', there: () => app.split.ready && !app.look.phone, toggle: true,
+    onclick: () => { app.ui.closeSheet({ soft: true }); if (app.split.on) app.split.end(); else app.split.beside({}); }, checked: () => app.split.on, menu: 'view', part: 3, menuOrder: 5, key: 'Ctrl+2',
+  });
+  addMore('drawing', {
+    order: 40, icon: 'setcheck', title: 'Check a drawing set', text: 'Reads the title blocks and shows what does not agree: numbers used twice or missing, revisions that differ. You can save the result as an Excel file.', there: () => app.setcheck.ready,
+    onclick: () => app.setcheck.open(), menu: 'document', part: 4, menuOrder: 10,
+  });
+  app.ui.addExport({ order: 35, when: () => app.defects.ready && pins().length > 0, build: () => h('button', { class: 'choice', onclick: () => app.defects.lists() }, h('b', {}, 'Lists for the trades'), h('span', {}, 'One PDF, Word or Excel file for each trade, with only its own defects. The drawing itself is the same for all.')) });
 
   // Laying another PDF over the drawing is new and has no line yet.
   if (!app.overlay.missing && !app.ui.moreEntries().some(e => e.title === 'Overlay another PDF')) app.ui.addMore('revisions', {

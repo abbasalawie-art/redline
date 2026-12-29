@@ -29,8 +29,8 @@ export function initPagesSheet(app) {
         const vp1 = page.getViewport({ scale: 1 });
         const vp = page.getViewport({ scale: Math.min(260 / vp1.width, 200 / vp1.height) });
         canvas.width = Math.round(vp.width); canvas.height = Math.round(vp.height);
-        // The sheet in view has a picture already: asking pdf.js would make it read the whole sheet a second time.
-        if (!(await app.hasFields(d.pdf, i)) && app.viewer.copySmall(page, canvas)) return;
+        // The sheet in view has a picture already, and so has the one beside it: asking pdf.js would make it read the whole sheet a second time.
+        if (!(await app.hasFields(d.pdf, i)) && app.views.some(v => v.viewer.copySmall(page, canvas))) return;
         await app.revu.prepare(d.pdf, i);
         await page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport: vp, recordImages: true, ...app.viewer.options(d.pdf) }).promise;
         await app.darkSheet.small(canvas, page);
@@ -70,7 +70,24 @@ export function initPagesSheet(app) {
       if (e.textContent !== text) e.textContent = text;
     }
   }
-  function goTo(i) { closeSheet({ soft: true }); if (i !== app.doc.pageIndex) app.goPage(i); }
+  function goTo(i) {
+    closeSheet({ soft: true });
+    if (app.split.on) app.split.shutSheets();
+    if (i !== app.doc.pageIndex) app.goPage(i);
+  }
+  /** With two sheets side by side: the number of the one on the other side, if it is of this drawing. */
+  const across = () => { const o = app.split.other; return o && o.doc === app.doc ? o.page : -1; };
+  let marked = -1;
+  function sayBeside() {
+    const i = across();
+    if (!tiles || (i < 0 && marked < 0)) return;
+    marked = i;
+    for (const t of tiles.children) {
+      const is = Number(t.dataset.page) === i, said = t.querySelector('.pt-side');
+      if (is === ('beside' in t.dataset)) continue;
+      if (is) { t.dataset.beside = ''; t.querySelector('.pt-text').append(h('span', { class: 'pt-side' }, '(other side)')); } else { delete t.dataset.beside; if (said) said.remove(); }
+    }
+  }
 
   /** After the pages were changed: beside the drawing the panel is filled again by itself, a box has to be told. */
   const again = () => { if (app.ui.panel === 'sheets' && !app.ui.docks('sheets')) pagesSheet({ again: true }); };
@@ -114,6 +131,8 @@ export function initPagesSheet(app) {
     if (!attached) { attached = true; app.menu.attach(root, menuAt); }          // the menu comes to be after this panel
     if (word.doc !== d.id) word = { doc: d.id, text: '' };
     toolbar = null;
+    marked = -1;
+    sayBeside();
     root.replaceChildren(...[app.sheets.pagesHeader(grid, word), grid].filter(Boolean));
     openSheet('Pages', root, { wide: true, panel: 'sheets' });
     headTools(root, add, button);
@@ -133,15 +152,19 @@ export function initPagesSheet(app) {
     for (const t of tiles.children) t.setAttribute('aria-current', String(Number(t.dataset.page) === app.doc.pageIndex));
     const cur = current();
     if (cur) cur.scrollIntoView({ block: 'nearest' });
+    sayBeside();
     sayTools();
   });
+  app.on('split', sayBeside);
   app.on('change', onceAFrame(() => { if (app.ui.panel === 'sheets') sayCounts(); }));
 
   // ---- the tools for one sheet, wherever it is in the list -------------------------
   function rowsFor(i) {
     const { toolsFor } = app.pagesTool, name = app.sheets.label(i);
-    return app.doc.writable ? [{ title: `Go to ${name.number || `page ${i + 1}`}`, icon: 'next', off: i === app.doc.pageIndex, onclick: () => goTo(i) }, '-', ...toolsFor(i, again)]
-      : [{ title: 'This PDF cannot be changed', off: true }];
+    // On a phone there is no room for two.
+    const beside = app.look.phone ? [] : [{ title: 'Open on the other side', icon: 'split', off: i === across(), onclick: () => app.split.beside({ page: i }) }];
+    return app.doc.writable ? [{ title: `Go to ${name.number || `page ${i + 1}`}`, icon: 'next', off: i === app.doc.pageIndex, onclick: () => goTo(i) }, ...beside, '-', ...toolsFor(i, again)]
+      : [...beside, { title: 'This PDF cannot be changed', off: true }];
   }
   const menuAt = e => { const t = e.target.closest('.page-tile'); return t && app.doc ? rowsFor(Number(t.dataset.page)) : null; };
   root.addEventListener('keydown', e => {

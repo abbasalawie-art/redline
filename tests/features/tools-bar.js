@@ -152,11 +152,24 @@ for (const [w, h] of WIDTHS) {
   ok(!bad.length, `${w}x${h}: nothing is cut off, sticks out or lies over something else${bad.length ? `: ${bad.slice(0, 8).join('; ')}${bad.length > 8 ? ` and ${bad.length - 8} more` : ''}` : ''}`);
   log(`        behind "More options" at ${w}: cloudplus picked ${behind.cloudplus.join(', ') || 'nothing'}; Cloud+ in hand ${behind['tool cloudplus'].join(', ') || 'nothing'}`);
 
+  // Which pin it is: a site has more than nine, and "Not accepted" is long.
+  if (look === 'phone') {
+    const said = [], pin = a.getMarkup('pin'), was = { n: pin.n, status: pin.status, by: pin.by };
+    for (const by of [undefined, 'A. Colleague']) for (const n of [9, 21, 108]) for (const status of ['open', 'fixed', 'rejected']) {
+      a.select(null); Object.assign(pin, { n, status, by }); a.changed(); await put(['pin']); const title = F('props').querySelector('.prop-title'), what = title.querySelector(by ? '.what' : '.words'), r = rect(what), box = rect(title), name = `Pin ${n}, ${status}${by ? ', of a colleague' : ''}`;
+      if (what.textContent !== `Pin ${n}` || (!by && what.scrollWidth > what.clientWidth + 1) || r.r > box.r + 0.5 || r.h > (by ? 24 : 28)) said.push(`${name}: "${what.textContent}" is cut (${say(r)} in ${say(box)})`);
+      said.push(...trouble().map(t => `${name}: ${t}`)); const all = await reach(said); for (const b of ['Status', 'Note', 'Reply', 'Copy', 'Delete', ...(status === 'open' ? ['Colour'] : [])]) if (!(b in all)) said.push(`${name}: no ${b}`); if (all.Status !== 'bar' || all.Note !== 'bar') said.push(`${name}: Status or Note is not in the row`);
+      const more = button('More options', F('props')), at = rect(more); more.click(); await T.wait(0); const then = rect(button('More options', F('props'))); if (!near(at.t, then.t) || !near(at.l, then.l)) said.push(`${name}: "More options" jumps out of its row when it is pressed (${say(at)} to ${say(then)})`); button('More options', F('props')).click(); await T.wait(0);
+      if (status === 'rejected' && w === 390) await shot(`${tag}-pin-${n}${by ? '-theirs' : ''}`);
+    }
+    a.select(null); Object.assign(pin, was); a.changed(); ok(!said.length, `${w}: a picked pin says which one it is, and nothing is cut off beside it${said.length ? `: ${said.slice(0, 8).join('; ')} (${said.length})` : ''}`);
+  }
+
   // A count that is going on, with a long name, and a tool of a Revu tool set in the hand: both say something first.
   {
     const spots = () => [...F('props').querySelectorAll('[data-place]')].filter(seen).map(e => `${e.dataset.place} ${rect(e).l.toFixed(1)}`).join(), said = [], props = F('props');
     await put('callout'); const still = spots();
-    const look2 = async (name, want) => { said.push(...trouble().map(t => `${name}: ${t}`)); const all = await reach(said); for (const n of want) if (!(n in all)) said.push(`${name}: no ${n}`); if (w >= 1490 && spots() !== still) said.push(`${name}: the places have moved`); };
+    const look2 = async (name, want) => { said.push(...trouble().map(t => `${name}: ${t}`)); const all = await reach(said); for (const n of want) if (!(n in all)) said.push(`${name}: no ${n}`); if (w >= 1490 && spots() !== still && !button('All alike', props)) said.push(`${name}: the places have moved`); };
     a.select(null); a.setTool('count'); a.tools.continueCount('count'); a.ui.refresh(); await T.wait(0);
     const n = props.querySelector('.tip.strong .n'), tip = n && n.parentElement;
     ok(n && n.textContent === ': 3' && rect(n).w > 8 && rect(n).r <= rect(tip).r + 0.5 && rect(tip.querySelector('.words')).w > 40, `${w}: a running count says how many, however long its name (${tip && tip.textContent})`);
@@ -171,6 +184,29 @@ for (const [w, h] of WIDTHS) {
     a.tools.resetCount();
     ok(!said.length, `${w}: with a count going on, or a tool of a tool set in the hand, nothing is lost or moves${said.length ? `: ${said.slice(0, 6).join('; ')}` : ''}`);
     a.setTool('select');
+  }
+
+  // One by one, or all alike: the two ways take no room from what the Count tool had. On the PC the grey places give way to them, and what
+  // does apply stays where it is. On the phone its relatives stay one tap away.
+  {
+    const said = [], props = F('props'), had = a.alike.ready, names = () => [...props.querySelectorAll('button')].filter(b => seen(b) && free(b, props)).map(plain);
+    const want = (name, all) => { said.push(...trouble().map(t => `${name}: ${t}`)); const no = all.filter(n => !names().includes(n)); if (no.length) said.push(`${name}: ${no.join(', ')} not in the bar (${names()})`); };
+    let where = ''; const line = () => { const e = props.querySelector('[data-key="color"]'); return e && seen(e) ? rect(e).l.toFixed(1) : ''; }; a.alike.ready = false; await put('count'); const colour = line(); a.alike.ready = true;
+    for (const t of ['count', 'alike']) {
+      await put(t); if (look === 'pc' && w >= 1490) { want(t, t === 'count' ? ['One by one', 'All alike', 'Counting', 'Size'] : ['One by one', 'All alike']); if (t === 'count' && line() !== colour) said.push(`Colour has moved from ${colour} to ${line()}`); }
+      if (look === 'pc' && w >= 1360) { const x = rect(button('One by one', props)).l.toFixed(1); if (t === 'count') where = x; else if (where !== x) said.push(`the two ways move from ${where} to ${x} when one is taken`); }
+      if (look === 'phone') want(t, ['Length', 'Run', 'Area', 'Count']); const all = await reach(said), no = ['One by one', 'All alike', ...(t === 'count' ? ['Counting', 'Size', 'Colour'] : [])].filter(n => !(n in all)); if (no.length) said.push(`${t}: ${no.join(', ')} nowhere`); if (w === WIDTHS[0][0]) await shot(`${tag}-ways-${t}`);
+    }
+    a.setTool('count'); a.tools.continueCount('count'); a.ui.refresh(); await T.wait(0); if (look === 'pc' && w >= 1490) { want('counting', ['One by one', 'All alike', 'Counting', 'New count', 'Size']); if (line() !== colour) said.push(`while counting Colour has moved from ${colour} to ${line()}`); }
+    if (w === WIDTHS[0][0]) await shot(`${tag}-ways-on`); a.tools.resetCount(); a.alike.ready = had; a.setTool('select'); ok(!said.length, `${w}: with the two ways of counting there the rest of the Count tool stays in reach${said.length ? `: ${said.slice(0, 5).join('; ')}` : ''}`);
+  }
+  // What a feature adds for the one that is picked is there to be seen: it is not the first to leave.
+  if (look !== 'phone') {
+    const said = [], props = F('props'), least = look === 'pc' ? 1280 : 1024, there = n => { const b = button(n, props); return !!b && free(b, props); }; let on = true;
+    a.on('props', ({ m, actions, act }) => { if (!on || !m) return; actions.unshift(act('reply', '2 replies', () => {}, '', 'Reply')); if (m.type === 'count') actions.unshift(act('check', 'Check the 3 left', () => {}, '', 'Check')); if (m.type === 'cloud') actions.push(act('check', 'Something new', () => {})); });
+    // Beside the fixed places there is room for three until the window is a little wider, at their narrowest for one: Check, or the status as ever.
+    const tight = look === 'pc' && w >= 1490 && w < 1600; for (const [what, all] of [['count', ['Check the 3 left', '2 replies']], ['callout', ['Edit', '2 replies']], ['dim', ['Check scale', '2 replies']], ['cloud', ['2 replies', 'Something new']]]) { await put([what]); said.push(...trouble().map(t => `${what}: ${t}`)); const no = all.slice(0, !tight ? 2 : w > 1490 || what === 'count' || what === 'dim' ? 1 : 0).filter(n => !there(n)); if (w >= least && no.length) said.push(`${what}: ${no.join(', ')} not in the bar`); if (w === WIDTHS[1][0]) await shot(`${tag}-added-${what}`); }
+    on = false; a.select(null); a.setTool('select'); ok(!said.length, `${w}: "Check the 3 left", "2 replies" and what else is added stand in the bar${said.length ? `: ${said.join('; ')}` : ''}`);
   }
 
   // Which symbol the next tap places is what matters most with that tool: it stays in the bar, its picture whole, its name cut if need be.
@@ -192,6 +228,7 @@ for (const [w, h] of WIDTHS) {
     for (const [name, what] of cases) {
       await put(what); const now = places(); drawn = Math.max(drawn, [...F('props').querySelectorAll('.prop-off')].filter(seen).length);
       const base = first[0] || (first[0] = now, now);
+      if (name === 'tool count' && button('All alike', F('props'))) continue;          // SPEC 0.8, 3.1: the two ways of counting stand there instead of the grey places; see above
       if (name === 'legend') { const own = ['This sheet', 'Whole drawing', 'Title', 'Size'].filter(n => !button(n, F('props'))); if (own.length) wrong.push(`legend: ${own.join(', ')} not in the bar`); continue; }       // it has none of the places: they make room for what it has
       if (w >= 1490) for (const k of new Set([...Object.keys(base), ...Object.keys(now)])) if (!base[k] || !now[k] || !near(base[k].l, now[k].l, 0.1) || !near(base[k].r, now[k].r, 0.1)) moved.push(`${name}: ${k} ${base[k] ? say(base[k]) : 'not there'} to ${now[k] ? say(now[k]) : 'not there'}`);
       for (const e of F('props').querySelectorAll('.prop-off')) if (!e.disabled || e.classList.contains('prop')) wrong.push(`${name}: ${nameOf(e)}`);
@@ -277,7 +314,7 @@ if (look === 'phone') {
   await order('dim', [/^[\d.]+ m$/, /^Status/, 'Copy', 'Delete', 'Colour']); await shot(`${tag}-picked-length`);
   await order('area', [/^[\d.]+ m²/, /^Status/, 'Copy', 'Delete', 'Colour']);
   await order('count', [/^Emergency/, /^Status/, 'Copy', 'Delete', 'Colour']);
-  await order('pin', ['Pin 1', /^Status/, 'Note', 'Copy', 'Delete', 'Colour']);
+  await order('pin', ['Pin 1', /^Status/, 'Note', 'Reply', 'Copy', 'Delete', 'Colour']);
   await hand.tap(more()); await T.wait(80); ok(['Select', 'Lasso'].every(n => button(n, props)), 'with something picked Lasso is one step behind More options'); await hand.tap(button('Lasso', props)); await T.wait(60); ok(app.tool === 'lasso', 'and is taken'); clear();
   app.select('count'); await T.wait(60); const n = props.querySelector('.prop-title .n'); ok(n && seen(n) && n.textContent === ': 3' && props.querySelector('.prop-title').textContent === 'Emergency downlights with a long name: 3', 'a long name is cut before its number'); clear();
 }
@@ -424,11 +461,12 @@ if (look === 'pc') {
   if (look !== 'pad') ok(!seg, 'which side the tools stand on is asked on the iPad alone');
   else {
     ok(seg && [...seg.querySelectorAll('button')].map(nameOf).join() === 'Right,Left' && button('Right', seg).getAttribute('aria-pressed') === 'true', 'Settings asks which side the tools stand on; to begin with the right');
+    seg.scrollIntoView({ block: 'center' }); await T.wait(60);          // who you are stands above it
     await hand.tap(button('Left', seg)); await T.wait(200); app.ui.closeSheet(); await T.wait(100); const side = rect($('side')), rail = rect($('rail')), stage = rect($('stage'));
     ok(app.prefs.toolSide === 'left' && root.dataset.tools === 'left' && (app.look.tall ? near(side.r, innerWidth) : near(rail.l, 0) && near(rail.r, stage.l) && near(side.r, innerWidth) && near(side.l, stage.r)), `left: the tools at the left, the strip at the right (${say(rail)}, ${say(side)})`); await shot(`${tag}-left`);
     await app.ui.togglePanel('files'); await T.wait(200); const p = rect($('sheet')); ok(near(p.r, side.l) && near(rect($('stage')).r, p.l), `a panel comes out beside the strip (${say(p)})`); await shot(`${tag}-left-panel`); await app.ui.togglePanel('files');
     ok(byEye(inRail()) === ORDER, 'the order of the tools is the same');
-    app.ui.settingsSheet(); await until(() => $('set-tools')); await hand.tap(button('Right', $('set-tools'))); await T.wait(150); app.ui.closeSheet(); ok(root.dataset.tools === 'right' && near(rect($('rail')).r, innerWidth), 'and back');
+    app.ui.settingsSheet(); await until(() => $('set-tools')); $('set-tools').scrollIntoView({ block: 'center' }); await T.wait(60); await hand.tap(button('Right', $('set-tools'))); await T.wait(150); app.ui.closeSheet(); ok(root.dataset.tools === 'right' && near(rect($('rail')).r, innerWidth), 'and back');
   }
   while (app.ui.boxOpen()) app.ui.closeSheet();
 }

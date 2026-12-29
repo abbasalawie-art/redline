@@ -70,6 +70,11 @@ export function cloud(points, r) {
   }
   if (area2 < 0) pts.reverse();            // make it clockwise on screen
 
+  // In a PDF that is damaged a corner may lie a thousand kilometres away. No browser draws such bumps, and small ones there is not even the room for: then
+  // it is the plain outline. Round the largest sheet there is go some 7,000 of the smallest.
+  const round = pts.reduce((sum, a, i) => { const b = pts[(i + 1) % pts.length]; return sum + Math.hypot(b.x - a.x, b.y - a.y); }, 0);
+  if (round > 4e6) { const line = [...pts.map((p, i) => [i ? 'L' : 'M', p.x, p.y]), ['Z']]; return { stroke: line, fill: line, tips: pts }; }
+  r = Math.max(r, (round * 0.6) / 20000);
   const spacing = r / 0.6;
   const centres = [];                       // { x, y, nx, ny } n = outward normal of the edge leaving this centre
   for (let i = 0; i < pts.length; i++) {

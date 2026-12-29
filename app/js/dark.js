@@ -425,7 +425,7 @@ export function initDark(app) {
     app.prefs.darkSheet = on;
     app.savePrefs();
     const mine = ++turn;
-    await app.viewer.setDark(on);          // the sheet first, so that all of it turns at one moment
+    await Promise.all(app.views.map(v => v.viewer.setDark(on)));          // the sheet first, so that all of it turns at one moment
     if (mine !== turn) return;
     paint();
     if (app.doc) app.renderAll();
@@ -438,7 +438,7 @@ export function initDark(app) {
   async function small(canvas, page) {
     if (!on) return;
     const { width: W } = page.getViewport({ scale: 1 }), k = canvas.width / W;
-    await darken(canvas, { keep: (app.viewer.photosOf(page) || photosOn(page, canvas)).map(p => placed(p, k)) });
+    await darken(canvas, { keep: (app.views.map(v => v.viewer.photosOf(page)).find(Boolean) || photosOn(page, canvas)).map(p => placed(p, k)) });
   }
   /** The list of the sheets is open: its small pictures once more. */
   async function smallAgain() {
@@ -449,7 +449,7 @@ export function initDark(app) {
       try {
         const page = await d.pdf.getPage(i + 1);
         if (mine !== turn || app.doc !== d) return;
-        if (!(await app.hasFields(d.pdf, i)) && app.viewer.copySmall(page, canvas)) continue;
+        if (!(await app.hasFields(d.pdf, i)) && app.views.some(v => v.viewer.copySmall(page, canvas))) continue;
         const c = h('canvas', { width: canvas.width, height: canvas.height });
         await app.revu.prepare(d.pdf, i);
         await page.render({ canvas: c, canvasContext: c.getContext('2d'), viewport: page.getViewport({ scale: c.width / page.getViewport({ scale: 1 }).width }), recordImages: true, ...app.viewer.options(d.pdf) }).promise;

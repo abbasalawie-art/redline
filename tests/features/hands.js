@@ -114,7 +114,16 @@ ok(g('SQUAREFILLEDXXXX').opacity === 0.25 && (g('STAMPTURNEDXXXXX').opacity ?? 1
 app.select('STAMPTURNEDXXXXX'); ok(app.sharedValue(g('STAMPTURNEDXXXXX'), 'opacity') === undefined, 'nor is it offered for the stamp');
 
 const inside = () => { const r = pop.getBoundingClientRect(); return !pop.hidden && r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth; };
-app.select('CIRCLESTATUSXXXX'); app.setProp('color', '#16a34a'); await T.wait(100); app.el.stage.ownerDocument.querySelector('#props .rv').click(); await T.wait(100);
+app.select('CIRCLESTATUSXXXX'); app.setProp('color', '#16a34a'); await T.wait(100);
+if (app.look.phone) {                                  // there it brings up the panel with what was said, which has the status as well
+  document.querySelector('#props .rv').click(); await T.wait(300); const sheet = document.getElementById('sheet'), pick = document.getElementById('rp-status'), r = pick && pick.getBoundingClientRect();
+  ok(!sheet.hidden && r && r.top >= 0 && r.bottom <= innerHeight, 'on the phone the button of the status brings up the replies, with the status on the screen');
+  ok(pick.selectedOptions[0] && pick.selectedOptions[0].textContent === 'Closed', `a status of a list of its own is named there (${pick.selectedOptions[0] ? pick.selectedOptions[0].textContent : 'nothing'})`); await shot('hands-status-phone'); app.ui.closeSheet();
+  app.selectMany(['CIRCLESTATUSXXXX', 'SQUAREFILLEDXXXX']); await T.wait(200);
+} else {
+  const was = app.ui.panel; if (was !== 'props') app.ui.togglePanel('props'); await T.wait(300); const b = document.querySelector('#sheet [data-key="review"]'); ok(b && b.getAttribute('aria-label') === 'Status: Closed', `Properties names a status of a list of its own (${b && b.getAttribute('aria-label')})`); if (was !== 'props') app.ui.togglePanel('props'); await T.wait(200);
+}
+document.querySelector('#props .rv').click(); await T.wait(100);
 ok(inside(), `the status panel is on the screen (${Math.round(pop.getBoundingClientRect().top)} to ${Math.round(pop.getBoundingClientRect().bottom)} of ${innerHeight})`); await shot('hands-status'); app.ui.closePop();
 for (const less of [40, -200]) {
   const tall = document.createElement('div'); tall.style.cssText = `width:200px;height:${innerHeight - less}px`; app.ui.openPop(document.querySelector('#props .prop'), tall);

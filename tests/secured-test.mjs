@@ -11,3 +11,6 @@ console.log('writable:', imp.writable, imp.error || '');
 const out = await exportPdf(PDFLib, imp.baseBytes, sampleMarkups(0, 2), { font: makeFont(PDFLib), author: 'Redline test' });
 fs.writeFileSync(output, out);
 console.log('wrote', output, out.length);
+const back = await importPdf(PDFLib, out), n = sampleMarkups(0, 2).length, good = imp.writable && back.markups.length === n;
+console.log(good ? `all good: ${n} markups in it, and all of them come back` : `FAIL: writable ${imp.writable}, ${back.markups.length} of ${n} markups come back`);
+process.exit(good ? 0 : 1);

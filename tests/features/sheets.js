@@ -47,7 +47,7 @@ async function make({ pages, marks = [], labels = null, dests = {} }) {
 const open = async (name, spec) => { await app.openBytes(name, spec instanceof Uint8Array ? spec : await make(spec)); await app.sheets.ready; await T.wait(120); };
 
 // ---- titles -----------------------------------------------------------------
-for (const [t, code] of [['E102 - GROUND FLOOR - L', 'E102'], ['A-101 SITE PLAN', 'A-101'], ['DA-12', 'DA-12'], ['A-0-1010 - SITE', 'A-0-1010'], ['2134-E102 - GROUND', 'E102'], ['26-007-A-0-1010', 'A-0-1010'], ['101 - LEVEL L02', '101'], ['E101-20241105', 'E101'], ['H01', 'H01'], ['PLANS-E102', 'E102'], ['ME-2.01A - PLANT', 'ME-2.01A'], ['LEVEL 10 PLAN', ''], ['REV 2', '']]) ok(readTitle(t).code === code, `"${t}" has the number "${code}" (${readTitle(t).code})`);
+for (const [t, code] of [['E102 - GROUND FLOOR - L', 'E102'], ['A-101 SITE PLAN', 'A-101'], ['DA-12', 'DA-12'], ['A-0-2040 - SITE', 'A-0-2040'], ['2134-E102 - GROUND', 'E102'], ['26-419-A-0-2040', 'A-0-2040'], ['101 - LEVEL L02', '101'], ['E101-20241105', 'E101'], ['H01', 'H01'], ['PLANS-E102', 'E102'], ['ME-2.01A - PLANT', 'ME-2.01A'], ['LEVEL 10 PLAN', ''], ['REV 2', '']]) ok(readTitle(t).code === code, `"${t}" has the number "${code}" (${readTitle(t).code})`);
 ok(['Layout1', 'Model', 'Sheets and Views', 'Views', '', '--', '7'].every(t => readTitle(t).score === 0), 'clutter is worth nothing');
 ok(calm('E501 - MSB-1 AND DB-GF SCHEMATIC') === 'E501 - MSB-1 and DB-GF schematic', `codes survive the quieter lettering (${calm('E501 - MSB-1 AND DB-GF SCHEMATIC')})`);
 ok(calm('E101 - Ground Floor RCP') === 'E101 - Ground Floor RCP', 'a title that is not shouting is left alone');
@@ -59,6 +59,7 @@ await app.sheets.ready; await T.wait(400);
 ok(app.sheets.nameOf(0) === 'E101 - Ground floor - Lighting' && app.sheets.nameOf(2) === 'E201 - Riser details', `names: ${[0, 1, 2].map(app.sheets.nameOf).join(' | ')}`);
 ok(app.sheets.named && app.sheets.short(1) === 'E102', 'short name');
 ok(/^E101 .*1 of 3$/.test($('page-label').textContent.trim()) && $('page-label').querySelector('.num').textContent === 'E101', `top bar: "${$('page-label').textContent}"`);
+if (document.documentElement.dataset.look === 'phone') ok(/^" · "$/.test(getComputedStyle($('page-label').querySelector('.q'), '::before').content), 'the phone: a dot between the name of the file and the number, a comma stood by itself behind a name that is cut');
 ok(app.sheets.find('e-102') === 1 && app.sheets.find('riser') === 2 && app.sheets.find('Page 3') === 2 && app.sheets.find('E999') === -1 && app.sheets.find('') === -1 && app.sheets.find(null) === -1, 'find by number, name and page');
 
 // ---- links on the page ------------------------------------------------------

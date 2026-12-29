@@ -30,7 +30,7 @@ export const TOOLS = [
   { id: 'path', icon: 'path', group: 4, name: 'Run', revu: 'Polylength', key: 'Alt+Shift+Q', tools: ['path'] },
   { id: 'area', icon: 'area', group: 4, name: 'Area', revu: null, key: 'Alt+Shift+A', tools: ['area'] },
   { id: 'dim', icon: 'dim', group: 4, name: 'Length', revu: null, key: 'Alt+Shift+L', tools: ['dim'] },
-  { id: 'count', icon: 'tag', group: 4, name: 'Count', revu: null, key: 'Alt+Shift+C', tools: ['count'] },
+  { id: 'count', icon: 'tag', group: 4, name: 'Count', revu: null, key: 'Alt+Shift+C', tools: ['count', 'alike'] },
   { id: 'sketch', icon: 'sketch', group: 4, name: 'To scale', revu: 'Sketch to Scale', key: null, tools: ['sketch'] },
   { id: 'pin', icon: 'pin', group: 4, name: 'Pin', revu: 'Note', key: 'N', tools: ['pin'] },
 ];
@@ -38,7 +38,7 @@ export const TOOLS = [
 /** The name of every tool, and of every kind of markup: some markups have no button of their own. */
 export const TOOL_NAME = {
   ...Object.fromEntries(TOOLS.map(t => [t.id, t.name])),
-  retype: 'Retype', stamp: 'Symbol', sig: 'Signature', snip: 'New sticker', legend: 'Legend', ext: 'Markup',
+  retype: 'Retype', alike: 'Count', stamp: 'Symbol', sig: 'Signature', snip: 'New sticker', legend: 'Legend', ext: 'Markup',
 };
 
 /**
@@ -85,13 +85,18 @@ export const PROMPT = {
   area: { click: 'Click the first corner.', tap: 'Tap the first corner.' },
   dim: FIRST,
   count: { click: 'Click each one to count it.', tap: 'Tap each one to count it.' },
+  alike: { click: 'Click one symbol to count all like it, or drag a box round it.', tap: 'Tap one symbol to count all like it, or drag a box round it.' },
   sketch: { click: 'Click to place one at its true size, or drag out a size.', tap: 'Tap to place one at its true size, or drag out a size.' },
-  pin: { click: 'Click where the photo or note belongs.', tap: 'Tap where the photo or note belongs.' },
+  pin: { click: 'Click where the defect is. The tool stays on. Click a pin to open it.', tap: 'Tap where the defect is. The tool stays on. Tap a pin to open it.' },
+  'pin:once': { click: 'Click where the defect is. Click a pin to open it.', tap: 'Tap where the defect is. Tap a pin to open it.' },
 };
 
-/** Two tools behind one button, told apart by words in the bar: tool → [[tool, word]]. */
+/** Two tools behind one button, told apart by words in the bar: tool → { about, ways: [[tool, word]] }. `about` is read out before the words. */
 export const MODES = {};
-for (const set of [[['text', 'New text'], ['retype', 'Retype']]]) for (const [t] of set) MODES[t] = set;
+for (const set of [
+  { about: 'New text, or text of the drawing', ways: [['text', 'New text'], ['retype', 'Retype']] },
+  { about: 'How to count', ways: [['count', 'One by one'], ['alike', 'All alike']] },
+]) for (const [t] of set.ways) MODES[t] = set;
 
 /** On a phone the row of tools is short, so a tool's relatives stand as words in the bar: one step, without All tools. Select and
  *  Lasso are there when something is picked. */

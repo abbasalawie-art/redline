@@ -72,22 +72,23 @@ export function unzip(bytes) {
   return out;
 }
 
-const x = s => String(s ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const x = s => String(s ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 
 // ---- Word -------------------------------------------------------------------
 /**
  * blocks: a list of
  *   { h: 'Title', level: 0 | 1 | 2 }          heading (0 = document title)
- *   { p: 'text', bold, muted, size }          paragraph ('\n' makes line breaks)
+ *   { p: 'text', bold, muted, red, size }     paragraph ('\n' makes line breaks)
  *   { img: { bytes, mime, w, h }, width }     picture; width in centimetres (height follows)
- *   { table: [[cell, …], …], header: true, widths: [cm, …] }
+ *   { table: [[cell, …], …], header: true, widths: [cm, …], whole }     whole: no row goes over the end of a page, and the header is on each
+ *       cell: a text, { p, bold, muted, red, size }, { img, width }, { imgs, width } side by side, or a list of these, one under the other
  *   { pageBreak: true }
  */
 export function docx(blocks, { title = 'Document', author = 'Redline' } = {}) {
   const media = [];
-  const run = (text, { bold, muted, size } = {}) => {
-    const pr = `${bold ? '<w:b/>' : ''}${muted ? '<w:color w:val="667085"/>' : ''}${size ? `<w:sz w:val="${size * 2}"/>` : ''}`;
+  const run = (text, { bold, muted, red, size } = {}) => {
+    const pr = `${bold ? '<w:b/>' : ''}${muted || red ? `<w:color w:val="${red ? 'B3261E' : '667085'}"/>` : ''}${size ? `<w:sz w:val="${size * 2}"/>` : ''}`;
     return String(text ?? '').split('\n').map((t, i) => `<w:r>${pr ? `<w:rPr>${pr}</w:rPr>` : ''}${i ? '<w:br/>' : ''}<w:t xml:space="preserve">${x(t)}</w:t></w:r>`).join('');
   };
   const para = (inner, style, extra = '') => `<w:p>${style || extra ? `<w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ''}${extra}</w:pPr>` : ''}${inner}</w:p>`;
@@ -103,6 +104,8 @@ export function docx(blocks, { title = 'Document', author = 'Redline' } = {}) {
       + `</a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
   };
   const cellBody = c => {
+    if (Array.isArray(c)) return c.filter(v => v != null).map(cellBody).join('') || para('');          // a cell without a paragraph is a damaged file to Word
+    if (c && typeof c === 'object' && c.imgs) return para(c.imgs.map(im => picture(im, c.width || 3)).join(run(' ')));
     if (c && typeof c === 'object' && c.img) return para(picture(c.img, c.width || 6));
     if (c && typeof c === 'object') return para(run(c.p, c));
     return para(run(c));
@@ -112,7 +115,7 @@ export function docx(blocks, { title = 'Document', author = 'Redline' } = {}) {
     const widths = b.widths || Array(cols).fill(16.5 / cols);
     const grid = widths.map(w => `<w:gridCol w:w="${Math.round(w * 567)}"/>`).join('');
     const border = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(s => `<w:${s} w:val="single" w:sz="4" w:space="0" w:color="C8CDD5"/>`).join('');
-    const rows = b.table.map((r, ri) => `<w:tr>${r.map((c, ci) => {
+    const rows = b.table.map((r, ri) => `<w:tr>${b.whole ? `<w:trPr><w:cantSplit/>${b.header && ri === 0 ? '<w:tblHeader/>' : ''}</w:trPr>` : ''}${r.map((c, ci) => {
       const head = b.header && ri === 0;
       return `<w:tc><w:tcPr><w:tcW w:w="${Math.round((widths[ci] || widths[0]) * 567)}" w:type="dxa"/>${head ? '<w:shd w:val="clear" w:color="auto" w:fill="EEF1F5"/>' : ''}</w:tcPr>${head ? para(run(c, { bold: true })) : cellBody(c)}</w:tc>`;
     }).join('')}</w:tr>`).join('');
@@ -146,31 +149,58 @@ export function docx(blocks, { title = 'Document', author = 'Redline' } = {}) {
 export const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 // ---- Excel ------------------------------------------------------------------
-/** sheets: [{ name, rows: [[cell, …], …], widths: [chars, …] }]; the first row of each sheet is its header. Numbers stay numbers. */
+// What a cell can look like: its number in styles.xml, and the one for words that Excel would take for a formula. The first two are all that a list had
+// before 0.8, and the others are only in a file that needs one of them.
+const LOOKS = { '': [0, 2], header: [1, 3], wrap: [4, 5], flag: [6, 7], bold: [8, 9], title: [10, 11], day: [12, 12], head: [13, 13] };
+const xf = (font, fill, align = '', num = 0) => ['', ' quotePrefix="1"'].map(q => `<xf numFmtId="${num}" fontId="${font}" fillId="${fill}" borderId="0" xfId="0"${num ? ' applyNumberFormat="1"' : ''}${font ? ' applyFont="1"' : ''}${fill ? ' applyFill="1"' : ''}${align ? ' applyAlignment="1"' : ''}${q}${align ? `><alignment ${align}/></xf>` : '/>'}`);
+const MORE_LOOKS = [xf(0, 0, 'vertical="top" wrapText="1"'), xf(0, 3, 'vertical="top" wrapText="1"'), xf(1, 0, 'vertical="top"'), xf(2, 0), xf(0, 0, 'horizontal="left" vertical="top"', 14)[0], xf(1, 2, 'horizontal="left"', 14)[0]].flat();
+/** What a cell can hold: Excel does not open a file with more than 32,767 characters in one. */
+const CELL = 32767, held = s => (s.length > CELL ? `${s.slice(0, CELL - 1).replace(/[\ud800-\udbff]$/, '')}…` : s);
+/** The number Excel has for a day, '2026-12-31'; NaN if it is none. */
+const serial = day => (/^\d{4}-\d\d-\d\d$/.test(day) ? Date.parse(`${day}T00:00:00Z`) / 864e5 + 25569 : NaN);
+
+/**
+ * sheets: [{ name, rows: [[cell, …], …], widths: [chars, …], wrap, filter, print, plain }]; the first row of each sheet is its header. Numbers stay numbers.
+ *   wrap      long texts go on in the next line of their cell
+ *   filter    the arrows on the header, to sort and filter by
+ *   print     landscape A4, all columns on one page, the header on each
+ *   plain     there is no header
+ * It opens at the first sheet that has more than its header.
+ *   cell: a text, a number, { t: either, s: 'flag' | 'bold' | 'title' }, or a real date { day: '2026-12-31' }, in a header { day, s: 'head' }
+ */
 export function xlsx(sheets) {
   const col = i => { let s = ''; for (i += 1; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + ((i - 1) % 26)) + s; return s; };
-  const sheetXml = sh => {
+  const filtered = sh => sh.filter && !sh.plain && sh.rows.length > 1, more = sheets.some(sh => sh.wrap || sh.rows.some(r => r.some(c => c && typeof c === 'object')));
+  const front = Math.max(0, sheets.findIndex(sh => sh.plain || sh.rows.length > 1));
+  const sheetXml = (sh, i) => {
     const cols = sh.widths ? `<cols>${sh.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>` : '';
     const rows = sh.rows.map((r, ri) => `<row r="${ri + 1}">${r.map((c, ci) => {
-      const ref = `${col(ci)}${ri + 1}`, s = ri === 0 ? ' s="1"' : '';
-      if (c == null || c === '') return '';
-      if (typeof c === 'number' && Number.isFinite(c)) return `<c r="${ref}"${s}><v>${c}</v></c>`;
+      const ref = `${col(ci)}${ri + 1}`, as = (look, q = 0) => { const n = LOOKS[look][q]; return n ? ` s="${n}"` : ''; };
+      let look = ri === 0 && !sh.plain ? 'header' : sh.wrap ? 'wrap' : '', own = false;
+      if (c && typeof c === 'object') {
+        if ('day' in c) { const n = serial(c.day); if (n >= 0) return `<c r="${ref}"${as(c.s === 'head' ? 'head' : 'day')}><v>${n}</v></c>`; c = c.day; }          // what is no day is there in its words
+        else { own = c.s in LOOKS; if (own) look = c.s; c = c.t; }
+      }
+      if (c == null || c === '') return own ? `<c r="${ref}"${as(look)}/>` : '';
+      if (typeof c === 'number' && Number.isFinite(c)) return `<c r="${ref}"${as(look)}><v>${c}</v></c>`;
       // Words are never a formula here. Those that look like one are marked as words too, or Excel would make one of them when the cell is edited.
-      const words = /^[=+\-@\t\r]/.test(String(c)) ? ` s="${ri === 0 ? 3 : 2}"` : s;
-      return `<c r="${ref}"${words} t="inlineStr"><is><t xml:space="preserve">${x(c)}</t></is></c>`;
+      return `<c r="${ref}"${as(look, /^[=+\-@\t\r]/.test(String(c)) ? 1 : 0)} t="inlineStr"><is><t xml:space="preserve">${x(held(String(c)))}</t></is></c>`;
     }).join('')}</row>`).join('');
-    return `${XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>${cols}<sheetData>${rows}</sheetData></worksheet>`;
+    return `${XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${sh.print ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' : ''}<sheetViews><sheetView${front && i === front ? ' tabSelected="1"' : ''} workbookViewId="0">${sh.plain ? '' : '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>'}</sheetView></sheetViews>${cols}<sheetData>${rows}</sheetData>`
+      + `${filtered(sh) ? `<autoFilter ref="A1:${col(sh.rows[0].length - 1)}${sh.rows.length}"/>` : ''}${sh.print ? '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToHeight="0"/><headerFooter><oddFooter>&amp;L&amp;F&amp;RPage &amp;P of &amp;N</oddFooter></headerFooter>' : ''}</worksheet>`;
   };
-  const safe = n => String(n).replace(/[\\/?*[\]:]/g, ' ').slice(0, 31) || 'Sheet';
-  const workbook = `${XML}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s, i) => `<sheet name="${x(safe(s.name))}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`;
+  const safe = n => String(n).replace(/[\\/?*[\]:\u0000-\u001f]/g, ' ').slice(0, 31).replace(/^'+|'+$/g, '') || 'Sheet';          // with a ' at either end Excel calls the file damaged
+  const at = sh => `'${x(safe(sh.name).replace(/'/g, "''"))}'`;
+  const names = sheets.map((sh, i) => (filtered(sh) ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">${at(sh)}!$A$1:$${col(sh.rows[0].length - 1)}$${sh.rows.length}</definedName>` : '') + (sh.print && !sh.plain ? `<definedName name="_xlnm.Print_Titles" localSheetId="${i}">${at(sh)}!$1:$1</definedName>` : '')).join('');
+  const workbook = `${XML}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${front ? `<bookViews><workbookView activeTab="${front}"/></bookViews>` : ''}<sheets>${sheets.map((s, i) => `<sheet name="${x(safe(s.name))}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets>${names ? `<definedNames>${names}</definedNames>` : ''}</workbook>`;
   const wbRels = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((s, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
-  const styles = `${XML}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEEF1F5"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" quotePrefix="1"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" quotePrefix="1"/></cellXfs></styleSheet>`;
+  const styles = `${XML}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="${more ? 3 : 2}"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font>${more ? '<font><b/><sz val="14"/><name val="Calibri"/></font>' : ''}</fonts><fills count="${more ? 4 : 3}"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEEF1F5"/><bgColor indexed="64"/></patternFill></fill>${more ? '<fill><patternFill patternType="solid"><fgColor rgb="FFFFF0CC"/><bgColor indexed="64"/></patternFill></fill>' : ''}</fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${more ? 4 + MORE_LOOKS.length : 4}"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" quotePrefix="1"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" quotePrefix="1"/>${more ? MORE_LOOKS.join('') : ''}</cellXfs></styleSheet>`;
   const types = `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((s, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`;
   const root = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
   return zip([
     { name: '[Content_Types].xml', data: types }, { name: '_rels/.rels', data: root },
     { name: 'xl/workbook.xml', data: workbook }, { name: 'xl/_rels/workbook.xml.rels', data: wbRels }, { name: 'xl/styles.xml', data: styles },
-    ...sheets.map((s, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: sheetXml(s) })),
+    ...sheets.map((s, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: sheetXml(s, i) })),
   ]);
 }
 export const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';

@@ -40,6 +40,13 @@ if (pc && innerWidth >= 1000) for (const quarters of [0, 1, 2, 3]) {
   }
 }
 
+// ---- the figures side by side -----------------------------------------------------------------------------------------
+if (pc && innerWidth >= 1000) {
+  await T.fresh('/tests/test-2page.pdf'); await ready(); app.setTool('pen'); await T.wait(60); const words = q => { const r = document.createRange(); r.selectNodeContents(status.querySelector(q)); return r.getBoundingClientRect(); }, gaps = [];
+  for (const x of [40, 300, 700]) { await to(x, 500); gaps.push([val('.st-x'), Math.round((words('.st-y .q').left - words('.st-x .num').right) * 10) / 10]); }
+  ok(gaps.every(([t, g]) => / mm$/.test(t) && g >= 8), `however wide the number of X, Y stands clear of it (${gaps.map(([t, g]) => `${t}: ${g} px`).join(', ')})`); await shot(`${tag}-xy`);
+}
+
 // ---- the next step, whole --------------------------------------------------------------------------------------------
 { const { TOOLS } = await import('/js/tooldefs.js'), box = $('app'), hint = $('hint'), range = document.createRange();
   await T.fresh('/tests/test-features.pdf', 'Level 1 power.pdf'); await ready(); await until(() => /E101/.test($('page-label').textContent), 6000); T.snaps(true); await until(() => app.snap.state !== 'reading', 6000); await T.wait(80);

@@ -14,6 +14,8 @@ const get = id => app.getMarkup(id), name = app.prefs.author;
 app.prefs.author = 'B. Checker';
 const button = text => $$('#props .prop').find(b => b.textContent === text || (b.getAttribute('aria-label') || '').startsWith(text));
 const inPop = text => $$('#pop button').find(b => b.textContent === text);
+// On the phone the status button of one markup brings up the Replies panel, which has the status and the way back as well (0.8).
+const phone = app.look.phone, inPanel = text => $$('.rp button').find(b => b.textContent.trim() === text), choice = async name => { const e = $('#rp-status'); e.value = name; e.dispatchEvent(new Event('change', { bubbles: true })); await T.wait(60); };
 const press = async b => { if (!b) return ok(false, 'a button is missing'); b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); b.click(); await T.wait(60); };
 
 /** How far the picture of a markup is from what the page shows there: 0 = the same, 255 = nothing alike. */
@@ -149,7 +151,7 @@ await T.wait(300);
 // Put it back.
 app.select(stamp); await T.wait(100);
 const steps = app.undoStack.length;
-if (innerWidth <= 1000) { await press(button('Status')); await shot(`panel-status-changed-${look}`); await press(inPop('Put it back')); } else await press(button('Put back'));
+if (innerWidth <= 1000) { await press(button('Status')); await shot(`panel-status-changed-${look}`); await press(phone ? inPanel('Put it back as it was in the file') : inPop('Put it back')); if (phone) app.ui.closeSheet(); } else await press(button('Put back'));
 ok(app.revu.isGhost(get(stamp)) && get(stamp).rect.y === r0.y && app.undoStack.length === steps + 1, 'Put it back: as it was in the file, in one undo step');
 app.undo(); ok(!app.revu.isGhost(get(stamp)), 'undo brings the change back'); app.redo(); await T.wait(700);
 
@@ -158,26 +160,32 @@ const plain = app.markups.find(m => m.page === 0 && m.type === 'rect' && !m.revi
 app.select(plain); await T.wait(60);
 const made = app.undoStack.length;
 await press(button('Status')); await shot(`panel-status-${look}`);
-ok($$('#pop .chip').map(b => b.textContent).join() === 'None,Accepted,Rejected,Cancelled,Completed', 'the five statuses of Revu');
-ok(inPop('None').getAttribute('aria-pressed') === 'true', 'None to begin with');
-ok($$('#pop button').every(b => b.offsetHeight >= 40 && b.offsetWidth >= 40), 'large enough to tap');
-await press(inPop('Accepted'));
+if (phone) {
+  ok([...$('#rp-status').options].map(o => o.textContent).join() === 'No status,Accepted,Rejected,Cancelled,Completed' && $('#rp-status').value === 'None', 'the five statuses of Revu, none to begin with');
+  await choice('Accepted'); app.ui.closeSheet(); app.select(plain); await T.wait(60);
+} else {
+  ok($$('#pop .chip').map(b => b.textContent).join() === 'None,Accepted,Rejected,Cancelled,Completed', 'the five statuses of Revu');
+  ok(inPop('None').getAttribute('aria-pressed') === 'true', 'None to begin with');
+  ok($$('#pop button').filter(b => b.getClientRects().length).every(b => b.offsetHeight >= 40 && b.offsetWidth >= 40), 'large enough to tap');
+  await press(inPop('Accepted'));
+}
 const rv = get(plain).review;
 ok(rv && rv.state === 'Accepted' && rv.by === 'B. Checker' && Math.abs(Date.now() - Date.parse(rv.at)) < 5000 && app.undoStack.length === made + 1, 'Accepted: with name, time and one undo step');
 ok(app.revu.isGhost(get(plain)), 'a status leaves the original as it is');
 ok(!!button('Status: Accepted'), 'the button says so'); await shot(`panel-accepted-${look}`);
-await press(button('Status: Accepted')); ok(/B\. Checker/.test($('#pop').textContent), 'the panel says who set it');
-await press(button('Status: Accepted')); ok($('#pop').hidden, 'a second tap on the button closes it');
+if (phone) { await press(button('Status: Accepted')); ok(/B\. Checker \(you\)/.test($('.rp').textContent), 'the panel says who set it'); app.ui.closeSheet(); }
+else { await press(button('Status: Accepted')); ok(/B\. Checker/.test($('#pop').textContent), 'the panel says who set it'); await press(button('Status: Accepted')); ok($('#pop').hidden, 'a second tap on the button closes it'); }
 app.undo(); ok(!get(plain).review, 'undo takes it off'); app.redo(); app.select(plain); await T.wait(60);
-await press(button('Status')); await press(inPop('None')); ok(!('review' in get(plain)), 'None takes it off');
-const before = app.undoStack.length; await press(button('Status')); await press(inPop('None')); ok(app.undoStack.length === before, 'no undo step when nothing changes');
+await press(button('Status')); if (phone) await choice('None'); else await press(inPop('None')); ok(!('review' in get(plain)), 'None takes it off');
+const before = app.undoStack.length; if (phone) { await choice('None'); app.ui.closeSheet(); } else { await press(button('Status')); await press(inPop('None')); } ok(app.undoStack.length === before, 'no undo step when nothing changes');
 
 // Several at once, one of them a pin; and one of our own.
 app.pushUndo();
 app.markups.push({ id: 'ours', page: 0, type: 'rect', k: 1, color: '#e11d2a', width: 2, opacity: 1, fill: null, rect: { x: 40, y: 560, w: 60, h: 25 } }, { id: 'pin1', page: 0, type: 'pin', k: 1, n: 1, p: { x: 130, y: 570 }, color: '#2563eb', note: '' });
 app.changed();
-ok(app.revuPanel.title(get('ours')) === '' && app.revuPanel.actions(get('ours')).length === 1, 'our own: a status, no author, nothing to put back');
-ok(!app.revuPanel.actions(get('pin1')).length, 'a pin keeps its own status');
+const has = id => app.revuPanel.actions(get(id)).map(b => b.textContent.trim() || b.getAttribute('aria-label')).join();
+ok(app.revuPanel.title(get('ours')) === '' && has('ours') === 'Status,Reply', `our own: a status and Reply, no author, nothing to put back (${has('ours')})`);
+ok(has('pin1') === 'Reply', `a pin keeps its own status, and can be answered (${has('pin1')})`);
 app.revuPanel.setStatus([get(plain), get('ours'), get('pin1')], 'Rejected');
 ok(get(plain).review.state === 'Rejected' && get('ours').review.state === 'Rejected' && !get('pin1').review, 'a status for all that are picked');
 app.selectMany([plain, 'ours', 'pin1']); await T.wait(80);
@@ -214,9 +222,9 @@ ok(app.revuPanel.title({ id: 'x', type: 'count', by: 'A. Colleague', label: 'Dow
 // Taken off again: the history does not end with a status it no longer has.
 {
   const id = 'CIRCLESTATUSXXXX', had = get(id).review.state;
-  const last = () => { app.revuPanel.showReplies(get(id)); const t = $$('.rv-note').pop().textContent; app.ui.closeSheet(); return t; };
-  const first = last(); app.revuPanel.setStatus([get(id)], 'None');
-  ok(first.endsWith(had) && last().endsWith('None'), `the history of one whose status was taken off: ${had}, then None`);
+  const last = async () => { await app.revuPanel.showReplies(get(id)); const t = $$('.rp .rv-note').pop().textContent; app.ui.closeSheet(); return t; };
+  const first = await last(); app.revuPanel.setStatus([get(id)], 'None');
+  ok(first.endsWith(had) && (await last()).endsWith('None'), `the history of one whose status was taken off: ${had}, then None`);
   app.undo();
 }
 // Every option can be brought clear of the buttons on the right, whatever the width.
@@ -240,10 +248,10 @@ e.notes = [...e.notes,
   null, 7, { by: 5, at: {}, text: ['x'] },
   { by: 'A. Colleague', at: '2026-11-02T01:00:00.000Z', text: `A long one. ${'Lights in the corridor to be moved clear of the bulkhead. '.repeat(8)}` }];
 app.select(talked.id); app.ui.refresh(); await T.wait(60);
-if (innerWidth <= 1000) { await press(button('Status')); await shot(`panel-talked-${look}`); await press(inPop('4 replies')); } else await press(button('Read'));
+if (innerWidth <= 1000) { await press(button('Status')); await shot(`panel-talked-${look}`); if (!phone) await press(inPop('4 replies')); } else await press(button('4 replies'));
 await T.wait(150);
 const said = $$('.rv-note .rv-text').map(x => x.textContent);
-ok($('.sheet-head h2').textContent === 'Replies' && said.length === 4 && said[3].startsWith('A long one'), `the replies, newest last (${said.length})`);
+ok($('.sheet-head h2').textContent === 'Replies' && said.length === 4 && said[3].startsWith('A long one') && !/Write new ones in Revu/.test($('#sheet').textContent), `the replies, newest last (${said.length})`);
 ok(!$('#sheet img') && !$('#sheet .rv-note b b') && !window.__hit, 'words out of the PDF stay words');
 ok(!/D\. Ticker/.test($('#sheet').textContent), 'a tick in Revu\'s list is not a reply');
 ok($('#sheet .sheet-body').scrollWidth <= $('#sheet .sheet-body').clientWidth + 1, 'nothing runs off the side');

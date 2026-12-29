@@ -124,7 +124,7 @@ export function initLayers(app) {
   const NONE = {}, made = new WeakMap();           // pdf → { set, settings }
   /** pdf.js's own settings, with the layers this PDF forgot to list (ocg.js). */
   async function configOf(pdf) {
-    const oc = await pdf.getOptionalContentConfig(), lost = app.doc && app.doc.pdf === pdf && app.doc.lost;
+    const oc = await pdf.getOptionalContentConfig(), { lost } = app.docOf(pdf) || {};
     return lost ? new FullConfig(oc, lost) : oc;
   }
   async function settingsFor(pdf, set) {
@@ -133,8 +133,9 @@ export function initLayers(app) {
     for (const [id, g] of oc) { const on = map.get(nameOf(g)); if (on !== undefined) oc.setVisibility(id, !!on, false); }
     return oc;
   }
-  function renderOptions(pdf) {
-    const set = (app.doc && app.doc.layers) || NONE, lost = app.doc && app.doc.pdf === pdf && app.doc.lost;
+  /** `doc`: the drawing it is drawn for, which is another one than `pdf` belongs to if that lies over it. */
+  function renderOptions(pdf, doc = app.doc) {
+    const set = (doc && doc.layers) || NONE, lost = doc && doc.pdf === pdf && doc.lost;
     if (!pdf || (!lost && !Object.keys(set).length)) return {};
     let m = made.get(pdf);
     if (!m || m.set !== set) {
@@ -145,18 +146,18 @@ export function initLayers(app) {
     return { optionalContentConfigPromise: m.settings };
   }
 
-  let now = null;                                 // the settings in force, once they are read
+  const inForce = new WeakMap();                  // PDF → the settings in force, once they are read
   /** For markups drawn here in place of the PDF's own: is this layer on? */
-  const isOn = id => !id || !now || now.isVisible({ type: 'OCG', id });
-  async function learn() {
-    const doc = app.doc, pdf = doc && doc.pdf;
-    now = null;
-    if (!pdf || !app.markups.some(m => m.oc)) return;
+  const isOn = id => { const now = id && app.doc && inForce.get(app.doc.pdf); return !now || now.isVisible({ type: 'OCG', id }); };
+  async function learn({ doc, markups } = app) {
+    const pdf = doc && doc.pdf, { layers } = doc || {};
+    if (!pdf) return;
+    if (!markups.some(m => m.oc)) return void inForce.delete(pdf);
     try {
-      const oc = await (renderOptions(pdf).optionalContentConfigPromise || configOf(pdf));
-      if (app.doc !== doc || doc.pdf !== pdf) return;
-      now = oc;
-      app.renderAll();
+      const oc = await (renderOptions(pdf, doc).optionalContentConfigPromise || configOf(pdf));
+      if (doc.pdf !== pdf || doc.layers !== layers) return;
+      inForce.set(pdf, oc);
+      if (app.views.some(v => v.doc === doc)) app.renderAll();
     } catch { /* no settings: everything shows */ }
   }
 
@@ -164,7 +165,12 @@ export function initLayers(app) {
   /** The first change shows at once; more in quick succession wait for a pause, so half-drawn pages do not pile up. */
   function redraw() {
     clearTimeout(timer);
-    const run = () => { last = performance.now(); if (app.doc) { app.viewer.refresh(); learn(); } };
+    const { doc } = app, run = () => {
+      last = performance.now();
+      const up = app.views.filter(v => doc && v.doc === doc);          // on both sides, if both show this drawing; it may not be the one in hand any more
+      for (const v of up) v.viewer.refresh();
+      if (up.length) learn(up[0].of);
+    };
     const gap = app.compare && app.compare.on ? 500 : 180;      // comparing draws two pages each time
     if (performance.now() - last > gap) run(); else timer = setTimeout(run, gap);
   }
@@ -189,8 +195,8 @@ export function initLayers(app) {
 
   /** Find out which layers the page in view draws on. They are known once the page has been drawn, so give that a while. */
   async function lookAtPage() {
-    const doc = app.doc, pdf = doc.pdf, my = ++look;
-    const stale = () => my !== look || app.doc !== doc || doc.pdf !== pdf || !all || panel.hidden;
+    const { doc, viewer } = app, pdf = doc.pdf, my = ++look;
+    const stale = () => my !== look || app.doc !== doc || app.viewer !== viewer || doc.pdf !== pdf || !all || panel.hidden;
     used = false; looking = true;
     const page = await pdf.getPage(doc.pageIndex + 1).catch(() => null);
     for (let t = 0; page && t < 200; t++) {
@@ -209,7 +215,7 @@ export function initLayers(app) {
       if (t === 1) {
         paint();
         // Nothing is kept of it and nothing is on its way (a drawing of it was broken off): have it drawn again.
-        if (page._intentStates && ![...page._intentStates.values()].some(s => s.operatorList)) app.viewer.refresh();
+        if (page._intentStates && ![...page._intentStates.values()].some(s => s.operatorList)) viewer.refresh();
       }
       if (t === 20) { looking = false; paint(); }       // still drawing: list every layer meanwhile
       await wait(150);
@@ -476,13 +482,14 @@ export function initLayers(app) {
     if (text) place();
   }
 
+  const narrow = () => stage.clientWidth < 700;
   /** How far up something at the bottom left has to be to clear the other bars there (comparing, tapping out a shape). */
   function clearance(el) {
-    const st = stage.getBoundingClientRect(), me = el.getBoundingClientRect();
+    const st = stage.getBoundingClientRect(), me = el.getBoundingClientRect(), above = narrow() ? '#workbar, #alikework' : ':not(*)';          // what makes way for this one there; each would push the other up in turn
     let up = 12;
     for (const o of stage.querySelectorAll('.stage-ui')) {
       const r = o.getBoundingClientRect();
-      if (o === chip || !r.width || r.top < st.top + st.height / 2) continue;
+      if (o === chip || !r.width || o.matches(above) || (o.id !== 'pinchip' && r.top < st.top + 0.4 * st.height)) continue;          // the other chip may have been pushed up that far. In a half two bars and the buttons of a shape reach past the middle
       if (r.left < me.right + 8 && r.right > me.left - 8) up = Math.max(up, st.bottom - r.top + 8);
     }
     return up;
@@ -491,7 +498,7 @@ export function initLayers(app) {
     if (chip.hidden) return;
     const up = clearance(chip);
     chip.style.bottom = `${up}px`;
-    stage.style.setProperty('--chip', stage.clientWidth < 700 ? `${up + chip.offsetHeight + 8}px` : '0px');       // there a message would reach it (app.css)
+    stage.style.setProperty('--chip', narrow() ? `${up + chip.offsetHeight + 8}px` : '0px');       // there a message would reach it (app.css)
   }
   // Those bars come and go, and wrap on a narrow screen: a change of size tells of both.
   const watch = new ResizeObserver(() => { place(); makeRoom(); draw(); });

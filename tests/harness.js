@@ -66,6 +66,9 @@ window.T = {
     this.snaps(false);
     const store = await import('/js/store.js');
     for (const d of await store.listDocs()) await app.removeStored(d.id);
+    // What is remembered from one drawing to the next: names, jobs, trades, stamps, answers about a set.
+    for (const k of ['me', 'jobs', 'trades', 'lists', 'reviewStamps', 'reviewStamp', 'setFine', 'setBlocks']) delete app.prefs[k];
+    app.savePrefs();
     await app.openBytes(name || url.split('/').pop(), new Uint8Array(await (await fetch(url)).arrayBuffer()));
   },
 };

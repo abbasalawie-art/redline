@@ -1340,7 +1340,7 @@ index 0000000..acc39e1
 +  for (const row of rows.values()) {
 +    const l = [...row.values()].sort((a, b) => a.n - b.n);
 +    if (l.length < 3) continue;
-+    // Runs of numbers: a jump to a new ten (E105 → E110 or S01-05 → S01-11) starts one, and so does a jump of more than three.
++    // Runs of numbers: a jump to a new ten (E105 → E110 or S07-15 → S07-21) starts one, and so does a jump of more than three.
 +    const runs = [[l[0]]];
 +    for (const s of l.slice(1)) { const run = runs[runs.length - 1], last = run[run.length - 1], d = s.n - last.n; if (d > 4 || (d > 1 && s.n % 10 < 2 && Math.floor(s.n / 10) > Math.floor(last.n / 10))) runs.push([s]); else run.push(s); }
 +    for (const run of runs) {

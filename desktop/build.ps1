@@ -56,7 +56,7 @@ if (Test-Path $out) {
 New-Item -ItemType Directory -Force $out, $work | Out-Null
 $stamp = Join-Path $work 'Version.cs'
 [IO.File]::WriteAllText($stamp, "[assembly: System.Reflection.AssemblyVersion(`"$version.0`")]`r`n[assembly: System.Reflection.AssemblyFileVersion(`"$version.0`")]`r`n[assembly: System.Reflection.AssemblyInformationalVersion(`"$version`")]`r`n")
-$sources = 'Redline.cs', 'Window.cs', 'OneWindow.cs', 'Files.cs', 'Kept.cs', 'Look.cs', 'Ask.cs', 'Log.cs', 'Test.cs' | ForEach-Object { Join-Path $here $_ }
+$sources = 'Redline.cs', 'Window.cs', 'OneWindow.cs', 'Files.cs', 'Folder.cs', 'Kept.cs', 'Look.cs', 'Ask.cs', 'Log.cs', 'Test.cs' | ForEach-Object { Join-Path $here $_ }
 $exe = Join-Path $out 'Redline.exe'
 $options = @(
   '/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/warn:4', '/warnaserror+', '/codepage:65001', "/out:$exe",

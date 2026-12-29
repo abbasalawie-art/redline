@@ -8,7 +8,7 @@ import { importPdf } from '../app/js/pdf-export.js';
 let n = 0;
 const ok = (c, what) => { n++; assert.ok(c, what); }, is = (a, b, what) => { n++; assert.deepEqual(a, b, what); };
 
-for (const [t, code] of [['E102', 'E102'], ['A-0-1010', 'A-0-1010'], ['CD01.02 a', 'CD01.02'], ['Drawing No. E-101', 'E-101'], ['DWG NO: H-201 REV B', 'H-201'], ['102', '102'], ['A1', null], ['REV 2', null], ['SEE E102', null], ['UNIT 12', null], ['GROUND FLOOR', null], ['NSW 2000', null], ['', null]]) is(codeIn(t), code, `"${t}"`);
+for (const [t, code] of [['E102', 'E102'], ['A-0-2040', 'A-0-2040'], ['KD07.04 a', 'KD07.04'], ['Drawing No. E-101', 'E-101'], ['DWG NO: H-201 REV B', 'H-201'], ['102', '102'], ['A1', null], ['REV 2', null], ['SEE E102', null], ['UNIT 12', null], ['GROUND FLOOR', null], ['NSW 2000', null], ['', null]]) is(codeIn(t), code, `"${t}"`);
 
 const W = 2384, H = 1684, w = (text, x, y, size = 12) => ({ text, x, y, size });
 const TITLES = [['E101', 'GROUND FLOOR', 'LIGHTING'], ['E102', 'LEVEL 1', 'LIGHTING'], ['E201', 'GROUND FLOOR', 'POWER & COMMS'], ['E202', 'LEVEL 1', 'POWER & COMMS'], ['E301', 'ELECTRICAL', 'SCHEMATIC']];
@@ -63,4 +63,38 @@ const before = full.getHash(); full.setVisibility(B, false); full.setVisibility(
 ok(!full.isVisible(one(B)) && !full.isVisible(one(A)) && full.isVisible(one(C)) && full.getHash() !== before && !full.hasInitialVisibility, 'each can be switched');
 is(['AnyOn', 'AllOn', 'AnyOff', 'AllOff'].map(p => full.isVisible(some(p, B, C))), [true, false, true, false], 'rules about several');
 ok(full.isVisible({ type: 'OCMD', expression: ['Or', ['Not', B], A] }) && !full.isVisible({ type: 'OCMD', expression: ['And', C, ['Or', A, B]] }), 'and rules within rules');
+
+// ---- sheets that are taken out leave nothing behind that leads to them ----
+const { dropPages, tidy } = await import('../app/js/pages.js');
+{
+  const pdf = await PDFDocument.create(), c = pdf.context, hex = t => PDFHexString.fromText(t), str = PDFLib.PDFString.of, pages = [1, 2, 3, 4].map(() => pdf.addPage([200, 200]));
+  pages.forEach((p, i) => p.node.set(N.of('Contents'), c.register(c.stream(`% SHEET ${i + 1}`))));
+  const link = dest => c.register(c.obj({ Type: 'Annot', Subtype: 'Link', Rect: [0, 0, 9, 9], ...dest })), to = i => [pages[i].ref, 'Fit'];
+  pages[0].node.set(N.of('Annots'), c.obj([link({ Dest: to(1) }), link({ A: { S: 'GoTo', D: str('third') } }), link({ Dest: str('fourth') }), link({ A: { S: 'URI', URI: str('https://example.com') } })]));
+  pdf.catalog.set(N.of('Names'), c.obj({ Dests: { Kids: [c.register(c.obj({ Names: [str('fourth'), c.obj({ D: to(3) }), str('third'), to(2)] }))] } }));
+  // Power (sheet 2, open) > [Data (sheet 3) > [Rack (sheet 4)], Fire (sheet 2)];  Second (sheet 2);  Fourth (sheet 4)
+  const root = c.nextRef(), [power, data, rack, fire, second, fourth] = Array.from({ length: 6 }, () => c.nextRef());
+  const put = (ref, title, parent, dest, more = {}) => c.assign(ref, c.obj({ Title: hex(title), Parent: parent, ...dest, ...more }));
+  put(power, 'Power', root, { Dest: to(1) }, { First: data, Last: fire, Count: 3, Next: second });
+  put(data, 'Data', power, { Dest: str('third') }, { First: rack, Last: rack, Count: 1, Next: fire });
+  put(rack, 'Rack', data, { A: { S: 'GoTo', D: to(3) } });
+  put(fire, 'Fire', power, { Dest: to(1) }, { Prev: data });
+  put(second, 'Second', root, { Dest: to(1) }, { Prev: power, Next: fourth });
+  put(fourth, 'Fourth', root, { Dest: str('fourth') }, { Prev: second });
+  c.assign(root, c.obj({ Type: 'Outlines', First: power, Last: fourth, Count: 6 }));
+  pdf.catalog.set(N.of('Outlines'), root); pdf.catalog.set(N.of('OpenAction'), c.obj(to(2)));
+  dropPages(PDFLib, pdf, [1, 2]); tidy(PDFLib, pdf);
+  const got = await PDFDocument.load(await pdf.save()), g = got.context, dict = r => g.lookup(r), at = (d, k) => d && d.get(N.of(k));
+  const tree = first => { const out = []; let was = null; for (let r = first; r; r = at(dict(r), 'Next')) { const d = dict(r); assert.equal(String(at(d, 'Prev')), String(was || undefined)); was = r; out.push([d.lookup(N.of('Title')).decodeText(), !!(at(d, 'Dest') || at(d, 'A')), ...(at(d, 'First') ? [tree(at(d, 'First'))] : [])]); } return out; };
+  const top = got.catalog.lookup(N.of('Outlines'));
+  is(tree(at(top, 'First')), [['Power', false, [['Data', false, [['Rack', true]]]]], ['Fourth', true]], 'bookmarks to a sheet that went are gone, or a heading over those that still lead somewhere');
+  is([String(top.lookup(N.of('Count'))), String(at(top, 'Last')), String(at(dict(at(top, 'First')), 'Count'))], ['4', String(at(dict(at(top, 'First')), 'Next')), '2'], 'counted and tied together anew');
+  is(got.getPage(0).node.Annots().asArray().map(r => { const d = g.lookup(r), a = d.lookup(N.of('A')); return a ? a.lookup(N.of('S')).decodeText() : 'Dest'; }), ['Dest', 'URI'], 'links as well: the one to a sheet that is there and the one to the web stay');
+  ok(!got.catalog.has(N.of('OpenAction')), 'the file no longer opens at a sheet it has not got');
+  const bytes = [...g.enumerateIndirectObjects()].map(([, o]) => (o instanceof PDFLib.PDFRawStream ? new TextDecoder('latin1').decode(PDFLib.decodePDFRawStream(o).decode()) : '')).join(' ');
+  is([1, 2, 3, 4].filter(i => bytes.includes(`SHEET ${i}`)), [1, 4], 'and nothing of the two sheets is in the file any more');
+  const bare = await PDFDocument.create(); [0, 1].forEach(() => bare.addPage()); const r2 = bare.context.nextRef(), one2 = bare.context.nextRef();
+  bare.context.assign(one2, bare.context.obj({ Title: hex('Only'), Parent: r2, Dest: [bare.getPage(1).ref, 'Fit'] })); bare.context.assign(r2, bare.context.obj({ First: one2, Last: one2, Count: 1 })); bare.catalog.set(N.of('Outlines'), r2);
+  dropPages(PDFLib, bare, [1]); ok(!bare.catalog.has(N.of('Outlines')), 'no bookmark left: no list of them');
+}
 console.log(`${n} checks passed`);

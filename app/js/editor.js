@@ -46,7 +46,7 @@ export function initEditor(app) {
     if (cur && cur.m.id === m.id) return ta.focus({ preventScroll: true });          // "Edit" pressed while it is being typed in
     if (cur) app.commitEdit();
     if (!isNew) app.pushUndo();
-    cur = { m, isNew, before: m.text || '', prevView: null, step: app.undoStack[app.undoStack.length - 1] };
+    cur = { m, isNew, before: m.text || '', prevView: null, step: app.undoStack[app.undoStack.length - 1], back: app.untyped() };
     app.editing = m.id;
     app.revu.sync();            // the original goes out of the picture while its words are being changed
     ta.value = m.text || '';
@@ -62,7 +62,7 @@ export function initEditor(app) {
 
   app.commitEdit = () => {
     if (!cur) return;
-    const { m, isNew, before, opened, prevView, step, kept } = cur;
+    const { m, isNew, before, opened, prevView, step, kept, typed, back } = cur;
     cur = null;
     app.editing = null;
     ta.blur();
@@ -70,7 +70,7 @@ export function initEditor(app) {
     if (!isNew && ta.value === opened) {
       // Only looked at: it stays letter for letter what it was, and nothing has changed.
       m.text = before;
-      dropStart(step, kept);
+      if (dropStart(step, kept) && typed) back();          // it was stored with letters that are gone again
       if (prevView) app.viewer.setView(prevView, { settle: true });
       window.scrollTo(0, 0);
       app.revu.sync();
@@ -81,6 +81,8 @@ export function initEditor(app) {
     const lost = app.font.lost(ta.value);
     if (lost) app.ui.toast(`There is now a question mark for ${lost}: a PDF note cannot show it`);
     let removed = false;
+    // Emptied, a note is deleted. With what somebody else wrote to it that is not done in passing.
+    if (!m.text && !isNew && before && app.repliedTo(m)) { m.text = before; app.ui.toast('This note has a reply. Pick it and delete it.'); }
     if (!m.text) {
       if (m.type === 'cloudplus') { m.type = 'cloud'; delete m.box; delete m.text; }
       else { app.markups = app.markups.filter(x => x.id !== m.id); if (app.sel === m.id) app.sel = null; removed = true; }
@@ -91,10 +93,22 @@ export function initEditor(app) {
     app.changed();
   };
 
-  /** The words are what they were: the step put down when the typing began is for nothing. An option changed since has its own, which stays. */
+  /**
+   * What is stored of the markups while a new note has no words yet: what would be left of it if the typing were over now. With the note itself among them,
+   * a page that dies here would leave a note behind that nobody can see.
+   */
+  app.withoutBlank = list => {
+    if (!cur || !cur.isNew || cur.m.text.trim() || !list.includes(cur.m)) return list;
+    const { box, text, ...rest } = cur.m;
+    return cur.m.type === 'cloudplus' ? list.map(m => (m === cur.m ? { ...rest, type: 'cloud' } : m)) : list.filter(m => m !== cur.m);
+  };
+
+  /** The words are what they were: the step put down when the typing began is for nothing. An option changed since has its own, which stays. True if nothing was changed at all. */
   function dropStart(step, kept) {
     const s = app.undoStack, i = s.lastIndexOf(step);
-    if (i === s.length - 1 && !kept) app.dropUndo(); else if (s[i - 1] === step) s.splice(i, 1);
+    if (i === s.length - 1 && !kept) { app.dropUndo(); return true; }
+    if (s[i - 1] === step) s.splice(i, 1);
+    return false;
   }
   /** An option changed while there are no words in the note puts down no step: the one from when the typing began is the one to go back to. */
   app.keepStart = () => { if (cur) cur.kept = true; };
@@ -103,7 +117,8 @@ export function initEditor(app) {
 
   ta.addEventListener('input', () => {
     if (!cur) return;
-    cur.m.text = ta.value;
+    cur.m.text = ta.value; cur.typed = true;
+    app.typing();
     position();
     app.renderOne(cur.m);
     app.renderSelection();

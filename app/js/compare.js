@@ -3,7 +3,7 @@ import { icon } from './icons.js';
 
 export function initCompare(app) {
   const { h } = app.ui;
-  let other = null;       // { pdf, name }
+  let other = null;       // { pdf, name, view: the half it is laid over (app.views); its bar shows when that one is in hand }
   const pick = h('input', { type: 'file', accept: 'application/pdf,.pdf', hidden: true });
   const bar = h('div', { id: 'comparebar', class: 'stage-ui', hidden: true });
   document.body.append(pick);
@@ -11,34 +11,37 @@ export function initCompare(app) {
   new ResizeObserver(() => { if (other) app.el.stage.style.setProperty('--comparebar', `${bar.offsetHeight}px`); }).observe(bar);
 
   function paint() {
-    bar.hidden = !other;
-    app.el.stage.classList.toggle('comparing', !!other);
+    const here = !!other && other.view === app.view;
+    bar.hidden = !here;
+    app.el.stage.classList.toggle('comparing', here);
     bar.textContent = '';
-    if (!other) return;
+    if (!here) return;
     const key = (c, t) => h('span', { class: 'cmp-key' }, h('span', { class: 'sw', style: `--c:${c}` }), t);
     bar.append(
       h('span', { class: 'cmp-name' }, `Compared with ${other.name}`),
       key('var(--here)', 'only in this drawing'), key('var(--there)', 'only in the other'),
-      h('button', { class: 'tb icon', 'aria-label': 'Stop comparing', html: icon('close'), onclick: stop }));
+      h('button', { class: 'tb icon', 'aria-label': 'Stop comparing', html: icon('close'), onclick: () => stop() }));
   }
 
-  function stop() {
-    if (!other) return;
-    const pdf = other.pdf;
+  /** `view`: only if it is there. */
+  function stop(view = null) {
+    if (!other || (view && other.view !== view)) return;
+    const { pdf, view: { viewer } } = other;
     other = null;
-    app.viewer.setCompare(null);
+    viewer.setCompare(null);
     app.closePdf(pdf);
     paint();
   }
   /** Something else is laid over the drawing now (carry.js, overlay.js). */
+  app.on('split', () => { if (other) paint(); });
   function taken() { const { pdf } = other; other = null; paint(); setTimeout(() => app.closePdf(pdf), 0); }
 
   async function begin(file) {
     app.ui.busy('Opening the other revision…');
     try {
       const pdf = await app.loadPdfjs(new Uint8Array(await file.arrayBuffer()));
-      if (other) app.closePdf(other.pdf);
-      other = { pdf, name: file.name };
+      stop();
+      other = { pdf, name: file.name, view: app.view };
       app.viewer.setCompare(pdf, null, taken);
       paint();
       const mine = app.doc.pageCount, theirs = pdf.numPages;

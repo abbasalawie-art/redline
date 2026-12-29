@@ -84,7 +84,7 @@ ok(gone === 1 && !sheet(), 'and its button works');
 window.open = really;
 app.setTool('pin'); await touch(...T.c(1200, 60));
 ok(/Pin 1/.test(sheet()) && app.markups.length === 1, 'a new pin: its sheet stays open');
-await touch(4, innerHeight / 2);
+await touch(4, Math.min(innerHeight / 2, $('sheet').querySelector('.sheet-card').getBoundingClientRect().top - 30));
 ok(!sheet(), 'a tap beside it puts it away');
 app.pins.open(app.markups[0]); await T.wait(50); button('Close', $('sheet')).click();
 ok(!sheet(), 'a key or a mouse presses its buttons as always');
@@ -164,8 +164,10 @@ const build = async kind => { file = null; app.report.open(); await T.wait(80); 
 const { unzip } = await import('/js/office.js');
 const word = async () => new TextDecoder().decode(unzip(new Uint8Array((await build('Word report')).bytes)).get('word/document.xml')).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 const pdf = async () => { const d = await app.loadPdfjs(new Uint8Array((await build('PDF report')).bytes)), t = (await (await d.getPage(1)).getTextContent()).items.map(i => i.str).join(' ').replace(/\s+/g, ' '); app.closePdf(d); return t; };
-ok(/46 markups that came with the PDF are not in this report\. Excel lists them\./.test(await word()), 'the Word report says that Revu\'s markups are not in it');
-ok(/46 markups that came with the PDF are not in this report\. Excel lists them\./.test(await pdf()), 'so does the PDF report');
+// One of the 46 was answered in Revu: since 0.8 it stands among the comments and answers, whoever made it, and only the rest is left out.
+const talked = t => /45 markups that came with the PDF are not in this report\. Excel lists them\./.test(t) && /1 comment with replies/.test(t) && /Comments and replies/.test(t);
+{ const t = await word(); ok(app.markups.filter(m => app.replies.count(m)).length === 1 && talked(t), `the Word report says that Revu's markups are not in it, but for the one with a reply (${(t.match(/\d+ markups? that came[^.]*/) || [''])[0]})`); }
+ok(talked(await pdf()), 'so does the PDF report');
 ok(!/not in this report/.test((await build('Excel')).says), 'Excel has them and says nothing');
 
 // ---- which version this is -------------------------------------------------------------------------

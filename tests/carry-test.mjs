@@ -1,6 +1,6 @@
 // Checks the sums behind "Bring markups to a new revision":  node tests/carry-test.mjs
 // Which sheet is which, how far a plan moved judged by the words on it, and moving a markup by the answer.
-import { sheetNo, nameOf, matchPages, numberInText, wordsFrom, wordsInCommon, strongest, planShift, shiftAt, lineUp, place, resize, targetOf, copies } from '../app/js/carry.js';
+import { sheetNo, nameOf, matchPages, numberInText, wordsFrom, wordsInCommon, strongest, planShift, shiftAt, lineUp, place, resize, targetOf, copies, stillOpen } from '../app/js/carry.js';
 
 let failed = 0;
 const ok = (cond, what) => { if (!cond) failed++; console.log(`${cond ? 'ok   ' : 'FAIL '} ${what}`); };
@@ -180,6 +180,15 @@ is(targetOf({ type: 'callout', tip: { x: 5, y: 6 } }, box(0, 0)), { x: 5, y: 6, 
   ok(c[2].of[0] === c[1].id && c[2].names[c[0].id] === 'x', 'and what refers to a copied markup refers to the copy');
   c[0].rect.x = 9;
   ok(src[0].rect.x === 1 && src[0].id === 'AAAAAAAAAAAAAAAA', 'the originals are left alone');
+}
+
+{
+  // A count that Redline made: what is open on it goes along, or its number would look sure on the new revision.
+  const alike = { by: 'redline', n: 3, open: [{ x: 10, y: 20, kind: 'size', page: 0, r: 4 }, { x: 30, y: 40, kind: 'loose', page: 2 }, { x: 1, y: 1, kind: 'loose', page: 5 }, { x: 2, y: 2, kind: 'loose', page: 5 }], missed: ['E103 (a scan)'] }, keep = JSON.stringify(alike);
+  const got = stillOpen(alike, 0, (p, o) => (p === 5 ? null : { page: p + 1, x: o.x + 100, y: o.y }), p => `E10${p + 1}`);
+  is(got, { by: 'redline', n: 3, open: [{ x: 110, y: 20, kind: 'size', page: 1, r: 4 }, { x: 130, y: 40, kind: 'loose', page: 3 }], missed: ['E103 (a scan)', 'E106 (2 places not checked)'] }, 'places go where their sheets go, and a sheet that does not come along is named');
+  ok(JSON.stringify(alike) === keep, 'what the old revision says is left alone');
+  is(stillOpen({ by: 'redline', n: 3 }, 0, () => null, String), { by: 'redline', n: 3, open: [] }, 'nothing open, nothing said');
 }
 
 console.log(failed ? `${failed} FAILED` : 'all good');

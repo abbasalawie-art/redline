@@ -1,10 +1,10 @@
 // Runs a script inside the app in a browser of its own (headless Chrome or Edge, empty profile), so checks can run
 // side by side without touching anyone's stored drawings.
 //
-//   node tests/drive.mjs path/to/check.js [--size 1180x820] [--phone | --ipad] [--dark] [--timeout 90]
+//   node tests/drive.mjs path/to/check.js [--size 1180x820] [--phone | --ipad] [--dark] [--safari] [--timeout 90]
 //
 // --phone is a phone standing up (390 x 844), --ipad an iPad lying down (1180 x 820), both with a touch screen; without
-// either it is a window on a PC with a mouse.
+// either it is a window on a PC with a mouse. --safari takes away what Safari on iPadOS 17.4 does not have (tests/no-safari.js) before Redline starts.
 //
 // The script file is the body of an async function. It is given:
 //   app            window.redline
@@ -27,7 +27,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const opt = (name, dflt) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : dflt; };
 const file = args.find((a, i) => !a.startsWith('--') && !['--size', '--timeout'].includes(args[i - 1]));
-if (!file) { console.error('Usage: node tests/drive.mjs <script.js> [--size WxH] [--phone | --ipad] [--dark] [--timeout s]'); process.exit(2); }
+if (!file) { console.error('Usage: node tests/drive.mjs <script.js> [--size WxH] [--phone | --ipad] [--dark] [--safari] [--timeout s]'); process.exit(2); }
 const phone = args.includes('--phone'), touch = phone || args.includes('--ipad');
 const [W, H] = (opt('--size', phone ? '390x844' : '1180x820')).split('x').map(Number);
 const limit = Number(opt('--timeout', 90)) * 1000;
@@ -57,7 +57,7 @@ async function finish(code) {
   done = true;
   try { chrome.kill(); } catch { /* gone */ }
   try { server.kill(); } catch { /* gone */ }
-  for (let i = 0; i < 8; i++) { await wait(250); try { fs.rmSync(profile, { recursive: true, force: true }); break; } catch { /* still letting go of its files */ } }
+  for (let i = 0; i < 160; i++) { await wait(250); try { fs.rmSync(profile, { recursive: true, force: true }); break; } catch { /* still letting go of its files: on a busy PC that took over 10 s, and 28 MB stayed behind */ } }
   process.exit(code);
 }
 const watchdog = setTimeout(() => { console.error(`FAIL  gave up after ${limit / 1000} s`); finish(1); }, limit);
@@ -94,7 +94,8 @@ try {
       const s = JSON.parse(m.params.payload);
       if (s.fail) failed++;
       if (s.send) {
-        for (const [method, params] of s.send) await send(method, params).catch(err => { failed++; console.log('FAIL  the hand:', err.message); });
+        const one = ([method, params]) => send(method, params).catch(err => { failed++; console.log('FAIL  the hand:', err.message); });
+        if (s.atOnce) await Promise.all(s.send.map(one)); else for (const x of s.send) await one(x);          // at once: what one hand does in one go, however slow this PC is at it
         await send('Runtime.evaluate', { expression: `window.__shots[${JSON.stringify(s.key)}]()` });
         return;
       }
@@ -115,6 +116,9 @@ try {
   await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: touch ? 2 : 1, mobile: touch });
   if (touch) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   if (args.includes('--dark')) await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+  if (args.includes('--safari')) await send('Page.addScriptToEvaluateOnNewDocument', { source: fs.readFileSync(path.join(root, 'tests/no-safari.js'), 'utf8') });
+  // The server may be slower to start than the browser: Chrome would show its page for errors, load again by itself a little later, and break off the script.
+  for (let i = 0; i < 200; i++) { try { if ((await fetch(`http://localhost:${port}/`)).ok) break; } catch { /* not up yet */ } await wait(100); }
   await send('Page.navigate', { url: `http://localhost:${port}/` });
 
   const body = fs.readFileSync(path.resolve(file), 'utf8');

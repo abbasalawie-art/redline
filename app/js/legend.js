@@ -5,6 +5,7 @@ import { legendSize, legendTextSize, keepOnPage } from './legend-shape.js';
 import { el, drawMarkup } from './render-svg.js';
 import { newId } from './tools.js';
 import { madeNow } from './shapes.js';
+import { onSheet, openWords } from './counted.js';
 
 const SIZES = ['auto', 8, 10, 12, 14, 18, 24, 36, 48];      // text heights in points, as for notes
 const SCOPES = [['page', 'This sheet'], ['all', 'Whole drawing']];
@@ -24,14 +25,15 @@ export function initLegend(app) {
   let here = null;              // the page on screen: { page, w, h }
 
   // ---- counting -----------------------------------------------------------
-  /** One pass over the markups. Gives a reader: read(scope, page) → rows by key, under their own names. */
+  /** One pass over the markups. Gives a reader: read(scope, page) → rows by key, under their own names; read.of(scope, page) → the counts behind them. */
   function tally() {
-    const all = new Map(), pages = new Map();
+    const all = new Map(), pages = new Map(), counts = new Map();
     const add = (map, key, row, n) => { const have = map.get(key); if (have) have.n += n; else map.set(key, { ...row, n }); };
     for (const m of app.markups) {
       let row, n = 1;
       if (m.hidden) continue;
       if (m.type === 'stamp') {
+        if (m.rs) continue;                 // a review stamp says something about the sheet: it is no symbol of the design
         // One symbol under one name is one row, whether it went down in the markup colour or as it is on the design.
         row = { kind: 'stamp', sym: m.sym, label: m.name || 'Symbol' };
         if (isHex(m.tint)) row.tint = m.tint;
@@ -45,9 +47,16 @@ export function initLegend(app) {
       if (!pages.has(m.page)) pages.set(m.page, new Map());
       add(all, key, row, n);
       add(pages.get(m.page), key, row, n);
+      if (m.type === 'count') { if (!counts.has(key)) counts.set(key, []); counts.get(key).push(m); }
     }
-    return (scope, page) => (scope === 'all' ? all : pages.get(page)) || new Map();
+    const read = (scope, page) => (scope === 'all' ? all : pages.get(page)) || new Map();
+    // Which sheets were not searched is about the drawing as a whole: a legend of one sheet does not speak of the others, only of itself.
+    // What is open on it may hang on the count of another sheet, if nothing was counted here: it is said all the same.
+    read.of = (scope, page) => key => (counts.get(key) || []).filter(m => scope === 'all' || m.page === page || openAt(m, page)).map(m => (scope === 'all' ? m : onSheet(m, page)));
+    read.open = (scope, page) => new Map([...all].filter(([key, r]) => r.kind === 'count' && (scope === 'all' || counts.get(key).some(m => m.page === page || openAt(m, page)))));
+    return read;
   }
+  const openAt = (m, page) => !!m.alike && (m.alike.open || []).some(o => o.page === page);
   const sorted = rows => rows.sort((a, b) => collator.compare(a.label, b.label) || (rowKey(a) < rowKey(b) ? -1 : 1));
 
   /** Everything there is to list on a page or in the drawing: [{ kind, sym, tint, color, label, n }], by name. */
@@ -61,6 +70,15 @@ export function initLegend(app) {
       rows.push(typeof names[key] === 'string' && names[key] ? { ...r, label: names[key] } : { ...r });
     }
     return sorted(rows);
+  }
+  /** What stands small under the table: what is still open on what Redline counted. "D1: 3 not checked. E103 not searched." for each name. */
+  function footOf(m, read) {
+    const out = new Set(Array.isArray(m.hide) ? m.hide : []), names = isMap(m.names) ? m.names : {}, of = read.of(m.scope, m.page), foot = [];
+    for (const r of sorted([...read.open(m.scope, m.page)].filter(([key]) => !out.has(key)).map(([key, r]) => ({ ...r, key, label: typeof names[key] === 'string' && names[key] ? names[key] : r.label })))) {
+      const open = openWords(of(r.key));
+      if (open.length) foot.push(`${r.label}: ${open.map((w, i) => (i ? w[0].toUpperCase() + w.slice(1) : w)).join('. ')}.`);
+    }
+    return foot;
   }
 
   /**
@@ -78,9 +96,11 @@ export function initLegend(app) {
       for (const r of rows) if (r.sym === '' && had.has(r.label)) r.sym = had.get(r.label);
       // Pasted onto a page of another size, or its page was turned: a long table has to know how tall its page is.
       const moved = here && m.page === here.page && !(isMap(m.paper) && m.paper.w === here.w && m.paper.h === here.h);
-      if (!moved && JSON.stringify(rows) === JSON.stringify(m.rows)) continue;
+      const foot = footOf(m, read);
+      if (!moved && JSON.stringify(rows) === JSON.stringify(m.rows) && foot.join('\n') === (Array.isArray(m.foot) ? m.foot : []).join('\n')) continue;
       const was = legendSize(m, app.font, app.assets), on = isMap(m.paper) && m.at.x + was.w <= m.paper.w && m.at.y + was.h <= m.paper.h;
       m.rows = rows;
+      if (foot.length) m.foot = foot; else delete m.foot;           // a legend with nothing open is stored as it always was
       if (moved) m.paper = { w: here.w, h: here.h };
       // A legend near the edge grows away from it, not off the sheet.
       if (moved || on) keepOnPage(m, legendSize(m, app.font, app.assets));
@@ -133,6 +153,8 @@ export function initLegend(app) {
       show: { counts: true, colours: true }, rows: [], paper: { w: info.w, h: info.h }, color: INK, opacity: 1,
     };
     m.rows = rowsOf(m, read);
+    const foot = footOf(m, read);
+    if (foot.length) m.foot = foot;
     // Letters about as tall on the screen as the app's own, within what is sensible on paper, and the table no bigger than the view.
     m.size = Math.round(Math.min(14 * k, Math.max(6 * k, 12 / v.scale)));
     let box = legendSize(m, app.font, app.assets);

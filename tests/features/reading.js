@@ -214,7 +214,8 @@ await part('a new revision that is marked and exported already', async () => {
 await part('what stays behind', async () => {
   const reply = (ctx, refs) => revu('Text', 'REPLY', [400, 700, 20, 20], { IRT: refs[0], RT: 'R', F: 30, Contents: S('Agreed') });
   await fresh('locked.pdf', page('E101', '1:100 @ A1', { annots: [revu('Square', 'FREE', [400, 700, 120, 80]), reply, revu('Square', 'LOCKED', [900, 700, 120, 80], { F: 132 })] }));
-  ok(/1 locked Revu markup and 1 reply not brought over/.test(await bring('locked-b.pdf', await make(page('E101')))), `is said before anything is brought: "${sheet().slice(-190)}"`);
+  // Since 0.8 a reply goes along with its markup, so only what is locked is left to be told of.
+  const said = await bring('locked-b.pdf', await make(page('E101'))); ok(/1 locked Revu markup not brought over/.test(said) && !/repl/.test(said), `is said before anything is brought: "${sheet().slice(-190)}"`);
   await shot(`${tag}-stays`);
 });
 

@@ -2,6 +2,7 @@
 // visible area once zooming or panning stops. Markups live in an SVG on top.
 import { clamp, sheetFactor } from './geometry.js';
 import { GROUND, CHANGED, darken, photosOn, placed } from './dark.js';
+import { offStage } from './work.js';
 export { CHANGED };
 
 const BASE_MAX_PX = 5e6;      // whole-page picture budget (pixels)
@@ -135,18 +136,34 @@ function span(a, b, j, w, h) {
   return Math.max(1, hi - lo);
 }
 
+// Pictures of drawings that are put aside, whichever half they were in: `small` are those whose PDF is closed (shrink).
+const left = new Set(), small = [];
+const infos = new WeakMap();       // PDF → page index → { w, h, k, matrix, ref }
+/** Frame → what a scroll of it is to the viewer that stands in it now. Each frame listens once: it stays when a second sheet goes, and would keep every viewer that ever stood in it. */
+const standsIn = new WeakMap();
+const weights = new WeakMap();     // page → about how many MB it weighed when it was last looked at: known also when its steps are gone
+
 /**
  * `hooks.options(pdf)` gives extra settings for drawing a page of that PDF (layers off, single annotations hidden);
  * `hooks.drawn(what, area)` hears what is on the stage: 'page' { page } as soon as another sheet is up, 'base' the whole of it
  * and 'detail' the sharp part in view, both { page, s: pixels a point, x0, y0, x1, y1 }, and 'none' when that part has gone;
  * `hooks.prepare(pdf, pageIndex)` is waited for just before a page is drawn; `hooks.hasFields(pdf, pageIndex)` says
  * whether there are form fields on it.
+ *
+ * With two sheets side by side (split.js) there are two viewers, and these say how they get on. `hooks.shared(page)`: does the other one show this very
+ * page? `hooks.reading(viewer, mb)` hears that its page is about to be read, and how heavy it was the last time, so that room can be made for it first (a promise if that takes a moment). `hooks.wait(viewer)`: is it the other one's turn to be
+ * drawn? `hooks.again(viewer)`: the steps of its page are gone; is it to be read again for a sharper picture? 'yes', 'need' (only if the picture it has
+ * will not do) or 'no', and then `hooks.coarse(is)` hears whether that picture is coarser than it is looked at. `hooks.place(size)` gives where a sheet that has just been turned to is to stand (null: all of it in view),
+ * `hooks.rereads(is)` hears that it is being read again for a sharper picture, which takes seconds where a sheet is dense, and `hooks.calm()` that nothing is
+ * being drawn any more.
  */
 export function createViewer(els, onView, hooks = {}) {
-  const { stage, layer, base, detail, svg } = els, PATH = hooks.PATH ?? 91;         // pdf.js's number for "draw this path"
+  const { layer, base, detail } = els, PATH = hooks.PATH ?? 91;         // pdf.js's number for "draw this path"
+  let { stage, svg } = els;               // the frame the sheet stands in, and what is drawn on it: others when the other half is taken in hand (standIn)
   const view = { scale: 1, tx: 0, ty: 0 };
   let pdf = null, page = null, W = 1, H = 1, baseScale = 1, fitScale = 1;
   let gen = 0, turn = 0, done = false;    // `gen` counts what is drawn, `turn` the sheets asked for; `done`: the picture shows the sheet as it is now
+  let coming = false;                     // a sheet has been asked for and is not there yet
   let baseTask = null, detailTask = null, overTask = null, settleTimer = 0;
   let sharp = 0;                          // counts the sharp pictures asked for
   let drawnPart = null;                   // { s, x0, y0, x1, y1 } of the sharp picture that is there
@@ -159,8 +176,6 @@ export function createViewer(els, onView, hooks = {}) {
   let noting = false;                       // the sheet is being drawn with a note of where its pictures are: a third slower where there is much on it, so only for a dark one
   const options = src => (hooks.options ? hooks.options(src) : {});
   const drawn = (what, area) => { if (hooks.drawn) hooks.drawn(what, area); };
-  const info = new Map();     // page index → { w, h, k, matrix }
-
   // pdf.js keeps the drawing steps and pictures of every page it has drawn until it is told to let go of them: a few
   // hundred MB for a dense sheet, so leafing through a set filled the memory of an iPad. Kept are the page in view and
   // the two before it, so that turning back is quick, as long as those are light. All others are let go at once. Of the
@@ -172,13 +187,15 @@ export function createViewer(els, onView, hooks = {}) {
   const room = { pages: 2, mb: 250, pictures: 3, ...(hooks.room || {}) };      // besides the page in view
   // Of a drawing that is put aside for another (leave) the finished picture of its sheet is kept, so that it is there at once when it comes
   // back. On an iPad that is one of the `pictures`; on a PC there is room for it, and for the steps of that sheet too if they are light.
-  const touch = window.matchMedia('(pointer: coarse)').matches, left = new Set(), LIGHT = 120, small = [], SMALL = 8;          // `small`: those whose PDF is closed (shrink)
+  const touch = window.matchMedia('(pointer: coarse)').matches, LIGHT = 120, SMALL = 8;
   let back = null;            // how the drawing that is coming back was left
 
   /** About how many megabytes pdf.js holds of a page (measured on 118 sheets). If a later pdf.js keeps them elsewhere, nothing but the page in view stays. */
   function weight(p) {
     if (!whole.has(p)) return Infinity;         // left before it was finished: its pictures may still be on their way
-    return heavy(p);
+    const mb = heavy(p);
+    if (mb) weights.set(p, mb);
+    return mb;
   }
   /** The same for a page of any PDF that has been drawn to its end. */
   function heavy(p) {
@@ -204,12 +221,13 @@ export function createViewer(els, onView, hooks = {}) {
     if (!p || p === theirs) return;
     if (near.includes(p)) return trim(p);
     whole.delete(p);
+    if (hooks.shared && hooks.shared(p)) return;          // the other half has it in view
     try { p.cleanup(); } catch { /* its PDF is closed */ }          // still being drawn: pdf.js does it when that is over
   }
   /** Something is drawn beside this sheet, for which there is no room with what is kept of it: over `most` MB that goes, and is read again when the sheet is zoomed. */
   function spare(most) {
     if (!page || heavy(page) <= most) return false;
-    try { page.cleanup(); } catch { return false; }          // still being drawn: when that is over
+    try { if (page.cleanup()) baseTask = detailTask = null; } catch { return false; }          // still being drawn: when that is over. A task that is done holds on to the steps as well
     return true;
   }
   /**
@@ -268,12 +286,24 @@ export function createViewer(els, onView, hooks = {}) {
   const stageSize = () => ({ w: stage.clientWidth, h: stage.clientHeight });
   // While a note is typed the browser may scroll the stage to keep the caret in sight. Every tap is worked out from the
   // view alone, so that scroll becomes a move of the view: otherwise all that is drawn next lands beside the pointer.
-  stage.addEventListener('scroll', () => {
-    const x = stage.scrollLeft, y = stage.scrollTop;
-    if (!x && !y) return;
-    stage.scrollLeft = stage.scrollTop = 0;
-    setView({ tx: view.tx - x, ty: view.ty - y }, { settle: true });
-  });
+  function hear(frame) {
+    if (!standsIn.has(frame)) frame.addEventListener('scroll', () => standsIn.get(frame)());
+    standsIn.set(frame, () => {
+      const x = frame.scrollLeft, y = frame.scrollTop;
+      if (frame !== stage || (!x && !y)) return;
+      frame.scrollLeft = frame.scrollTop = 0;
+      setView({ tx: view.tx - x, ty: view.ty - y }, { settle: true });
+    });
+  }
+  hear(stage);
+  /** The sheet stands in this frame now, with this drawing of the markups on it. The frame is where the one before was: the view stays as it is. */
+  function standIn(frame, marks) {
+    stage = frame; svg = marks;
+    hear(frame);
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.style.setProperty('--hit', `${28 / view.scale}px`);
+    measure();
+  }
   const dpr = () => Math.min(window.devicePixelRatio || 1, 3);
 
   // The pictures have a dot for every dot of the screen. Laid between those, each would be smeared over two, and a thin line lost half of its
@@ -351,9 +381,12 @@ export function createViewer(els, onView, hooks = {}) {
   }
   const toStage = (x, y) => ({ x: x * view.scale + view.tx, y: y * view.scale + view.ty });
 
-  async function pageInfo(index) {
+  /** Of a page of this PDF, or of `src`: whoever has waited for something names the PDF, as another drawing may be here by then. */
+  async function pageInfo(index, src = pdf) {
+    if (!infos.has(src)) infos.set(src, new Map());
+    const info = infos.get(src);
     if (info.has(index)) return info.get(index);
-    const p = await pdf.getPage(index + 1);
+    const p = await src.getPage(index + 1);
     const vp = p.getViewport({ scale: 1 });
     const rec = { w: vp.width, h: vp.height, k: sheetFactor(vp.width, vp.height), matrix: invert(vp.transform), ref: p.ref };
     info.set(index, rec);
@@ -366,18 +399,26 @@ export function createViewer(els, onView, hooks = {}) {
     clearTimeout(settleTimer);
   }
 
+  let working = 0;            // pictures being drawn just now
   /** `at` = { scale, offsetX, offsetY } of the picture wanted, the same for both PDFs when comparing. */
-  async function renderInto(canvas, at, which) {
+  async function renderInto(...how) {
+    working++;
+    try { return await render(...how); } finally { working--; if (!working && hooks.calm) hooks.calm(); }          // done, or broken off
+  }
+  async function render(canvas, at, which) {
     const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: !!other || dark });
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     const my = gen, p = page;
     if (hooks.prepare) await hooks.prepare(pdf, pageIdx);
     if (my !== gen || p !== page) return;
+    const first = hooks.reading && hooks.reading(me, weights.get(p) ?? Infinity);
+    if (first) { await first; if (my !== gen || p !== page) return; }
     const task = page.render({ canvas, canvasContext: ctx, viewport: page.getViewport(at), annotationMode: FORMS_ON_TOP, recordImages: which === 'base' && dark && !photos.has(p), ...options(pdf) });
     if (which === 'base') noting = dark;
     if (which === 'base') baseTask = task; else detailTask = task;
-    await task.promise;
+    // One that is done holds every step of its page: kept here it would keep them all, whatever is let go of elsewhere.
+    try { await task.promise; } finally { if (baseTask === task) baseTask = null; if (detailTask === task) detailTask = null; }
     if (my !== gen) return;
     if (which === 'base' && dark) findPhotos(p, canvas);
     if (other) await overlay(ctx, canvas, at, which);
@@ -461,7 +502,7 @@ export function createViewer(els, onView, hooks = {}) {
     try {
       const part = which === 'detail' && { x0: -(at.offsetX || 0) / at.scale, y0: -(at.offsetY || 0) / at.scale, x1: (w - (at.offsetX || 0)) / at.scale, y1: (h - (at.offsetY || 0)) / at.scale };
       overTask = op.render({ canvas: off, canvasContext: octx, viewport: op.getViewport(how ? { scale: 1 } : at), ...(how ? { transform: how } : {}), ...options(cmp.pdf), ...(to.more ? to.more(op, part) : {}) });
-      await overTask.promise;
+      try { await overTask.promise; } finally { if (my === gen) overTask = null; }
       if (other !== cmp) return;
       there = inkOf(octx, w, h);
       if (to.done) to.done(op);
@@ -478,7 +519,10 @@ export function createViewer(els, onView, hooks = {}) {
     }
   }
 
-  /** Draw the page again as it stands now. What is on screen stays until the new picture is ready. `anew`: other markups of the PDF are hidden than before. */
+  /**
+   * Draw the page again as it stands now. What is on screen stays until the new picture is ready. `anew`: other markups of the PDF are hidden than before;
+   * 'too' if the other half shows this very page, and has thrown away how it was already.
+   */
   function refresh({ anew = false } = {}) {
     if (!page) return;
     gen++;
@@ -486,7 +530,7 @@ export function createViewer(els, onView, hooks = {}) {
     cancelTasks();
     if (anew) {
       outdated();
-      try { page.cleanup(); } catch { /* closed */ }          // it is read again now: not both at a time
+      if (anew !== 'too') try { page.cleanup(); } catch { /* closed */ }          // it is read again now: not both at a time
     } else forgetPictures();         // a layer may have been switched: they show how it was
     photos.delete(page);             // the photo may be on that layer: where they are is looked at anew
     page.imageCoordinates = null;
@@ -549,14 +593,23 @@ export function createViewer(els, onView, hooks = {}) {
     // Made smaller by the browser, a picture loses its thin lines. So with the whole sheet in view in a room of another size than it was
     // drawn for it is drawn anew, and at any other scale the part in view is. Unless the steps of drawing it had to go: it would be read again.
     const by = want / baseScale, fitted = Math.abs(view.scale / fitScale - 1) < 1e-4, steps = heavy(page) > 0;
+    if (hooks.coarse) hooks.coarse(false);
+    if (hooks.rereads) hooks.rereads(false);
     if (fitted && done && steps && Math.abs(baseSize() / baseScale - 1) > 0.002) return anew();
     if (Math.abs(by - 1) < 0.002 || (by <= 1.08 && (fitted || !steps))) return hideDetail();
+    if (hooks.wait && hooks.wait(me)) return settle(120);          // the half in hand is drawn first
     const s0 = stageSize();
     const padX = (s0.w / view.scale) * 0.2, padY = (s0.h / view.scale) * 0.2;
     const down = v => Math.floor(v * want + 1e-6) / want, up = v => Math.ceil(v * want - 1e-6) / want;          // from one whole dot to another
     const x0 = down(clamp(-view.tx / view.scale - padX, 0, W)), x1 = up(clamp((s0.w - view.tx) / view.scale + padX, 0, W));
     const y0 = down(clamp(-view.ty / view.scale - padY, 0, H)), y1 = up(clamp((s0.h - view.ty) / view.scale + padY, 0, H));
     if (x1 - x0 < 1 || y1 - y0 < 1) return;
+    const read = steps || !hooks.again ? 'yes' : hooks.again(me);
+    if (read !== 'yes') {
+      const p = detail.style.display === 'block' && drawnPart;
+      if (p && p.s > want * 0.9 && p.x0 <= x0 + padX && p.x1 >= x1 - padX && p.y0 <= y0 + padY && p.y1 >= y1 - padY) return;          // sharp enough as it is
+      if (read === 'no') return hooks.coarse(true);
+    }
     let s = want;
     const px = (x1 - x0) * s * (y1 - y0) * s;
     if (px > DETAIL_MAX_PX) s *= Math.sqrt(DETAIL_MAX_PX / px);
@@ -565,6 +618,7 @@ export function createViewer(els, onView, hooks = {}) {
     off.height = Math.max(1, Math.round((y1 - y0) * s));
     try { detailTask && detailTask.cancel(); } catch { /* fine */ }
     sharpening = true;
+    if (!steps && hooks.rereads) hooks.rereads(true);
     try {
       await renderInto(off, { scale: s, offsetX: -x0 * s, offsetY: -y0 * s }, 'detail');
       if (my !== gen || mine !== sharp) return;
@@ -573,7 +627,8 @@ export function createViewer(els, onView, hooks = {}) {
     } catch (e) {
       if (e && e.name === 'RenderingCancelledException') return;
       throw e;
-    } finally { drop(off); if (mine === sharp) sharpening = false; }
+    } finally { drop(off); if (mine === sharp) { sharpening = false; if (hooks.rereads) hooks.rereads(false); } }
+    whole.add(page);
     trim(page);
     Object.assign(detail.style, {
       display: 'block',
@@ -598,13 +653,19 @@ export function createViewer(els, onView, hooks = {}) {
     settleTimer = setTimeout(() => { renderDetail().catch(err => console.warn('detail render', err)); }, delay);
   }
 
+  /** Null if another one was asked for before it was there. */
   async function showPage(index) {
-    const my = ++turn, src = pdf, late = () => my !== turn || pdf !== src;       // turned on in the meantime: that sheet is the one to show
+    const my = ++turn;
+    coming = true;
+    try { return await turnTo(index, my); } finally { if (my === turn) coming = false; }
+  }
+  async function turnTo(index, my) {
+    const src = pdf, late = () => my !== turn || pdf !== src;       // turned on in the meantime: that sheet is the one to show
     gen++;
     cancelTasks();
     const p = await src.getPage(index + 1);
     if (late()) return null;
-    const rec = await pageInfo(index);
+    const rec = await pageInfo(index, src);
     if (late()) return null;
     gen++;                    // the sheet before may have been drawn again while this one was fetched
     cancelTasks();
@@ -626,7 +687,8 @@ export function createViewer(els, onView, hooks = {}) {
       baseScale = was.scale;
     } else base.width = base.height = 1;
     baseDark = dark;
-    if (then) asLeft(then); else fit();
+    const to = then ? null : hooks.place && hooks.place({ w: W, h: H }, me);
+    if (then) asLeft(then); else if (to) { computeFit(); setView(to, { settle: true }); } else fit();
     uncover();
     if (then && was && was === then.picture && !was.rough && Math.abs(baseSize() / baseScale - 1) < 1e-3) {
       // It was finished, and would come out just the same: only the part in view is still to be made sharp.
@@ -699,9 +761,9 @@ export function createViewer(els, onView, hooks = {}) {
 
   /**
    * A picture of part of a page: r in page units, `pxPerPt` pixels per point.
-   * Without `background` the paper is left see-through (for stickers). `keep`: another one of the same page comes next.
+   * Without `background` the paper is left see-through (for stickers). `keep`: another one of the same page comes next. `signal`: see offStage() in work.js.
    */
-  async function renderRegion(index, r, pxPerPt, { background = 'rgba(0,0,0,0)', source = pdf, keep = false } = {}) {
+  async function renderRegion(index, r, pxPerPt, { background = 'rgba(0,0,0,0)', source = pdf, keep = false, signal = null } = {}) {
     const p = await source.getPage(index + 1);
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(r.w * pxPerPt));
@@ -711,7 +773,7 @@ export function createViewer(els, onView, hooks = {}) {
     // Asked for the way the stage has it, pdf.js need not read the sheet again: one symbol after another out of a dense legend.
     const same = source === pdf && hooks.hasFields && !(await hooks.hasFields(source, index)) ? { annotationMode: FORMS_ON_TOP } : {};
     try {
-      await p.render({ canvas, canvasContext: canvas.getContext('2d'), viewport, background, ...same, ...options(source) }).promise;
+      await offStage(p, p.render({ canvas, canvasContext: canvas.getContext('2d'), viewport, background, ...same, ...options(source) }), signal);
     } finally { if (!keep) letGo(p); }
     return canvas;
   }
@@ -719,16 +781,29 @@ export function createViewer(els, onView, hooks = {}) {
   /** `at`: what leave() gave when this drawing was put aside. */
   function setDocument(doc, at = null) {
     gen++;
-    turn++;
+    turn++; coming = false;
     done = false;
     cancelTasks();
     pdf = doc; page = null;
     if (back !== at) dropLeft(back);
     back = at;
-    info.clear();
     forgetPictures();
     for (const old of near.splice(0)) letGo(old);
     if (!pdf) { hideDetail(); drop(base); }
+  }
+
+  /**
+   * This is the half that is not in hand: only what is in view is kept of it. Its picture stays, sharp as it is; the steps it was drawn with too, if
+   * there is room for them (`steps`). False if it is being drawn just now: then it has to be asked again when that is done.
+   */
+  function rest(steps) {
+    forgetPictures();
+    if (!page) return true;
+    if (working) return false;
+    for (const old of near.splice(0)) if (old !== page) letGo(old);
+    if (!steps && heavy(page)) { weight(page); letGo(page); }
+    near.push(page);
+    return true;
   }
 
   /**
@@ -751,8 +826,8 @@ export function createViewer(els, onView, hooks = {}) {
     settle();
   }
 
-  return {
-    view, setView, fit, fitWidth, actualSize, zoomAt, setCompare, refresh, options, toPage, toStage, settle, showPage, setDocument, leave, dropLeft, shrink, coverWith, uncover, pageInfo, resized, renderRegion, letGo, spare, outdated, copySmall, room, weight: heavy, setDark,
+  const me = {
+    view, setView, fit, fitWidth, actualSize, zoomAt, setCompare, refresh, options, toPage, toStage, settle, showPage, setDocument, leave, dropLeft, shrink, coverWith, uncover, pageInfo, resized, renderRegion, letGo, spare, outdated, copySmall, room, weight: heavy, setDark, standIn, rest,
     /** The sheet as it is on the stage now: the colour of its paper if it is dark, else null. */
     get ground() { return baseDark ? GROUND : null; },
     /** Where the photos of a page are, if it has been looked at: see photosOn in dark.js. */
@@ -761,5 +836,16 @@ export function createViewer(els, onView, hooks = {}) {
     get size() { return { w: W, h: H }; },
     get shown() { return page ? pageIdx : -1; },          // while a turn is on its way still the sheet before
     get fitScale() { return fitScale; },
+    get pdf() { return pdf; },
+    get page() { return page; },
+    /** A sheet is on its way: what is on the stage is still the one before, and nothing may be drawn on it. */
+    get turning() { return coming; },
+    get working() { return working > 0; },
+    /** About how many megabytes pdf.js holds of the page in view. Infinity while it is read. */
+    get weighs() { return !page ? 0 : whole.has(page) ? weight(page) : working ? Infinity : heavy(page); },
+    /** The same as it was when it was last known, also when all of that has been let go of. Infinity if it never was. */
+    get known() { return page ? weights.get(page) ?? Infinity : 0; },
+    get frame() { return stageSize(); },
   };
+  return me;
 }

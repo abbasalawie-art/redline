@@ -56,6 +56,8 @@ export function initSnap(app) {
   const now = () => { const d = app.doc; return d && d.pdf ? { pdf: d.pdf, page: d.pageIndex, layers: d.layers || NONE } : null; };
   const same = (a, b) => !!a && !!b && a.pdf === b.pdf && a.page === b.page && a.layers === b.layers;
   const lines = () => (here && same(here, now()) ? here.index : null);
+  /** Is this the sheet on the other side? With two side by side the lines of both stay, so that nothing is read when the hand goes over. */
+  const beside = k => { const o = app.split.other; return !!o && !!o.doc && o.doc.pdf === k.pdf && o.page === k.page && (o.doc.layers || NONE) === k.layers; };
   const weigh = () => kept.reduce((n, k) => n + k.index.bytes, 0) / 1e6;
 
   const WORDS = { none: 'A picture, no lines to snap to', failed: 'The lines of this sheet could not be read' };
@@ -76,7 +78,7 @@ export function initSnap(app) {
   };
 
   /** The steps the page was drawn by. pdf.js keeps them; only if this one keeps them elsewhere, or they have been let go, is the page read again. */
-  async function stepsOf(page, stale, drawing, patience) {
+  async function stepsOf(page, stale, drawing, patience, viewer) {
     const wait = ms => new Promise(r => setTimeout(r, ms));
     for (let idle = 0; page._intentStates && idle < patience;) {
       if (stale()) throw STOPPED;
@@ -86,7 +88,7 @@ export function initSnap(app) {
       if (!busy) idle += 60;
     }
     if (stale()) throw STOPPED;
-    try { return await page.getOperatorList({ annotationMode: 0 }); } finally { app.viewer.letGo(page); }
+    try { return await page.getOperatorList({ annotationMode: 0 }); } finally { viewer.letGo(page); }
   }
   /** Notes that AutoCAD draws as lines carry a box each; what lies inside is lettering. */
   async function lettering(pdf, page, T) {
@@ -102,9 +104,10 @@ export function initSnap(app) {
   /** Let go of what is too much besides the first. One too heavy to stay does not push out the light ones behind it. */
   function trim() {
     let mb = 0;
-    for (let i = 1; i < kept.length;) {
+    for (let i = 1, n = 1; i < kept.length;) {
+      if (beside(kept[i])) { i++; continue; }
       const w = kept[i].index.bytes / 1e6;
-      if (i <= app.viewer.room.pages && mb + w <= MB_KEPT) { mb += w; i++; } else kept.splice(i, 1);
+      if (n <= app.viewer.room.pages && mb + w <= MB_KEPT) { mb += w; i++; n++; } else kept.splice(i, 1);
     }
   }
   function use(k) {
@@ -117,8 +120,9 @@ export function initSnap(app) {
   }
   /** Read a page: { pdf, page, layers, index }. `drawing`: is it being drawn just now? Then its steps are on their way. */
   async function read(want, stale, drawing, patience) {
-    const { pdf, page, layers } = want, t0 = performance.now(), p = await pdf.getPage(page + 1), steps = await stepsOf(p, stale, drawing, patience), vp = p.getViewport({ scale: 1 });
-    const oc = await (app.viewer.options(pdf).optionalContentConfigPromise || pdf.getOptionalContentConfig()), words = await lettering(pdf, page, vp.transform);
+    const { pdf, page, layers } = want, { viewer } = app, t0 = performance.now(), p = await pdf.getPage(page + 1), steps = await stepsOf(p, stale, drawing, patience, viewer), vp = p.getViewport({ scale: 1 });
+    if (stale()) throw STOPPED;
+    const oc = await (viewer.options(pdf).optionalContentConfigPromise || pdf.getOptionalContentConfig()), words = await lettering(pdf, page, vp.transform);
     if (stale()) throw STOPPED;
     const t1 = performance.now(), rest = rests(8, stale), found = await readLines({ steps, OPS: app.pdfjs.OPS, vp, shows: w => oc.isVisible(w), words, rest });
     const index = await makeIndex(await tidy(found, rest), rest), k = { pdf, page, layers, index };
@@ -131,7 +135,9 @@ export function initSnap(app) {
   }
   const had = want => kept.find(k => same(k, want)) || guests.find(k => same(k, want));
   /** The lines of a page, kept or read now. When nobody asks any more (`stale` of each) it is given up, and STOPPED is thrown. */
-  function load({ pdf, page, layers }, stale, drawing = () => app.el.layer.classList.contains('loading'), patience = 5000) {
+  function load({ pdf, page, layers }, stale, drawing = null, patience = 5000) {
+    const { layer: sheet } = app.el;          // of the half in hand now, whichever is by the time it is asked
+    drawing ||= () => sheet.classList.contains('loading');
     const want = { pdf, page, layers: layers || NONE }, k = had(want);
     if (k) return Promise.resolve(k);
     let r = asked.find(o => same(o, want));
@@ -554,7 +560,7 @@ export function initSnap(app) {
   app.on('change', () => { own = null; });
   app.on('state', () => { if (app.tool === 'select') prepare(); });
   app.on('view', () => { if (due || (!last && tip.hidden && plate.hidden && lens.hidden && !app.tools.tapping)) return; due = requestAnimationFrame(() => { due = 0; again(); }); });
-  app.on('doc', () => { clear(); own = here = job = null; guests.length = 0; for (let i = kept.length; i--;) if (!app.doc || kept[i].pdf !== app.doc.pdf) kept.splice(i, 1); });
+  app.on('doc', () => { clear(); own = here = job = null; guests.length = 0; for (let i = kept.length; i--;) if (!app.doc || (kept[i].pdf !== app.doc.pdf && !beside(kept[i]))) kept.splice(i, 1); });
   app.on('close', () => { clear(); own = here = job = told = null; kept.length = guests.length = 0; state = 'on'; });
 
   // ---- the settings ---------------------------------------------------------------------------------------------------

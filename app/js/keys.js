@@ -33,6 +33,8 @@ export function initKeys(app) {
   const save = () => app.savePrefs();
   /** Pick a tool up, or put it down if it is already in hand. */
   const tool = (t, ready = () => true) => () => app.setTool(app.tool === t && ready() ? 'select' : t);
+  /** A part of the program is there: its key does something, and stands in the list. */
+  const there = part => () => !!app[part].ready;
   /** A shape is half drawn, or something is being dragged. To go to a match would throw it away. */
   const half = () => app.tools.tapping || app.tools.dragging;
   /** Matches are being gone through: the bar on the drawing that steps through them is there, or the Find panel lists some. */
@@ -72,21 +74,23 @@ export function initKeys(app) {
     if (!m || !m.box || m.box.w == null) return;
     app.pushUndo(); m.box.w = null; app.changed();
   }
+  /** "All alike" is the Count tool as well. */
+  const measure = () => MEASURES.indexOf(app.tool === 'alike' ? 'count' : app.tool);
   function nextMeasure() {
-    const i = MEASURES.indexOf(app.tool);
+    const i = measure();
     app.setTool(MEASURES[(i + 1) % MEASURES.length]);
   }
   async function flatten() {
-    if (!app.doc.writable) return;
+    if (!app.doc.writable || !(await app.drafts.settle('export'))) return;
     app.ui.busy('Building PDF…');
     try { app.ui.deliver(await app.buildPdf({ flatten: true }), app.exportName('flattened'), 'application/pdf', 'Markups are part of the page and cannot be moved.'); }
     catch (e) { console.error(e); app.ui.alert('Export did not work', String((e && e.message) || e)); }
     finally { app.ui.busy(null); }
   }
 
-  // [group, keys, what it does, action, { when, say }]. The list on screen (F1) is made from this same table, and the menus take
+  // [group, keys, what it does, action, { when, say, there }]. The list on screen (F1) is made from this same table, and the menus take
   // from it what their rows do (app.keys.does). No action: something else answers to it, and it stands here to be read. `when`
-  // leaves a row out where the key does nothing, `say` is how its keys are written.
+  // leaves a row out where the key does nothing, `say` is how its keys are written. While `there` gives false there is no such key at all.
   const DEFS = [
     ['Tools', ['V', 'Shift+V'], 'Select. Drag empty space to move the page', () => app.setTool('select')],
     ['Tools', ['Shift+O'], 'Lasso: draw a loop round markups to pick them', tool('lasso')],
@@ -109,13 +113,14 @@ export function initKeys(app) {
     ['Tools', ['N'], 'Note: a pin with a note and photo', tool('pin')],
     ['Tools', ['G'], 'Snapshot: cut a sticker from the page', tool('snip')],
     ['Tools', ['X'], 'Signature', tool('sig')],
-    ['Tools', ['M'], 'Measure', () => (MEASURES.includes(app.tool) ? app.setTool('select') : app.setTool('dim'))],
+    ['Tools', ['M'], 'Measure', () => app.setTool(measure() < 0 ? 'dim' : 'select')],
     ['Tools', ['Shift+M'], 'Next measuring tool', nextMeasure],
     ['Tools', ['Alt+Shift+L', 'Shift+L'], 'Length', tool('dim')],
     ['Tools', ['Alt+Shift+Q'], 'Polylength: a cable run', tool('path')],
     ['Tools', ['Alt+Shift+A', 'Alt+Shift+P'], 'Area and perimeter', tool('area')],
     ['Tools', ['Alt+Shift+C'], 'Count', tool('count')],
     ['Tools', ['1', '2', '3', '4', '5', '6', '7', '8', '9'], 'Saved tool 1 to 9', null, { say: '1 … 9' }],
+    ['Tools', ['Y', 'N', 'Backspace', '1', '2'], 'While a count is checked: yes, no, back, one or two', null, { say: 'Y, N, Backspace, 1, 2', there: there('alike') }],
     ['Tools', ['Enter'], 'Finish a shape drawn point by point', null],
     ['Tools', ['Backspace'], 'Take back the last point of a shape that is being drawn', null],
     ['Tools', ['Alt'], 'Held down: no snap while drawing', null],
@@ -148,6 +153,7 @@ export function initKeys(app) {
     ['Edit', ['Shift+F10', 'Menu'], 'What a right-click offers, for what is picked', () => app.menu.here()],
     ['Edit', ['F2', 'Enter'], 'Edit the text', editText],
     ['Edit', ['Ctrl+Enter', 'Esc'], 'Finish typing', null],
+    ['Edit', ['Ctrl+Enter'], 'Add the reply that is being written', null, { there: there('replies') }],
     ['Edit', ['Alt+Z'], 'Autosize the text box', autosize],
     ['Edit', ['Ctrl+]'], 'Bring forward', () => app.reorder('up')],
     ['Edit', ['Ctrl+['], 'Send backward', () => app.reorder('down')],
@@ -193,9 +199,16 @@ export function initKeys(app) {
     ['View', ['Alt+L', 'Alt+U'], 'Markups table', () => (app.look.phone ? app.report.open() : app.table.toggle())],
     ['View', ['Alt+T'], 'Thumbnails: the Sheets panel', panel('sheets')],
     ['View', ['Alt+X'], 'Tool Chest: the Symbols panel', panel('symbols')],
+    ['View', ['Alt+N'], 'Replies: next one to answer', () => app.replies.next(), { there: there('replies') }],
+    ['View', ['Ctrl+2'], () => app.split.title, () => { if (!app.look.phone && !app.split.on) app.split.beside({}); }, { when: () => !app.look.phone, there: there('split') }],
+    ['View', ['Ctrl+Shift+2'], 'One sheet again', () => { if (app.split.on) app.split.end(); }, { when: () => !app.look.phone, there: there('split') }],
+    ['View', ['Ctrl+1'], 'With two sheets: the other side', () => { if (app.split.on) app.split.take(app.split.act ? 0 : 1); }, { when: () => !app.look.phone && !tabbed(), there: there('split') }],
   ];
-  const actions = new Map();
-  for (const [, keys, , fn] of DEFS) if (fn) for (const k of keys) actions.set(k, fn);
+  const isThere = ([, , , , more]) => !more || !more.there || more.there();
+  const actions = new Map(), needs = new Map();
+  for (const [, keys, , fn, more] of DEFS) if (fn) for (const k of keys) { actions.set(k, fn); if (more && more.there) needs.set(k, more.there); }
+  /** What a key does now; nothing while its part of the program is not there. */
+  const actionOf = key => (needs.has(key) && !needs.get(key)() ? undefined : actions.get(key));
   for (let i = 1; i <= 9; i++) actions.set(String(i), () => app.kit.favourite(i - 1));
   for (const [k, dx, dy] of [['Left', -1, 0], ['Right', 1, 0], ['Up', 0, -1], ['Down', 0, 1]]) {
     actions.set(k, () => nudge(dx, dy, false));
@@ -206,17 +219,21 @@ export function initKeys(app) {
 
   function help() {
     const body = [h('p', { class: 'muted' }, 'The same keys as Bluebeam Revu, for everything Redline also does. Pressing the key of the tool in hand puts it down.')];
-    const shown = DEFS.filter(([, , , , { when } = {}]) => !when || when()), caps = (keys, say) => (say ? [say] : keys.map(sayKey)).flatMap((k, i) => [i ? ' or ' : null, h('kbd', {}, k)]);
+    const shown = DEFS.filter(d => isThere(d) && (!d[4] || !d[4].when || d[4].when())), caps = (keys, say) => (say ? [say] : keys.map(sayKey)).flatMap((k, i) => [i ? ' or ' : null, h('kbd', {}, k)]);
     body.push(h('div', { class: 'key-groups' }, [...new Set(shown.map(d => d[0]))].map(group => h('section', {}, h('h3', {}, group),
-      h('table', { class: 'counts keys' }, shown.filter(d => d[0] === group).map(([, keys, what, , { say } = {}]) => h('tr', {}, h('td', {}, what), h('td', {}, caps(keys, say)))))))));
-    if (tabbed() && app.look.pc) body.push(h('p', { class: 'muted small' }, 'In a browser tab a few keys stay with the browser: Ctrl+Tab and Ctrl+Shift+Tab (next and previous drawing), Ctrl+W (close the drawing) and Ctrl+Shift+N (blank page).'));
+      h('table', { class: 'counts keys' }, shown.filter(d => d[0] === group).map(([, keys, what, , { say } = {}]) => h('tr', {}, h('td', {}, typeof what === 'function' ? what() : what), h('td', {}, caps(keys, say)))))))));
+    if (tabbed() && app.look.pc) {
+      const kept = ['Ctrl+W (close the drawing)', 'Ctrl+Shift+N (blank page)', ...(app.split.ready ? ['Ctrl+1 (the other side)'] : [])], end = kept.pop();
+      body.push(h('p', { class: 'muted small' }, `In a browser tab a few keys stay with the browser: Ctrl+Tab and Ctrl+Shift+Tab (next and previous drawing), ${kept.join(', ')} and ${end}.`));
+    }
     app.ui.openSheet('Keyboard shortcuts', body, { wide: true });
   }
 
   // ---- Esc ------------------------------------------------------------------
   // One press is one step back. Whoever has something open or half done says with app.keys.onEsc(order, fn) what a step back is
   // there; the lowest number is asked first, and the first that answers true has used the press up:
-  //   10 menu or pop-up, 20 box, 30 overlay being placed by hand, 40 half-drawn shape, 50 tool, 60 what is picked, 65 an overlay that is being lined up by itself
+  //   10 menu or pop-up, 20 box, 30 overlay being placed by hand, 35 the check of a count, then the search for symbols, 40 half-drawn shape, 50 tool,
+  //   60 what is picked, 65 an overlay that is being lined up by itself, 75 the cursor in the panel beside the drawing
   const steps = [], ON_TOP = 20;          // up to here it lies over the drawing, and goes first whatever has the cursor
   function onEsc(order, fn) { steps.push({ order, fn }); steps.sort((a, b) => a.order - b.order); }
   onEsc(10, () => { if (pop.hidden) return false; app.ui.closePop(); return true; });
@@ -225,6 +242,7 @@ export function initKeys(app) {
   onEsc(40, () => { if (!app.tools.tapping && !app.tools.pending) return false; app.tools.cancelPending({ discard: true }); return true; });
   onEsc(50, () => { if (app.tool === 'select') return false; app.setTool('select'); return true; });
   onEsc(60, () => { if (!app.picked().length) return false; app.select(null); return true; });
+  onEsc(75, () => { const e = document.activeElement; if (!e || !sheet.contains(e)) return false; e.blur(); return true; });          // out of the panel, back to the drawing: Tab is for the markups again
 
   function stepBack(e, typing) {
     // In a search field with words in it the first Esc empties it, as browsers do.
@@ -241,7 +259,7 @@ export function initKeys(app) {
   }
 
   /** These work with the cursor in a field of a panel beside the drawing, or of the table under it, too; all others belong to the field. */
-  const ALWAYS = new Set(['F1', 'F3', 'Shift+F3', 'F8', 'Ctrl+F', 'Alt+1', 'Alt+T', 'Alt+X']);
+  const ALWAYS = new Set(['F1', 'F3', 'Shift+F3', 'F8', 'Ctrl+F', 'Alt+1', 'Alt+T', 'Alt+X', 'Alt+N', 'Ctrl+2', 'Ctrl+Shift+2', 'Ctrl+1']);
   /** These are about the program and never about what is being typed: they work from every field there is. */
   const PROGRAM = new Set(['Ctrl+S', 'Ctrl+Shift+S', 'Ctrl+E', 'Ctrl+P', 'Ctrl+O', 'Ctrl+K', 'Alt+L', 'Alt+U', 'Ctrl+Tab', 'Ctrl+Shift+Tab', 'Ctrl+W']);
 
@@ -269,7 +287,7 @@ export function initKeys(app) {
   document.addEventListener('keydown', e => {
     const field = fieldOf(e), tick = isTick(field);
     // A tick box is no field: it has the space bar, and the letters go on taking tools.
-    const typing = tick ? null : field, button = tick ? field : e.target.closest && e.target.closest('button, a[href], [role="separator"]');
+    const typing = tick ? null : field, button = tick ? field : e.target.closest && e.target.closest('button, a[href], [role="separator"], #sheet > *, #alikepanel');          // whatever has it in a panel: from there Tab goes on, and not to the next markup
     const key = comboOf(e);
     if (!key) return;
     if (key === 'Esc') return stepBack(e, typing);
@@ -288,7 +306,7 @@ export function initKeys(app) {
     if (key === 'Enter' && app.tools.tapping) { e.preventDefault(); return app.tools.polyDone(); }
     // A tool was clicked and the mouse is over the drawing: the button has the cursor, but Tab is for the point that is aimed at.
     if (button && BUTTONS.has(key) && !(key === 'Tab' && app.snap.aiming)) return;
-    const fn = actions.get(key);
+    const fn = actionOf(key);
     if (!fn) return;
     e.preventDefault();
     // Backspace goes on from point to point, but never from the last one to what is picked.
@@ -297,9 +315,9 @@ export function initKeys(app) {
   });
 
   /** What a key does, for a row of a menu that does the same; null if it does nothing. */
-  const does = key => actions.get(key) || null;
+  const does = key => actionOf(key) || null;
   /** How to write a key beside a row; null where it does not get as far as Redline. */
-  const say = key => { const d = DEFS.find(([, keys]) => keys.includes(key)); return d && d[4] && d[4].when && !d[4].when() ? null : sayKey(key); };
+  const say = key => { const d = DEFS.find(x => x[1].includes(key) && isThere(x)); return d && d[4] && d[4].when && !d[4].when() ? null : sayKey(key); };
 
-  app.keys = { help, list: DEFS, onEsc, does, say };
+  app.keys = { help, get list() { return DEFS.filter(isThere); }, onEsc, does, say };
 }

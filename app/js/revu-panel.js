@@ -1,17 +1,19 @@
 // What can be done with a markup that came with the file, beyond what its tool offers: see who made it, give it a review
-// status, read the replies on it, put it back the way it was. The status is Revu's own (its Review model), so it is there
-// for everyone who opens the PDF in Revu. Markups made here take a status too; pins have one of their own.
+// status, put it back the way it was, and the way to what was said about it (replies.js). The status is Revu's own (its Review
+// model), so it is there for everyone who opens the PDF in Revu. Markups made here take a status too; pins have one of their own.
 //
 // Names, notes and states come out of the PDF: they only ever go into text nodes.
 import { icon } from './icons.js';
 import { TOOL_NAME } from './tooldefs.js';
 import { PIN_STATUS, statusOf as pinStatus } from './shapes.js';
+import { setPinStatus } from './trades.js';
+import { talkOf } from './talk.js';
 import { isoOf } from './foreign.js';
+import { dateText, timeText } from './days.js';
 
 const STATES = ['None', 'Accepted', 'Rejected', 'Cancelled', 'Completed'];
 const SIGN = new Map([['Accepted', 'check'], ['Completed', 'check'], ['Rejected', 'close'], ['Cancelled', 'none']]);
 const PIN_SIGN = { open: 'open', fixed: 'check', rejected: 'close' };
-const MOST = 200;             // notes shown on one markup
 const draw = d => `<svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 const BUBBLE = draw('M4 5h16v11h-9l-5 4v-4H4zM8 9h8M8 12h5'), RING = draw('M20.500 12a8.500 8.500 0 1 1-17 0 8.500 8.500 0 0 1 17 0zM8.500 12.300l2.500 2.500 4.700-5.300');
 
@@ -19,12 +21,7 @@ const clone = o => JSON.parse(JSON.stringify(o));
 const words = (v, most) => { const s = typeof v === 'string' ? v.trim() : ''; return s.length > most ? `${s.slice(0, most - 1).trimEnd()}…` : s; };
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 /** "14 Oct 2026", with the time if asked for; nothing if it is not a date. */
-function when(at, time = false) {
-  const d = new Date(typeof at === 'string' || typeof at === 'number' ? at : NaN);
-  if (Number.isNaN(d.getTime())) return '';
-  const day = { day: 'numeric', month: 'short', year: 'numeric' };
-  return time ? d.toLocaleString(undefined, { ...day, hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString(undefined, day);
-}
+const when = (at, time = false) => (time ? timeText(at) : dateText(at));
 
 export function initRevuPanel(app) {
   const { h } = app.ui, pop = document.getElementById('pop');
@@ -40,19 +37,13 @@ export function initRevuPanel(app) {
   const byOf = m => words(m.by, 40);
   const stateOf = m => { const s = m.review ? words(m.review.state, 24) : ''; return s === 'None' ? '' : s; };
   const takesStatus = m => m.type !== 'pin';
-  const isTick = n => n.model === 'Marked' || n.state === 'Marked' || n.state === 'Unmarked';     // the tick box in Revu's own list
   const isReply = n => !n.state && !!words(n.text, 9);
   /** The replies and statuses on a markup, oldest first; a status given here since is the last of them. */
-  function notesOf(m) {
-    const e = entryOf(m), list = (e && Array.isArray(e.notes) ? e.notes : []).filter(n => n && typeof n === 'object' && !isTick(n) && (n.state || isReply(n)));
-    const time = n => new Date(n.at || 0).getTime() || 0;
-    const out = [...list].sort((a, b) => time(a) - time(b)), s = stateOf(m), last = out.filter(n => n.state).pop();
-    if (s && !list.some(n => n.state === s && n.at === m.review.at)) out.push({ by: m.review.by, at: m.review.at, state: s });
-    else if (!s && last && last.state !== 'None') out.push({ by: app.prefs.author, state: 'None' });          // taken off here
-    return out;
-  }
+  const notesOf = m => talkOf(m, entryOf(m), app.me);
   /** More than the panel over the Status button already says. */
-  const worthReading = m => { const l = entryOf(m) ? notesOf(m) : []; return l.length > 1 || l.some(isReply); };
+  const worthReading = m => { const l = entryOf(m) || m.talk ? notesOf(m) : []; return l.length > 1 || l.some(isReply); };
+  /** Can something be said about it? About everything but a legend. */
+  const answerable = m => app.replies.ready && m.type !== 'legend';
   const canPutBack = m => { const e = entryOf(m); return isTheirs(m) && !!e.was && typeof e.was === 'object' && !app.revu.isGhost(m); };
 
   // ---- doing things -----------------------------------------------------------------
@@ -64,7 +55,7 @@ export function initRevuPanel(app) {
     if (!list.length) return;
     app.pushUndo();
     const at = new Date().toISOString();
-    for (const m of list) { if (state === 'None') delete m.review; else m.review = { state, by: app.prefs.author || '', at }; }
+    for (const m of list) { if (state === 'None') delete m.review; else m.review = { state, by: app.me.name, at }; }
     app.changed();
   }
 
@@ -92,21 +83,21 @@ export function initRevuPanel(app) {
     if (!list.length) return;
     if (app.editing) app.commitEdit();
     app.pushUndo();
-    for (const m of list) { m.status = id; m.statusAt = Date.now(); }
+    for (const m of list) setPinStatus(m, id);
     app.changed();
   }
 
-  /** Make these the way they were in the file again. One undo step. Their status, group and picture are not part of that. */
+  /** Make these the way they were in the file again. One undo step. Their status, what was said about them, group and picture are not part of that. */
   function putBack(ms) {
     if (app.editing) app.commitEdit();                 // closed later, the editor would write what was typed over it again
     const list = ms.filter(canPutBack);
     if (!list.length) return;
     app.pushUndo();
     for (const m of list) {
-      const e = entryOf(m), keep = { id: m.id, page: Number.isInteger(e.page) ? e.page : m.page, review: m.review, group: m.group, pic: m.pic };
+      const e = entryOf(m), keep = { id: m.id, page: Number.isInteger(e.page) ? e.page : m.page, review: m.review, talk: m.talk, group: m.group, pic: m.pic };
       for (const k of Object.keys(m)) delete m[k];
       Object.assign(m, clone(e.was), keep);
-      for (const k of ['review', 'group', 'pic']) if (m[k] === undefined) delete m[k];
+      for (const k of ['review', 'talk', 'group', 'pic']) if (m[k] === undefined) delete m[k];
       if (!app.getMarkup(m.id)) app.markups.push(m);   // all its words had just been rubbed out, and it went with them
     }
     app.changed();
@@ -118,25 +109,15 @@ export function initRevuPanel(app) {
     h('div', { class: 'rv-who' }, h('b', {}, words(n.by, 80) || 'No name'), h('span', {}, when(n.at, true))),
     n.state ? h('div', { class: 'rv-set' }, stateMark(words(n.state, 60))) : null,
     isReply(n) ? h('div', { class: 'rv-text' }, words(n.text, 4000)) : null);
-  /** Replies and statuses, to read. */
-  function showReplies(m) {
-    const notes = notesOf(m), shown = notes.slice(-MOST), said = words(m.text || m.says, 400);
-    app.ui.closePop();
-    const replies = notes.some(isReply);
-    app.ui.openSheet(replies ? 'Replies' : 'History', [
-      h('div', { class: 'rv-first' }, about(m), said ? h('div', { class: 'rv-text' }, said) : null),
-      notes.length > shown.length ? h('p', { class: 'muted small' }, `The last ${MOST} of ${notes.length}.`) : null,
-      h('div', { class: 'rv-notes' }, shown.map(noteLine)),
-      replies ? h('p', { class: 'muted small rv-foot' }, 'You can read replies here. Write new ones in Revu.') : null,
-    ].filter(Boolean));
-  }
+  /** What was said about it, and a place to answer: the Replies panel. */
+  function showReplies(m) { app.ui.closePop(); return app.replies.open(m); }
 
   // ---- what it looks like ----------------------------------------------------------
 
   const stateMark = s => h('span', { class: 'rv-state', 'data-state': s.toLowerCase() }, s);
   /** The kind of markup, who made it and when. */
   function about(m) {
-    const by = byOf(m) || (isTheirs(m) ? 'No name' : words(app.prefs.author, 40) || 'Made here'), made = when(isoOf(m.made));
+    const by = byOf(m) || (isTheirs(m) ? 'No name' : words(app.me.name, 40) || 'Made here'), made = when(isoOf(m.made));
     return h('div', { class: 'rv-about' }, h('b', {}, nameOf(m)), h('span', {}, [by, made].filter(Boolean).join(', ')));
   }
   /** A button for the options bar. Like act() in props.js, but the label may hold words out of the PDF. */
@@ -145,7 +126,8 @@ export function initRevuPanel(app) {
     b.append(h('span', {}, label));
     return b;
   }
-  const readLabel = m => { const n = notesOf(m).filter(isReply).length; return n ? plural(n, 'reply', 'replies') : 'History'; };
+  /** "2 replies", "History" where only statuses were given, else "Reply". */
+  const readLabel = m => { const n = entryOf(m) || m.talk ? notesOf(m).filter(isReply).length : 0; return n ? plural(n, 'reply', 'replies') : worthReading(m) ? 'History' : 'Reply'; };
 
   /** The panel over the Status button. On a narrow screen it also holds the other two buttons, which have no room in the bar there. */
   function statusPanel(anchor, ids) {
@@ -156,38 +138,47 @@ export function initRevuPanel(app) {
     const chips = STATES.map(s => h('button', { class: 'chip', 'aria-pressed': String(cur !== null && (cur || 'None') === s), onclick: () => { app.ui.closePop(); setStatus(now(), s); } }, s));
     const set = one && cur ? [words(one.review.by, 40), when(one.review.at)].filter(Boolean).join(', ') : '';
     const more = [];
-    if (one && worthReading(one)) more.push(h('button', { class: 'btn slim', onclick: () => showReplies(one) }, readLabel(one)));
+    if (one && answerable(one)) more.push(h('button', { class: 'btn slim', onclick: () => showReplies(one) }, readLabel(one)));
     if (ms.some(canPutBack)) more.push(h('button', { class: 'btn slim', onclick: () => { app.ui.closePop(); putBack(now()); } }, one ? 'Put it back' : 'Put them back'));
     app.ui.openPop(anchor, h('div', { class: 'rv-panel' },
       one ? about(one) : h('div', { class: 'rv-about' }, h('b', {}, plural(list.length, 'markup', 'markups')), list.length < ms.length ? h('span', {}, 'Pins keep their own status') : null),
       h('div', { class: 'pop-row', role: 'group', 'aria-label': 'Status' }, chips),
       set ? h('div', { class: 'rv-by' }, stateMark(cur), h('span', {}, set)) : null,
-      !app.prefs.author && list.length ? h('div', { class: 'rv-by' }, 'Put your name in Settings so others can see who set it.') : null,
+      !app.me.name && list.length ? h('div', { class: 'rv-by' }, 'Put your name in Settings so others can see who set it.') : null,
       more.length ? h('div', { class: 'rv-more' }, more) : null));
   }
 
   /** The buttons for the options bar: for one markup, or for several picked at once. */
   function actions(what) {
     const ms = (Array.isArray(what) ? what : [what]).filter(Boolean), ids = ms.map(m => m.id), out = [];
-    const list = ms.filter(takesStatus);
+    const list = ms.filter(takesStatus), one = ms.length === 1 ? ms[0] : null, talks = one && answerable(one);
+    // On the phone there is room for one button: it brings up the panel, which has the status as well.
+    const read = () => showReplies(app.getMarkup(one.id) || one), says = talks ? readLabel(one) : '';
+    if (list.length) {
+      const states = new Set(list.map(stateOf)), cur = states.size === 1 ? [...states][0] : '';
+      const status = button(SIGN.get(cur) || RING, cur || 'Status', cur ? `Status: ${cur}` : 'Status', () => (app.look.phone && talks ? read() : statusPanel(status, ids)));
+      if (cur) status.dataset.state = cur.toLowerCase();
+      out.push(status);
+    }
+    if (talks) {
+      const b = button(BUBBLE, says, says === 'Reply' ? says : `${says}. Read and reply`, read, list.length ? 'rv-wide' : '');          // a pin has its status among its fields
+      b.dataset.id = 'Reply';                         // it stays in the bar longer than the fields do (props.js)
+      out.push(b);
+    }
     if (!list.length) return out;
-    const one = ms.length === 1 ? ms[0] : null, states = new Set(list.map(stateOf)), cur = states.size === 1 ? [...states][0] : '';
-    const status = button(SIGN.get(cur) || RING, cur || 'Status', cur ? `Status: ${cur}` : 'Status', () => statusPanel(status, ids));
-    if (cur) status.dataset.state = cur.toLowerCase();
-    out.push(status);
-    if (one && worthReading(one)) out.push(button(BUBBLE, readLabel(one), `Read: ${readLabel(one)}`, () => showReplies(app.getMarkup(one.id) || one), 'rv-wide'));
     if (ms.some(canPutBack)) out.push(button('undo', one ? 'Put it back' : 'Put them back', 'Put back as it was in the file', () => putBack(ids.map(app.getMarkup).filter(Boolean)), 'rv-wide'));
     return out;
   }
 
   /** "Callout · A. Colleague" for a markup somebody else made; '' for one made here. */
-  const title = m => (m && (isTheirs(m) || byOf(m)) ? [nameOf(m), byOf(m)].filter(Boolean).join(' · ') : '');
+  const title = m => (m && (isTheirs(m) || byOf(m)) ? [m.type === 'pin' ? `Pin ${m.n}` : nameOf(m), byOf(m)].filter(Boolean).join(' · ') : '');
 
-  /** Its status and how many replies it has, for a row in the list; null if there is nothing to tell. */
+  /** Its status, how many replies it has and whether it waits for an answer, for a row in the list; null if there is nothing to tell. */
   function chip(m) {
-    const s = stateOf(m), n = entryOf(m) ? notesOf(m).filter(isReply).length : 0;
-    if (!s && !n) return null;
-    return h('span', { class: 'rv-chip' }, s ? stateMark(s) : null, n ? h('span', { class: 'rv-count', role: 'img', 'aria-label': plural(n, 'reply', 'replies'), html: BUBBLE }, String(n)) : null);
+    const s = stateOf(m), n = entryOf(m) || m.talk ? notesOf(m).filter(isReply).length : 0, turn = app.replies.ready && app.replies.waits(m);
+    if (!s && !n && !turn) return null;
+    const label = [n ? plural(n, 'reply', 'replies') : '', turn ? 'To answer' : ''].filter(Boolean).join('. ');
+    return h('span', { class: 'rv-chip' }, s ? stateMark(s) : null, n || turn ? h('span', { class: turn ? 'rv-count turn' : 'rv-count', role: 'img', 'aria-label': label, title: turn && app.look.pc ? 'To answer' : null, html: BUBBLE }, n ? String(n) : null) : null);
   }
 
   app.statusFor = statusFor;

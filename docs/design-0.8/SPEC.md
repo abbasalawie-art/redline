@@ -20,7 +20,7 @@ It stands on 0.7 finished. `docs/design-0.7/SPEC.md` goes on being true: its fou
 | `drive-pc.png`, `drive-ipad.png`, `drive-phone.png` | Files with OneDrive |
 | `drive-ipad-changed.png`, `drive-ipad-setup.png` | somebody else changed it; the set-up |
 
-All drawings, names and firms in them are made up. **The pictures show the trials, on the bare frame of 0.7, before the second look.** Where they differ from this text, the text wins. The differences to know: the count's main button is now "Check" (3.3); the check always says what it read (4.3); the firm's button in the lists stays, its contacts live with the job (6.4); no trade list has other people's comments in it; the date reads "24 Dec 2026" everywhere.
+All drawings, names and firms in them are made up. They are taken from the app itself: `node docs/design-0.8/pictures.mjs` takes them anew. Those of Files with OneDrive (`drive-*.png`) still show the trial. Where a picture differs from this text, the text wins.
 
 Words: **PC** = mouse or trackpad. **iPad** = touch, wider than 720 px. **Phone** = 720 px wide or less, or 500 px high or less. "Click" on the PC, "tap" on touch: `{Tap}` below stands for the right one. **pt** are points of the page (1/72 inch).
 
@@ -46,11 +46,12 @@ Settings, first group, "You":
 | Field | Text below it |
 |---|---|
 | **Your name** | "It goes on your markups, replies and stamps, and on the reports. Use the same name as in Revu." |
-| **Your firm** | "On review stamps, the site report and the lists for trades." (the same as "Company" in the report's details) |
+| **Your firm** | "On review stamps, the site report and the lists for the trades." (the same as "Company" in the report's details) |
 | **Phone**, **Email** | "Only on the lists you send to trades." |
 | **Also you** | the other spellings, each with a cross: "Names on markups and replies that are yours as well." Not shown while there are none |
 
-- Whoever needs the name first (a reply, a stamp, a list) asks for it in its own box, once: the field **Your name**, the names found in the drawing as buttons under it, and "Asked once. Others see it in Revu, so use the same name there."
+- Once a name is in, the group is one line, "M. Tester, Example Engineers", with **Change**, which brings the fields back. The group "Trades" is one line from the start: "10 trades", **Change**.
+- Whoever needs the name first (a reply, a stamp, a list) asks for it in its own box, once: the field **Your name**, the names found in the drawing as buttons under it, after "In this drawing:" (the four that are there most often, the rest with **More names**; while one types, those that begin so; none while the name is there and only the firm is missing), and "Asked once. Others see it in Revu, so use the same name there."
 - **"Is this you?"** On top of the Replies panel, one line, one name at a time: **"Is “M Tester” you?" Yes / No**. It comes for a name in the open drawing that is like yours (same surname, or initials and surname, or the same letters without dots and spaces). Each name is asked about once, on all drawings. Yes puts it under "Also you"; what was said under it counts as yours: whose turn it is, Change and Delete.
 - What is written is always "Your name", never one of the others.
 - Changing the name: if the new one is the old one put right (J. Smth, J. Smith), replies written here and not yet in a file take the new one, and the old spelling goes to "Also you". If it is another person's name, they keep the old one.
@@ -69,12 +70,12 @@ A drawing has a job number and a site (as today) and now a revision. A job is re
 
 Everywhere on the screen, on stamps and in files "24 Dec 2026", with the time "24 Dec 2026, 1:37 PM"; this year may be left out in lists ("24 Dec"), and "today", "yesterday" where it says when something was saved. A day that is chosen (a due date, a stamp's date) is stored as "2026-12-24" and never moves with the time zone.
 
-### 2.4 Answers not sent
+### 2.4 Replies not finished
 
-- What is typed in the answer box of the Replies panel is kept with the drawing at every letter, by markup. Going to another markup, sheet, tab or closing the app loses nothing; coming back, the words are there.
-- The panel's overview has on top "1 reply not sent" with **Show it**. A markup with such words shows a pencil in the table's Replies column.
-- **Save, Export, Share, Make the lists, Save in OneDrive** ask first, once for the same words: box **"1 reply is not sent yet"**, "To A. Colleague: “Agreed, changed to…”", **Send it and go on** / **Leave it out** / **Show it**.
-- Changing tabs asks nothing. Closing a tab says "1 reply not sent is kept with the drawing". Removing the drawing from the device names it in the question.
+- What is typed in the reply box of the Replies panel is kept with the drawing at every letter, by markup. Going to another markup, sheet, tab or closing the app loses nothing; coming back, the words are there.
+- The panel's overview has on top "1 reply not finished" with **Show it**. A markup with such words shows a pencil in the table's Replies column.
+- **Save, Export, Share, Make the lists, Save in OneDrive** ask first, once for the same words: box **"1 reply is not finished"**, "To A. Colleague: “Agreed, changed to…”", **Add it and go on** / **Leave it out** / **Show it**.
+- Changing tabs asks nothing. Closing a tab says "1 reply not finished is kept with the drawing". Removing the drawing from the device names it in the question.
 
 ### 2.5 Markups table
 
@@ -82,17 +83,17 @@ New columns, in this order: Subject, Sheet, Comments, **Replies**, Measured, **T
 
 | Column | Width PC / iPad | Shows | |
 |---|---|---|---|
-| Replies | 64 / 76 | how many replies; a coloured sign with "No answer yet" when it is your turn; a pencil for words not sent | a click opens the Replies panel at that markup |
+| Replies | 64 / 76 | how many replies; a coloured sign with "To answer" when it is your turn; a pencil with "A reply is not finished" | a click opens the Replies panel at that markup. iPad: only when some markup has a reply, waits for one or has words that are not finished |
 | Trade | 104 / not shown | the trade of a pin | only when a pin of the drawing has a trade or a date |
-| Due | 96 / 108 | "31 Dec", in red "6 days late" | the same. Sorts by day |
+| Due | 100 / 114 | "31 Dec", in red "6 days late" | the same. Sorts by day |
 
-The Status menu of the bar gets **No answer yet**. A new button **Trade** beside it (only with trades): All trades, each with its number, No trade, Overdue. The table filters the table; it does not fade the drawing.
+The Status menu of the bar gets **To answer**. A new button **Trade** beside it (only with trades): All trades, each with its number, No trade, Overdue. The table filters the table; it does not fade the drawing.
 
 ### 2.6 Report
 
-- A pin's replies stand under the pin's note. Every other markup with replies stands in the section **Comments and answers** (Page, Comment, Answers, Status), and then not again under notes or statuses.
-- Summary line: "3 comments answered or talked about · 6 still to answer".
-- Excel: sheet **Comments**, a row for each: No, Page, Comment, By, Date, Last answer, By, Date, Status, Open ("To answer"), All of it. Sheet Pins gets Trade, Due, Days late when there are any. Sheet Counts: the column How says "Found by Redline", "Found by Redline, 3 not checked", "…, not searched: E103".
+- A pin's replies stand under the pin's note. Every other markup with replies stands in the section **Comments and replies** (Page, Comment, Replies, Status), and then not again under notes or statuses.
+- Summary line: "3 comments with replies · 6 still to answer".
+- Excel: sheet **Comments**, a row for each: No, Page, Comment, By, Date, Last reply, By, Date, Status, Open ("To answer"), All of it. Sheet Pins gets Trade, Due, Days late when there are any. Sheet Counts: the column How says "Found by Redline", "Found by Redline, 3 not checked", "…, not searched: E103". The file opens at the first sheet that has any rows: at Counts when there are no pins.
 - Review stamps are not counted as symbols, neither here nor in the legend.
 
 ### 2.7 Four kinds of "not saved", kept apart
@@ -101,7 +102,7 @@ The Status menu of the bar gets **No answer yet**. A new button **Trade** beside
 |---|---|---|
 | changed since it was last written to a file | the dot of 0.7 on tab and Save | Save, Save as, and the editable export |
 | changed since it was last sent to OneDrive | the marks of 8.5 | only when OneDrive has the file |
-| an answer not sent | 2.4 | Send, or emptying the box |
+| a reply not finished | 2.4 | Reply, or emptying the box |
 | a list not handed over to its trade | the row in 6.4 | sharing it, or "Mark as sent" |
 
 None of them clears another one.
@@ -114,9 +115,9 @@ One piece of long work at a time: reading a set, counting on all sheets, stampin
 
 The Defects panel can show only some pins (6.3). The others are drawn faint and cannot be picked, lassoed, boxed, erased or reached with Tab; Select all leaves them out. A chip on the drawing says so: "Overdue: 7 of 30" with a cross, "Show all pins". Whoever goes to a faded pin from the table, the report's list, Replies or Find gets all pins back, with "Showing all pins". An export always has all of them.
 
-### 2.10 Deleting something with other people's answers
+### 2.10 Deleting something with other people's replies
 
-Delete (key, menu, bar, box of a pin, table) on markups that have replies by somebody else asks: **"Delete a markup with 2 replies?"**, "By A. Colleague and B. Builder. They are deleted with it.", **Delete** / **Keep it**. Several at once: "Delete 6 markups? 2 of them have replies, by A. Colleague." Undo brings all of it back. Without replies by others nothing is asked. The **eraser** cannot ask in the middle of a rub: it leaves such a stroke alone and says once "This stroke has a reply. Pick it and delete it."
+Delete (key, menu, bar, box of a pin, table) on markups that have replies by somebody else asks: **"Delete a markup with 2 replies?"**, "By A. Colleague and B. Builder. They are deleted with it.", **Delete** / **Keep it**. Several at once: "Delete 6 markups? 2 of them have replies, by A. Colleague." Undo brings all of it back. Without replies by others nothing is asked. The **eraser** cannot ask in the middle of a rub: it leaves such a stroke alone and says once "This stroke has a reply. Pick it and delete it.", or "This stroke has an unfinished reply. …"
 
 ### 2.11 Undo on a sheet that is not in view
 
@@ -126,6 +127,10 @@ If a step of Undo or Redo changed only sheets that nobody sees at that moment, t
 
 Safari closes a page that takes too much memory and starts it again. Redline notes while it is in front that it is running; if it starts and the note is still there, it was closed that way. Then it opens **one** sheet, whatever was open before, and nothing heavy starts by itself (7.6).
 
+### 2.13 A message over an open box
+
+On the phone a box goes down to the edge of the screen, and on the iPad and the PC a tall one nearly does. A message never lies over the buttons at its foot: it stands above them, and moves when the box changes. If other buttons are in the way there too it goes to the next free place, over the box if need be.
+
 ---
 
 ## 3. Count a symbol
@@ -134,8 +139,8 @@ Code: `find-count.js` (tool, panel), `alike.js` (finding), `strokes.js` (reading
 
 ### 3.1 Starting
 
-- Count tool, then in the bar **One by one | Find all alike**. PC: also Measure > **Count all alike**, and right-click on the sheet > **Count all like this**, which starts with the symbol under the pointer. iPad and phone: also in the menu, **Count a symbol**, "Tap one downlight and Redline finds and counts the rest, on this sheet or in the whole drawing."
-- Prompt: "{Tap} one symbol to count all like it, or drag a box round it".
+- Count tool, then in the bar **One by one | All alike** (PC: the grey places that do not apply to a count give way to it; phone: first in "More options", so that Length, Run and Area stay one tap away). PC: also Measure > **Count a symbol**, and right-click on the sheet > **Count all like this**, which starts with the symbol under the pointer. iPad and phone: also in the menu, **Count a symbol**, "Tap one downlight: Redline counts those drawn like it and asks about the ones it is not sure of. This sheet or the whole drawing."
+- Prompt: "{Tap} one symbol to count all like it, or drag a box round it."
 - With a finger the box is dragged with one finger, until a pen has been used; then one finger moves the sheet, as everywhere. Two fingers always move and zoom.
 - Longer than a quarter of a second: "Reading the lines of this sheet…"; on a sheet with more than 200,000 pieces also "Searching this sheet…".
 
@@ -145,18 +150,18 @@ Docked on PC and iPad; on the phone it stands on the lower half of the drawing (
 
 1. A small picture of the strokes that are looked for, and the **sum** (3.3).
 2. **Name**: the code beside the symbol. Empty if nearly every one has another word beside it (device numbers).
-3. **This sheet | All 18 sheets**. All: "Searching sheet 5 of 18…", the numbers grow; "This sheet" stops it.
-4. **To check** (3.4), one line for each kind of doubt, with the number, **Check**, **All yes**, **All no**.
-5. **Not counted: 146 that look like it**, closed. Open, it lists them by kind with **Look** and **Count too**; only while it is open are they marked on the drawing.
-6. **By sheet**, after all sheets were searched: each sheet with its number; one that could not be searched says "not searched" and why, never 0. Sheets with the same number are named: "E101 is there twice, on pages 3 and 9. Both are counted."
+3. **This sheet | All 18 sheets** (of two: **Both sheets**). All: "Searching sheet 5 of 18…", the numbers grow; "This sheet" stops it.
+4. **To check** (3.4), one line for each kind of doubt, with the number, **Check**, **Yes to all**, **No to all**; where it is only one, **Yes** and **No**.
+5. **Not counted: 146 that look like it**, closed. Open, it lists them by kind with **Show** and **Count these too** (one: **Count this too**); only while it is open are they marked on the drawing.
+6. **By sheet**, after all sheets were searched: each sheet with its number; one that could not be searched says "not searched" and why, never 0. Sheets with the same number are named: "E101 is there twice, on pages 3 and 9. Both are in this number. If they show the same lights, count only one of them." If only one of them was searched: "Only page 3 is in this number."
 7. The old count (3.6), if there is one.
 8. **Pick another symbol**.
 9. The buttons (3.3), always in view.
-10. Grey, always: "A proposal: check it before anything is ordered. It is made for drawings plotted from CAD with the code beside the symbol."
+10. Grey, always: "Check the number before you order from it. It works on drawings plotted from CAD, with the code beside each symbol."
 
 On the drawing: green ring = counted, orange dashed ring with "?" = to check, grey dotted = left out. Prompt: "{Tap} a mark to take it out or in. {Tap} anywhere else to add one that was missed."
 
-The search belongs to its drawing. Another tab or the other half puts it away; with the drawing it comes back, answers included, until the drawing is closed or its pages are changed. Another panel instead of this one does not end it: the bar of the Count tool then has **Go on with D1**.
+The search belongs to its drawing. Another tab or the other half puts it away; with the drawing it comes back, answers included, until the drawing is closed or its pages are changed. Another panel instead of this one does not end it: the bar of the Count tool then has **Go on counting D1**.
 
 ### 3.3 The sum: what is counted against what is written
 
@@ -166,47 +171,59 @@ The search belongs to its drawing. Another tab or the other half puts it away; w
 |---|---|---|---|
 | nothing to check | **24** counted. "D1 is written 24 times." | **Count 24** | |
 | some to check | **24** counted, 3 to check. "D1 is written 26 times." | **Check 3** | Count 24, leave out 3 |
-| far apart: `written - matched` is more than 3 and more than a tenth of `written` | "D1 is written 154 times. 96 have their symbol beside them." No large number | **Check 58** | Count 96 as it stands |
-| few hits: 3 or fewer, and the code is written at least three times as often | "Only 2 are drawn like the one you tapped, but D1 is written 18 times." | **Try with another D1** | Count 2 |
+| far apart: `written - matched` is more than 3 and more than a tenth of `written` | "D1 is written 154 times. 96 have their symbol beside them." No large number | **Check 58** | Count 96, leave out 58 |
+| few hits: 3 or fewer, and the code is written at least three times as often | "Only 2 are drawn like the one you picked, but D1 is written 18 times." | **Start from another D1** | Count 2, leave out 16 |
 | no code beside it | **24** counted. "There is no code beside this symbol: types that are drawn alike are counted together." | **Count 24** | |
+| picked in the legend, and none on this sheet | **0** counted. "Here D1 is only in the legend or in notes." | Count 0, grey | |
+| no code, and nothing else like it | **1** counted. "Nothing else is drawn like the one you picked. Pick another one, or drag a box round it." | **Count 1** | |
 | a sum above `written` | the line in amber: "That makes 162, more than the 154 times D1 is written. Some may be counted twice." | as above | |
 
-**Try with another D1** searches again from up to five other places where the code is written and has drawing beside it, and keeps the one that finds most: "18 found with another D1." If none does better: "No other D1 finds more. Check the places one by one, or count them by hand."
+**Start from another D1** searches again from up to five other places where the code is written and has drawing beside it, and keeps the one that finds most: "Started from another D1: 18 found." Marks added by hand stay. If none does better: "No other D1 finds more. Check the places one by one, or count them by hand."
 
 ### 3.4 What is asked, and in which words
 
-One light is one question. A symbol without its code and the code without its symbol, near each other, are **one** line, and yes counts one.
+One light is one question. A symbol without its code and the code without its symbol, near each other, are **one** line, and yes counts one. Each line is a sentence, with its full stop or question mark.
 
 | Words | When |
 |---|---|
-| "D1 stands a little away from it" | symbol and code belong together by place, but not without doubt |
-| "The same symbol, a D2 is nearer" | same shape; a neighbour's code is closer than its own. Never under "Not counted" |
-| "The same symbol, without D1 beside it" | no code near |
-| "D1 is written there, but no such symbol is beside it" | the code alone |
-| "Two touch here. One fitting or two?" | two of the same shape that touch or overlap. Buttons **One** / **Two**; asked once for a kind, with "The same for all 24" |
-| "The same symbol, marked D2" / "with words beside it: …" | another code, another word |
-| "With something more in it, marked EM1" / "With something missing" | strokes too many or too few |
-| "In another colour" / "In the legend" / "Twice the size. An enlarged view may show the same ones again" | |
-| "Half the size on E105. A plan at another scale, or an enlarged view of the same ones" | |
-| "Only a part is alike" / "Looks alike" (scan) / "Added by you" | |
+| "D1 stands a little away from it." | symbol and code belong together by place, but not without doubt |
+| "The same symbol, a D2 is nearer." | same shape; a neighbour's code is closer than its own. Never under "Not counted" |
+| "The same symbol, without D1 beside it." | no code near |
+| "D1 is written there, but no such symbol is beside it." | the code alone |
+| "Two touch here. Count one or two?" | two of the same shape that touch or overlap. Buttons **No** / **One** / **Two**, in the list **One each** / **Two each**; asked once for a kind, with "The same for all 24" |
+| "The same symbol, marked D2." / "with words beside it: L-01, L-02." | another code, another word |
+| "With something more in it, marked EM1." / "With something missing." | strokes too many or too few |
+| "The same symbol, in dashed lines." / "in solid lines." / "in thinner lines." / "in thicker lines." | on many plans that is what is there already. With another code of its own it stands under "Not counted" |
+| "In another colour." / "In the legend." / "Twice the size. An enlarged view may show the same ones again." | |
+| "Half the size on E105. A plan at another scale, or an enlarged view of the same ones." | |
+| "With a line of words beside it, as in a legend." | two rows and no heading, or a note beside a light: perhaps a legend |
+| "Counted before, but not found now." | a tick of the count that will be replaced (3.6), where nothing is found. Put there by hand, it may be |
+| "Only a part is alike." / "Looks alike." (scan) / "Added by you." | |
 
-**Check** goes to each place, near enough to see it and far enough to see where it is: "1 of 3", what is odd about it, **No**, **Yes, count it**, **Back**, **Skip**, **Done**. PC keys Y, N, Backspace, Esc. After the last one the view goes back to where it was.
+**Check** goes to each place, near enough to see it and far enough to see where it is: "1 of 3", what is odd about it, **No**, **Yes, count it**, **Back**, **Skip**, **Done**. PC keys Y, N, Backspace, Esc, and under the buttons "Keys: Y for Yes, N for No, Backspace for Back." (two that touch: "Keys: 1 for One, 2 for Two, N for No, Backspace for Back."). After the last one the view goes back to where it was.
 
 ### 3.5 When it does not work
 
-"No lines there. {Tap} the symbol itself, or drag a box round it." · "No lines in that box." · "That is a single line. {Tap} the symbol itself, or drag a box round it." · "This symbol is too small to tell apart from dots and dashes. Count it one by one." (none is sure and more than 100 are in doubt, or more than 1000 look alike; the panel then shows no number) · "Too many lines to search. This sheet has millions of lines. Count it one by one." · "This sheet has so many lines that not all of it was searched. The number may be too low." · "This sheet is a picture, not lines. Drag a box round one symbol: Redline looks for places that look like it, and you check each one."
+"No lines there. {Tap} the symbol itself, or drag a box round it." · "No lines in that box." · "That is a single line. {Tap} the symbol itself, or drag a box round it." · "This symbol is too small to tell apart from dots and dashes. Count it one by one." (none is sure and more than 100 are in doubt, or more than 1000 look alike; the panel then shows no number. Places that all have the same other code beside them are not in doubt that way: they are one question, "The same symbol, marked D1.") · "Too many lines to search. This sheet has millions of lines. Count it one by one." · "This sheet has so many lines that not all of it was searched. The number may be too low." · "This sheet is a picture, not lines. Drag a box round one symbol: Redline looks for places that look like it, and you check each one." (a box there with only paper in it: "No lines in that box.", one too small to compare anything: "Drag the box a little wider, so that more of the symbol is in it.")
 
 ### 3.6 Counting, and an old count of the same name
 
 - The result is a Count as today, one on each sheet, in one step of Undo. Message: "39 counted as D1 on 2 sheets", with ", 3 not checked" if so. The tool stays in the hand: the next kind is one tap away.
-- If a count of that name is there already: tick **"Replace the count “D1” that is there"**, on, and under it every sheet: "E101: 24 becomes 26", "E102: 15 becomes 15", and for a sheet that was not searched "E103 stays at 5: it was not searched". Only counts on searched sheets are ever taken away. Without the tick the new one is added beside the old: "Both stay: D1 will be 24 and 26".
+- If a count of that name is there already: tick **"Replace the count “D1” that is there"**, on, and under it every sheet: "E101: 24 becomes 26", "E102: 15 becomes 15", and for a sheet that was not searched "E103 has a count of 5 from before. It was not searched and stays as it is.". Only counts on searched sheets are ever taken away. The new one takes over the colour, the size, the opacity, the layer and the columns of the old one. Without the tick the new one is added beside the old: "Both stay: D1 will be 24 and 26".
+- **Ticks of the old count where nothing is found now** are asked about, as long as it is to be replaced: they may have been put there by hand, and "24 becomes 26" would not say that four are gone. A tick beside a code whose symbol is not found answers to that code's question. Left open, they go with the count (`kind: 'old'`).
+- **What was open on a sheet and is looked at there later is not open any more**: another count of that name drops the open places of the sheets that the new search has seen. "Written, but no such symbol" only if the code is the same.
 - A sheet whose search found none is a searched sheet: "E104: 5 becomes 0" stands in amber.
 
 ### 3.7 Afterwards
 
 - A count made this way remembers what was open: `alike` (9.1). Picked, the bar has **Check the 3 left**: the panel opens with those places, yes adds a tick.
 - Legend: a small line under the table, "D1: 3 not checked. E103 not searched." Report: see 2.6. PDF: 9.3.
-- Changed by hand since (ticks added or erased): nothing is lost, and the open places stay open.
+- **A sheet of which only a part was searched** (out of time, or a large picture among its lines) is told apart from one that was not searched at all: "D1: not all of E102 searched." in the legend of the drawing, "D1: not all of this sheet searched." in the legend of that sheet, "not searched: E102 (not all of it)" or "E102 (its picture)" in the Excel file and the report.
+- **Only "This sheet" was searched, and the drawing has more:** wherever the numbers of a name are added up it says "other sheets not searched" (legend of the drawing, Excel file, report, table, properties), until there is a count of that name on every sheet or all sheets were searched. Not in the legend of one sheet, nor on the one count in the PDF: those are the number of that sheet.
+- Changed by hand since (ticks added or erased): nothing is lost, and the open places stay open. Yes, where there is a tick by now, closes the place and adds none.
+- The legend of a sheet says what is open on **that** sheet, also if nothing was counted there: "D1: 3 not checked." on E103.
+- Every sum that leaves Redline has the open places beside it: in the Excel file the row of the sum ("Counted, D1", 39, "6 not checked") and the line of each count, in the table and in the properties ("D1 39, 6 not checked"), and all of them together in the line that says what is in a report ("0 symbols · 73 counted, 6 not checked"; nothing of it if nothing was counted). Two counts that nobody gave a name are two rows, told apart by their colour ("Counted, green"), never one sum.
+- If the count that remembers what was open on other sheets is deleted, the next one of the same search remembers it. Undo gives it back.
 
 ### 3.8 How symbols and codes are matched (for the builder)
 
@@ -223,47 +240,86 @@ The trial gives each symbol the nearest word within 10 pt and forgets the rest. 
 `matched` = pairs that are sure or answered yes. The step runs again when an answer changes it. `NOTE`, the pattern for words that are no code, must let codes with a dot through:
 
 ```js
-const NOTE = /AFFL|^\d{3,}|^\d*\.\d+|^sq$|^m[m2]?$/i;      // was /…|\.\d|…/: it threw D1.2 away with the heights
+const NOTE = /AFF?L|^[+@]?\d{3,}|^\d*\.\d+|^sq$|^m[m2]?$|^\(?typ\.?\)?$/i;      // was /…|\.\d|…/: it threw D1.2 away with the heights
 ```
 
-What must hold after it, on the real sheets of the trial (measured by the builder, said without names): nothing that is sure is wrong; on the two lighting sheets of the second look (about 154 and 111 drawn) counted and asked together reach at least 95 in 100 of the codes written; "All yes" never goes above `written` there. If that is not reached, 3.3 still tells the truth, and the figures go into section 11.
+It takes such words **away**, and what is left is the code: "WL2 300AFFL" and "WL2 @ 300 AFFL" are a WL2.
+
+**As built** (`alike-pair.js`): instead of the smallest cost first, step 4 pairs one to one with as few as possible left over, because the smallest cost first leaves chains of lights each with its neighbour's code. The usual place also comes from votes over the whole sheet, for drawings where codes and symbols were not drawn one after the other; leaders do not vote. A word that stands nearer to something else of its own is not taken, and a grey line is no leader. If a D1 and a D2 are both possible, only one of the two places is a question, so that "All yes" stays at or below `written`. Two of the same shape that touch share the codes beside them; more than two are one question as well, with **No** beside **One** and **Three**. A list is a legend if LEGEND, SYMBOLS or SCHEDULE stands above it, or if it has three rows and hardly a code twice; with less than that it is asked, because one light of the legend counted as one of the plan is one too many, and the other way round one is missing. A row may be a single word (DOWNLIGHT) if there is a heading, or if codes stand in front of at least three of them. Where the block of the plan itself stands in the legend, its code is at the corner of the symbol and higher than the words of the row: it is the code of that row all the same, also one of letters only (EM), both for a symbol that is picked there and for a count that began on a plan.
+
+What is odd about how a sheet is drawn, and what is made of it (each with a sheet of its own in `tests/alike-odd-test.mjs`):
+
+- **A letter in a symbol is another symbol however small it is plotted** (a W of 1 point in an outlet on a sheet at half size): asked as "With something more in it". Lettering under 0.4 points is not read; that is what some BIM programs hide in a PDF.
+- **A line from a light to the word of its neighbour is no leader** where both have a code right beside them: P1 and P2 side by side stay what they are, though a line of the furniture runs between them. Nor is one to the tag of a door further on, if the light has its code right beside it and nothing else is near that. Nor is a cable that comes to a light past the end of a word, if that word stands beside another light just where they all have theirs and this one has another code beside it: two lights at a slant, D4 and D2, keep their own.
+- **Two lights drawn first and then their two codes:** the drawing order gives the second light the code of the first. If the first has none then, and each of the two has a code right beside it, much nearer than that, each keeps the one beside it.
+- **Two codes near one light, each with its own:** EM1 a little above its light, and the D4 of the light below nearly touching it. Our code with no other symbol near it is that of our light, if what stands nearer has another symbol beside it or is nearer to another of our lights. That holds for the tapped light too, whose code is not known yet: any code is taken for its own then.
+- **The usual place is not one far off** for a light that has a code right beside it: lights one under the other in even steps have the code of the next one at one and the same place, and none of them is called by it. Nor is a code further off than that which has another symbol right beside it, in the votes or after them; and a word nearly at that place is not taken if another light, or another symbol, has it closer, and this one has a code much nearer.
+- **A second code is a circuit only if it is nobody else's:** a small L3 beside each strip L6, at the same place every time, has its own code; the strip is L6 and not "L3 L6".
+- **The tapped light never goes without a name because of its neighbour.** A code between two lights goes to the one that has it in the usual place of that sheet; if it stands nearer to the tapped one, which would have none, it is that of the tapped one. The number is the same, and the other light is asked.
+- **A circuit, a switch or a panel beside the code** (D1 C4, D1 a, 4/L2 D1) is no part of the name: the word that comes back with ever another number beside it is the type. If two words do that, it is the one in the legend, or the one most of them have; else the whole is the name and the others are asked. It is a code in one line with its circuit, too, among others that stand alone (D1 C2 beside D11 and D12): the light that was tapped is not taken for one without a code.
+- DL1 and dl1, D1 and 2xD1, D1 and D1 (E) may be the same: asked, not left out. `(TYP)` is no part of a code.
+- **What stands round a code is no part of it:** (D1), <D1>, "D1", D1. and D1: are a D1. D1=C4 and D1|C4 are a D1 on circuit C4.
+- **Long and strange codes** are codes: one word of up to 16 letters and digits with a number in it (DL-LED-01, LED600x600, L01_A, D1&EM1), and several of them in one line (D1 DB01-L12). A light whose code is not known is counted together with every other type of its shape.
+- **Drawn twice over:** the same word twice in the same place is one word; the same strokes are one symbol.
+- **A code or a letter that stands in the symbol** at some of them and beside it at the others is what it is called, no part of it.
+- **What is not to be seen is not counted:** what a viewport with a slanting edge or an L cuts off, and what lies wholly under a solid area painted later (not one that is glassy, blended, a pattern, or a picture).
+- **Dashed or much thinner** ones, and those crossed out by two strokes of another colour, are asked.
+- **A curve plotted in short strokes** is judged as a whole, whatever the length of the strokes: at 600 dots an inch the grid bends each of them at random.
+- **A word that has one of the few values L1, C1, WP, EM and the like beside a code** is the circuit or a remark, not the type: with D1 L1, D2 L1 and D3 L2 the type is D1. A code with a gap in it is one code (DL 1 and DL 2 are two types). A code and a unit number (DB 3.01, DB 3.02) is the code.
+- **A second code at a fixed place**, the same in several of them and another in others, belongs to the name: the others are asked. If each has another one, it is a number.
+- **Every kind of dash** is a dash: D-1, D–1 and D‑1 are one type, and no other one.
+- **A code in grey** is believed if nothing else is written there and most of the symbols have one. A grey word beside a black code is the plan beneath.
+- **Something in another pen in the middle of the symbol** (a square round a ring, a bar through it, a letter drawn last) makes another symbol of it. Not a broken line that runs on through it, not a tile or a carpet more than 36 pt wide, and not a desk it stands on: a frame has the symbol in its middle, and is a part of the picked one only if others have the same. A short stroke is meant for the symbol if it goes through its middle, if nothing of its look is round about, or if another one has it in the same place; else it is a line of the plan.
+- **Letters plotted as filled outlines** are told apart by area, edge and spread (S and H, not S and E, which are too near one another). A bar whose outline nobody closed is closed first. The stripes of a hatch are cut otherwise in every place: they are compared roughly.
+- **A legend may be wide**, with its symbols on the right of the words, or the words far away: rows with a heading or with three codes and more are a legend; with less it is asked. The same symbol coming again below is a column of lights. {Tapped} in the legend, the symbol is called as its row says.
+- **A list is known by what else stands in its rows** (`inList`), without a heading and wherever the words stand: codes of three kinds or more one under the other, and beside at least 8 in 10 of them words that all begin at one x. Either hardly a code twice, in rows up to 9 letters high (a legend); or the same codes again and again in rows closer than 3.5 letters (a schedule that goes room by room), six at least; a row that is no plain code (P1(down)) does not end it. A legend put together by hand, with codes up to three letters off the line, is one from eight rows on. The light drawn beside the code there is "In the legend", though it is as large as on the plan, if most rows say what the light is (DOWNLIGHT, WALL MOUNTED, REFER SCHEDULE); if they only say different places (LOBBY, STAIR), it is asked, as they may be the rooms beside a column of lights. The same word beside each (DALI, WET AREA) is no list there. Three rows of three codes that say what the lights are, with one of ours drawn in them, are too few to be sure: it is asked. Rows of words without codes are a legend only if something is drawn, in ink, or a code stands, in 6 of 10 of the other rows as well (a row can be a paragraph, with the symbol beside the middle of it): a light beside a block of notes, or beside a note of three lines with space between them, is asked, where before it went to "In the legend". Grey words of the plan beneath (a note, the names of rooms) say nothing of a light in ink: they make no question. No list: lights under one another of which the same come again; a block of notes that has rows of its own; heights (2200 AFFL).
+- **B1ES is a type beside B1E, and A-D4 beside D4**, wherever it stands: before it was only believed where it stood at the usual place, and its lights were asked about as B1E without a code.
+- **A plain ring (one stroke) in another colour without a code**, where most of ours have theirs, is something else: told under "Not counted", no question. With our code it is asked, and so is a sign of several strokes.
+- **Small lights drawn in pairs** hang together under a tap. If the same code stands there as often as there are lights, the symbol is one of them, though there is a gap between them; with one code for the two they are one fitting.
+- **A symbol of many tiny strokes, and a floor full of such strokes** (a sensor of 21 strokes of a point, a carpet of 20,000): what is in the symbol's own colour is looked for first. In another colour, where strokes like its own stand round about by the dozen, all of it has to be of one pen, one that has about as many there as the symbol. Before, such a sheet took 14 s, and the time was up before the search came to the sensors. Whenever the time is up, what was found till then is sorted out all the same: each light once.
+- **"TYPE D1" with a line of words right under it** is what the light is called in full, once beside the plan: said with those "in the legend and in notes", if the others are marked D1 alone and no symbol was found for it.
+
+What must hold after it, on the real sheets of the trial (measured by the builder, said without names): nothing that is sure is wrong; on the two lighting sheets of the second look (about 154 and 111 drawn) counted and asked together reach at least 95 in 100 of the codes written; "Yes to all" never goes above `written` there. If that is not reached, 3.3 still tells the truth, and the figures go into section 11.
 
 ---
 
-## 4. Drawing set check
+## 4. Check a drawing set
 
 Code: `setcheck.js` (reading, box, bar), `blockread.js` (a title block), `setrules.js` (the rules), `setlist.js` (Excel).
 
 ### 4.1 The way in
 
-PC: Document > **Check the drawing set**. iPad and phone: menu, the same words, "Reads every title block: numbers used twice or missing, revisions that differ. With a list for Excel." Start page: **Check a set of drawings**.
+PC: Document > **Check a drawing set**. iPad and phone: menu, the same words, "Reads the title blocks and shows what does not agree: numbers used twice or missing, revisions that differ. You can save the result as an Excel file." Start page: **Check a drawing set**.
 
-If the open drawing has more than one sheet it is read at once. Otherwise the box **Drawing set check** says "Reads the title block of every sheet and shows what does not add up: a number used twice, a sheet that is missing, a revision that differs. At the end there is a list for Excel.", with **Choose PDFs**, **Choose a folder** (only where the browser can: Chrome, Edge and the Windows program) and **Check the open drawing**.
+If the open drawing has more than one sheet it is read at once. Otherwise the box **Check a drawing set** says "Reads the title blocks and shows what does not agree: numbers used twice or missing, revisions that differ. You can save the result as an Excel file.", with **Choose PDFs**, **Choose a folder** (only where the browser can: Chrome, Edge and the Windows program) and **Check the open drawing**.
 
-**A result belongs to its set.** The box always names it: "Sample set, checked today at 2:14 PM". When another drawing is in view than the one that was checked, the first button is **Check this drawing** ("E201 Lighting.pdf"). **Read again** is always there. The result is gone when Redline is closed.
+**A result belongs to its set.** The box always names it: "Sample set, checked today at 2:14 PM". When another drawing is in view than the one that was checked, the first button is **Check this drawing** ("E201 Lighting.pdf"). The result is gone when Redline is closed.
+
+**Read again** reads what is there now, as the drawings are mended in CAD in between: a folder is looked through again, so that a sheet that was put beside the others is seen; PDFs that were chosen one by one are read from where they lie. Where the browser gives only copies (iPad, phone, Firefox), a copy never changes: there the button is **Choose them again**. A PDF that is gone or has another name is not called damaged: "1 PDF is no longer there.", "No longer there: E204.pdf. If it has another name now, choose the PDFs once more." If the file of the open drawing was plotted anew since it was opened, the first line says "Sample set.pdf has changed since it was opened here. This is still the one from before.", and the first button is **Open the new one**, which is then read.
 
 ### 4.2 Reading
 
-A bar, "Reading sheet 12 of 81" or "Reading E101.pdf, 3 of 32", **Stop**. Stop, or closing the box, leaves the result from before. Files that are only in the cloud: on the PC a folder with such files says first "12 of these files are not on this PC yet. Reading them downloads them.", **Read all** / **Only those on this PC**, where the browser can tell (it cannot always; then nothing is said).
+A bar, "Reading sheet 12 of 81" or "Reading E101.pdf, 3 of 32", **Stop**. Stop, or closing the box, leaves the result from before. If pages of the open drawing are turned, added or taken out meanwhile, it begins anew. If none of the PDFs can be read, that is said above the way in: "None of these PDFs could be read. They may be damaged or need a password.", "This PDF could not be read just now. Another program may be writing it, or it has changed since it was chosen.", "These PDFs are no longer there." Files that are only in the cloud are downloaded as they are read. No browser tells which they are, so the box cannot say it first; the guide does.
 
 ### 4.3 The result, from the top
 
-1. **What was found:** "7 things to look at in 9 sheets", or "Nothing found in 9 sheets". **"Nothing found" stands alone only if at least nine in ten sheets gave a number and nine in ten a revision.** Otherwise: "Nothing found in what could be read".
-2. **What was read**, always: "Read: 9 numbers, 9 titles, 9 revisions, 9 dates." If something is missing it says so and what follows: "Read: 7 numbers, 7 titles, no revisions, no dates. Revisions and dates could not be checked." If nothing was read: "No title block could be read here: they are lines or pictures, not text." and no line 1.
-3. **The drawing list**, always: "Drawing list on E001: 12 drawings." or "No drawing list found: only gaps in the numbering can be noticed, not sheets missing at the end or a whole series."
-4. **Excel list**, **Read again**, **Check other PDFs**, **Check a folder**.
-5. **A title block seen for the first time** (4.4).
-6. **Wrong or missing**, **Worth a look**, **Marked as fine: 2** (folded).
-7. Grey notes: "Set.pdf has 24 of these sheets once more and was left out." · "Could not be read: …. They may be damaged or need a password." · "Not drawings, left out: …" · "3 sheets without a revision that could be read." · always last: "A help before issue, not a sign-off. It reads drawings plotted from CAD."
+1. **What was found:** "3 things wrong or missing and 4 worth a look in 9 sheets", "3 things wrong or missing in 9 sheets", "4 things worth a look in 9 sheets", or "Nothing found in 9 sheets". The person who issues the set in an hour needs the first number. A sheet that could not be read is in neither. **"Nothing found" stands alone only if at least nine in ten sheets gave a number and nine in ten a revision, and no sheet stands under "Could not be read".** Otherwise: "Nothing found, but not everything could be read". Where something was marked as fine it was found all the same: "Nothing else found in 9 sheets, 2 things are marked as fine", or "Nothing else found, but not everything could be read. 1 thing is marked as fine."
+2. **What was read**, always: "Read: 9 numbers, 9 titles, 9 revisions, 9 dates." If something is missing it says so and what follows: "Read: 7 numbers, 7 titles, no revisions, no dates. Revisions and dates could not be checked." If nothing was read: "No title blocks could be read here: they are lines or pictures, not text." and no line 1. If all of it is a report or a specification: "There are no drawings here: the pages look like those of a report." With one or two sheets that do have text: "No title block could be read here. It is lines or a picture, not text, or it has no captions: then three sheets of the set are needed to tell what is what."
+   Where the sheets are at several revisions, one revision has several dates or the sheets several sizes, **and no finding says so**, a line more: "Revisions: C on 6 sheets, B on E104 and E105.", "Dates of revision C: 9 Oct 2026 on 8 sheets, 2 Oct 2026 on E104." and "Paper: A1 on 8 sheets, A0 on E102." It is no finding, as it may be meant, but "Nothing found" alone would sound as if they were all alike.
+3. **The drawing list**, always: "Drawing list on E001: 12 drawings.", over two sheets "Drawing list on E001 and E002: 24 drawings.", with more sheets that are not in it than would be findings "Drawing list on E001: 4 drawings. 5 sheets here are not in it.", or "No drawing list found: only gaps in the numbering can be noticed, not sheets missing at the end or a whole series."
+4. **Excel file**, **Read again**, **Choose other PDFs**, **Choose a folder**.
+5. **Wrong or missing**: what has to be mended before the issue. It begins in the first screen, whatever else there is.
+6. **A title block seen for the first time** (4.4), **Worth a look**, **Could not be read**, **Marked as fine: 2** (folded).
+7. Grey notes: "Set.pdf holds the same 24 sheets again, so it was not checked.", where it alone has a sheet "…, so only E109 was checked in it." · "Could not be read: E104.pdf. It may be damaged or need a password." · "Could not be read just now: E103.pdf. Another program may be writing it, or it has changed since it was chosen." (such a drawing is not called missing: its PDF is there) · "The scale was not checked in Set.pdf, as it is larger than 12 MB. Open that PDF and check it by itself." · "Not drawings, left out: …" · "Folders that were not looked into: …" · "3 sheets without a revision that could be read." · "Not read from the title block of E101, as you said: title.", **Read it again** · always last: "This helps before you issue. It does not replace your own check. It reads drawings plotted from CAD, not scans."
 8. **Sheets**: PC a table with Sheet, Title, Rev, Date, Status, Scale, Size, Page or File; iPad and phone a list with two lines each. A triangle marks sheets with a finding, a small bookmark or paper sign a value that did not come out of the block. A {tap} goes to the sheet.
 
-**A finding:** bold what, under it why, then a button for each sheet ("E203 p. 7"), six at most and "+ 12". **Title block** opens up to three blocks side by side in the list. **Fine** moves it under "Marked as fine"; there it is **Not fine**.
+**A finding:** bold what, under it why, then a button for each sheet ("E203 p. 7"), six at most and "+ 12". **Title block** opens up to three blocks side by side in the list. **Mark as fine** moves it under "Marked as fine"; there it is **Look at it again**.
 
-**On the drawing:** a {tap} on a sheet closes the box, goes there and shows its title block large. A bar at the bottom: the finding, why, "Sheet 1 of 2" (to the next sheet of it), **Fine** (and on to the next finding), **Next**, **List**, a cross. With many PDFs the sheet's PDF opens in a tab; the next one takes the place of that tab if nothing was changed in it, so that a folder does not leave ninety tabs. A PDF that was only looked at this way is not kept on the device either, unless it was there before or something was changed in it. The drawing that was open keeps its tab and its undo, as with every change of tab.
+**On the drawing:** a {tap} on a sheet closes the box, goes there and shows its title block large. A bar at the bottom: the finding, why, **Next sheet (2 of 2)** (only where it has more than one; the number is that of the sheet it goes to), **Mark as fine** (and on to the next finding), **Next**, **Back to the list**, a cross. On the phone the four do not fit in one row like this: there it is **Fine** and **List**, read out as "Mark as fine" and "Back to the list". With many PDFs the sheet's PDF opens in a tab; the next one takes the place of that tab if nothing was changed in it, so that a folder does not leave ninety tabs. A PDF that was only looked at this way is not kept on the device either, unless it was there before or something was changed in it. The drawing that was open keeps its tab and its undo, as with every change of tab. The bar leaves a panel beside the drawing as it is, and goes when the set is read again. A PDF that was plotted anew since it was read: "E104.pdf has changed since it was checked", **Read again**.
 
 ### 4.4 A title block seen for the first time
 
-One card for each design of block that was not seen before, at most three at a time: the picture of the block, and beside it "**Is this read right?** Number E101 · Title Ground floor lighting · Revision C · Date 9 Oct 2026", **Yes** / **Something is wrong**. The second shows Number, Title, Revision, Date to tick, "Leave out what is ticked: it is not read from this title block any more." Findings and list do not wait for the answer. Answers are kept by the design of the block, for all sets. A design that was answered is not asked about again.
+One card for each design of block that was not seen before, at most three at a time: the picture of the block, and beside it "**Did Redline read this title block correctly?** Number E101 · Title Ground floor lighting · Revision C · Date 9 Oct 2026", **Yes** / **Something is wrong**. The second says "Tick what was read wrong. Redline will not read it from this kind of title block again." and shows Number, Title, Revision, Date to tick, with **Leave out** and **Back**. Findings and list do not wait for the answer. Answers are kept by the design of the block, for all sets. A design that was answered is not asked about again.
 
 ### 4.5 The findings
 
@@ -271,28 +327,31 @@ Level W = "Wrong or missing", L = "Worth a look". **A finding that rests on a va
 
 | Kind | Words | Level |
 |---|---|---|
-| twice | "E203 is there twice" / "The titles differ: …" or "Same title, revisions B and C. An older one may have been left in." | W |
+| twice | "E203 is there twice" / "The titles differ: …" or "Same title, revisions B and C. An older one may have been left in."; where no title was read "Revisions B and C. Their titles could not be read.", and where one was not "The titles: “…” and one that could not be read." | W |
 | copy of a sheet | one grey note, not a finding: "In two files, the same sheet: E203 in A.pdf and B.pdf." When number, title and revision are the same | – |
-| list-number | "E203 is E204 in the drawing list" / "Both are “…”. The list is on E001." | W |
-| absent | "E103 is not in the set" / "The drawing list on E001 has it: “…”." | W; L if there are sheets without a number |
-| unlisted | "E202 is not in the drawing list" | W |
-| name | "E104 in the title block, E105 in the file name" | W |
-| name-rev | "E101: revision C in the title block, B in the file name" | W |
-| table | "E104: revision B in the title block, C in the revision table" / "The last row of the table is C of 9 Oct 2026. The title block was not brought up to date." or "The table ends with B. The row for C was left out." | W |
+| number | "E1O3 has a letter O where the others have a zero" / "It should be E103, like E101 and E102." · "E-103 is not written like the other numbers" / "The others are E101 and E102: this one would be E103."; several at once are one finding. The next rules take it for what it should be | W for a letter, L for a space or a dash |
+| list-number | "E203 is E204 in the drawing list" / "Both are “…”. The list is on E001." or, where the titles are only much alike, "It is “…”, and there “…”." · of several "E114 and E115 have other numbers in the drawing list" / "E114 is E104 there and E115 is E105, by their titles. The list is on E001." | W |
+| absent | "E103 is not in the set" / "The drawing list on E001 has it: “…”." · of two or three "E103 and E108 are not in the set" / "The drawing list on E001 has them: “…” and “…”.", of more "8 drawings of the list are not in the set" with their numbers. A number that stands in a file name or a bookmark whose block could not be read is there | W; L if there are sheets without a number, and with as many of them as are missing once for all: "3 drawings of the list were not found" / "… They may be there: 4 sheets have no number that could be read." |
+| unlisted | "E202 is not in the drawing list", "E202 and E203 are not in the drawing list" | W |
+| name | "E104 in the title block, E105 in the file name" · of several "E104 and E105 have other numbers in their file names" / "E104 is in “E105.pdf” and E105 in “E104.pdf”." | W |
+| name-rev | "E101: revision C in the title block, B in the file name", "E101 and E102: revision C in the title block, B in the file names" | W |
+| table | "E104: revision B in the title block, C in the revision table" / "The last line of the table is C of 9 Oct 2026. The title block was not brought up to date." or "The table ends with B. The line for C was left out.", also where several rows are missing; "… is not there" where the other sheets do not bear it out | W; L for the last |
 | placeholder | "E104: the date of revision C is not filled in" / "The table says XX.XX.2026." | W |
-| list-rev | "E202: revision B, the drawing list says C"; if most differ, once: "The drawing list has other revisions for 24 sheets" | W; L for the one |
+| dates | "E104: revision C is dated before revision B" / "The revision table says 9 Oct 2025 for C and 26 Sep 2026 for B." · "E104: revision C is dated 26 Sep 2026, the others 9 Oct 2026" / "26 Sep 2026 is the date of revision B as well. 8 sheets have 9 Oct 2026 for C." · "E104: 26 Sep 2026 in the title block, 9 Oct 2026 in the revision table" | L |
+| list-rev | "E202: revision B, the drawing list says C"; if most differ, once: "The drawing list has other revisions for 24 sheets" / "On E001 they are at C, the sheets at D." | W; L for the one |
 | set at another revision | "Set.pdf has one sheet at another revision" | L |
-| gap | "E103 is not there" / "The numbers go from E102 to E104." | L |
-| rev | "E104 is at revision B, the others at C" / "8 sheets of this set are at C. Its date is 2 Sep 2026, theirs 9 Oct 2026." | L |
-| same-title | "E201 and E202 have the same title" / "“Ground floor lighting”. One may have been copied and not changed." Only for neighbours, and only if the title is more than general words (elevations, sections, schedules, details, notes, legend, cover) | L |
-| stamp | "E202: marked Preliminary, but last issued For construction" | L |
+| gap | "E103 is not there" / "The numbers go from E102 to E104.", with sheets that have no number "One sheet has no number to read, it may be there." (several missing: "they may be there") | L |
+| rev | "E104 is at revision B, the others at C" / "8 sheets of this set are at C. Its date is 2 Sep 2026, theirs 9 Oct 2026.", "E102 and E105 are at revision B, the others at C" / "… Their date is 2 Sep 2026, that of the others 9 Oct 2026." Not of a sheet that is new in this issue (one line in its table, with the date of the others), and not once more what the table, the list or the file name says of it already | L |
+| same-title | "E201 and E202 have the same title" / "“Ground floor lighting”. One may have been copied and not changed." For neighbours only if the title is more than general words (elevations, sections, schedules, details, notes, legend); for two of one trade that do not follow each other always. Not where three or more have it, or where the list has them so | L |
+| stamp | "E202: marked Preliminary, but the last line of the revision table says For construction" / "It says “For construction”." | L |
 | status | "E105 is marked For tender" / "The other 8 are marked For construction." | L |
 | name-title, list-title | "E101: the file name says Level 1, the title Level 2" · "E203 has another title in the drawing list" | L |
 | another project | once for all: "4 sheets belong to another project: 12 Sample Street" with their buttons. They are then checked on their own, and the other rules do not mix them with the rest | L |
-| scale | "E102: the title block says 1:100, CAD says 1:50" / "No view there is drawn at the printed scale." | L |
-| paper | "9 sheets: made for A1, the page is A3" / "The scale in the title block does not hold on this page." | L |
+| scale | "E102: the title block says 1:100, the PDF is drawn at 1:50" / "No view there is drawn at the printed scale." | L |
+| paper | "9 sheets: made for A1, the page is A3" / "The scale in the title block does not hold on this page.", not where the block gives a scale for each of two sizes ("1:100 @ A1, 1:200 @ A3") and the page is one of them · "E104 is on A3, the others are on A1" / "The title block has shrunk or grown with it, so the whole sheet was printed to another size and its scale does not hold." | L |
 | part | "Only part of the set is here: 4 of 12 drawings" | L |
-| nonumber, unread | "1 sheet without a number" · "3 sheets without a title block to read" / "There is no text there: a cover, or the block is drawn as lines or is a picture." | L |
+| empty | "E104: no title in the title block" / "It is empty there or could not be read.", the same for number, revision, date and status, where at least four in five of the others have it | L |
+| nonumber, unread | "1 sheet without a number" · "3 sheets without a title block to read" / "There is no text there: a cover, or the block is drawn as lines or is a picture." It says what the check cannot do and nothing against the set: not counted in the first line. "Without a number" is not said where no sheet of the set has one | "Could not be read" |
 
 Reading, what changes against the trial:
 
@@ -300,14 +359,25 @@ Reading, what changes against the trial:
 - The date shown is that of the revision shown. If the row of that revision has none, the date stays empty.
 - Titles such as "SHT 2 OF 7", "SHEET 2" or the line of a design record are not titles; the field stays empty.
 - Three more kinds of block, each with a made-up example in the tests: the caption **under** its value; no captions at all (place and size learnt from the other sheets); a strip at the right edge with a table of mark and date above the block.
-- "Fine" is remembered with the revision and title that were there (`id` = kind, sheet numbers, what differs, and the revision and title of each sheet). A later fault on the same sheet is a new finding.
+- "Fine" is remembered with the revision and title that were there (`id` = kind, sheet numbers, what differs, and the revision and title of each sheet). "What differs" is both sides: the revision of the others, of the list, of the file name. A later fault on the same sheet is a new finding.
+- "-" in the revision field is a revision, the one before A: the sheet that was left there is found, by the others, its table, the list and its file name. "n/a" is not held against table, list and file name, as some offices always have it there.
+- The last row of a revision table is the last by name where the names follow each other (A, B, C), else the latest by date. A date typed wrong is said (kind dates) and does not make the title block wrong.
+- A drawing list may go on on another sheet: both are one list. A second copy of the same list is not read as well. One in several columns is read in each, with the heads over it. "SPARE" and "NOT USED" in it are no missing drawings.
+- One cause is one finding: from two sheets on, the same fault is said once with the buttons of all of them, up to three by their numbers ("E101, E102 and E104"), more as "8 sheets". What the table says is not said once more by the list, and what either says not by the others in the set.
+- A paper size is no number ("A3" in a bookmark or a file name), nor is the job number that all file names begin with: then what comes next in them counts. Where not one number was read out of a block, the bookmarks give none either: they number the chapters.
+- Pages of sentences are a report: three lines or more as long as a sentence with a third of all letters on the page, standing up or lying on A4. So are the pages between them that are pictures, and the framed first page of a specification. A sheet of general notes has a title block and stays one.
+- Text whose font has names for a part of its letters only is read all the same: the others come as their place in the font, 29 less than the letter. On paper nothing can be seen of that.
+- DETAILS, NOTES or LEGEND alone in the field of the title are the title, not a caption. A caption may lie in the box of a large title below it.
+- A table with a number and a description but no date anywhere is a list of symbols or notes, not of revisions. "08 / 08" is a sheet count.
+- A plan used as background brings its own title block. Only captions that stand in one place on at least four in five of the sheets are those of the drawing.
+- A revision in the middle or at the end of a file name ("E103-B-GROUND FLOOR", "E103 GROUND FLOOR B") counts only if at least three of the other files bear it out, and seven in ten: else it is a wing or a level.
 
-### 4.6 The Excel list
+### 4.6 The Excel file
 
-"Sample set - drawing list.xlsx".
+"Sample set - drawing set check.xlsx". "Drawing list" is only the one printed on a sheet of the set.
 
 - **Drawings**: Sheet, Title, Revision, Date (real dates), Last issue, Status, Scale, Size, File, Page, **Read from** ("Title block", "Bookmark", "File name", several with commas for number, title, revision), To look at (in words). Filter on; prints on the width of a page with the head on each; sheets with a finding amber.
-- **Summary**: set, project, number, date of the check, how many, **what was read and what could not be checked**, the sentence about the drawing list, every finding with why, drawings of the list that are not there, what was marked as fine, notes.
+- **Summary**: set, project, number, date of the check, how many sheets, **the first line of the box**, what was read and what could not be checked, the sentence about the drawing list, which revisions and dates are not alike, every finding with why under the same headings as in the box, drawings of the list that are not there, what was marked as fine, notes.
 - **Issues**: sheets down, issue dates across, the revision letter in the cell. Only if half the sheets have dated tables.
 
 ---
@@ -326,18 +396,18 @@ Panel `replies`, in the strip after Find: PC icon with tooltip, iPad "Replies".
 
 1. **9 to answer** and **Next one**.
 2. The markup: kind, who, when, its words.
-3. What was said, oldest first, statuses in between ("● Completed"). An answer to an answer says "to A. Colleague: …" over it. Your own have **Change** and **Delete** under them; "Reply deleted. Undo brings it back." One that was changed says "changed".
-4. **Write a reply**, a box that grows; **Reply**; the status list (No status, Accepted, Rejected, Cancelled, Completed; for a pin Open, Fixed, Not accepted); "As **M. Tester**" with **Change**. Ctrl+Enter sends.
+3. What was said, oldest first, statuses in between ("● Completed"). A reply to a reply says "to A. Colleague: …" over it. Your own have **Change** and **Delete** under them; "Reply deleted. Undo brings it back." One that was changed says "changed".
+4. **Write a reply**, a box that grows; **Reply**; **Status** with its list (No status, Accepted, Rejected, Cancelled, Completed; for a pin Open, Fixed, Not accepted); "As **M. Tester**" with **Change**. Ctrl+Enter does what **Reply** does.
    On the phone also **Put it back as it was in the file** (0.6), because the bar has no room for it.
-5. Grey: "Your answer is saved in this copy of the PDF. Send the PDF back, or save it in OneDrive, for others to see it."
+5. Grey: "Your reply goes into the PDF when you save it. Send them that PDF so that they see it."
 
-**Nothing picked:** "1 reply not sent" (2.4); "Is this you?" (2.1); **No answer 9** | **With replies 3**, a row for each; "{Tap} a markup on the drawing to read what was said about it, or to answer."
+**Nothing picked:** "1 reply not finished" (2.4); "Is this you?" (2.1); **To answer 9** | **With replies 3**, a row for each; "{Tap} a markup on the drawing to read what was said about it, or to reply."
 
-**Next one**, Markup > **Next one without an answer**, Alt+N: to the next, across sheets; after the last "Nothing left without an answer".
+**Next one**, Markup > **Next one to answer**, Alt+N: to the next, across sheets; at the only one "This is the last one to answer", after it "Nothing left to answer".
 
 **Whose turn.** Yours if the last words are somebody else's and no status came after; or if somebody else made a remark that has no reply and no status. A remark is a callout, a Cloud+, a note, or a text box with a question mark or at least three words. Boxes like C1, 2/GPO, 600 AFFL are the design itself. "Somebody else" is everybody who is not in 2.1.
 
-**Locked in Revu.** Markups that are locked are part of the page here. If they have replies they stand in the overview with a lock; the panel shows the conversation and "Locked in Revu: it cannot be answered here. Unlock it in Revu, or put a callout beside it."
+**Locked in Revu.** Markups that are locked are part of the page here. If they have replies they stand in the overview with a lock; the panel shows the conversation and "Locked in Revu: you cannot reply to it here. Unlock it in Revu, or put a callout beside it." It is called what the same kind is called elsewhere here: Box, not Rectangle.
 
 **Drawings kept on the device since before 0.8:** their replies can be read, not changed, until the PDF is opened again.
 
@@ -345,24 +415,26 @@ Panel `replies`, in the strip after Find: PC icon with tooltip, iPad "Replies".
 
 In the box Export, under **Flattened**: "3 replies are not in a flattened copy." Under **Editable**: nothing if all is in. A trade's list never has replies.
 
+Pulling out sheets asks about replies that are not finished, as Export does, if one of them is on a sheet that is pulled out. What it hands over says of files that are attached to the drawing that they are in it too, by name: "1 page, with its markups still editable. A file attached to the drawing is in it too: quote.xlsx."
+
 **Seen in Revu 21.11 on 24 Dec 2026** (12.1): Revu lists them under the markup they answer. README, first-use text and release notes may say so.
 
 ### 5.3 Review stamps
 
-**Box "Review stamps"** (PC Markup > **Review stamp**; touch All tools or Symbols > **Review stamps**): "M. Tester, Example Engineers. The date is that of the day it is placed." Six tiles: REVIEWED, REVIEWED WITH COMMENTS, REVISE AND RESUBMIT, APPROVED FOR CONSTRUCTION, NOT APPROVED, FOR INFORMATION ONLY; and **New stamp**. Buttons **Place it**, **On all 8 sheets**, **Change it**.
+**Box "Review stamps"** (PC Markup > **Review stamps**; touch the menu or Symbols > **Review stamps**): "M. Tester, Example Engineers. It gets the date of the day you place it." (the second sentence only where the stamp picked has a date) Six tiles: REVIEWED, REVIEWED WITH COMMENTS, REVISE AND RESUBMIT, APPROVED FOR CONSTRUCTION, NOT APPROVED, FOR INFORMATION ONLY; and **New stamp**. Buttons **Place it**, **Put on all 8 sheets** (of two: **Put on both sheets**, and so below), **Change the stamp** (on the phone **Change**, so that the three stand in one row; read out in full).
 
-- First time: **Your name and firm** (2.1), **Done**. If the design has a revision and the drawing none yet: **Which revision**. Job number: with recent jobs (2.2).
-- **Change it** / **New stamp**: the stamp as it will look, always in view; **What it says**, seven colours, ticks **Name, Date it is placed, Firm, Job number, Revision, Signature**, the values, **Words under it**; **Save / Cancel / Remove**.
+- First time: **Your name and firm** (2.1), **Done**. If the design has a job number or a revision and the drawing none yet: **Job and revision**, or **Which job**, **Which revision** where only one of them is missing. Job number: with recent jobs (2.2).
+- **Change the stamp** / **New stamp**: the stamp as it will look, always in view; **What it says**, seven colours, ticks **Name, Date, Firm, Job number, Revision, Drawn signature**, the values, **Words under it**; **Save / Cancel / Remove**.
 - **Place it**: {tap} the sheet. Then the tool goes back to Select with the stamp picked.
-- **On all 8 sheets**: "Looking for a clear place: sheet 3 of 8", Stop. Then "On 8 sheets, moved aside on E106", or the box "There was no clear place on E106. The stamp lies over something there." One step of Undo.
-- **Asked once more** if the stamp has a signature or says approved: **"Put APPROVED FOR CONSTRUCTION on 8 sheets?"**, "With your signature, M. Tester, 24 Dec 2026.", **Put it on all 8** / **Only on this sheet** / **Cancel**.
-- One that is placed: bar with **Change** and **On every sheet**; if it belongs to several, **On 8 sheets**: **Change the words**, **Take it off all 8**. Changing says "Placed 24 Dec 2026. The date stays." and has **Save on all 8 / Only this one / Cancel**.
+- **Put on all 8 sheets**: "Looking for a clear place: sheet 3 of 8", Stop. Then "On 8 sheets, moved aside on E106", or the box "There was no clear place on E106. The stamp lies over something there." One step of Undo.
+- **Asked once more** if the stamp has a signature or says approved: **"Put APPROVED FOR CONSTRUCTION on 8 sheets?"**, "With your signature, M. Tester, 24 Dec 2026.", **Put on all 8 sheets** / **Only on this sheet** / **Cancel**.
+- One that is placed: bar with **Change the stamp** and **Put on all 8 sheets**; if it belongs to several, **On 8 sheets**: **Change the stamp**, **Take off all 8 sheets**. Changing says "Placed 24 Dec 2026. The date stays." and has **Save on all 8 sheets / Only this one / Cancel** (on the phone **Save on all 8**, for one row; read out in full).
 
 **Where it goes** (`stampspot.js`): near a corner, at a place that is clear on most sheets, never on the title block if it can be helped; on a sheet where that is not clear, the nearest clear place. A stamp placed by hand keeps its place on the other sheets unless it would hide something there. Places are measured in the size of the sheet, so A1 and A3 in one set look the same. Size 200 x 88 pt, with signature and words up to 150 high.
 
 ---
 
-## 6. Defects by trade
+## 6. Defects
 
 Code: `trades.js` (rules), `defects.js` (box, bar, panel, filter), `trade-lists.js` (the files), `send-lists.js` (choosing and sending), `pin-columns.js` (Revu's columns).
 
@@ -377,20 +449,22 @@ Code: `trades.js` (rules), `defects.js` (box, bar, panel, filter), `trade-lists.
 
 A new pin has the trade and the date of the one before; "7 days" is counted from the day the pin is made. A picked date is used until it has gone by. The very first pin has neither. What is chosen on a **new** pin, or in the bar with no pin picked, is for the next ones; putting an older pin right changes only that pin. "Other": **Name of the trade**, **Add**; from then on it is in the list.
 
-**The Pin tool stays in the hand** after Done until another tool or Esc: the next {tap} is the next pin. (0.7 went back to Select. Twenty mixed pins: 97 taps then, about 57 now.) `prefs.tools.pin.stay` is on; "Put the tool down after each pin" in the bar's "More options" turns it off.
+**The Pin tool stays in the hand** after Done until another tool or Esc: the next {tap} is the next pin. (0.7 went back to Select. Twenty mixed pins: 97 taps then, about 57 now.) `prefs.tools.pin.stay` is on; "Put the tool down after each pin" in the bar's "More options" turns it off, and so does the padlock beside the name, which is the same switch (the phone has only the line). A {tap} on a pin that is there, and not faded, opens that pin; the tool stays in the hand. The prompt: "{Tap} where the defect is. The tool stays on. {Tap} a pin to open it.", without the second sentence where it does not stay. In the box of a pin: "Notes, status and photos go into the site report and the lists for the trades. Photos are also added as pages at the back of the exported PDF."
+
+**The bar of a picked pin** says which one it is, "Pin 21", and of a colleague's "Pin 21 · A. Colleague". On the phone the number is never cut: where there is no room for all (Not accepted, or a narrow phone), the colour, then **Copy**, then **Reply** go behind "More options".
 
 ### 6.2 The panel "Defects"
 
-Panel `defects`, in the strip after Measurements, PC and iPad; in the phone's menu "Defects by trade", "25 to do, 7 overdue. Send each trade its own list."; PC menu Markup > **Defects by trade**.
+Panel `defects`, in the strip after Measurements, PC and iPad; in the phone's menu "Defects", "25 to do, 7 overdue. Send each trade its own list.", with all of them fixed "Nothing to do."; PC menu Markup > **Defects**. Without a pin: "No pins on this drawing yet. Take the Pin tool and {tap} where the defect is. Each pin on the drawing is one defect."
 
 From the top:
 
-1. **All trades** (a list with the number to do of each, and "No trade"); **Tick several**.
+1. **All trades** (a list: "All trades 25 to do", "Electrical 7 to do", "No trade 2 to do"); **Tick several**.
 2. Four counts that filter: **All 30, To do 25, Overdue 7, Fixed 5**.
-3. **Since 18 Dec** (a list with the days of earlier visits), with **Fixed 3, New 4, To do then 20**. Not on a first visit.
+3. **Since your visit on 18 Dec** (a list with the days of earlier visits), with **Fixed 3, New 4, To do on 18 Dec 20**. Not on a first visit. The panels at the side have room for "Since 18 Dec" only; the name for a screen reader is the long one.
 4. **2 Not accepted**, if there are any.
-5. The pins, sheet by sheet. A row: the number in the colour of its status, the first line of the note, "E101 · Electrical · 3 days late". On the iPad the trade is never cut: it takes the second line first and the sheet gives way. {Tap}: the drawing goes there. The tick at the end: fixed; once more: open again. A row that no longer fits the filter stays until the filter is chosen again.
-6. **Per trade, before anything is sent**: "Electrical 7, Fire 4, Mechanical 6, no trade 2".
+5. The pins, sheet by sheet. A row: the number in the colour of its status, the first line of the note, "E101 · Electrical · 3 days late". On the iPad the trade is never cut: it takes the second line first and the sheet gives way. {Tap}: the drawing goes there. The tick at the end: fixed; once more: open again. A row that no longer fits the filter stays until the filter is chosen again. If there is none: "No pins match."
+6. **Per trade, before anything is sent**: "To do: Electrical 7, Fire 4, Mechanical 6, no trade 2", or "Nothing to do."
 7. **Lists for the trades**.
 
 **Tick several**: boxes before the rows, "4 ticked", **All 30 / None**, then **Trade, Due, Status**. After it "4 pins: 7 Jan 2027". The lasso and the bar do the same. One step of Undo.
@@ -401,17 +475,19 @@ A filter fades the other pins (2.9). It is not kept: a drawing opens with all pi
 
 ### 6.4 Lists for the trades
 
-From the panel, and in Export: **Lists for the trades**, "Each trade gets only its own defects, with pictures, dates and the drawing. PDF, Word or Excel."
+From the panel, and in Export: **Lists for the trades**, "One PDF, Word or Excel file for each trade, with only its own defects. The drawing itself is the same for all."
 
 **The box**
 
+- "One file for each trade, with only its own defects. The drawing itself is the same for all." The second sentence only where the sheets go along.
 - A row for each trade that has something: tick; "7 to do, 2 overdue, last list 18 Dec, 3 new since"; a button with the firm, or **Add firm**: Firm, Contact, Email, Phone (kept with the job, 2.2).
+- No row: "There is nothing to send yet. Give your pins a trade: {tap} a pin, or use Tick several in Defects.", or, if they have one, "There is nothing to send. Every pin with a trade is fixed."
 - "2 pins have no trade and go to nobody." with **Show them**.
 - **PDF | Word | Excel**.
-- PDF: **Drawing: Sheets | Pictures | None**. "Sheets" = the real sheets, sharp when zoomed. "Pictures" = one picture of each sheet. Kept as chosen.
+- PDF: **Drawing: Whole sheets | Pictures of the sheets | None**. "Whole sheets" = the real sheets, sharp when zoomed. "Pictures of the sheets" = one picture of each sheet. A picture of each place is in the list in all three. Word: **Pictures of the sheets | None**. Kept as chosen. On the phone "Drawing" stands above the three.
 - **"This drawing has 46 comments from others."** tick **Show them in the lists**, off. Only if there are any. Off means: not on the sheets, not in the pictures.
 - **"Show my other markups"**, off. Only if there are any.
-- Site and job number with **Change** (recent jobs).
+- Site and job number with **Change** (recent jobs): "12 Sample Street, 2411"; a number alone is "Job 2411".
 - **Make 6 lists**.
 
 While it works: "Drawing sheet 2 of 6", "Fire: list 3 of 6", Stop.
@@ -419,10 +495,10 @@ While it works: "Drawing sheet 2 of 6", "Fire: list 3 of 6", Stop.
 **"6 lists are ready"**: a row each with the trade, how many, the size and the address, and
 
 - iPad and phone **Share, Save, Copy address**; PC **Share, Save, Mail** (a prepared mail with the list in it, `.eml`; opens as a draft in the classic Outlook).
-- Over 10 MB: "20.8 MB, large for mail." with **Make it smaller**: the same list again with pictures of the sheets; the row then shows the new size and **Sheets again**.
-- Below, iPad: **Share all 6 together**, "Shared together, all of them go to the same person." PC: **Save all in a folder**, else **Save all**.
+- Over 10 MB: "20.8 MB, large for mail." with **Make it smaller**: the same list again with pictures of the sheets; the row then shows the new size and **Back to full quality**.
+- Below, iPad: **Share all 6 together**, "Shared together, all of them go to the same person." Of two: **Share both together**, "Shared together, both go to the same person." PC: **Save all in a folder**, else **Save all**.
 
-**Handed over.** Sharing that went through: "Sent 24 Dec" with **Not sent**, which takes it back. Save, Mail and Save all: "Saved, not marked as sent" with **Mark as sent**. Only "sent" moves the day from which the next list counts what is new and what was fixed. The state of each row is kept with the drawing, and the same rows stand in the box the next time.
+**Handed over.** Sharing that went through: "Sent 24 Dec" with **Mark as not sent**, which takes it back. Save, Mail and Save all: "Saved, not sent yet" with **Mark as sent**. Only "sent" moves the day from which the next list counts what is new and what was fixed. The state of each row is kept with the drawing, and the same rows stand in the box the next time.
 
 ### 6.5 What the trade gets
 
@@ -436,7 +512,7 @@ File name `NH-104 Electrical defects 24 Dec 2026 - <drawing>.pdf`.
 6. **"No longer on your list: 1, 2."** For pins that were on the last list and since went to another trade, lost their trade or were deleted. Without saying where they went.
 7. The sheets. {Tap} a picture: its place on the sheet; {tap} the pin: back to the list.
 
-Never in it: other trades' pins, notes, photos or firms; replies; comments from the file unless ticked; layers, bookmarks or attachments of the drawing that speak of others.
+Never in it: other trades' pins, notes, photos or firms; replies; comments from the file unless ticked; layers, bookmarks or attachments of the drawing that speak of others. A layer that was switched off in Redline is off on their sheets, and nothing of it is in the file; one that was switched on is there: they get what is on the screen.
 
 Word has the same without the sheets' vector drawing (a picture of each if chosen); Excel has the rows only, "Excel has no pictures in it."
 
@@ -452,9 +528,9 @@ Code: `split.js`. PC and iPad. Not on the phone; a window made as narrow as a ph
 
 ### 7.1 Making it
 
-- Button **Two sheets side by side** after the + of the tab row, tinted while it is on. PC also View (with a check mark) and Ctrl+2. iPad also in the menu: "The plan beside its schedule, two levels, or two drawings."
+- Button **Two sheets side by side** after the + of the tab row, tinted while it is on. Where the window is upright, so on an upright iPad, its name is **Two sheets**, in the menus and in the list of keys as well: one is above the other there. PC also View (with a check mark) and Ctrl+2. iPad also in the menu: "The plan beside its schedule, two levels, or two drawings."
 - What comes beside: the sheet looked at before, else the next one. It is the second half, and it is in hand, because the next thing is to choose its sheet.
-- A sheet in the Sheets panel, right-click or hold: **Open beside this sheet**; when split **Show on the other side**. A drawing in Files and a **tab**: **Open beside this drawing**. The sheet on the other side is framed in the list and says "(other side)".
+- A sheet in the Sheets panel, right-click or hold, a drawing in Files and a **tab**: **Open on the other side**, whether two are up already or not. The sheet on the other side is framed in the list and says "(other side)".
 - Side by side; one above the other on an upright iPad.
 - **iPad: once a sheet is picked for a half, the Sheets panel closes.** With it open each half is only 346 px wide.
 
@@ -467,7 +543,7 @@ Code: `split.js`. PC and iPad. Not on the phone; a window made as narrow as a ph
 - Two fingers, one on each half: only the first one draws.
 - Ctrl+1 **Go to the other side**; not while an export is being made.
 - Name in a heading, **Choose the sheet for this side**: takes the half and opens Sheets.
-- The link in the first heading, **Move together**: corner on corner; sheets of another size as far across. Right-click or hold on it, or View: **Move together, same place on both** / **Move together as they stand now**. Two drawings that move together are leafed together, by sheet number, else as many sheets on.
+- The link in the first heading, **Move together**: corner on corner; sheets of another size as far across. Right-click or hold on it, or View: **Move together: same place on both sheets** / **Move together: keep them as they are now**. Two drawings that move together are leafed together, by sheet number, else as many sheets on.
 - **Swap sides**, **Close this side** (on each). The bar between: drag, double click for halves, arrow keys; at least 20 % for each. Ctrl+Shift+2 or the button: one sheet again, the one in hand.
 - With something picked: **Copy to the other side** (bar, Edit). Same place, or the place that goes with it. The other side is then in hand with the copy picked.
 
@@ -499,8 +575,8 @@ Turning a sheet takes time, and in that time the other half can be taken. Whoeve
 ### 7.6 Memory
 
 - The rule of 0.7 for one sheet, applied to two: if one of the two weighs 250 MB or less, both keep their drawing steps; if both are heavier, only the one read last. Room is made before a sheet is read.
-- **On touch, two heavy sheets: the half not in hand is a picture.** Its steps are let go and are not read again until it is taken. It can be moved and zoomed as a picture; zoomed in, it is coarse, with the line "A picture until you tap it" at its foot. When taken it is read again: 2.4 to 6.3 s on the PC for the heaviest drawings of the trial. `STILL_ON_TOUCH` in `split.js` is the one switch; the test on the real iPad (12.2) says whether it may be turned off.
-- **After a crash** (2.12): one sheet, and the box "Two sheets again?", "Redline stopped while two sheets were side by side. They may be too much for this iPad together.", **One sheet** / **Two sheets again**. The choice "One sheet" also clears `prefs.split.on`.
+- **On touch, two heavy sheets: the half not in hand is a picture.** Its steps are let go and are not read again until it is taken. It can be moved and zoomed as a picture; zoomed in, it is coarse, with the line "Still picture. Tap to work on it." at its foot. When taken it is read again: 2.4 to 6.3 s on the PC for the heaviest drawings of the trial. `STILL_ON_TOUCH` in `split.js` is the one switch; the test on the real iPad (12.2) says whether it may be turned off.
+- **After a crash** (2.12): one sheet, and the box "Two sheets again?", "Redline stopped while two sheets were open. They may be too much for this iPad together.", **One sheet** / **Two sheets again**. The choice "One sheet" also clears `prefs.split.on`.
 - The side by side comes back after an ordinary restart.
 
 ---
@@ -558,7 +634,7 @@ Removing a drawing from the device: "It stays in OneDrive.", or "Your changes ha
 
 iPad: Save stands beside Export, only for a drawing from OneDrive. Phone: first in the bar at the top right. PC: where it is; Ctrl+S.
 
-1. Answers not sent are asked about (2.4). "Saving…" while the PDF is built and **written down on the device, with the note that it waits**. From here on nothing can be lost by a lost connection, a flat battery or closing the app.
+1. Replies not finished are asked about (2.4). "Saving…" while the PDF is built and **written down on the device, with the note that it waits**. From here on nothing can be lost by a lost connection, a flat battery or closing the app.
 2. It goes up while the person goes on drawing. "Saved in OneDrive".
 3. **"Already saved in OneDrive" only if what is in the drawing now is what OneDrive confirmed** (`cloud.sent`), never from `doc.dirty`.
 
@@ -583,7 +659,7 @@ Noticed when the drawing comes up, when the app comes to the front, and right be
 - **Put my markups on the newer copy.** It is fetched and what is yours is put on it, then shown, not sent: "On the newer copy now: 3 markups, 1 reply, 2 form answers, your scale for E101. Save when it looks right."
   - Markups changed on both sides: "1 markup had been changed here and in OneDrive. Both are on the sheet, one over the other. Delete the one that is wrong, then save."
   - Replies come together by their own ids: both people's stay.
-  - **Everything that is not a markup** (form answers, scale, job, trades and lists handed over, overlay, answers not sent) goes along where the newer copy still has what I started from. Where both changed it, it is named, and the newer copy's stays until one says otherwise: "Different in both: “Checked by”: M. Tester here, K. Example there." **Use mine / Keep theirs**.
+  - **Everything that is not a markup** (form answers, scale, job, trades and lists handed over, overlay, replies not finished) goes along where the newer copy still has what I started from. Where both changed it, it is named, and the newer copy's stays until one says otherwise: "Different in both: “Checked by”: M. Tester here, K. Example there." **Use mine / Keep theirs**.
   - **My old copy stays on the device until the merged one has been sent**: "Your copy from before is kept until this one is in OneDrive." In Files, under the drawing: **Copy from before**.
 - **Save mine as a copy beside it**: "E101 (my copy).pdf"; the drawing belongs to the copy from then on.
 - **Decide later**: nothing happens; Save asks again.
@@ -633,9 +709,14 @@ A drawing, tray or setting of 0.7 opens unchanged: everything below may be missi
 
 ```
 count   alike = { by: 'redline', code: 'D1', written: 26, n: 24, open: [{ x, y, kind, page }], missed: ['E103 (a scan)'], at: '2026-12-24T…' }
-                 on each sheet's count, for that sheet; `missed` on the first one. At most 200 open places
+                 on each sheet's count, for that sheet; `missed` on the first one. All open places, however many: their number is
+                 told. Those of a sheet where nothing was counted are on the first count. If its sheet is taken out of the set,
+                 they and `missed` go to the next count of that name. Also in `open` where it applies: r (how large
+                 the symbol is), tag (the other code), n (how many touch), times (another size), look (other lines)
+                 `part`: 'lines' or 'picture', if not all of its sheet was searched; `only`: how many sheets the drawing
+                 had, if this one alone was searched
 pin     trade: 'Electrical'   due: '2026-12-31'   hist: [[ms, status], …]    hist only from the second change of status, at most 20
-any     talk = [ { id: 16 capitals (= /NM), by, at: ISO, text },             a reply written here
+any     talk = [ { id: 16 capitals (= /NM), by, at: ISO, text, edited },     a reply written here; `edited`: ISO, if it got other words ten minutes later or more
                  { ref: '12R', text, at }, { ref: '12R', gone: true } ]      one's own in the file: other words, taken back
 stamp   rs = { title, color, firm, name, date: '2026-12-24', job, rev, note, sign: { aspect, strokes } | null, set }
 any     by: 'K. Example'                                                      made in Redline by somebody else (2.1)
@@ -648,24 +729,28 @@ any     by: 'K. Example'                                                      ma
 ```
 drawing    job = { number, address, rev }
            trades = { Electrical: { last: { at, pins: [[id, number], …] }, before, saved: { at, pins } } }      plus firm, contact, email, phone while the drawing has no job
-           drafts = { 'reply:<markup id>': { text, at, asked } }
+           drafts = { 'reply:<markup id>': { text, at, asked }, 'change:<markup id>:<reply>': the same, for one's own reply that is being changed }
            lockedTalk = [{ ref, page, rect, kind, by, made, text, notes }]
            cloud = { drive, id, parent, name, path, tag, hash, at, size, base, sent: { changedAt, sum }, wait, there, was }      0.8.1
 prefs      author (as today)    me = { also: [], not: [], phone, email }    report.company (as today)
-           jobs = [{ key, number, address, rev, firms: { Electrical: { firm, contact, email, phone } }, used }]       at most 40
+           jobs = [{ key, number, address, rev, at, firms: { Electrical: { firm, contact, email, phone, at } }, used }]       at most 40; `used` says only
+                  which comes first, `at` when it was typed: of two copies the later one is right. A firm taken off stays as { at }
            trades = [names] or missing = the usual ones      tools.pin = { …, trade, due: { days } | { on } | null, stay }
            lists = { kind, sheets: 'sheets' | 'pictures' | 'none', others, theirs }
            reviewStamps = [{ id, title, color, firm, name, date, job, rev, sign, note }]    reviewStamp = id
            setFine = { '<project>': [finding ids] }  40 projects      setBlocks = [{ mark, ok, wrong: ['title'], at }]  60
            split = { on, at, act, together, halves: [{ id, page }, { id, page }] }
-localStorage   redline.alive (2.12)
+localStorage   redline.prefs: the preferences 0.7.1 knows      redline.more: me, jobs, trades, lists, reviewStamps, reviewStamp, setFine, setBlocks, split,
+                  as a window of 0.7.1 that is still open writes redline.prefs whole. `app.prefs` is both together (store.js)
+               redline.alive (2.12)
                redline.cloud, redline.cloud.session, redline.cloud.trip     0.8.1; never in the preferences, so never in a backup
-files store    up:<drawing id>    the PDF that waits, as a Blob             was:<drawing id>    the copy from before (8.6)
+files store    more.<drawing id>    trades, drafts, lockedTalk, cloud of a drawing that has any, a second time: 0.7.1 leaves them off when it stores the drawing again
+               up:<drawing id>    the PDF that waits, as a Blob             was:<drawing id>    the copy from before (8.6)
 ```
 
 **Backup and restore** take: markups with all of 9.1; `job`, `trades`, `drafts`; `me`, `jobs`, `trades`, `reviewStamps`, `setFine`, `setBlocks`. Not: `cloud.wait`, `cloud.there`, `cloud.was`, the IDs, the sign-in, `split`. A drawing that waited is marked as changed.
 
-**Bringing markups to a new revision** (0.6) takes replies along, each under its own name and time; trade, date, status and what is known of the last lists; `job` without `rev`.
+**Bringing markups to a new revision** (0.6) takes replies along, each under its own name and time; trade, date, status and what is known of the last lists; what is still open on a count, each place the way its sheet goes; `job` without `rev`. Review stamps stay with the revision they were put on, and the box says so.
 
 ### 9.3 In the PDF (editable export)
 
@@ -680,7 +765,15 @@ files store    up:<drawing id>    the PDF that waits, as a Blob             was:
 | A count found by Redline with something open | `Contents`: "D1: 24. Found by Redline, 3 not checked, E103 not searched." With nothing open as today |
 | Photo pages | upright, also when the page tree of the drawing turns every page (7 of 330 real files; wrong in 0.6.1 and 0.7) |
 
-A flattened copy has the stamps, pins and counts as drawn, and none of the replies, columns or `/RedlineInfo`.
+A flattened copy has the stamps, pins and counts as drawn, and none of the replies, columns or `/RedlineInfo`. What was drawn into the page or was hidden is not in the file a second time as an object: no comment made in Revu, its author, its words or the file it held; no hidden field of a form that was filled in here, no earlier answer. A form nobody typed in here stays a form. The layers, bookmarks, attached files and properties the drawing came with stay as they are.
+
+An editable copy has nothing in it that was taken back: a comment that another program deleted and left in the file, the look of a form before its last answer, and Redline's own record (`/RedlineData`) of a markup that was changed in another program since. That markup is what the other program made of it.
+
+With an overlay: what its own PDF does not show, on a layer that is switched off, is not in the file. Its layers are as they are on the screen.
+
+### 9.4 What comes in
+
+A PDF, a symbol set, a tool set or a backup may have been made by anybody. Redline takes its own records out of them only if everything in them is what it should be (`info.js`): a place is two numbers and no more than a million points out, a colour is a colour, a drawn symbol has lines with places. In a PDF a markup with a record that is not is still the annotation it is in the file. Of a symbol set what can be drawn comes in. Of a backup too, and it says what does not: "3 markups in it could not be read and were left out." A markup of a kind that is not known here, from a later Redline, is kept and not drawn. A logo is taken only as a picture, never as an address on the web. Words are shown as words, whatever is in them. If nothing can be used, a sentence says so.
 
 ---
 
@@ -688,21 +781,21 @@ A flattened copy has the stamps, pins and counts as drawn, and none of the repli
 
 | New line | PC | iPad | Phone |
 |---|---|---|---|
-| Count a symbol | Measure > Count all alike; right-click on the sheet | menu; Count tool | menu; Count tool |
-| Check the drawing set | Document; start page | menu; start page | menu; start page |
-| Replies | strip; Markup > Replies, Next one without an answer | strip | menu; status button |
-| Review stamp | Markup > Review stamp; Symbols | All tools: Symbols; menu | the same |
-| Defects by trade | strip; Markup | strip | menu |
+| Count a symbol | Measure > Count a symbol; right-click on the sheet | menu; Count tool | menu; Count tool |
+| Check a drawing set | Document; start page | menu; start page | menu; start page |
+| Replies | strip; Markup > Replies, Next one to answer | strip | menu; status button |
+| Review stamps | Markup > Review stamps; Symbols | All tools: Symbols; menu | the same |
+| Defects | strip; Markup | strip | menu |
 | Lists for the trades | Export; Defects | the same | Export |
-| Two sheets side by side | tab row; View | tab row; menu | – |
+| Two sheets side by side, upright: Two sheets | tab row; View | tab row; menu | – |
 | Open from OneDrive, Save in OneDrive (0.8.1) | Files; Save | Files; Save | Files; Save |
 
 **Strip**, new order: Files, Sheets, Layers, Symbols, Properties, Measurements, **Defects**, Find, **Replies**, a rule, Overlay; Settings at the bottom. On an iPad lying down that is 11 buttons of 54: 594 of about 700 px. Upright 1024 high and more: fits. If the height is less than the buttons need, Overlay and Settings stay and the rest scrolls.
 
 | Key | Does |
 |---|---|
-| Alt+N | next one without an answer |
-| Ctrl+Enter | in the answer box: send |
+| Alt+N | Replies: next one to answer |
+| Ctrl+Enter | in the reply box: add the reply |
 | Ctrl+2, Ctrl+Shift+2 | two sheets, one sheet (as in Revu) |
 | Ctrl+1 | the other side. The browser keeps it in an ordinary tab: it works in the installed window and in the Windows program |
 | Y, N, Backspace, 1, 2 | in "Check" of a count only |
@@ -718,9 +811,9 @@ To be said in the guide in these words or shorter, and in the feature itself whe
 
 | Feature | Limit |
 |---|---|
-| Count | Drawings plotted from CAD, code beside the symbol: right on all sheets of that kind that were tried (113 of 113, 61 of 61, 40 of 40, …). Code a little away: a part is asked about; before the change of 3.8 only 96 of about 154 were matched. Scans: only places to look at. A symbol drawn differently on another sheet is not found; it is reported if it has a code. Types drawn alike with no code cannot be told apart. An enlarged view at the same scale, or the same lights on two sheets, count twice. Sheets of more than 2.5 million steps are refused; one real lighting plan had 3.6 million |
-| Set check | With a drawing list 91 % of left-out sheets are noticed, without one 30 %. One sheet left at an old revision 81 %. A title copied and not changed 21 % in the trial, only for neighbours. Six made-up kinds of title block it had not seen (42 sheets): number right on 35, title, revision and date on 21 each. **With a firm never seen, up to one finding in four was wrong**; after the rules were mended on the person's own drawings, 3 of 164 were. A block drawn as lines or scanned cannot be read. An old block under a white patch is read as if it were there. A help before issuing, not a sign-off |
-| Replies | Locked markups cannot be answered. They live in the copy they were written in. Not in a flattened copy |
+| Count | Drawings plotted from CAD, code beside the symbol: right on all sheets of that kind that were tried (113 of 113, 61 of 61, 40 of 40, …). Code further away, or a neighbour's code nearer (3.8), measured on real plans: three dense lighting sheets with the code written 154, 116 and 110 times: 146, 115 and 110 counted without a question, 8, 1 and 0 asked, whichever light is tapped (before 3.8: 96 of about 154). 16 more symbols on 15 other sheets: 3,970 codes written, 3,414 counted without a question, the rest asked (535 of them because they are drawn in another shade on two sheets). Nothing that was sure was found wrong. "Far apart" is said of a sheet with two plans on top of each other, of a schematic with two codes at each symbol, and of battens. From the tap to the number: 0.1 s on such a sheet, 0.3 s on a made-up one of 900,000 steps, 30 sheets in 2 s (PC). Scans: only places to look at. A symbol drawn differently on another sheet is not found; it is reported if it has a code. Types drawn alike with no code cannot be told apart. An enlarged view at the same scale, or the same lights on two sheets, count twice. Sheets of more than 2.5 million steps are refused; one real lighting plan had 3.6 million. A second look at 46 more sheets, drawn at random from as many files (lighting, power, fire, communications; 600 {taps}): of 132 kinds with a code 73 without any question; 1,349 codes written, 922 counted without a question, and never fewer or more than are written without the panel saying so. After what it found was mended (3.8), nothing that was sure was found wrong. Not told apart: S and E as blocky outlines; codes that are only a number (101, 102) are read as heights, and the panel says that there is no code; DL 100 and DL 150 with a gap are one kind, because the number may be a height. A third look took off every coded fitting of 13 sets from as many offices as there were (177 sheets, 172 codes): 7,616 counted as sure; of about 280 of them looked at in pictures all were the right light under the right code, but for one pair of neighbours that had changed their codes (mended) and four where the trial had tapped a piece of cable. Questions: 189 for 143 codes on 123 sheets, 1.3 a code for the whole of a set (1.65 before), 44 codes with none; about 3 a code on a set of 54 sheets, where the same ring is used for twelve types. 987 lights tapped one after the other: the same name for all but one kind (mended), the same number for all but 23, where one or two went from sure to asked. On plans made at random, with every light known: 1 mark in about 5,000 on the light next to the right one, and none missing without a word. The 54 sheets, 108,000 strokes on the fullest, are read in 24 s and then searched for one code in 1 s, for a sensor of 21 tiny strokes in 11 s (277 s before, and half of the sheets not to the end); 2 s for the slowest sheet (PC). **Where two codes stand in one narrow gap between two lights, the light can get the name of its neighbour**: that name stands at the head of the panel, and is to be looked at there |
+| Set check | **Does it cry wolf?** 60 real sets drawn at random, one from each of 60 kinds, and every finding read against the words and pictures of the pages: about 20 were false, none of them plainly so under "Wrong or missing". The rules that caused them were mended. The same 60 sets now have 78 findings in 37 sets, 23 sets have none: 64 are true and useful, 14 are true but nobody would mind them (a set at A3 that was made for A1, typical details with one title), none is false. Then 54 other sets that nobody had tuned the rules to: 58 findings, 3 false, all three under "Worth a look", which is one set in eighteen; they are mended too. **Does it still find what is wrong?** Mistakes of an office put one at a time into 101 real sets (4,586 in 1,914 sheets): 88 % are said, as before the false ones were mended; for the first version of 0.8 it was 53 %. Still weakest: a sheet left out at the end of its row, 48 %, as without a drawing list nothing shows that it is missing (with one nearly all); a title copied or left empty, 82 %, as the words of the plan are read in its place; a letter O or a space in a number, 84 %, where the sheets have no captions or few others are numbered alike. What is not said stands mostly in the grey line. 300 sheets in one PDF take 1.6 s, as 300 PDFs 2.4 s (48 s before they shared one thread of pdf.js). On 2,357 real sheets the block gave the number of 2,067, the title of about 2,000, the revision of 1,673, the date of 1,689. 87 sheets, nearly each of another design, were compared by eye with pictures of their blocks by somebody who had not built it: number, title and revision are right or left empty on 85 of them. Wrong are a supplier's sheet in two languages and a survey without captions, which got the revision of a table that belongs to another drawing on it. Six made-up kinds of title block that the trial read badly (42 sheets) are read in full now, but they were looked at while the rules were mended. **With a firm never seen, up to one finding in four was wrong** in the trial; after the rules were mended on the person's own drawings, 3 of 164 were. Nothing newer is known about firms never seen: that is why each new title block is asked about once. A block drawn as lines or scanned cannot be read. An old block under a white patch is read as if it were there. No browser says which files are only in the cloud: reading a folder downloads them. A help before issuing, not a sign-off |
+| Replies | Locked markups take no reply. Replies live in the copy they were written in. Not in a flattened copy |
 | Review stamps | A clear place was found on 252 of 263 sheets for the plain stamp, on 223 of 263 with signature and words; where there is none the app says which. White space inside a room is "clear" as well |
 | Defects | No web page can put a file into a mail to a named person: the share sheet or the prepared mail does it with one more tap. Several lists in one share go to one person. New Outlook may not open the prepared mail as a draft |
 | Two sheets | Two very dense sheets may be too much for an iPad; not tested. Not on the phone |
@@ -759,15 +852,15 @@ One figure to read with care: the "end" memory of the side-by-side trial was tak
 | Question | Built as | To change it |
 |---|---|---|
 | "Far apart" for a count | more than 3 and more than a tenth | two numbers in `find-count.js` |
-| Reach from symbol to code | 24 pt | `pairUp` |
-| When "Nothing found" may stand alone | nine in ten numbers and revisions read | `setcheck.js` |
+| Reach from symbol to code | 24 pt | `REACH` in `alike-pair.js` |
+| When "Nothing found" may stand alone | nine in ten numbers and revisions read, and no file left unread | `ENOUGH` in `setrules.js` |
 | Comments from others in trade lists | off | `prefs.lists.theirs` |
 | Pin tool stays | on | `prefs.tools.pin.stay` |
 | Second heavy sheet on the iPad | a picture | `STILL_ON_TOUCH` |
 | Large for mail | 10 MB | `send-lists.js` |
 | Order of the strip | 10 | `order` in `registerPanel` |
 | Usual trades | ten | `TRADES`, or Settings |
-| What asks once more before "on every sheet" | signature, or "approved" in the title | `review-stamp.js` |
+| What asks once more before "Put on all sheets" | signature, or "approved" in the title | `review-stamp.js` |
 
 ---
 

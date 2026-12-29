@@ -26,10 +26,24 @@ body[data-doc="0"] #find-top { visibility: hidden; }
 .menu-key { flex: none; padding-left: 22px; color: var(--ink-2); }
 .menu-more { flex: none; color: var(--ink-2); }
 .menu-rule { height: 1px; margin: 5px 8px; background: var(--line); }
+:root:not([data-look="pc"]) .menu-rows { max-width: min(380px, calc(100vw - 16px)); }          /* the letters are larger there */
 :root:not([data-look="pc"]) .menu-row { min-height: 44px; padding: 6px 12px; }
 :root:not([data-look="pc"]) :is(.menu-tick, .menu-pic) { width: 20px; }
 :root:not([data-look="pc"]) :is(.menu-tick, .menu-pic) .ic { width: 20px; height: 20px; }
-:root:not([data-look="pc"]) .menu-key { display: none; }          /* there is no keyboard to press it on */
+:root:not([data-look="pc"]) .menu-key:not(.menu-n) { display: none; }          /* there is no keyboard to press it on */
+.menu-n { font-variant-numeric: tabular-nums; }
+
+/* Longer than the window: where it goes on it fades, with an arrow. The rows under it can be pressed all the same. */
+.menu-rows:is(.up, .down) { scroll-padding: 26px 0; }
+.menu-rows.up::before, .menu-rows.down::after { content: ''; position: sticky; z-index: 1; display: block; height: 26px; pointer-events: none; }
+.menu-rows.up::before {
+  top: -5px; margin: -5px -5px -21px;
+  background: conic-gradient(from 135deg at 50% 0, var(--ink-2) 90deg, transparent 0) center top 6px / 12px 6px no-repeat, linear-gradient(to top, transparent, var(--panel) 60%);
+}
+.menu-rows.down::after {
+  bottom: -5px; margin: -21px -5px -5px;
+  background: conic-gradient(from 315deg at 50% 100%, var(--ink-2) 90deg, transparent 0) center bottom 6px / 12px 6px no-repeat, linear-gradient(to bottom, transparent, var(--panel) 60%);
+}
 
 /* The list of keys (F1): on the PC two groups abreast. */
 .key-groups h3 { margin: 14px 0 4px; }

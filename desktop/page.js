@@ -12,7 +12,7 @@
   const broken = e => { if (e.target === window || e.target.tagName === 'SCRIPT') say({ type: 'broken' }); };
   window.addEventListener('error', broken, true);
 
-  // "Open" and "Save as" are windows of the program. The engine has its own, but their titles warn of "this site". What comes back is the same: handles of files.
+  // "Open", "Save as" and choosing a folder are windows of the program. The engine has its own, but their titles warn of "this site". What comes back is the same: handles of files.
   const asked = new Map();
   let calls = 0;
   host.addEventListener('message', e => {
@@ -24,6 +24,7 @@
   const pick = (how, name, many) => new Promise((yes, no) => { asked.set(++calls, { yes, no }); say({ type: 'pick', id: calls, how, name, many }); });
   window.showOpenFilePicker = ({ multiple = false } = {}) => pick('open', '', multiple);
   window.showSaveFilePicker = async ({ suggestedName = '' } = {}) => (await pick('save', suggestedName, false))[0];
+  window.showDirectoryPicker = async ({ mode = 'read' } = {}) => (await pick('folder', mode, false))[0];
 
   // A set of symbols lies beside the program. The very first thing a service worker asks for after a start gets past the program and goes to the address,
   // which has no such set, or to nowhere: then ask again.

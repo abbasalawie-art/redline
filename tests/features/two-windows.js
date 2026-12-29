@@ -44,6 +44,16 @@ ok(names() === 'Duct clash,Feeder,Tray', `tools of one's own saved in both windo
 app.prefs.signature = { aspect: 2, strokes: [[[0, 0], [1, 1]]] }; app.savePrefs(); r.prefs.stamps = [...r.prefs.stamps, 'BY OTHERS']; r.savePrefs(); app.prefs.stamps = app.prefs.stamps.filter(t => t !== 'DEFECT'); app.savePrefs();
 { const p = store.loadPrefs(); ok(p.signature && p.stamps.includes('BY OTHERS') && !p.stamps.includes('DEFECT'), `so are the signature and a new stamp, and one taken out is out (${!!p.signature}, ${p.stamps})`); }
 r.prefs.author = 'Site'; r.savePrefs(); app.savePrefs(); ok(store.loadPrefs().author === 'Site' && app.prefs.author === 'Site', `a name typed in the one holds in both (${store.loadPrefs().author})`);
+// A signature is one thing, and what was put right about a job holds, also where the other window only goes on working in a drawing of that job.
+{
+  app.prefs.signature = { aspect: 2, strokes: [[[0, 0], [1, 1]], [[0, 1], [1, 0]]] }; app.savePrefs(); r.prefs.signature = { aspect: 3, strokes: [[[0, 0.5], [1, 0.5]]] }; r.savePrefs(); app.savePrefs(); ok(JSON.stringify(app.prefs.signature) === '{"aspect":3,"strokes":[[[0,0.5],[1,0.5]]]}', `of two signatures it is the one made last, whole (${app.prefs.signature.strokes.length} stroke)`);
+  app.prefs.signature = null; app.savePrefs(); r.savePrefs(); app.job.set({ number: 'EX-7' }); app.job.setFirm('Fire', { firm: 'Hose Co', phone: '0400 000 001' }); app.job.setFirm('Lift', { firm: 'Up Ltd' }); r.savePrefs();
+  // In the other window two drawings of that job are open; there it is only gone from the one to the other.
+  const at = r.doc.id, third = r.tabs.list.find(t => t.id !== at && t.id !== app.doc.id).id, show = async id => { await r.tabs.show(id); await ready(r); }; r.job.set({ number: 'EX-7' }); await show(third); r.job.set({ number: 'EX-7' }); await show(at);
+  app.job.setFirm('Fire', { phone: '0400 000 002' }); app.job.setFirm('Lift', { firm: '' }); await show(third); r.savePrefs(); app.savePrefs();
+  const want = '{"Fire":{"firm":"Hose Co","phone":"0400 000 002"}}'; ok(JSON.stringify(r.job.firms()) === want && JSON.stringify(app.job.firms()) === want, `a phone number put right and a firm taken off in the one window stay so (${JSON.stringify(r.job.firms())} | ${JSON.stringify(app.job.firms())})`);
+  delete app.prefs.jobs; app.savePrefs(); r.savePrefs();
+}
 // No room in the store for settings: what was made is there as long as the window is, whatever else is saved after it.
 {
   let s = 'x'.repeat(1 << 20), n = 0;

@@ -8,6 +8,7 @@
 import { times, invert, matrixOf } from './overlay-fit.js';
 import { rewrite, viewOf, unitOf, OVER_KEY } from './overlay-pdf.js';
 import { shownBox } from './foreign.js';
+import { layFrom } from './info.js';
 
 const SPACE = new Uint8Array(256);
 for (const c of [0, 9, 10, 12, 13, 32]) SPACE[c] = 1;
@@ -264,7 +265,7 @@ export async function inFile(L, pdf) {
   const find = (sum, first) => (sum ? (first >= 0 && r.sum(first) === sum ? first : sheets.find(i => r.sum(i) === sum) ?? -1) : -1);
   for (const p of mine) {
     const i = all.indexOf(p); let note = null, before = i;
-    try { const v = p.node.lookup(N(OVER_KEY)); if (v.decodeText) note = JSON.parse(v.decodeText()); if (note && !(note.v === 1 && Array.isArray(note.layers))) note = null; } catch { note = null; }
+    try { const v = p.node.lookup(N(OVER_KEY)); if (v.decodeText) note = layFrom(JSON.parse(v.decodeText())); } catch { note = null; }
     do before--; while (before >= 0 && mine.has(all[before]));
     const res = p.node.Resources(), forms = res && res.lookup(N('XObject')), names = forms instanceof L.PDFDict ? forms.keys().filter(k => /^\/Redline(Over|M)\d/.test(String(k))).length : 0;
     let on = find(note && note.sum, before), same = on >= 0;          // its sheet: the one that draws the same

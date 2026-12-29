@@ -68,7 +68,15 @@ button { cursor: pointer; touch-action: manipulation; }
 button:disabled { color: var(--off); cursor: default; }
 :focus-visible { outline: 2px solid var(--hand); outline-offset: 1px; }
 /* These rows end at the edge of the window, or scroll: a ring round the outside would be cut off there. */
-:is(#status, #tabs, #side) :focus-visible { outline-offset: -2px; }
+:is(#status, #tabs, #side, .half-head, .sheet-head, .rows, .tl-cell) :focus-visible { outline-offset: -2px; }
+/* The high contrast of Windows takes all grounds away, and with them what is on, and which colour a colour is. */
+@media (forced-colors: active) {
+  button[aria-pressed="true"], button[aria-selected="true"], .chip[aria-pressed="true"], .tl-row[aria-selected="true"], .half-head.now {
+    --ink: HighlightText; --ink-2: HighlightText; --muted: HighlightText; --danger: HighlightText;
+    forced-color-adjust: none; background: Highlight !important; color: HighlightText !important;
+  }
+  .sw, .df-n { forced-color-adjust: none; }
+}
 /* A box or the start page that has just come up has the cursor (js/ui.js), so that Tab begins in it. There is nothing to press yet. */
 .sheet-card:focus, #home:focus { outline: none; }
 b { font-weight: 600; }
@@ -112,6 +120,7 @@ b { font-weight: 600; }
 .row { display: flex; gap: var(--gap); flex-wrap: wrap; }
 .row + .row { margin-top: var(--gap); }
 .row.tight { gap: 6px; margin-bottom: 12px; }
+.rp-next { display: flex; align-items: center; gap: 12px; margin: 12px 0; }
 .link { border: 0; background: transparent; color: var(--lit-ink); font-weight: 600; margin-left: 10px; font-size: var(--small); }
 .seg { flex: none; display: inline-flex; padding: 2px; border-radius: var(--r2); background: var(--bar-2); gap: 2px; }
 .seg button { height: var(--least); padding: 0 12px; border: 0; border-radius: var(--r); background: transparent; white-space: nowrap; }
@@ -132,6 +141,29 @@ b { font-weight: 600; }
 .note-in { height: auto; margin-bottom: 14px; padding: 10px 12px; resize: none; min-height: 84px; }
 .line-in { flex: 1 1 200px; margin-bottom: 0; }
 .sheet-body > .line-in { margin-bottom: 14px; }
+/* Two short ones beside each other, with one line about both. */
+.field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; margin-bottom: 16px; }
+.field-pair > .field { margin-bottom: 6px; }
+.field-pair > small { grid-column: 1 / -1; color: var(--ink-2); font-size: var(--small); }
+/* Names, and jobs, to press instead of typing them. */
+.names { display: flex; flex-wrap: wrap; gap: 6px; }
+.names[hidden] { display: none; }
+.names > span { align-self: center; color: var(--ink-2); font-size: var(--small); }
+.names > .more-names { border-color: transparent; background: none; color: var(--ink-2); }
+.names > .btn { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+.name-chip { display: inline-flex; align-items: center; max-width: 100%; padding-left: 10px; border-radius: var(--r2); background: var(--soft); }
+.name-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.name-chip > button { flex: none; width: var(--least); height: var(--least); padding: 0; display: grid; place-items: center; border: 0; border-radius: var(--r2); background: none; color: var(--ink-2); }
+/* Settings that belong together, with a heading: a line tells them from the rest. */
+.set-group { margin-bottom: 18px; border-bottom: 1px solid var(--rule); }
+.set-group .sheet-group { margin: 2px 0 8px; color: var(--ink); }
+.set-head { display: flex; align-items: center; gap: 10px; }
+.set-said { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+.set-group.shut { padding-bottom: 10px; }
+.set-group.shut .sheet-group { flex: none; margin: 0; }
+.set-group.shut ~ .set-group.shut { padding: 10px 0 0; }
+.set-group ~ .set-group { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--rule); border-bottom: 0; }
+.set-group .note-in { margin-bottom: 0; }
 .switch { display: flex; align-items: center; gap: 12px; min-height: var(--least); margin-bottom: 10px; }
 .switch input { width: 22px; height: 22px; accent-color: var(--hand); flex: none; }
 [data-look="pc"] .switch input { width: 16px; height: 16px; }
@@ -145,15 +177,16 @@ b { font-weight: 600; }
 /* ---- the drawing -------------------------------------------------------- */
 #stage { position: relative; overflow: hidden; background: var(--bench); touch-action: none; cursor: default; }
 #stage:not([data-tool="select"]) { cursor: crosshair; }
-#layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: #fff; box-shadow: 0 0 0 1px rgba(20, 32, 28, .35); }
+/* Two names with a comma, not :is(): a rule that ends in a list is tried on every part of the page, one that ends in a name only on those that have it (tests/style-test.mjs). */
+#layer, .layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: #fff; box-shadow: 0 0 0 1px rgba(20, 32, 28, .35); }
 body[data-doc="0"] #layer { display: none; }
-#base { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-#layer.loading #base { visibility: hidden; }
-#layer.loading::after {
+#base, .base { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#layer.loading #base, .layer.loading .base { visibility: hidden; }
+#layer.loading::after, .layer.loading::after {
   content: ""; position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px;
   border: 3px solid #d0d5dd; border-top-color: #465650; border-radius: 50%; animation: spin .8s linear infinite;
 }
-#detail { position: absolute; display: none; }
+#detail, .detail { position: absolute; display: none; }
 #overlay { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .mk-text { font-family: Helvetica, Arial, "Liberation Sans", sans-serif; font-kerning: none; white-space: pre; text-rendering: geometricPrecision; }
 g.editing .mk-text { visibility: hidden; }
@@ -179,13 +212,14 @@ g.editing .mk-text { visibility: hidden; }
 [data-look="phone"] #stage { --message: 66px; }            /* clear of the buttons in the corners */
 #stage:has(> #polybar:not([hidden])) { --over-polybar: calc(var(--polybar) + 68px); }
 #stage:has(> #layerchip:not([hidden])) { --over-chip: var(--chip, 0px); }
+#stage:has(> #pinchip:not([hidden])) { --over-pins: var(--pinchip, 0px); }
 #toast {
-  position: absolute; left: 50%; bottom: max(var(--message), var(--over-polybar, 0px), var(--over-chip, 0px)); transform: translateX(-50%); z-index: 5; pointer-events: none;
+  position: absolute; left: 50%; bottom: max(var(--message), var(--over-polybar, 0px), var(--over-chip, 0px), var(--over-pins, 0px)); transform: translateX(-50%); z-index: 5; pointer-events: none;
   width: max-content; max-width: calc(100% - 32px); padding: 8px 14px; border-radius: 6px; background: var(--ink); color: var(--paper); text-align: center;
 }
 
 /* Over an open box, list of choices or the list of files, not behind it. */
-body:has(> :is(#sheet[data-dock="box"], #home, #pop):not([hidden])) #toast { position: fixed; bottom: calc(env(safe-area-inset-bottom) + 18px); z-index: 45; }
+body:has(> :is(#sheet[data-dock="box"], #home, #pop):not([hidden])) #toast { position: fixed; bottom: max(calc(env(safe-area-inset-bottom) + 18px), var(--over-foot, 0px)); z-index: 45; }          /* --over-foot: ui.js */
 
 /* ---- the small list over a field ----------------------------------------- */
 #pop {
@@ -234,6 +268,7 @@ body:has(> :is(#sheet[data-dock="box"], #home, #pop):not([hidden])) #toast { pos
 .note { margin-top: 20px; padding: 12px 14px; border-radius: var(--r2); background: var(--paper); border: 1px solid var(--rule); color: var(--ink-2); -webkit-user-select: text; user-select: text; }
 .note b { color: var(--ink); }
 .home-link { margin-top: 14px; border: 0; background: transparent; color: var(--lit-ink); font-weight: 600; min-height: var(--least); padding: 0 2px; }
+.home-link + .home-link { display: block; margin-top: 0; }
 
 /* ---- what stands in panels and boxes --------------------------------------- */
 .choice {
@@ -264,6 +299,26 @@ body:has(> :is(#sheet[data-dock="box"], #home, #pop):not([hidden])) #toast { pos
 }
 .spinner { width: 38px; height: 38px; border: 4px solid rgba(255, 255, 255, .35); border-top-color: #fff; border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* Long work: how far it is, and Stop (js/work.js). Over the drawing, or on the veil while nothing else can be done, or in the box of whoever asked.
+   Its bar in the Count panel stands in the same place while another panel is there (#alikework, js/find-count.js). */
+#stage:has(> :is(#layerchip, #pinchip):not([hidden])) { --over-side: calc(var(--press) + 20px); }          /* it is wider than a message and would meet what stands in the corner */
+#workbar, #alikework, #stage:has(> :is(#workbar, #alikework):not([hidden])) > #toast { bottom: max(var(--message), var(--over-polybar, 0px), var(--over-chip, 0px), var(--over-pins, 0px), var(--over-side, 0px)); }
+#stage:has(> :is(#workbar, #alikework):not([hidden])) > #toast { margin-bottom: calc(var(--press) + 22px); }
+#workbar, #alikework {
+  position: absolute; left: 50%; transform: translateX(-50%); z-index: 6; width: min(440px, calc(100% - 24px)); padding: 6px 6px 6px 14px;
+  border-radius: var(--r2); background: var(--panel); border: 1px solid var(--line); animation: busy-in .15s .25s backwards;
+}
+body:has(> #home:not([hidden])) #workbar { position: fixed; bottom: calc(env(safe-area-inset-bottom) + 18px); z-index: 21; }
+.work { display: flex; align-items: center; gap: 14px; }
+.work-say { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.work-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.work-line { height: 4px; border-radius: 2px; overflow: hidden; background: var(--rule-2); }
+.work-line > i { display: block; height: 100%; border-radius: 2px; background: var(--hand); }
+.work-line.unsure > i { width: 30%; animation: work-on 1.4s ease-in-out infinite alternate; }
+@keyframes work-on { to { transform: translateX(233%); } }
+#busy[data-work] > .spinner, #busy[data-work] > #busy-text { display: none; }
+#busy > .work { width: min(440px, calc(100% - 32px)); padding: 12px 12px 12px 16px; border-radius: var(--r2); background: var(--paper); color: var(--ink); font-weight: 400; }
 
 /* ---- toolkit: symbols, pins, measuring, forms, find --------------------- */
 .hit-thin { stroke-width: calc(var(--hit, 28px) * 0.4); }
@@ -354,7 +409,7 @@ table.keys td:last-child { text-align: right; font-weight: 600; white-space: now
 .page-tools { margin-bottom: 14px; }
 .page-tools .muted { margin-bottom: 8px; }
 .pop-row.wide { max-width: none; margin-bottom: 14px; }
-@media (prefers-reduced-motion: reduce) { .spinner, #layer.loading::after { animation-duration: 2s; } }
+@media (prefers-reduced-motion: reduce) { .spinner, #layer.loading::after, .layer.loading::after { animation-duration: 2s; } .work-line.unsure > i { width: 100%; opacity: .5; animation: none; } }
 
 /* ---- true sizes and the More list ------------------------------------- */
 .size-pick { max-width: 340px; }
@@ -471,6 +526,17 @@ button.sc-line:active { background: var(--soft); }
   font-variant-numeric: tabular-nums;
 }
 
+/* ---- only some of the pins (js/fading.js) ---------------------------------- */
+#marks g.away { opacity: .16; }
+#marks g.away, #marks g.away * { pointer-events: none; }
+#pinchip {
+  position: absolute; left: 12px; bottom: 12px; z-index: 4; height: var(--press); max-width: calc(100% - 24px); display: flex; align-items: center; gap: 4px; padding: 0 0 0 14px;
+  border: 1px solid var(--line); border-radius: var(--r2); background: var(--panel); font-variant-numeric: tabular-nums;
+}
+[data-look="phone"] #pinchip { left: 10px; bottom: 64px; }          /* above the buttons in the corner */
+#pinchip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#pinchip > .tb { flex: none; width: var(--press); height: 100%; }
+
 [data-look="phone"] :is(.finding .lay-top, .finding .lay-body > p) { display: none; }
 @media (prefers-reduced-motion: reduce) { .lay-mark, .lay-switch, .lay-switch::after { transition: none; } }
 
@@ -571,21 +637,22 @@ button.sc-line:active { background: var(--soft); }
 /* Messages and the buttons of a tapped-out shape move up out of its way. */
 #stage.checking { --polybar: calc(var(--carrybar, 60px) + 24px); --message: var(--polybar); }
 #stage.comparing { --polybar: calc(var(--comparebar, 58px) + 24px); --message: var(--polybar); }
+[data-look="phone"] #stage:is(.checking, .comparing) { --message: calc(var(--polybar) + 48px); }          /* the buttons in the corners have moved up as well (frame.css) */
 
 /* Where there is less room the two buttons go without their words. */
-:root:is([data-look="phone"], [data-look="pad"][data-tall]) #carrybar .carry-under span, :root:is([data-look="phone"], [data-look="pad"][data-tall]) #carrybar .carry-del span { display: none; }
-:root:is([data-look="phone"], [data-look="pad"][data-tall]) #carrybar .carry-under, :root:is([data-look="phone"], [data-look="pad"][data-tall]) #carrybar .carry-del { width: 44px; padding: 0; }
+:root:is([data-look="phone"], [data-look="pad"][data-tall]) #carrybar .carry-under span, :root:is([data-look="phone"], [data-look="pad"][data-tall]) #carrybar .carry-del span, #stage[data-narrow] .carry-under span, #stage[data-narrow] .carry-del span { display: none; }
+:root:is([data-look="phone"], [data-look="pad"][data-tall]) #carrybar .carry-under, :root:is([data-look="phone"], [data-look="pad"][data-tall]) #carrybar .carry-del, #stage[data-narrow] .carry-under, #stage[data-narrow] .carry-del { width: 44px; padding: 0; }
 [data-look="phone"] .carry-row { flex-direction: column; align-items: stretch; }
 [data-look="phone"] .carry-old, [data-look="phone"] .carry-new { flex: none; }
-/* What it says and the cross on the first line, the buttons on the second. */
-[data-look="phone"] #carrybar { left: 8px; right: 8px; bottom: 8px; max-width: none; flex-wrap: wrap; }
-[data-look="phone"] #carrybar .carry-say { order: 1; flex: 1 1 calc(100% - 60px); padding-left: 8px; }
-[data-look="phone"] #carrybar .carry-say b { max-width: none; }
-[data-look="phone"] #carrybar > .tb.icon { order: 2; }
-[data-look="phone"] #carrybar .carry-step { order: 3; }
-[data-look="phone"] #carrybar .carry-do { order: 4; flex: 1 1 auto; justify-content: flex-end; }
-[data-look="phone"] #carrybar .tb.primary { width: auto; padding: 0 16px; }
-[data-look="phone"] #carrybar .carry-keep { flex: 1 1 auto; }
-[data-look="phone"] #carrybar.done { flex-wrap: nowrap; padding-left: 10px; }
-[data-look="phone"] #carrybar.done .carry-say { flex: 1 1 auto; }
-[data-look="phone"] #carrybar.done .carry-do { flex: none; }
+/* What it says and the cross on the first line, the buttons on the second: on the phone, and in a half that is as narrow (js/layout.js). */
+:is([data-look="phone"] #stage, #stage[data-narrow]) > #carrybar { left: 8px; right: 8px; bottom: 8px; max-width: none; flex-wrap: wrap; }
+:is([data-look="phone"] #stage, #stage[data-narrow]) > #carrybar .carry-say { order: 1; flex: 1 1 calc(100% - 60px); padding-left: 8px; }
+:is([data-look="phone"] #stage, #stage[data-narrow]) > #carrybar .carry-say b { max-width: none; }
+:is([data-look="phone"] #stage, #stage[data-narrow]) > #carrybar > .tb.icon { order: 2; }
+:is([data-look="phone"] #stage, #stage[data-narrow]) > #carrybar .carry-step { order: 3; }
+:is([data-look="phone"] #stage, #stage[data-narrow]) > #carrybar .carry-do { order: 4; flex: 1 1 auto; justify-content: flex-end; }
+:is([data-look="phone"] #stage, #stage[data-narrow]) > #carrybar .tb.primary { width: auto; padding: 0 16px; }
+:is([data-look="phone"] #stage, #stage[data-narrow]) > #carrybar .carry-keep { flex: 1 1 auto; }
+:is([data-look="phone"] #stage, #stage[data-narrow]) > #carrybar.done { flex-wrap: nowrap; padding-left: 10px; }
+:is([data-look="phone"] #stage, #stage[data-narrow]) > #carrybar.done .carry-say { flex: 1 1 auto; }
+:is([data-look="phone"] #stage, #stage[data-narrow]) > #carrybar.done .carry-do { flex: none; }

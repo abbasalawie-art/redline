@@ -140,7 +140,7 @@ await part('drawings side by side', async () => {
 });
 
 await part('Settings', async () => {
-  app.ui.settingsSheet(); await T.wait(100); const box = $('set-dark-sheet'); ok(box && box.checked && box.closest('label').textContent.trim().length > 10, 'a switch in Settings, on'); const all = [...$('sheet').querySelectorAll('#set-theme, #set-dark-sheet, #set-author')].map(e => e.id).join(); ok(all.startsWith('set-theme,set-dark-sheet'), 'right under Appearance'); await shot(`${tag}-settings`);
+  app.ui.settingsSheet(); await T.wait(100); const box = $('set-dark-sheet'); ok(box && box.checked && box.closest('label').textContent.trim().length > 10, 'a switch in Settings, on'); const all = [...$('sheet').querySelectorAll('#set-theme, #set-dark-sheet, #set-author')].map(e => e.id).join(); ok(all === 'set-author,set-theme,set-dark-sheet', 'right under Appearance'); await shot(`${tag}-settings`);
   await press(box.closest('label')); await ready(); ok(!D.on && !box.checked && app.prefs.darkSheet === false, 'pressed: off'); await press(box.closest('label')); await ready(); ok(D.on, 'pressed again: on'); app.ui.closeSheet();
 });
 

@@ -189,7 +189,8 @@ function Open-Window([string]$exe, [string]$root, [string[]]$more) {
 # Roles: 41 words, 43 button, 44 box to tick, 45 one of several, 48 progress
 function Texts { @([Help]::Things($script:win) | Where-Object Role -eq 41 | ForEach-Object { $_.Name }) }
 function Control([string]$name, [int]$role) {
-  $c = @([Help]::Things($script:win) | Where-Object { $_.Name -eq $name -and $_.Role -eq $role })
+  # A page puts its parts up one after the other, and on a busy PC it can be read in the middle of that
+  $c = @(); for ($i = 0; $i -lt 50 -and $c.Count -ne 1; $i++) { if ($i) { Start-Sleep -Milliseconds 100 }; $c = @([Help]::Things($script:win) | Where-Object { $_.Name -eq $name -and $_.Role -eq $role }) }
   if ($c.Count -ne 1) { throw "The window has no '$name' of kind $role." }
   return $c[0]
 }
@@ -566,7 +567,7 @@ static class Shell {
     try { Open-Window $v2 $root } finally { $env:REDLINE_TEST_BREAK = $null }
     Press 'Install again'
     Ok (Says 'Something stopped it that the setup did not expect.') 'a fault nobody foresaw is said in words'
-    Ok ((Texts) -contains 'Code 5664' -and -not ((Texts) -like '*Exception*')) 'with its number in the small print'
+    Ok ((Wait-Until { (Texts) -contains 'Code 5664' } 5) -and -not ((Texts) -like '*Exception*')) 'with its number in the small print'
     Press 'Try again'
     Ok (Says 'Redline is installed again') 'and Try again does it at once'
     Press 'Close'; Ok ((Ended) -eq 0) 'ends with 0'

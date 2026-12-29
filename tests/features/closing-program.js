@@ -115,6 +115,22 @@ await part('exported with an overlay that is not lined up, or not in it', async 
     l.pages = { 0: { ...at, met: true } }; await store.dropFile(l.key, () => false); const none = await send(); ok(/^Saved to Copy\.pdf\. Example architect would not open and is not in it\.$/.test(none), `not in it: ${none}`);
   } finally { window.removeEventListener('click', caught, true); app.ui.deliver = deliver; app.ui.closeSheet({ soft: true }); }
 });
+await part('started again with the same files', async () => {
+  // The web engine gives no link back for a file under AppData, such as a PDF opened from a mail: the one that was stored never answers. The program hands the files over anew.
+  const hs = await three(B); await app.saveNow(); app.savePrefs(); await T.wait(100);
+  for (const k of Object.keys(localStorage)) { const v = JSON.parse(localStorage[k] || 'null'); if (v && v.lastDoc) localStorage[k] = JSON.stringify({ ...v, lastDoc: null }); }          // which one was in view did not get to the disk: the start page, with the tabs
+  const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:999'; f.src = '/'; document.body.append(f);
+  try {
+    const W = () => f.contentWindow, R = () => W() && W().redline, lacking = async () => (await R().tabs.lacking()).map(t => t.name).sort().join();
+    for (let i = 0; i < 4000 && !(W().location.pathname === '/' && W().FileSystemFileHandle && W().document.head); i++) await new Promise(r => setTimeout(r, 1));
+    W().FileSystemFileHandle.prototype.queryPermission = () => new Promise(() => {});          // those of its own store; the ones handed over are this window's
+    { const later = W().setTimeout.bind(W()); W().setTimeout = (f, ms, ...a) => later(f, ms === 1500 ? 5000 : ms, ...a); }          // given up only after both have been opened, as on a busy PC
+    await until(() => R() && R().tabs && R().files && !!R().started); await R().started; for (const n of [A, B]) await R().files.openHandle(hs[n]);
+    await until(() => R().doc && R().doc.name === B); await T.wait(5200); const l = await lacking(); ok(l === [A, B].join(), `both are open from their files again, and both are asked about at the end (${l})`);
+    await R().files.openAll([A, C].map(n => ({ name: n, handle: hs[n] }))); await T.wait(300); ok(R().doc.name === A, 'two at once: the first is in view');
+    R().tabs.show(R().tabs.list.find(t => t.name === C).id); await until(() => R().doc && R().doc.name === C, 6000); await T.wait(200); ok(!!R().doc.handle, 'one that was opened behind another is still open from its file when it comes into view');
+  } finally { f.remove(); }
+});
 await part('in the browser', async () => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); ok(!e.defaultPrevented && !window.onbeforeunload, 'closing the window of a browser asks nothing'); });
 
 app.desktop = null; await wipe(); for await (const f of dir.keys()) await dir.removeEntry(f);

@@ -1,0 +1,20 @@
+// What stands at the foot of the drawing (tests/features/bars.js), in a half beside another one: that is as narrow as a phone on an iPad, and on a PC once
+// the bar between the two was moved. Everything is there to be read and pressed, and nothing lies over anything.
+//   node tests/drive.mjs tests/features/together-split-bars.js [--size 1680x950 | --size 1180x820 | --ipad] [--dark] [--timeout 240]
+const { hands } = await import('/tests/hands.js'), { $, until, same, btn, touch, dark } = hands({ app, T, hand, ok }), { halves } = await import('/tests/halves.js'), { makeSet, badSet, goodSet } = await import('/tests/made-set.mjs'), { split } = app; if (app.look.phone) { ok(!split.on, 'the phone has one sheet'); return; }
+const { calm, take } = halves({ app, T, hand, ok, log, until, touch }), tag = `split-bars-${app.look.name}${innerWidth > 1500 ? '-wide' : ''}${dark ? '-dark' : ''}`, { foot } = await import('/tests/foot.js'), { seen, sweep } = foot({ app, T, ok, shot, until, tag }), file = async (sheets, name) => new File([await makeSet(app.PDFLib, sheets)], name, { type: 'application/pdf' });
+await app.openBytes('Rev B.pdf', await makeSet(app.PDFLib, badSet())); await until(() => app.doc && app.doc.name === 'Rev B.pdf'); await calm();
+app.markups.push(...[[1, 500, 'Electrical'], [2, 700, 'Fire'], [3, 900, 'Fire']].map(([n, x, trade]) => ({ id: `PIN${n}`, page: 0, type: 'pin', k: 1, n, p: { x, y: 500 }, color: '#e11d2a', size: 1, opacity: 1, note: 'Loose', photo: null, trade }))); app.changed();
+await split.beside({ page: 5 }); await calm(); await take(0); const bar = $('split-bar'), key = async (k, n) => { bar.focus(); for (let i = 0; i < n; i++) await hand.key(k); await calm(); }, wide = () => Math.round(app.el.stage.clientWidth);
+// On a PC a half has room for one line. It is made as narrow as that of an iPad with the bar between, by the keys.
+if (wide() > 720) { for (let i = 0; i < 40 && wide() > 520; i++) await key('ArrowLeft', 1); } log(`the half in hand is ${wide()} wide`); ok(wide() < 640, 'it is narrow');
+const step = async () => { app.setcheck.open(); const b = btn(`Check this drawing, ${app.doc.name}`); if (b) b.click(); await until(() => document.querySelector('.set-to') && !document.querySelector('.setcheck .work')); document.querySelector('.set-to').click(); await until(() => seen($('setbar')) && $('sheet').hidden); await calm(); };
+const compare = async () => { await app.compare.begin(await file(goodSet(), 'Before.pdf')); await until(() => seen($('comparebar'))); await calm(); };
+
+await step(); await sweep('The set check', ['setbar']); await compare(); await sweep('The set check, and comparing', ['setbar', 'comparebar']); app.compare.stop();
+// The other half is made narrower while the bar is there: what stands above it moves with it.
+if (!touch) { await key('ArrowRight', 30); const tall = () => parseFloat(getComputedStyle(app.el.stage).getPropertyValue('--setbar')); same([wide() > 720, tall()], [true, $('setbar').offsetHeight], 'with more room it is one line again, and as high as is said'); await key('ArrowLeft', 30); for (let i = 0; i < 40 && wide() < 420; i++) await key('ArrowRight', 1); same(tall(), $('setbar').offsetHeight, 'and narrow again'); }
+app.keys && await hand.key('Escape'); await until(() => !seen($('setbar'))); const dt = new DataTransfer(), input = $('carry-file'); dt.items.add(await file(badSet().slice(0, 8), 'Rev C.pdf')); input.files = dt.files; input.dispatchEvent(new Event('change'));
+await until(() => document.querySelector('.carry-row')); [...$('sheet').querySelectorAll('button')].find(b => /^Bring over/.test(b.textContent)).click(); await until(() => seen($('carrybar'))); await calm(); same([split.on, split.act], [true, 0], 'the new revision is in the narrow half'); await sweep('Markups brought over', ['carrybar']); await step(); await sweep('Markups brought over, and the set check', ['carrybar', 'setbar']);
+// The other half, which has its own room, has none of it.
+await take(1); ok(!seen($('carrybar')) || wide() > 0, 'the other half in hand'); await shot(`${tag}-other`);

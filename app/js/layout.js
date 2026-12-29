@@ -3,6 +3,7 @@
 //   app.look = { name: 'pc' | 'pad' | 'phone', pc, pad, phone, tall }        event 'look'
 //   app.layout.arrange()    after a setting changed that moves something (the width of the panel, the side of the tools)
 //   app.layout.still(event, pick)    pick what the finger is on without the sheet moving under it
+//   app.layout.moved()    the stage is somewhere else now, and its sheet with it (split.js)        settle()    look at once whether the stage has moved
 const NARROW = 720, LOW = 500;        // up to this wide or this high it is a phone
 
 // slot (data-slot in index.html) → what stands in it, in order. What a look has no room for goes to `away`.
@@ -88,11 +89,15 @@ export function initLayout(app) {
 
   // The drawing stays where it is on the screen while the room for it changes (viewer.resized). It has to hear of a move
   // that leaves the size as it was, too, and no observer tells of that.
-  let spot = null;
+  let spot = null, known = false;
+  /** With two sheets side by side the stage has changed places with the other half, and its sheet with it: nothing has moved for whoever looks at it. */
+  function moved() { const r = stage.getBoundingClientRect(); spot = { left: r.left, top: r.top, w: r.width, h: r.height }; known = true; }
   /** `held`: the finger that is on the drawing, { clientX, clientY }: then a sheet that is all in view is not fitted anew under it. */
   function stageMoved(always, held = null) {
     const r = stage.getBoundingClientRect(), was = spot || r;
     spot = { left: r.left, top: r.top, w: r.width, h: r.height };
+    if (known && !held && was.left === r.left && was.top === r.top && was.w === r.width && was.h === r.height) { known = false; return; }
+    known = false;
     const dx = r.left - was.left, dy = r.top - was.top, keep = !!held && held.clientX < r.right && held.clientY < r.bottom;          // what it is on would be covered otherwise
     if (always || dx || dy) app.viewer.resized({ dx, dy, keep });
   }
@@ -116,7 +121,8 @@ export function initLayout(app) {
     if (entries.some(e => e.target === box)) { const other = decide(); settle(); if (other) app.emit('look'); }
     stageMoved(true);
   }).observe(box);
-  new ResizeObserver(() => stageMoved(true)).observe(stage);
+  // data-narrow: less room than the bars at the foot need for one line, as in a half of an iPad. They stand there as they do on the phone.
+  new ResizeObserver(() => { stage.toggleAttribute('data-narrow', stage.clientWidth < 720); stageMoved(true); }).observe(stage);
   coarse.addEventListener('change', arrange);
   // On the phone the properties come up with a tool and go with it. The drawing makes room at once, so that whoever draws
   // straight away, and a script, starts on the page as it is going to stand. What follows in the same breath (a tool put
@@ -132,5 +138,5 @@ export function initLayout(app) {
   document.addEventListener('focusout', left);
   app.on('state', left);
 
-  app.layout = { arrange, still, PANEL_LEAST, PANEL_MOST };
+  app.layout = { arrange, still, moved, settle: () => stageMoved(false), PANEL_LEAST, PANEL_MOST };
 }

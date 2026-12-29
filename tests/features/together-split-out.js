@@ -1,0 +1,50 @@
+// Two drawings side by side, and what goes out of one of them: Save, Export and the lists for the trades take the drawing in hand, ask about the words
+// that were not sent on that one only, and leave the other as it was. A list is made while the other drawing is pressed, closed or taken in hand.
+//   node tests/drive.mjs tests/features/together-split-out.js [--size 1680x950 | --size 1180x820 | --ipad] [--dark] [--timeout 240]
+const { hands } = await import('/tests/hands.js'), { $, sheet, until, same, says, btn, press, tapOn, files, touch, dark } = hands({ app, T, hand, ok }), { together } = await import('/tests/together-set.js'), { halves } = await import('/tests/halves.js'), { unpack } = await import('/tests/unpack.js'), store = await import('/js/store.js');
+const { split } = app, tag = `split-out-${app.look.name}${innerWidth > 1500 ? '' : '-mid'}${dark ? '-dark' : ''}`; if (app.look.phone) { ok(!split.on, 'the phone has one sheet'); return; }
+const { ready, rich, facts, words } = together({ app, T, until }), { part, calm, over, take, whole } = halves({ app, T, hand, ok, log, until, touch }), title = () => ($('sheet').hidden ? '' : sheet.querySelector('.sheet-head h2').textContent), names = () => app.views.map(v => v.doc && v.doc.name), bytesOf = async u => new Uint8Array(await (await fetch(u)).arrayBuffer());
+const besideIt = () => app.drawings().find(o => o.doc.id !== app.doc.id && split.holds(o.doc.id)), HIS = 'reply:PINFIREAAAAAAAAA';
+// "Rev A.pdf" at the left with two replies not sent, "Other.pdf" at the right with one of its own, and pins of its own.
+await rich('Rev A.pdf'); const A = app.doc.id, WORDS = words(); await app.openBytes('Other.pdf', await bytesOf('/tests/test-set.pdf')); await ready(); app.job.set({ number: '2411', address: '7 Sample Lane', rev: 'C' }); const { k } = app.doc.pageInfo, B = app.doc.id;
+app.markups.push({ id: 'PINFIREAAAAAAAAA', type: 'pin', page: 0, k, n: 1, p: { x: 300, y: 300 }, color: '#e11d2a', size: 1, opacity: 1, photo: null, note: 'Hose reel is blocked', trade: 'Fire' }, { id: 'PINWALLAAAAAAAAA', type: 'pin', page: 1, k, n: 2, p: { x: 400, y: 300 }, color: '#e11d2a', size: 1, opacity: 1, photo: null, note: 'Wall not painted', trade: 'Builder' }); app.changed(); app.drafts.set(HIS, 'Moved on Monday'); await app.saveNow();
+await split.beside({ id: A }); await calm(); split.swap(); await take(0); await calm(); same([names(), app.doc.id], [['Rev A.pdf', 'Other.pdf'], A], 'two drawings side by side');
+
+await part('Words that were not sent', async () => {
+  same([words(), app.drafts.get(HIS)], [WORDS, ''], 'the drawing in hand has its own, and none of the other one'); const kept = besideIt().doc.drafts, before = JSON.stringify(besideIt().markups);
+  const out = async () => { app.ui.exportSheet(); await until(() => sheet.querySelector('.choice')); await tapOn([...sheet.querySelectorAll('.choice')].find(b => /^Editable/.test(b.textContent))); await until(() => /not sent yet|^Ready$/.test(title())); };
+  await out(); same(title(), '2 replies are not finished', 'Export asks'); ok(/exit/.test(says()) && /schedule on E109/.test(says()) && !/Monday/.test(says()), 'about those of this drawing, and not about the other one\'s'); await shot(`${tag}-ask`);
+  // While it asks, the other half cannot be taken: the question stays about what one sees.
+  split.take(1); await T.wait(60); same([split.act, title()], [0, '2 replies are not finished'], 'meanwhile the other half stays where it is'); await press('Add them and go on'); await until(() => title() === 'Ready'); app.ui.closeSheet(); await calm();
+  same([words(), JSON.stringify(besideIt().doc.drafts), JSON.stringify(besideIt().markups)], [[], JSON.stringify(kept), before], 'sent on this drawing; the other one has its words and its markups as they were');
+  await take(1); same(app.drafts.list().map(d => d.text), ['Moved on Monday'], 'the other one, in hand'); await out(); same(title(), '1 reply is not finished', 'it asks as well, about one'); ok(/Moved on Monday/.test(says()) && !/exit/.test(says()), 'its own'); await press('Show it'); await until(() => $('sheet').hidden); await calm();
+  ok(app.doc.id === B && app.sel === 'PINFIREAAAAAAAAA' || app.picked().some(m => m.id === 'PINFIREAAAAAAAAA') || !!document.querySelector('#replies:not([hidden])'), 'Show it: that markup, on this side'); same(app.drafts.list().length, 1, 'and nothing was sent'); app.replies.close && app.replies.close();
+});
+
+// Where the browser can write into files: each is saved into its own.
+if (app.files.canPick) await part('Save', async () => {
+  const dir = await navigator.storage.getDirectory(), link = async () => { const h = await dir.getFileHandle(app.doc.name, { create: true }), w = await h.createWritable(); await w.write(app.doc.bytes); await w.close(); const f = await h.getFile(); Object.assign(app.doc, { handle: h, fileTime: f.lastModified, srcSize: app.doc.bytes.length, srcSum: app.sumOf(app.doc.bytes) }); return h; };
+  await take(1); await link(); app.drafts.set(HIS, 'Moved on Tuesday'); await take(0); const mine = await link(); app.drafts.set('reply:PIN2AAAAAAAAAAAA', 'When is it there?'); app.changed(); const dirt = () => app.drawings().map(o => [o.doc.name, !!o.doc.dirty]).sort(), size = (await mine.getFile()).size; ok(dirt().every(d => d[1]), 'both have something to save');
+  app.files.save(); await until(() => /not finished/.test(title())); same(title(), '1 reply is not finished', 'Save asks'); ok(/When is it there/.test(says()) && !/Tuesday/.test(says()), 'about this drawing only'); await press('Leave it out'); await until(() => !app.doc.dirty && !app.files.saving, 60000); await calm();
+  same(dirt(), [['Other.pdf', true], ['Rev A.pdf', false]], 'this one is saved, the other one still has it before it'); ok((await mine.getFile()).size > size, 'into its own file'); same([names(), split.act], [['Rev A.pdf', 'Other.pdf'], 0], 'and both are where they were');
+  const inside = await (await import('/js/pdf-export.js')).importPdf(app.PDFLib, new Uint8Array(await (await mine.getFile()).arrayBuffer())); same([inside.markups.filter(m => m.type === 'pin').map(m => m.note).sort(), JSON.stringify(inside.markups).includes('When is it there')], [['Downlight not working', 'Exit sign missing', 'Light in the car park flickers'], false], 'with its own pins, and without the words that were left out');
+  for (const n of ['Rev A.pdf', 'Other.pdf']) await dir.removeEntry(n).catch(() => {}); for (const o of app.drawings()) o.doc.handle = null;
+});
+
+await part('A list for a trade from the half in hand', async () => {
+  app.prefs.lists = { kind: 'docx', sheets: 'pictures' }; await take(0); app.drafts.drop('reply:PIN2AAAAAAAAAAAA'); app.defects.lists(); await until(() => title() === 'Lists for the trades'); await T.wait(80); same([...sheet.querySelectorAll('.send-one b')].map(b => b.textContent), ['Electrical', 'Fire'], 'the trades of the drawing in hand');
+  const other = JSON.stringify(besideIt().markups), pdf = besideIt().doc.pdf; let pages = 0; const real = pdf.getPage; pdf.getPage = async function (n) { pages++; return real.call(pdf, n); };
+  // Ctrl+1 and Ctrl+2 while the lists are made, and the hand on the cross of the other half: the box is in front of all that.
+  await press('Make 2 lists'); await until(() => !!btn('Stop') || /ready$/.test(title())); const box = title(); if (!touch) { await hand.key('Ctrl+1'); await hand.key('Ctrl+2'); } split.take(1); await T.wait(60); ok(/^Lists/.test(box) && split.on && split.act === 0 && title(), `while they are made the other half is not taken, nor are the two put together (${box}, ${title()})`);
+  const x = document.querySelectorAll('.half-head')[1].querySelector('[aria-label^="Close"]'), r = x.getBoundingClientRect(), there = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); ok(!x.contains(there), `nor is it closed: its cross lies behind the box (${there && (there.id || there.className)})`); await until(() => title() === '2 lists are ready', 60000); same(title(), '2 lists are ready', 'both are made'); await shot(`${tag}-lists`);
+  const row = t => [...sheet.querySelectorAll('.send-file')].find(r => r.dataset.trade === t); await press('Save', row('Electrical')); await until(() => files.length); const f = files.at(-1), { text } = await unpack(app, f.bytes);
+  ok(/downlight not working/.test(text) && /car park flickers/.test(text) && /45 example street/.test(text) && !/wall not painted|hose reel|exit sign|sample lane/.test(text), `the list has this drawing's defects and site, and nothing of the other: ${f.name}`);
+  app.ui.closeSheet(); await calm(); delete pdf.getPage; same([JSON.stringify(besideIt().markups), whole(1, besideIt().markups), whole(0)], [other, true, true], 'the other one is as it was, and both sheets show what is theirs'); ok(app.defects.handed('Electrical').saved && !app.defects.handed('Fire').last, 'what became of them is kept with this drawing');
+  // The other one has been handed nothing.
+  await take(1); ok(!app.defects.handed('Fire').saved && !app.defects.handed('Electrical').saved, 'the other drawing knows of no list'); app.drafts.drop(HIS); app.defects.lists(); await until(() => title() === 'Lists for the trades'); same([...sheet.querySelectorAll('.send-one b')].map(b => b.textContent), ['Fire', 'Builder'], 'there it is about its own trades'); app.ui.closeSheet();
+});
+
+await part('The other half closed while the lists are made', async () => {
+  await take(0); app.defects.lists(); await until(() => title() === 'Lists for the trades'); await press('Make 2 lists'); await until(() => !!btn('Stop')); split.close(1); await calm(); ok(!split.on && app.doc.id === A, 'one drawing again'); await until(() => title() === '2 lists are ready', 60000); same([title(), [...sheet.querySelectorAll('.send-file')].map(r => r.dataset.trade)], ['2 lists are ready', ['Electrical', 'Fire']], 'they are made all the same'); app.ui.closeSheet();
+});
+app.prefs.lists = null; app.defects.show(null); for (const d of await store.listDocs()) await app.removeStored(d.id);

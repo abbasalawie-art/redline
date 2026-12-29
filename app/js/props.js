@@ -9,6 +9,8 @@ import { icon } from './icons.js';
 import { TEXT_TYPES, MEASURE_TYPES, DASHES, measureOf, fmtSize, PIN_STATUS, statusOf } from './shapes.js';
 import { TOOLS, MODES, RELATIVES, TOOL_NAME, COLORS } from './tooldefs.js';
 import { unlessPressed } from './panel-parts.js';
+import { dueFrom, dueRule } from './trades.js';
+import { dayText } from './days.js';
 import * as store from './store.js';
 
 const CAN_FAVOURITE = new Set(['cloud', 'cloudplus', 'callout', 'text', 'arrow', 'line', 'polyline', 'pen', 'hl', 'rect', 'ellipse', 'polygon', 'sketch', 'dim', 'path', 'area']);
@@ -54,20 +56,20 @@ export const PROPS = {
   polygon: ['color', 'fill', 'fillOpacity', 'width', 'dash', 'opacity'],
   eraser: ['size'], lasso: [],
   stamp: ['mode', 'markColor', 'row', 'scale', 'rot', 'opacity'],
-  pin: ['status', 'color', 'size'],
+  pin: ['status', 'trade', 'due', 'color', 'size'],
   count: ['color', 'size'],
   dim: ['color', 'width', 'fontSize'],
   path: ['color', 'width', 'dash', 'fontSize'],
   area: ['color', 'fill', 'fillOpacity', 'width', 'dash', 'fontSize'],
   sig: ['color', 'width'],
   sketch: ['sketchShape', 'mm', 'color', 'fill', 'fillOpacity', 'width', 'dash', 'tag', 'opacity'],
-  retype: [], snip: [], legend: [], ext: [],
+  retype: [], snip: [], legend: [], ext: [], alike: [],
 };
 /** The places of the bar, with a rule between them; whatever is not named here comes after, in the order of PROPS. */
 const PLACE = [['color', 'width', 'dash', 'head'], ['fill', 'opacity'], ['textColor', 'fontSize', 'bold', 'talign']];
 const LABEL = {
   color: 'Line', fill: 'Fill', fillOpacity: 'Fill opacity', textColor: 'Text', width: 'Width', fontSize: 'Size', head: 'Arrow', border: 'Border', bold: 'Bold', talign: 'Align',
-  opacity: 'Opacity', markColor: 'Colour', scale: 'Size', rot: 'Turn', size: 'Size', shape: 'Shape', status: 'Status', row: 'Row', dash: 'Style', sketchShape: 'Shape', mm: 'True size', tag: 'Show size',
+  opacity: 'Opacity', markColor: 'Colour', scale: 'Size', rot: 'Turn', size: 'Size', shape: 'Shape', status: 'Status', trade: 'Trade', due: 'Due', row: 'Row', dash: 'Style', sketchShape: 'Shape', mm: 'True size', tag: 'Show size',
 };
 
 // What it is called in Revu, for the tooltip, and the keys of what can be done.
@@ -78,11 +80,12 @@ const ACT_TIP = {
 
 /**
  * What leaves the bar first when there is no room for all: what is changed least while one works. Colour, the measured value and
- * the symbol in hand stay longest. A field goes by its key, a button that does something by its words, all others by "other".
+ * the symbol in hand stay longest. A field goes by its key, a button that does something by its words, or by the name it was given if its
+ * words change ("Check the 3 left"), all others by "other". What is not named here was added by a feature: that is "added".
  */
 const LEAVES = [
   'Save', 'opacity', 'fillOpacity', 'border', 'tag', 'talign', 'head', 'dash', 'rot', 'row', 'other', 'read', 'Calibrate', 'Name', 'Add more', 'Ungroup', 'size', 'scale', 'bold', 'fontSize',
-  'seg', 'shape', 'sketchShape', 'textColor', 'fill', 'Counting', 'width', 'keep', 'New count', 'Scale', 'markColor', 'My settings', 'Line up', 'Group', 'Note', 'Edit', 'status', 'Check scale', 'mm', 'color', 'symbol',
+  'seg', 'shape', 'sketchShape', 'textColor', 'fill', 'Counting', 'how', 'width', 'keep', 'New count', 'Scale', 'markColor', 'My settings', 'Line up', 'Group', 'Note', 'added', 'Reply', 'Edit', 'due', 'trade', 'status', 'Check', 'Check scale', 'mm', 'color', 'symbol',
 ];
 const FIXED = 1490, WHOLE = 1360, SHORT = 1280;        // the widths of the window from which the bar of the PC shows more
 
@@ -114,6 +117,8 @@ export function initProps(app) {
       return grid;
     }
     if (key === 'mm') return sizePicker(val, pick);
+    // What the Pin tool keeps of a date is how many days ahead it was; a pin has the day.
+    if (key === 'trade' || key === 'due') return h('div', { class: 'pop-chips' }, app.defects.choices(key, ofTool(key) ? dueFrom(val) : val, (v, days) => pick(ofTool(key) ? dueRule(v, days) : v)));
     const row = h('div', { class: 'pop-row' });
     const chips = (list, label) => { for (const v of list) row.append(h('button', { class: 'chip', 'aria-pressed': String(val === v), onclick: () => pick(v) }, label(v))); };
     if (key === 'width') {
@@ -128,12 +133,24 @@ export function initProps(app) {
     else if (key === 'size') for (const [v, name] of PIN_SIZES) row.append(h('button', { class: 'chip', 'aria-pressed': String(val === v), onclick: () => pick(v) }, name));
     else if (key === 'shape') for (const [v, name] of CLOUD_SHAPES) row.append(h('button', { class: 'chip', 'aria-pressed': String((val || 'box') === v), onclick: () => pick(v) }, name));
     else if (key === 'sketchShape') for (const [v, name] of SKETCH_SHAPES) row.append(h('button', { class: 'chip', 'aria-pressed': String(val === v), onclick: () => pick(v) }, name));
-    else if (key === 'status') for (const [v, st] of Object.entries(PIN_STATUS)) row.append(h('button', { class: 'chip', 'aria-pressed': String((val || 'open') === v), onclick: () => pick(v) }, st.color ? swatch(st.color) : null, st.label));
+    else if (key === 'status') for (const [v, st] of Object.entries(PIN_STATUS)) row.append(h('button', { class: 'chip', 'aria-pressed': String(val === v), onclick: () => pick(v) }, st.color ? swatch(st.color) : null, st.label));
     else if (key === 'talign') for (const [v, name] of TEXT_ALIGNS) row.append(h('button', { class: 'chip', 'aria-pressed': String((val || 'left') === v), onclick: () => pick(v) }, name));
     else if (key === 'row') chips(ROWS, v => (v === 1 ? 'One at a time' : `${v} in a row`));
     else if (key === 'dash') for (const [id, d] of Object.entries(DASHES)) row.append(h('button', { class: 'chip col', 'aria-pressed': String(val === id), html: `${dashIcon(id)}<span>${d.label}</span>`, onclick: () => pick(id) }));
     return row;
   }
+
+  /** With no pin picked the date is a rule for the next ones: { days } or { on }. */
+  const ofTool = key => key === 'due' && !app.picked().length;
+  const dueWords = v => (ofTool('due') && v && v.days ? `${v.days} days` : dayText(ofTool('due') ? dueFrom(v) : v, { year: false }));
+  /** What a field stands at; null where several differ. The status is one that several pins can share as well: only pins have one. */
+  function valueOf(key) {
+    const many = app.picked();
+    if (key !== 'status' || many.length < 2) return app.propValue(key);
+    const all = new Set(many.filter(m => m.type === 'pin').map(statusOf));
+    return all.size === 1 ? [...all][0] : null;
+  }
+  const isPin = m => m.type === 'pin';
 
   /** The true size of a sketch: a usual one, or typed in millimetres. */
   function sizePicker(val, pick) {
@@ -223,8 +240,9 @@ export function initProps(app) {
   function openField(b, type, key, { typed = null, byMouse = false } = {}) {
     if (!pop.hidden && pop.dataset.key === key && !typed) return closePop();
     // After a mouse the next key is for the drawing again, not for the field.
-    const pick = v => { closePop(); if (byMouse && props.contains(document.activeElement)) document.activeElement.blur(); app.setProp(key, v); };
-    const list = choices(key, type, app.propValue(key), pick);
+    const many = app.picked().length > 1, set = v => (many && key === 'status' ? app.defects.change(app.picked().filter(isPin), { status: v }) : app.setProp(key, v));
+    const pick = v => { closePop(); if (byMouse && props.contains(document.activeElement)) document.activeElement.blur(); set(v); };
+    const list = choices(key, type, valueOf(key), pick);
     pop.dataset.key = key;
     openPop(b, NUMBER[key] ? withNumber(list, key, type, pick) : list);
     const input = NUMBER[key] && pop.querySelector('.any-number input');
@@ -246,7 +264,7 @@ export function initProps(app) {
 
   /** One field: its name, its value, and on the PC a small arrow where a list drops down from it. */
   function propButton(type, key) {
-    const val = app.propValue(key), flips = key === 'border' || key === 'tag' || key === 'bold', label = nameOfField(type, key);
+    const val = valueOf(key), flips = key === 'border' || key === 'tag' || key === 'bold', label = nameOfField(type, key);
     const b = h('button', { class: 'prop', 'data-key': key, 'aria-label': label, title: fieldTip(label, key), 'aria-pressed': flips ? String(!!val) : null, 'aria-haspopup': flips ? null : 'true' });
     b.append(h('span', { class: 'lbl' }, label));
     if (key === 'color' || key === 'textColor' || key === 'fill' || key === 'markColor') b.append(type === 'many' && val == null ? h('span', { class: 'sw mixed' }) : swatch(val));
@@ -258,7 +276,10 @@ export function initProps(app) {
     else if (key === 'rot') b.append(`${val}°`);
     else if (key === 'size') b.append((PIN_SIZES.find(s => s[0] === val) || [0, pct(val)])[1]);
     else if (key === 'shape') b.append((CLOUD_SHAPES.find(s => s[0] === (val || 'box')) || CLOUD_SHAPES[0])[1]);
+    else if (type === 'many' && val == null && ['status', 'trade', 'due'].includes(key)) b.append('Mixed');
     else if (key === 'status') { const st = PIN_STATUS[val] || PIN_STATUS.open; if (st.color) b.append(swatch(st.color)); b.append(st.label); }
+    else if (key === 'trade') b.append(h('span', { class: 'named' }, val || 'None'));
+    else if (key === 'due') b.append(dueWords(val) || 'None');
     else if (key === 'talign') { const at = TEXT_ALIGNS.find(x => x[0] === val) || TEXT_ALIGNS[0]; b.append(h('span', { class: 'word' }, at[1]), pic(icon({ left: 'alLeft', center: 'alCentre', right: 'alRight' }[at[0]], 20))); }
     else if (key === 'row') b.append((val || 1) > 1 ? String(val) : 'Off');
     else if (key === 'sketchShape') b.append((SKETCH_SHAPES.find(x => x[0] === val) || SKETCH_SHAPES[0])[1]);
@@ -285,11 +306,22 @@ export function initProps(app) {
     return b;
   }
 
-  /** The lock keeps the tool in the hand after a markup has been made. On the phone it stands among the options, with words. */
-  const lock = words => h('button', {
-    class: words ? 'prop keep' : 'keep', 'aria-label': 'Keep this tool in the hand', title: app.look.pc ? 'Keep this tool in the hand, Reuse in Revu' : null, 'aria-pressed': String(app.lock), html: `${icon(app.lock ? 'lock' : 'unlock', 18)}${words ? '<span>Keep in hand</span>' : ''}`,
-    onclick: () => { app.lock = !app.lock; refresh(); toast(app.lock ? 'Tool stays on until you change it' : 'Back to Select after each markup'); },
+  /** The Pin tool stays in the hand after a pin. Whoever wants Select again after each says so here; it always stands under "More options". */
+  const putDown = () => h('button', {
+    class: 'prop', 'data-key': 'stay', 'aria-pressed': String(app.prefs.tools.pin.stay === false), html: `<span class="tick">${app.prefs.tools.pin.stay === false ? icon('check', 18) : ''}</span><span>Put the tool down after each pin</span>`,
+    onclick: () => { const { pin } = app.prefs.tools; pin.stay = pin.stay === false; app.savePrefs(); refresh(); },
   });
+  /**
+   * The lock keeps the tool in the hand after a markup has been made. On the phone it stands among the options, with words. The Pin tool
+   * stays by itself: its lock is the same switch as "Put the tool down after each pin", so that the two never say different things.
+   */
+  const lock = words => {
+    const pin = app.tool === 'pin' && app.prefs.tools.pin, on = pin ? pin.stay !== false : app.lock;
+    return h('button', {
+      class: words ? 'prop keep' : 'keep', 'aria-label': 'Keep this tool in the hand', title: app.look.pc ? 'Keep this tool in the hand, Reuse in Revu' : null, 'aria-pressed': String(on), html: `${icon(on ? 'lock' : 'unlock', 18)}${words ? '<span>Keep in hand</span>' : ''}`,
+      onclick: () => { if (pin) { pin.stay = !on; app.savePrefs(); } else app.lock = !on; refresh(); toast(!on ? 'Tool stays on until you change it' : `Back to Select after each ${pin ? 'pin' : 'markup'}`); },
+    });
+  };
   /** First of all: what this is about, and the lock. `n`: a number after a name, which is to be read whole however long the name. */
   function heading(words, picture, { theirs = false, tool = null, n = null, tip = null } = {}) {
     const all = n === null ? words : `${words}: ${n}`, dot = theirs ? words.lastIndexOf(' · ') : -1;
@@ -300,11 +332,12 @@ export function initProps(app) {
     if (tool && !app.look.phone) e.append(lock());
     return e;
   }
-  const PICTURE = { ...Object.fromEntries(TOOLS.map(t => [t.id, t.icon])), retype: 'text', stamp: 'kit', sig: 'sign', legend: 'legend', ext: 'edit' };
+  const PICTURE = { ...Object.fromEntries(TOOLS.map(t => [t.id, t.icon])), retype: 'text', alike: 'tag', stamp: 'kit', sig: 'sign', legend: 'legend', ext: 'edit' };
 
   // What everybody knows by its picture has no words in the bar, only in the tooltip.
   const PLAIN = new Set(['copy', 'trash', 'star', 'group', 'ungroup', 'alMiddle']);
-  const act = (name, label, onclick, cls = '') => h('button', { class: `prop act ${PLAIN.has(name) ? '' : 'said'} ${cls}`, 'data-act': label, 'aria-label': label, title: app.look.pc ? ACT_TIP[label] || label : null, html: `${icon(name, 22)}<span>${label}</span>`, onclick });
+  /** `id`: what it goes by in LEAVES, if its words are not always the same. */
+  const act = (name, label, onclick, cls = '', id = null) => h('button', { class: `prop act ${PLAIN.has(name) ? '' : 'said'} ${cls}`, 'data-act': label, 'data-id': id, 'aria-label': label, title: app.look.pc ? ACT_TIP[label] || label : null, html: `${icon(name, 22)}<span>${label}</span>`, onclick });
   /** The five at the right-hand end keep their places too. */
   const ENDS = [['Save', 'star'], ['Line up', 'alMiddle'], ['Group', 'group'], ['Copy', 'copy'], ['Delete', 'trash']];
   const offAct = ([label, name], why) => h('button', { class: 'prop-off act', disabled: true, 'data-act': label, 'aria-label': label, title: why ? `${label}: ${why}` : app.look.pc ? { Save: 'Save these settings as a tool of your own: first take a tool', 'Line up': 'Line up: first pick two', Group: 'Group: first pick two' }[label] || `${label}: first pick something` : null, html: `${icon(name, 22)}<span>${label}</span>` });
@@ -323,18 +356,20 @@ export function initProps(app) {
 
   // ---- all there is for what is in the hand, or picked --------------------------------------------------------------------------
   /**
-   * { title, fam, value, fields, own, acts, ends }: `fields` are those with a place of their own ({ key: button }), `own` what this
-   * tool has besides, `acts` what can be done, `ends` the five at the end, those that can be used now.
+   * { title, fam, value, fields, own, rare, acts, ends }: `fields` are those with a place of their own ({ key: button }), `own` what this
+   * tool has besides, `rare` what always stands under "More options", `acts` what can be done, `ends` the five at the end, those that
+   * can be used now.
    */
   function gather() {
-    const many = app.picked(), all = { title: null, fam: null, value: [], fields: {}, own: [], acts: [], ends: {}, picked: many.length };
+    const many = app.picked(), all = { title: null, fam: null, value: [], fields: {}, own: [], rare: [], acts: [], ends: {}, picked: many.length };
     const known = new Set(PLACE.flat()), put = (type, keys) => { for (const k of keys) if (known.has(k)) all.fields[k] = propButton(type, k); else all.own.push(propButton(type, k)); };
     const copyAndDelete = () => [act('copy', 'Copy', () => app.duplicateSelected()), act('trash', 'Delete', () => app.deleteSelected(), 'danger')];
     const m = app.selected(), type = m ? m.type : app.tool, tool = m || many.length ? null : type;
     if (app.look.phone) {
       // On the phone its relatives stand beside it as words.
-      const set = RELATIVES.find(r => r.includes(many.length ? 'select' : type === 'retype' ? 'text' : type));
-      if (set) all.fam = h('div', { class: 'fam', role: 'group' }, set.map(id => h('button', { 'aria-pressed': String(id === app.tool || (id === 'text' && type === 'retype')), onclick: () => app.setTool(id) }, TOOL_NAME[id])));
+      const first = many.length ? 'select' : MODES[type] ? MODES[type].ways[0][0] : type;             // the one that stands for the two of a button
+      const set = RELATIVES.find(r => r.includes(first));
+      if (set) all.fam = h('div', { class: 'fam', role: 'group' }, set.map(id => h('button', { 'aria-pressed': String(many.length ? id === app.tool : id === first), onclick: () => app.setTool(id) }, TOOL_NAME[id])));
     }
     if (many.length > 1) {
       // Several at once: what they can share, and what can be done with them together.
@@ -342,7 +377,7 @@ export function initProps(app) {
       // The list of markups picks over several sheets. What has to do with where they lie is for one.
       const why = app.onOneSheet?.() === false ? `these are on ${sheets} sheets, pick on one` : null;
       all.title = heading(oneGroup ? `Group of ${many.length}` : `${many.length} picked`, oneGroup ? 'group' : 'select', { tip: sheets > 1 ? `${many.length} picked on ${sheets} sheets` : null });
-      put('many', ['color', 'width', 'dash', 'opacity'].filter(key => many.some(x => app.sharedValue(x, key) !== undefined)));
+      put('many', [...['color', 'width', 'dash', 'opacity'].filter(key => many.some(x => app.sharedValue(x, key) !== undefined)), ...(many.some(isPin) ? ['status', 'trade', 'due'] : [])]);
       app.extPics.want(many);
       const ungroup = many.some(x => x.group) ? act('ungroup', 'Ungroup', () => app.ungroup()) : null, [copy, trash] = copyAndDelete();
       all.acts.push(...app.revuPanel.actions(many), ...(ungroup && !oneGroup ? [ungroup] : []));
@@ -354,7 +389,8 @@ export function initProps(app) {
       line ? 'line' : PICTURE[type], { theirs: !!theirs, tool, n: m && m.type === 'count' && !theirs ? m.pts.length : null });
     if (type === 'select' || type === 'lasso') return all;
     // Two tools behind one button.
-    if (!m && MODES[type]) all.own.push(h('div', { class: 'seg', role: 'group', 'aria-label': 'New text, or text of the drawing' }, MODES[type].map(([id, name]) => h('button', { 'aria-pressed': String(id === type), onclick: () => app.setTool(id) }, name))));
+    const ways = m || !MODES[type] ? [] : MODES[type].ways.filter(([id]) => id !== 'alike' || app.alike.ready);
+    if (ways.length > 1) all.own.push(h('div', { class: 'seg', 'data-key': type === 'count' || type === 'alike' ? 'how' : null, role: 'group', 'aria-label': MODES[type].about }, ways.map(([id, name]) => h('button', { 'aria-pressed': String(id === type), onclick: () => app.setTool(id) }, name))));
     if (!m && type === 'stamp') all.own.push(app.kit.currentButton());
     if (!m && type === 'sig') all.own.push(h('button', { class: 'prop', onclick: () => app.kit.signaturePad() }, 'New signature'));
     if (m && MEASURE_TYPES.has(type)) {
@@ -379,6 +415,7 @@ export function initProps(app) {
     });
     if (keys.includes('mode')) all.own.push(app.kit.modeSwitch(app.propValue('mode'), v => app.setProp('mode', v)));
     put(type, keys.filter(k => k !== 'mode'));
+    if (!m && type === 'pin') all.rare.push(putDown());
     if (!m && MEASURE_TYPES.has(type)) all.own.push(h('button', { class: 'prop', 'data-key': 'pagescale', title: app.look.pc ? 'Drawing scale, Page Scale in Revu' : null, onclick: () => app.ui.scaleSheet() }, h('span', { class: 'lbl' }, 'Scale'), app.scales.label(app.doc.pageIndex), caret()));
 
     const actions = [];
@@ -408,9 +445,10 @@ export function initProps(app) {
 
   // ---- in the bar -------------------------------------------------------------------------------------------------------------------
   /** What an element of the bar goes by in LEAVES. */
-  const idOf = e => e.dataset.act || { counting: 'Counting', newcount: 'New count', pagescale: 'Scale' }[e.dataset.key] || e.dataset.key
+  const idOf = e => e.dataset.id || e.dataset.act || { counting: 'Counting', newcount: 'New count', pagescale: 'Scale' }[e.dataset.key] || e.dataset.key
     || (e.matches('.keep') ? 'keep' : e.matches('.rv-wide') ? 'read' : e.matches('.rv') ? 'status' : e.matches('.seg') ? 'seg' : e.matches('.sym-now') ? 'symbol' : 'other');
-  const leavingOrder = list => list.map((e, i) => [LEAVES.indexOf(idOf(e)), -i, e]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
+  const rank = e => { const i = LEAVES.indexOf(idOf(e)); return i < 0 ? LEAVES.indexOf('added') : i; };
+  const leavingOrder = list => list.map((e, i) => [rank(e), -i, e]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
   const over = () => props.scrollWidth > props.clientWidth;
   let away = { options: { fields: [], acts: [] }, acts: { fields: [], acts: [] } };           // behind "More options", and on the iPad behind "…"
 
@@ -443,15 +481,17 @@ export function initProps(app) {
 
   /** The bar of the PC and of the iPad: one line. `noGrey`: also in a wide window without the places that do not apply. */
   function layOut(all, noGrey = false) {
-    const pad = app.look.pad, wide = app.look.pc ? win.clientWidth : 0;
-    const size = pad ? 'pad' : wide >= FIXED && !noGrey ? 'fixed' : wide >= WHOLE ? 'whole' : wide >= SHORT ? 'short' : 'least', fixed = size === 'fixed';
+    // The two ways of counting take the room of the grey places: of those the Count tool has the colour only, and what it is counting and
+    // the size of its ticks are to stay in view. All alike has not even a colour: a grey one, so that the two do not move apart.
+    const pad = app.look.pad, wide = app.look.pc ? win.clientWidth : 0, ways = all.own.some(e => e.dataset.key === 'how'), roomy = wide >= FIXED;
+    const size = pad ? 'pad' : roomy && !noGrey && !ways ? 'fixed' : wide >= WHOLE ? 'whole' : wide >= SHORT ? 'short' : 'least', fixed = size === 'fixed';
     props.dataset.room = size;
-    const sets = PLACE.map(keys => keys.map(k => all.fields[k] || (fixed ? offField(k) : null)).filter(Boolean));
+    const sets = PLACE.map(keys => keys.map(k => all.fields[k] || (fixed || (ways && !pad && k === 'color') ? offField(k) : null)).filter(Boolean));
     if (fixed) for (const [i, keys] of PLACE.entries()) keys.forEach((k, j) => { sets[i][j].dataset.place = k; });
     // What is measured stands after the name. Where every field has its place it begins the free part behind them instead, so that
     // nothing moves for it.
-    let lead = fixed ? [] : all.value;
-    const own = fixed ? [...all.value, ...all.own] : [...all.own], acts = [...all.acts];
+    let lead = roomy ? [] : all.value;
+    const own = roomy ? [...all.value, ...all.own] : [...all.own], acts = [...all.acts];
     sets.push(own);
     let ends = ENDS.map(e => all.ends[e[0]] || (!pad && wide >= SHORT ? offAct(e) : null)).filter(Boolean), hidden = [];
     if (fixed) ends.forEach((b, i) => { b.dataset.place = ENDS[i][0]; });
@@ -462,7 +502,8 @@ export function initProps(app) {
       ends = ENDS.slice(3).map(e => all.ends[e[0]]);
       if (!one) acts.push(all.ends['Line up'], all.ends.Group);
     }
-    const also = [], star = !all.picked || size === 'least' ? all.ends.Save : null, folded = [], options = moreButton(), dots = pad && all.picked ? moreButton('acts') : null;
+    const also = [...all.rare], star = !all.picked || size === 'least' ? all.ends.Save : null, folded = [], options = moreButton(), dots = pad && all.picked ? moreButton('acts') : null;
+    if (app.look.pc && all.rare.length) options.title = 'More options';             // there is room, but they are asked for once in a while
     const show = () => {
       const isAct = b => b.classList.contains('act') && b.dataset.act !== 'My settings', left = b => !folded.includes(b);
       const inBar = sets.map(set => set.filter(left)).filter(set => set.length), more = also.length > 0 || folded.some(b => !dots || !isAct(b)), doing = acts.filter(left), end = ends.filter(left);
@@ -526,15 +567,17 @@ export function initProps(app) {
     delete props.dataset.room;
     const { picked, title, fam, value } = all, take = (list, test) => { const i = list.findIndex(test); return i < 0 ? null : list.splice(i, 1)[0]; };
     const fields = [...PLACE.flat().map(k => all.fields[k]).filter(Boolean), ...all.own], acts = [...all.acts], ends = { ...all.ends };
-    // First what it is about: the measured value, the symbol in hand, or the relatives of the tool with it among them.
-    const symbol = take(fields, e => e.matches('.sym-now')), said = !!symbol || value.length > 0, front = [title, ...value, ...(symbol ? [symbol] : [])], rest = [];
+    // First what it is about: the measured value, the symbol in hand, or the relatives of the tool with it among them. The two ways of
+    // counting are the first of the rest.
+    const symbol = take(fields, e => e.matches('.sym-now')), how = take(fields, e => e.dataset.key === 'how');
+    const said = !!symbol || value.length > 0, front = [title, ...value, ...(symbol ? [symbol] : [])], rest = how ? [how] : [];
     rest.push(...roundOf(value));
     if (fam && !picked) (said ? rest : front).push(fam);
     title.classList.toggle('silent', !title.classList.contains('theirs') && (picked ? value.length > 0 : !!fam || said));
-    if (!picked) rest.push(lock(true));
+    if (!picked && app.tool !== 'pin') rest.push(lock(true));                     // the Pin tool has a line of its own for that
     const status = picked && take(fields, e => e.dataset.key === 'status');
     if (status) front.push(status);
-    const doing = picked ? [picked > 1 ? ends['Line up'] : take(acts, b => b.dataset.act === 'Edit' || b.dataset.act === 'Note'), take(acts, b => b.matches('.rv:not(.rv-wide)')), ends.Copy, ends.Delete].filter(Boolean) : [];
+    const copy = ends.Copy, align = picked > 1 ? ends['Line up'] : null, reply = picked ? take(acts, b => b.matches('.rv:not(.rv-wide)')) : null, doing = picked ? [align || take(acts, b => b.dataset.act === 'Edit' || b.dataset.act === 'Note' || b.dataset.id === 'Check'), reply, copy, ends.Delete].filter(Boolean) : [];
     for (const b of doing) if (ends[b.dataset.act] === b) delete ends[b.dataset.act];
     const box = doing.length ? h('div', { class: 'actions' }, doing) : null;
     const snap = !picked && SNAPS.has(app.tool) ? h('button', { class: 'prop act snap-now', 'aria-label': 'Snap', 'aria-pressed': String(app.snap.on), onclick: () => { app.snap.toggle(); toast(app.snap.on ? 'Snap is on' : 'Snap is off'); }, html: icon('s-end', 24) }) : null;
@@ -546,7 +589,14 @@ export function initProps(app) {
     props.classList.remove('open', 'tight');
     props.replaceChildren(...row, more);
     if (over()) props.classList.add('tight');
+    // Which pin it is has to be read, also one of a colleague: "Pin 21" beside "Not accepted" is worth more than Copy and Reply in the row.
+    if (status && app.picked().every(m => m.type === 'pin')) {
+      const which = title.querySelector('.what'); if (which) which.style.whiteSpace = 'nowrap';
+      title.style.minWidth = which ? `${Math.ceil(which.getBoundingClientRect().width) + 20}px` : 'max-content';
+    }
     if (over() && colour) { colour.remove(); fields.unshift(colour); }              // it is the first in the rest then
+    // "More options" itself has to be whole. The colour of a status is said by its word as well.
+    for (const b of status ? [copy, reply, status.querySelector('.sw'), align] : [reply]) if (b && over()) { b.remove(); if (!b.matches('.sw')) acts.push(b); }
     // As many more as there is room for, without the name giving way.
     while (fields.length && !fields[0].matches('.seg')) {
       const w = spacer.offsetWidth;
@@ -555,10 +605,11 @@ export function initProps(app) {
       fields.shift();
     }
     for (const e of [title, ...value, ...(symbol ? [symbol] : [])]) if (!e.classList.contains('silent')) e.style.flex = `0 0 ${Math.ceil(e.getBoundingClientRect().width)}px`;       // in several rows nothing gives way any more
+    spacer.style.minWidth = 0;                     // but this: a full row was a pixel too wide with the widths rounded up, and "More options" went to a row of its own when it was pressed
     const inPlace = PLACE.flat(), place = e => { const i = inPlace.indexOf(e.dataset.key); return i < 0 ? inPlace.length : i; };
     fields.sort((a, b) => place(a) - place(b));
     const last = [...acts, ...ENDS.map(e => ends[e[0]]).filter(Boolean)];
-    rest.push(...fields);
+    rest.push(...fields, ...all.rare);
     const lasso = picked ? fam : null;             // last of all: Lasso, to pick more
     if (lasso) lasso.classList.add('rest');
     for (const e of rest) e.classList.add('rest');

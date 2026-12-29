@@ -5,15 +5,16 @@ const r2 = n => Math.round(n * 100) / 100;
 
 export function initForms(app) {
   const { h } = app.ui;
-  let pages = new Map();        // page index → [field]
+  const known = new WeakMap();        // PDF → page index → [field]. By PDF: with two sheets side by side each half has the fields of its own
 
-  function reset() { pages = new Map(); app.el.fields.textContent = ''; }
+  function reset() { app.el.fields.textContent = ''; }
 
-  async function fieldsOf(i) {
+  async function fieldsOf(i, { pdf } = app.doc) {
+    if (!known.has(pdf)) known.set(pdf, new Map());
+    const pages = known.get(pdf), list = [];
     if (pages.has(i)) return pages.get(i);
-    const doc = app.doc, list = [];
     try {
-      const page = await doc.pdf.getPage(i + 1);
+      const page = await pdf.getPage(i + 1);
       const vp = page.getViewport({ scale: 1 });
       for (const a of await page.getAnnotations({ intent: 'display' })) {
         if (a.subtype !== 'Widget' || !a.fieldName || a.hidden || a.readOnly) continue;
@@ -35,21 +36,23 @@ export function initForms(app) {
         });
       }
     } catch (e) { console.warn('form fields not read', e); }
-    if (app.doc === doc) pages.set(i, list);
+    pages.set(i, list);
     return list;
   }
 
-  const valueOf = f => (f.name in app.doc.form ? app.doc.form[f.name] : f.initial);
+  const given = (form, name) => (Object.hasOwn(form, name) ? form[name] : undefined);          // a field may be called "constructor"
+  const valueOf = (f, { form } = app.doc) => (Object.hasOwn(form, f.name) ? form[f.name] : f.initial);
 
-  async function render() {
-    const doc = app.doc, g = app.el.fields;
+  /** The fields of the sheet in view, or of the one on the other side: there they are only to be seen. */
+  async function render(v = app.view) {
+    const { doc, act } = v, g = act ? app.el.fields : v.el.answers;
     g.textContent = '';
     if (!doc) return;
-    const i = doc.pageIndex, list = await fieldsOf(i);
-    if (app.doc !== doc || doc.pageIndex !== i) return;
+    const i = v.page, list = (known.get(doc.pdf) || new Map()).get(i) || await fieldsOf(i, doc);          // those that are known are there at once: the press that has just taken this half in hand may be on one
+    if (v.doc !== doc || v.act !== act || v.page !== i) return;          // the other half was taken in hand: what was drawn goes over with it (takeHand in main.js), and that one is drawn anew
     g.textContent = '';
     list.forEach((f, idx) => {
-      const r = f.rect, v = valueOf(f);
+      const r = f.rect, v = valueOf(f, doc);
       const fg = el('g', { 'data-field': `${i}:${idx}`, class: 'fld' });
       if (f.type === 'radio') {
         const rad = Math.min(r.w, r.h) / 2;
@@ -89,14 +92,14 @@ export function initForms(app) {
   function set(f, v) {
     app.doc.form[f.name] = v;
     app.touch();
-    render();
+    for (const o of app.views) if (o.doc === app.doc) render(o);
   }
 
   /** A tap on a field: tick it, or open something to type or choose in. */
   async function tap(id) {
-    const [pi, idx] = id.split(':').map(Number);
-    const f = (await fieldsOf(pi))[idx];
-    if (!f) return;
+    const [pi, idx] = id.split(':').map(Number), { doc } = app;
+    const f = (await fieldsOf(pi, doc))[idx];
+    if (!f || app.doc !== doc) return;
     const v = valueOf(f);
     if (f.type === 'check') return set(f, !v);
     if (f.type === 'radio') return set(f, v === f.on ? null : f.on);
@@ -111,14 +114,23 @@ export function initForms(app) {
       ? h('textarea', { class: 'note-in', rows: 5, 'aria-label': f.label })
       : h('input', { type: 'text', class: 'line-in', 'aria-label': f.label, maxlength: f.max || null });
     input.value = String(v ?? '');
-    const doc = app.doc, before = input.value, save = () => app.ui.closeSheet();
+    const before = input.value, had = given(app.doc.form, f.name), back = app.untyped(), save = () => app.ui.closeSheet();
+    input.addEventListener('input', () => { if (app.doc === doc) { doc.form[f.name] = input.value; app.typing(); } });          // kept as it is typed
+    /** However the box is closed, what was typed is kept. */
+    const done = () => {
+      if (app.doc !== doc) return;
+      if (input.value !== before) return set(f, input.value);
+      if (given(doc.form, f.name) === had) return;
+      if (had === undefined) delete doc.form[f.name]; else doc.form[f.name] = had;
+      back();
+    };
     if (!f.multiline) input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
     app.ui.openSheet(f.label, [
       input,
       h('div', { class: 'row' },
         h('button', { class: 'btn', onclick: () => { input.value = ''; input.focus(); } }, 'Clear'),
         h('button', { class: 'btn primary', onclick: save }, 'Done')),
-    ], { onClose: () => { if (app.doc === doc && input.value !== before) set(f, input.value); } });       // however it is closed, what was typed is kept
+    ], { onClose: done });
     setTimeout(() => { input.focus(); if (input.setSelectionRange) input.setSelectionRange(input.value.length, input.value.length); }, 60);
   }
 

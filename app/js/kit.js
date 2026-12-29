@@ -6,6 +6,7 @@ import { newId } from './tools.js';
 import { madeNow } from './shapes.js';
 import { TOOL_NAME, COLORS } from './tooldefs.js';
 import { findField, onceAFrame, walk } from './panel-parts.js';
+import { symbolFrom } from './info.js';
 
 const DEFAULT_STAMPS = ['DEFECT', 'NOT INSTALLED', 'RELOCATE', 'REMOVE', 'AS BUILT', 'CHECKED', 'COMPLETE', 'NOT TO DRAWING'];
 const STAMP_RED = '#e11d2a';
@@ -25,7 +26,7 @@ export function initKit(app) {
   if (!app.prefs.stamps) app.prefs.stamps = DEFAULT_STAMPS.slice();
 
   const stampPrefs = () => app.prefs.tools.stamp;
-  const entryOf = id => lib.find(e => e.id === id) || textEntry(id);
+  const entryOf = id => lib.find(e => e.id === id) || textEntry(id) || (id && app.reviewStamp ? app.reviewStamp.entry(id) : null);
 
   // ---- text stamps: a word in a box, drawn rather than stored -------------
   function roundRect(x, y, w, hh, r) {
@@ -63,7 +64,7 @@ export function initKit(app) {
     const nw = e.w * f, nh = e.h * f, w = nw * (d.scale || 1), hh = nh * (d.scale || 1);
     return {
       id: newId(), made: madeNow(), page: app.doc.pageIndex, type: 'stamp', k, sym: e.asset, name: e.tag ? `${e.tag} ${e.name}` : e.name, nw, nh,
-      rect: { x: p.x - w / 2, y: p.y - hh / 2, w, h: hh }, rot: d.rot || 0, tint: tintFor(e), opacity: d.opacity ?? 1,
+      rect: { x: p.x - w / 2, y: p.y - hh / 2, w, h: hh }, rot: d.rot || 0, tint: tintFor(e), opacity: d.opacity ?? 1, ...(e.more || {}),
     };
   }
 
@@ -75,7 +76,7 @@ export function initKit(app) {
     return { id: newId(), made: madeNow(), page: app.doc.pageIndex, type: 'sig', k, color: d.color, width: (d.width ?? 1) * k, opacity: d.opacity ?? 1, strokes: s.strokes, rect: { x: p.x - w / 2, y: p.y - hh / 2, w, h: hh } };
   }
 
-  const canTint = m => { const a = assets.get(m.sym); return !!a && (a.kind === 'vec' || a.alpha); };
+  const canTint = m => { const a = m.rs ? null : assets.get(m.sym); return !!a && (a.kind === 'vec' || a.alpha); };
 
   // ---- Markup or Design ---------------------------------------------------
   // Markup: symbols go down in your markup colour, so they stand apart from the drawing.
@@ -298,6 +299,8 @@ export function initKit(app) {
       s ? h('button', { class: 'tb icon', 'aria-label': 'Sign again', title: 'Sign again', html: icon('edit'), onclick: signaturePad }) : null].filter(Boolean));
   }
 
+  const reviewRow = h('div', {});              // the review stamps, which have a box of their own (review-stamp.js)
+
   const editBtn = act('pen', 'Edit', () => { editing = !editing; redraw(); });
   function act(pic, name, onclick) { return h('button', { class: 'btn', html: `${icon(pic, 20)}<span>${name}</span>`, onclick }); }
   const bar = h('div', { class: 'kit-bar', role: 'group', 'aria-label': 'Add and change' },
@@ -306,7 +309,7 @@ export function initKit(app) {
     act('download', 'Symbol set', () => $('file-kit').click()),
     act('legend', 'Add legend', () => app.legend.add()),
     editBtn);
-  body.append(h('div', { class: 'kit-find' }, findField(h, search)), bar, modeRow, signRow, sections, nothing);
+  body.append(h('div', { class: 'kit-find' }, findField(h, search)), bar, modeRow, signRow, reviewRow, sections, nothing);
 
   search.addEventListener('input', sift);
   search.addEventListener('keydown', e => {
@@ -331,6 +334,7 @@ export function initKit(app) {
     if (app.editing) app.commitEdit();
     await ready;
     await assets.load(lib.map(e => e.asset));
+    if (!reviewRow.firstChild) reviewRow.append(app.reviewStamp.block());
     const up = body.isConnected;
     if (!up) { search.value = ''; editing = false; }
     app.ui.openSheet('Symbols', body, { wide: true, panel: 'symbols', onClose: () => { if (editing) { editing = false; redraw(); } } });
@@ -464,6 +468,7 @@ export function initKit(app) {
       const items = s.items.map(it => (it.t != null
         ? { t: 'text', s: String(it.t), x: it.x, y: it.y, size: it.z, color: it.c || '#000000' }
         : { d: typeof it.d === 'string' ? parsePath(it.d) : it.d, stroke: it.s || null, fill: it.f || null, w: it.w || 0.5, eo: it.eo ? 1 : 0, dash: it.dash || null }));
+      if (!symbolFrom({ w: s.w, h: s.h, items })) continue;          // one that cannot be drawn would keep the whole tray shut
       const a = await assets.put({ id: assets.hashId('v', JSON.stringify([s.w, s.h, s.items])), kind: 'vec', w: s.w, h: s.h, items });
       entries.push({ id: `${kitName}:${s.key || s.name}`, name: String(s.name || 'Symbol'), tag: s.tag ? String(s.tag) : '', group: String(s.group || kitName), asset: a.id, w: s.w, h: s.h, order: order++, kit: kitName, ...extra });
     }
@@ -509,7 +514,7 @@ export function initKit(app) {
     try {
       const entries = await addKit(JSON.parse(await file.text()), file.name.replace(/\.[^.]+$/, ''));
       app.ui.busy(null);
-      app.ui.toast(`${entries.length} symbols added from ${entries[0].kit}`);
+      app.ui.toast(`${entries.length} ${entries.length === 1 ? 'symbol' : 'symbols'} added from ${entries[0].kit}`);
       if (app.doc) open();
     } catch (err) {
       console.error(err);
@@ -526,7 +531,8 @@ export function initKit(app) {
     return `<svg viewBox="-2 -2 ${w + 4} ${hh + 4}" width="64" height="44" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   }
 
-  function signaturePad() {
+  /** `then`: whoever sent for it is gone back to, signed or not. */
+  function signaturePad({ then = null } = {}) {
     const canvas = h('canvas', { class: 'sigpad', width: 1000, height: 400 });
     const ctx = canvas.getContext('2d');
     let strokes = [], cur = null;
@@ -551,6 +557,7 @@ export function initKit(app) {
       app.prefs.signature = { aspect: bw / bh, strokes: strokes.map(s => thin(s).map(p => [Math.round(((p[0] - x0) / bw) * 1000) / 1000, Math.round(((p[1] - y0) / bh) * 1000) / 1000])) };
       app.savePrefs();
       app.ui.closeSheet();
+      if (then) return;
       app.setTool('sig');
       app.ui.toast('Signature saved. Tap where it goes.');
     };
@@ -560,7 +567,7 @@ export function initKit(app) {
       h('div', { class: 'row' },
         h('button', { class: 'btn', onclick: () => { strokes = []; paint(); } }, 'Clear'),
         h('button', { class: 'btn primary', onclick: save }, 'Save')),
-    ]);
+    ], { onClose: then });
   }
 
   /** Use the nth saved tool (the number keys do this). */

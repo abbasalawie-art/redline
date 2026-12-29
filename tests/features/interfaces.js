@@ -9,9 +9,10 @@ const key = async (k, more = {}) => { (document.activeElement || document.body).
 const touch = matchMedia('(pointer: coarse)').matches, phone = innerWidth < 720;
 const head = () => ($('sheet').hidden ? '' : $('sheet').querySelector('h2').textContent);
 const press = label => { const b = [...$('sheet').querySelectorAll('button')].find(x => [x.textContent.trim(), x.getAttribute('aria-label')].includes(label)); if (b) b.click(); return !!b; };
+const equal = (a, b, what) => ok(JSON.stringify(a) === JSON.stringify(b), JSON.stringify(a) === JSON.stringify(b) ? what : `${what}: ${JSON.stringify(a)} instead of ${JSON.stringify(b)}`);
 const throws = fn => { try { fn(); return ''; } catch (e) { return e.message; } };
 const heard = [];
-const NAMES = ['tool', 'state', 'view', 'layers', 'pages', 'doc', 'page', 'change', 'close', 'panel', 'table', 'tabs', 'overlay', 'snap'];
+const NAMES = ['tool', 'state', 'view', 'layers', 'pages', 'doc', 'page', 'change', 'close', 'panel', 'table', 'tabs', 'overlay', 'snap', 'pins', 'split'];
 for (const n of NAMES) app.on(n, (...a) => heard.push([n, ...a]));
 const listen = () => { heard.length = 0; }, names = (...only) => heard.map(x => x[0]).filter(n => !only.length || only.includes(n)), last = n => heard.filter(x => x[0] === n).pop();
 const kind = t => app.markups.filter(m => m.type === t);
@@ -67,7 +68,7 @@ ok(app.tabs.list.length === 1 && app.tabs.list[0].id === app.doc.id && app.tabs.
   listen(); app.snap.level = false; ok(app.snap.level === false && app.prefs.snap === false && names('snap').length === 1, 'level and upright is the switch of 0.6'); app.snap.level = true; }
 
 // ---- boxes and panels ---------------------------------------------------------------------------------
-{ const { h } = app.ui, order = 'files,sheets,layers,symbols,props,measure,find';
+{ const { h } = app.ui, order = 'files,sheets,layers,symbols,props,measure,defects,find,replies';
   ok(app.ui.panels.map(p => p.name).join() === order.split(',').filter(n => app.ui.panels.some(p => p.name === n)).join() && ['sheets', 'layers', 'symbols', 'measure', 'find'].every(n => app.ui.panels.some(p => p.name === n)), `panels, in the order of the strip: ${app.ui.panels.map(p => p.name).join()}`);
   ok(/no panel called/.test(throws(() => app.ui.togglePanel('nonsense'))) && /no panel called/.test(throws(() => app.ui.registerPanel('nonsense', { open() {} }))) && /no panel called/.test(throws(() => app.ui.openSheet('x', [], { panel: 'nonsense' }))), 'a wrong name is an error');
   clear(); listen();
@@ -303,7 +304,7 @@ const middle = m => ({ x: m.rect.x + m.rect.w / 2, y: m.rect.y + m.rect.h / 2 })
 
 { // The Properties panel and its fields.
   const b = app.ui.propButton('rect', 'opacity'); ok(b.matches('button.prop[data-key="opacity"]') && b.getAttribute('aria-label'), 'a field of the bar, for whoever wants one');
-  const m = app.markups.find(x => x.type === 'rect'); app.select(m.id); if (!phone) { await app.ui.togglePanel('props'); await until(() => $('sheet').querySelector('.props-panel [data-key]')); ok(app.ui.panel === 'props' && $('sheet').querySelector('.props-panel [data-key="color"]') && /Rectangle|Box/.test($('sheet').querySelector('.props-panel h3').textContent), 'the panel shows what is picked, with the same fields'); ok($('sheet').querySelector('.props-panel').textContent.includes(new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })), 'and says when it was made'); await app.ui.togglePanel('props'); } clear(); }
+  const m = app.markups.find(x => x.type === 'rect'); app.select(m.id); if (!phone) { await app.ui.togglePanel('props'); await until(() => $('sheet').querySelector('.props-panel [data-key]')); ok(app.ui.panel === 'props' && $('sheet').querySelector('.props-panel [data-key="color"]') && /Rectangle|Box/.test($('sheet').querySelector('.props-panel h3').textContent), 'the panel shows what is picked, with the same fields'); ok($('sheet').querySelector('.props-panel').textContent.includes((d => `${d.getDate()} ${'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[d.getMonth()]} ${d.getFullYear()}`)(new Date())), 'and says when it was made'); await app.ui.togglePanel('props'); } clear(); }
 
 { // What a drawing keeps, and what is said when another comes up.
   app.doc.over = [{ name: 'Issue B.pdf', on: true }]; await app.saveNow(); const id = app.doc.id; app.setTool('dim'); listen(); await app.openStored(id); await ready();
@@ -341,6 +342,139 @@ const middle = m => ({ x: m.rect.x + m.rect.w / 2, y: m.rect.y + m.rect.h / 2 })
   // Files has to read first. What was asked for after it stays in front.
   if (!phone) { app.ui.togglePanel('files'); await app.ui.togglePanel('symbols'); await T.wait(400); ok(app.ui.panel === 'symbols', `Files, then Symbols at once: Symbols (${app.ui.panel})`); await app.ui.togglePanel('symbols'); await app.ui.togglePanel('files'); await until(() => $('sheet').querySelector('.doc-open')); ok($('sheet').querySelectorAll('.doc-open').length >= 1, 'and by itself it lists the drawings'); await app.ui.togglePanel('files'); }
   app.ui.addMore('files', { order: 1, icon: 'doc', title: 'No words', onclick() {} }); $('btn-more').click(); await T.wait(30); const line = $$('.choice').find(b => /No words/.test(b.textContent)); ok(line && line.textContent.trim() === 'No words', `a line without a second line (${line && line.textContent})`); app.ui.closeSheet(); }
+
+// ---- the six parts of 0.8: while they are only held open nothing of them can be seen, and once they are there every way in calls them ------------------------------------------
+{ clear(); app.tools.startAt('pin', { x: 900, y: 900 }); await until(() => app.ui.boxOpen()); clear(); const M = kind('rect')[0], C = MouseEvent, PARTS = ['alike', 'setcheck', 'replies', 'reviewStamp', 'defects', 'split'];
+  const WANT = { alike: 'start,tap,box,close,resume', setcheck: 'open,go', replies: 'open,next,talk,count,waits,waiting,say', reviewStamp: 'open,entry,entries,reword,everywhere,block', defects: 'open,show,change,lists,forNew,fields', split: 'beside,take,swap,end,holds,at' };
+  const short = PARTS.filter(n => typeof app[n].ready !== 'boolean' || WANT[n].split(',').some(f => typeof app[n][f] !== 'function')); ok(!short.length, `each answers for every function it will have ${short}`);
+  const had = PARTS.map(n => app[n].ready), stand = n => PARTS.forEach((p, i) => { app[p].ready = typeof n === 'boolean' ? n : had[i]; });
+  stand(false);
+  const pin = kind('pin')[0], bare = [app.replies.count(M), app.replies.waits(M), app.replies.waiting().length, app.reviewStamp.entry('x'), app.reviewStamp.entries().length, JSON.stringify(app.defects.forNew()), app.defects.fields(pin, { before() {}, isNew: false }), app.split.holds('x'), app.setcheck.now];
+  if (!had.some(Boolean)) ok(JSON.stringify(bare) === '[0,false,0,null,0,"{}",null,false,null]' && app.reviewStamp.block().hidden && !app.split.on && app.split.act === 0 && !app.alike.showing, `held open they answer: nothing said, nothing waits, a new pin as before, one sheet (${JSON.stringify(bare)})`);
+  for (const n of PARTS) for (const f of WANT[n].split(',')) if (!/^(count|waits|waiting|entr|block|forNew|fields|holds)/.test(f) && !had.some(Boolean)) { const t = throws(() => app[n][f](M, {})); if (t) ok(false, `app.${n}.${f}(): ${t}`); }
+
+  /** Every place where something of them could be seen, as it is now. */
+  const right = (x, y, t = document.elementFromPoint(x, y)) => t.dispatchEvent(new C('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 2 }));
+  const seenNow = async () => {
+    const at = {}; clear(); app.ui.refresh(); await T.wait(30);
+    at.strip = $$('#side :is(.pan, #btn-files)').filter(b => b.getClientRects().length).map(b => b.getAttribute('aria-label')); at.strip = [...new Set(at.strip)]; at.tabs = $('btn-split').getClientRects().length > 0;
+    $('btn-more').click(); await until(() => app.ui.boxOpen()); at.more = $$('#sheet .choice').map(c => (c.querySelector('b') || c).textContent); clear();
+    app.ui.exportSheet(); await until(() => app.ui.boxOpen()); at.out = $$('#sheet .choice b').map(b => b.textContent); clear();
+    app.setTool('count'); await T.wait(40); if (phone) document.querySelector('#props .more-options').click(); await T.wait(40); at.ways = $$('#props .seg button').filter(b => b.getClientRects().length && b.getBoundingClientRect().right <= innerWidth && b.getBoundingClientRect().height > 20).map(b => b.textContent); clear();
+    app.select(M.id); at.one = app.menu.markupRows().filter(r => r && r.title).map(r => r.title); clear();
+    app.menu.here(); await T.wait(30); at.sheet = titles().split(','); app.menu.close();
+    at.menus = {}; if (app.look.pc) for (const b of $$('#menus button')) { b.click(); await T.wait(30); at.menus[b.textContent] = titles().split(','); app.menu.close(); }
+    app.keys.help(); at.keys = $('sheet').textContent; clear();
+    await app.ui.showHome(true); at.home = $$('#home .home-link').map(b => b.textContent); await app.ui.showHome(false);
+    at.row = null; if (!phone) { if (app.ui.panel !== 'files') await app.ui.togglePanel('files'); await until(() => $$('#sheet .doc').length > 1); const other = $$('#sheet .doc').find(d => d.dataset.doc !== app.doc.id), r = other.getBoundingClientRect(); right(r.left + 30, r.top + 12, other.querySelector('.doc-open')); await T.wait(30); at.row = app.menu.isOpen ? titles() : ''; app.menu.close(); const own = $$('#sheet .doc').find(d => d.dataset.doc === app.doc.id); if (own) { right(r.left + 30, r.top + 12, own.querySelector('.doc-open')); await T.wait(30); at.own = app.menu.isOpen ? titles() : ''; app.menu.close(); } await app.ui.togglePanel('files'); }
+    return at; };
+  const TWO = app.look.tall ? 'Two sheets' : 'Two sheets side by side';
+  const NEW = ['Defects', 'Replies', 'Reply', 'Next one to answer', 'Count a symbol', 'Count all like this', 'Review stamps', TWO, 'Check a drawing set', 'Lists for the trades', 'Open on the other side', 'All alike'];
+  const KEYS8 = ['While a count is checked: yes, no, back, one or two', 'Add the reply that is being written', 'Replies: next one to answer', TWO, 'One sheet again', 'the other side'];
+  const every = at => [...at.strip, ...at.more, ...at.out, ...at.ways, ...at.one, ...at.sheet, ...at.home, ...Object.values(at.menus).flat(), at.row, at.own];
+  const none = await seenNow(), found = every(none).filter(t => NEW.includes(t)), named = KEYS8.filter(k => none.keys.includes(k));
+  ok(!found.length && !named.length && !none.tabs && !none.ways.length && !none.row, `held open: in the strip, the row of tabs, the menus, More, Export, the start page, the bar and F1 there is nothing of them (${[...found, ...named].join() || 'nothing'}; ${none.strip.length} in the strip, ${none.more.length} lines in More)`);
+  ok(app.ui.panels.map(p => p.name).join() === 'files,sheets,layers,symbols,props,measure,find' && !app.ui.panel, 'and no panel');
+  // Their keys are nobody's: the browser keeps them.
+  const calls = [], spied = []; for (const n of PARTS) for (const f of WANT[n].split(',')) { if (/^(count|waits|waiting|entr|block|holds|forNew|fields)/.test(f)) continue; const real = app[n][f]; app[n][f] = (...a) => { calls.push([`${n}.${f}`, ...a]); }; spied.push(() => { app[n][f] = real; }); }
+  const hit = async (k, o = {}) => { document.activeElement && document.activeElement.blur(); const e = new KeyboardEvent('keydown', { key: k, code: /^\d$/.test(k) ? `Digit${k}` : k.length === 1 ? `Key${k.toUpperCase()}` : k, bubbles: true, cancelable: true, ...o }); document.body.dispatchEvent(e); await T.wait(20); return e.defaultPrevented; };
+  const four = [['n', { altKey: true }], ['2', { ctrlKey: true }], ['2', { ctrlKey: true, shiftKey: true }], ['1', { ctrlKey: true }]], taken = []; for (const [k, o] of four) taken.push(await hit(k, o));
+  ok(!taken.some(Boolean) && !calls.length, `Alt+N, Ctrl+2, Ctrl+Shift+2 and Ctrl+1 are left alone (${taken}; ${calls.length} calls)`);
+
+  // ---- and there ----
+  stand(true); const now = await seenNow(), { pc, pad } = app.look, has = (list, t) => list.includes(t), strip = ['Files', 'Sheets', 'Layers', 'Symbols', 'Properties', 'Measurements', 'Defects', 'Find', 'Replies'];
+  ok(app.ui.panels.map(p => p.name).join() === 'files,sheets,layers,symbols,props,measure,defects,find,replies', `the order of the strip (${app.ui.panels.map(p => p.name).join()})`);
+  if (phone) ok(!now.strip.length && !now.tabs, 'on the phone there is no strip and no row of tabs');
+  else ok(now.strip.slice(0, strip.length).join() === strip.join() && now.tabs && now.strip.length === none.strip.length + 2, `the strip: ${now.strip.join()}; and the button after the +`);
+  const added = (a, b) => a.filter(t => !b.includes(t)).join(), says = (what, a, b, want) => ok(added(a, b) === want && !b.some(t => !a.includes(t)), `${what}: ${added(a, b) || 'nothing'}${added(a, b) === want ? '' : `, not ${want || 'nothing'}`}`);
+  says('More', now.more, none.more, phone ? 'Defects,Replies,Count a symbol,Review stamps,Check a drawing set' : pad ? `Count a symbol,Review stamps,${TWO},Check a drawing set` : `Defects,Replies,Next one to answer,Count a symbol,Review stamps,${TWO},Check a drawing set`.split(',').filter(t => now.more.includes(t)).join());
+  says('Export', now.out, none.out, 'Lists for the trades'); says('the Count tool', now.ways, none.ways, 'One by one,All alike'); says('one markup', now.one, none.one, 'Reply'); says('the sheet', now.sheet, none.sheet, pc ? 'Count all like this' : ''); says('the start page', now.home, none.home, 'Check a drawing set');
+  if (!phone) ok(now.row === 'Open on the other side' && !now.own, `a drawing in Files: ${now.row}; the one in view: ${now.own || 'nothing'}`);
+  if (pc) { const m = n => [now.menus[n], none.menus[n]]; says('File', ...m('File'), ''); says('Edit', ...m('Edit'), ''); says('View', ...m('View'), `Defects,Replies,${TWO}`); says('Document', ...m('Document'), 'Check a drawing set'); says('Markup', ...m('Markup'), 'Review stamps,Defects,Replies,Next one to answer'); says('Measure', ...m('Measure'), 'Count a symbol'); }
+  const twice = [now.more, now.one, now.sheet, ...Object.values(now.menus)].flatMap(l => l.filter((t, i) => t && l.indexOf(t) !== i)); ok(!twice.length, `no line stands twice in one list ${twice}`);
+  const keysNow = KEYS8.filter(k => now.keys.includes(k)); ok(keysNow.length === (phone ? 3 : pad ? 5 : 6), `F1 lists their keys, Ctrl+1 not where the browser keeps it (${keysNow.length})`);
+
+  // Every one of them calls its part.
+  calls.length = 0; const did = (what, want) => { const got = calls.map(c => c[0]).join(); ok(got === want, `${what}: ${got || 'nothing'}`); const c = calls.slice(); calls.length = 0; return c; };
+  if (!phone) for (const n of ['Defects', 'Replies']) { $$('#side .pan').find(b => b.getAttribute('aria-label') === n).click(); await T.wait(30); did(`the button ${n}`, `${n.toLowerCase()}.open`); }
+  if (!pad) { const had = app.markups; app.markups = had.filter(m => m.type !== 'pin'); app.changed(); $('btn-more').click(); await T.wait(40); const c = $$('#sheet .choice').find(x => (x.querySelector('b') || x).textContent === 'Defects'); ok(c && c.querySelector('span span').textContent === 'No pins yet. Put one on with the Pin tool.', `before there is a pin the line says how to begin (${c ? c.innerText.replace(/\s+/g, ' ') : 'no line'})`); clear(); app.markups = had; app.changed(); calls.length = 0; }
+  const line = async (t, want) => { $('btn-more').click(); await T.wait(40); $$('#sheet .choice').find(c => (c.querySelector('b') || c).textContent === t).click(); await T.wait(40); did(`More, ${t}`, want); clear(); };
+  for (const [t, want] of [['Defects', 'defects.open'], ['Replies', 'replies.open'], ['Count a symbol', 'alike.start'], ['Review stamps', 'reviewStamp.open'], [TWO, 'split.beside'], ['Check a drawing set', 'setcheck.open']]) if (now.more.includes(t)) await line(t, want);
+  if (pc) for (const [name, t, want] of [['View', 'Defects', 'defects.open'], ['View', 'Replies', 'replies.open'], ['View', TWO, 'split.beside'], ['Document', 'Check a drawing set', 'setcheck.open'], ['Markup', 'Review stamps', 'reviewStamp.open'], ['Markup', 'Defects', 'defects.open'], ['Markup', 'Next one to answer', 'replies.next'], ['Measure', 'Count a symbol', 'alike.start']]) {
+    $$('#menus button').find(b => b.textContent === name).click(); await T.wait(30); rows().find(r => r.querySelector('.menu-title').textContent === t).click(); await T.wait(40); did(`${name}, ${t}`, want); app.menu.close(); clear(); }
+  app.ui.exportSheet(); await until(() => app.ui.boxOpen()); $$('#sheet .choice').find(c => /Lists for the trades/.test(c.textContent)).click(); did('Export, Lists for the trades', 'defects.lists'); clear();
+  app.select(M.id); app.menu.markupRows().find(r => r && r.title === 'Reply').onclick(); ok(did('Reply', 'replies.open')[0][1] === M, 'with the markup'); clear();
+  await app.ui.showHome(true); $$('#home .home-link').find(b => b.textContent === 'Check a drawing set').click(); did('the start page', 'setcheck.open'); await app.ui.showHome(false);
+  // Two sheets, for the frame alone: split.js itself says whether there are, so what it says is covered up for as long.
+  const says2 = Object.getOwnPropertyDescriptors(app.split), twoUp = (on, act = 0) => { for (const [k, value] of [['on', on], ['act', act]]) Object.defineProperty(app.split, k, on ? { value, configurable: true, enumerable: true } : says2[k]); };
+  if (!phone) { listen(); $('btn-split').click(); ok(JSON.stringify(did('the button after the +', 'split.beside')[0][1]) === '{}', 'with nothing chosen yet'); twoUp(true); app.emit('split', 'on'); ok($('btn-split').getAttribute('aria-pressed') === 'true' && names('split').length === 1, 'pressed while there are two sheets, at the event "split"'); $('btn-split').click(); did('pressed again', 'split.end'); twoUp(false); app.emit('split', 'off'); ok($('btn-split').getAttribute('aria-pressed') === 'false', 'and not after it'); }
+  taken.length = 0; for (const [k, o] of four) taken.push(await hit(k, o)); did('Alt+N, Ctrl+2, and Ctrl+Shift+2 and Ctrl+1 with one sheet', phone ? 'replies.next' : 'replies.next,split.beside');
+  if (!phone) { ok(taken.every(Boolean), `none of the four goes on to the browser (${taken})`); twoUp(true); await hit('2', { ctrlKey: true }); await hit('2', { ctrlKey: true, shiftKey: true }); await hit('1', { ctrlKey: true }); twoUp(true, 1); await hit('1', { ctrlKey: true }); const c = did('with two', 'split.end,split.take,split.take'); ok(c[1] && c[1][1] === 1 && c[2][1] === 0, 'Ctrl+1 is the other side, each time'); twoUp(false); }
+  listen(); app.emit('pins'); ok(names('pins').length === 1, 'the event "pins"');
+
+  // ---- the Count tool, one by one or all alike ----
+  clear(); listen(); app.setTool('alike'); await T.wait(40); ok(app.tool === 'alike' && names('tool').length === 1, `the tool is taken: "${$('hint').textContent}"`); ok(new RegExp(`^${touch ? 'Tap' : 'Click'} one symbol to count all like it, or drag a box round it\\.$`).test($('hint').textContent.trim()), 'with its own words');
+  ok($$('#rail [aria-pressed="true"], #rail .on').some(b => /Count/.test(b.textContent + (b.getAttribute('aria-label') || ''))), 'the button Count in the tools is the one in hand');
+  if (phone) document.querySelector('#props .more-options').click(); await T.wait(40); const way = t => $$('.seg button').find(b => b.textContent === t && b.getClientRects().length); ok(way('All alike').getAttribute('aria-pressed') === 'true', 'the bar says so'); way('One by one').click(); await T.wait(40); ok(app.tool === 'count', 'One by one'); await key('m'); ok(app.tool === 'select', 'M puts it down'); clear();
+  const n0 = app.markups.length, a = { x: 300, y: 300 }, scale = app.viewer.view.scale, far = 60 / scale;
+  app.penSeen = false; app.setTool('alike'); T.tap(a.x, a.y); ok(near(did('a click', 'alike.tap')[0][1], a, 1), 'with the point of the page');
+  T.drag(a.x, a.y, a.x + far, a.y + far); let b = did('a box', 'alike.box')[0][1]; ok(near(b, a, 2) && Math.abs(b.w - far) < 3 && Math.abs(b.h - far) < 3 && !app.el.draft.childNodes.length, `points of the page (${JSON.stringify(b)}), and the drawn box is gone`);
+  T.drag(a.x, a.y, a.x + 5 / scale, a.y); did('a hand that is not quite still', 'alike.tap');
+  const v = () => { const { tx, ty, scale: s } = app.viewer.view; return [tx, ty, s].map(Math.round).join(); }; let v0 = v();
+  await T.slide([[a.x, a.y], [a.x + far, a.y + far]]); did('a finger, before there was a pen', 'alike.box'); ok(v() === v0, 'the sheet stands still'); T.touch(a.x, a.y); did('a finger that taps', 'alike.tap');
+  app.penSeen = true; await T.slide([[a.x, a.y], [a.x + far, a.y + far]]); ok(!calls.length && v() !== v0, 'after a pen it moves the sheet'); T.touch(a.x, a.y); did('and a tap is a tap', 'alike.tap'); app.penSeen = false;
+  app.alike.showing = true; v0 = v(); T.drag(a.x, a.y, a.x + far, a.y + far); ok(!calls.length && v() !== v0, 'while marks are shown the mouse moves the sheet too'); await key('Escape'); did('Esc ends the check first', 'alike.close'); app.alike.showing = false; ok(app.tool === 'alike', 'the tool stays'); await key('Escape'); ok(app.tool === 'select' && !calls.length, 'and goes with the next');
+  { app.setTool('alike'); const s = app.el.stage, [x, y] = T.c(a.x, a.y), z = app.viewer.view.scale, f = (t, i, dx) => T.finger(t, x + dx, y, s, i); f('pointerdown', 11, 0); f('pointerdown', 12, 60); for (const d of [80, 110, 140]) { f('pointermove', 12, d); await T.wait(20); } f('pointerup', 12, 140); f('pointerup', 11, 0); await T.wait(50); ok(app.viewer.view.scale > z * 1.3 && !calls.length, `two fingers zoom (${z.toFixed(2)} to ${app.viewer.view.scale.toFixed(2)}) and count nothing`); app.viewer.fit(); await T.wait(300); }
+  if (pc) { clear(); const r = app.el.stage.getBoundingClientRect(), mid = app.viewer.toPage(r.left + r.width / 2, r.top + r.height / 2); app.menu.here(); await T.wait(30); rows().find(r => /Count all like this/.test(r.textContent)).click(); await T.wait(30); ok(near(did('Count all like this', 'alike.start,alike.tap')[1][1], mid, 2), 'at the point it was asked for'); }
+  ok(app.markups.length === n0, 'and none of it has made a markup'); clear();
+
+  // ---- the Pin tool stays ----
+  { const box = async () => { const up = await until(() => app.ui.boxOpen()); press('Done'); await T.wait(40); return up; }, P = app.prefs.tools.pin, was = P.stay, made = kind('pin').length; const [rx, ry] = [app.viewer.size.w * 0.2, app.viewer.size.h * 0.55];
+    ok(P.stay !== false, 'as it comes the Pin tool stays'); app.setTool('pin'); T.tap(rx, ry); const one = await box(), t1 = app.tool; T.tap(rx + 90, ry); const two = await box(); ok(one && two && t1 === 'pin' && app.tool === 'pin' && kind('pin').length === made + 2, `two pins one after the other (${kind('pin').length - made}), each asking for its note`);
+    ok(!('trade' in kind('pin').at(-1)) && !('due' in kind('pin').at(-1)), 'and nothing more in them than before'); await key('Escape'); ok(app.tool === 'select', 'Esc puts it down'); app.setTool('pin'); app.setTool('rect'); ok(app.tool === 'rect', 'or another tool');
+    app.defects.forNew = () => ({ trade: 'Electrical', due: '2026-12-01' }); app.setTool('pin'); T.tap(rx, ry + 60); await box(); const p = kind('pin').at(-1); ok(p.trade === 'Electrical' && p.due === '2026-12-01', 'a new pin gets the trade and the date of forNew()'); app.defects.forNew = () => ({}); clear();
+    app.setTool('pin'); await T.wait(40); document.querySelector('#props .more-options').click(); await T.wait(60); const sw = () => $$('[data-key="stay"]').find(e => e.getClientRects().length); ok(sw() && /^Put the tool down after each pin$/.test(sw().textContent) && sw().getAttribute('aria-pressed') === 'false', `under More options: "${sw() && sw().textContent}"`); sw().click(); await T.wait(60); ok(P.stay === false && sw() && sw().getAttribute('aria-pressed') === 'true', 'switched on, and still in sight'); app.ui.closePop();
+    const keep = () => $$('#props .keep').find(e => e.getClientRects().length), closed = () => keep().getAttribute('aria-pressed') === 'true', more = async () => { if (!$('props').classList.contains('open')) { document.querySelector('#props .more-options').click(); await T.wait(60); } };
+    if (phone) { await more(); ok(!keep() && !!sw(), 'the phone has one switch for it, not two that say the opposite'); app.setTool('rect'); await T.wait(30); await more(); ok(!!keep(), 'other tools have their padlock'); app.setTool('pin'); await T.wait(30); }
+    else { ok(keep() && !closed(), 'the padlock beside the name says the same: open'); keep().click(); await T.wait(40); ok(closed() && P.stay === true && !app.lock, 'closed, the tool stays: it is the same switch'); keep().click(); await T.wait(40); ok(!closed() && P.stay === false, 'and open again'); }
+    app.lock = true; T.tap(rx + 180, ry + 180); await box(); ok(app.tool === 'select', 'a padlock that was closed for another tool does not make the tick untrue'); app.lock = false; app.setTool('pin');
+    T.tap(rx + 90, ry + 60); await box(); ok(app.tool === 'select', 'then it is put down after each'); P.stay = true;
+    // On a pin that is there it opens that one, instead of putting another on top of it. A drag from there, or a press beside it, is a new one.
+    { const title = () => $('sheet').textContent.trim(), first = kind('pin').at(-1); first.note = 'By hand'; app.changed(); app.setTool('pin'); const n = kind('pin').length, { x, y } = first.p, px = 1 / app.viewer.view.scale;
+      T.tap(x, y); const up = await until(() => app.ui.boxOpen()); ok(up && kind('pin').length === n && title().includes(`Pin ${first.n}`) && app.tool === 'pin', `pressed on pin ${first.n} its box comes, and no pin is added (${kind('pin').length - n}, "${title().slice(0, 12)}")`); await box(); ok(app.tool === 'pin' && first.note === 'By hand', 'the tool is still in the hand');
+      app.setAway(m => m === first, 'Faded'); T.tap(x, y); await box(); ok(kind('pin').length === n + 1, 'a faint one is not pressed'); app.setAway(null); app.undo();
+      T.drag(x, y, x + 80 * px, y + 40 * px); await box(); ok(kind('pin').length === n + 1 && Math.abs(kind('pin').at(-1).p.x - x) > 30 * px, 'dragged off it, it is a new one there'); app.undo(); T.tap(x + 45 * px, y); await box(); ok(kind('pin').length === n + 1, 'so is one beside it'); app.undo(); app.tools.startAt('pin', { x, y }); await box(); ok(kind('pin').length === n + 1, 'Pin here puts one there'); app.undo();
+      // Far out two small pins stand closer together than a finger is exact: it is the nearer one that is meant.
+      const near = 3.4 * px, k = 1.2 * px / 9, two = [0, 1].map(i => ({ id: `near${i}`, type: 'pin', page: app.doc.pageIndex, n: 71 + i, p: { x: x + 120 * px + i * near, y }, k, size: 1, color: '#e11d2a', opacity: 1, note: '', status: 'open' })); app.markups.push(...two); app.changed(); await T.wait(60); const got = [];
+      for (const t of two) { T.tap(t.p.x, t.p.y); await until(() => app.ui.boxOpen()); got.push((/Pin (\d+)/.exec(title()) || [])[1]); await box(); } ok(got.join() === '71,72', `of two that stand close together the one that was pressed opens (${got})`); clear(); }
+    app.tools.startAt('pin', { x: rx + 180, y: ry }); await box(); ok(app.tool === 'select', 'Pin here, from the menu at that point, is for one pin only'); app.setTool('pin'); app.tools.startAt('pin', { x: rx + 180, y: ry + 60 }); await box(); ok(app.tool === 'pin', 'unless the tool was in hand already'); clear(); if (was === undefined) delete P.stay; else P.stay = was; app.savePrefs(); }
+  for (const f of spied) f(); stand(null); clear(); app.ui.refresh(); }
+
+{ // The strip with everything in it, at the heights there are: Files, Overlay and Settings stay in sight, those between scroll.
+  await app.saveNow(); const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;left:0;top:0;border:0;z-index:999;background:#fff'; document.body.append(f);
+  for (const [look, w, h] of [['pc', 1180, 950], ['pc', 1180, 820], ['pc', 1180, 620], ['pad', 1180, 820], ['pad', 820, 1180], ['pad', 1180, 620], ['phone', 390, 844]]) {
+    f.style.width = `${w}px`; f.style.height = `${h}px`; f.src = `/?look=${look}&t=${h}`; const A = () => f.contentWindow.redline, D = () => f.contentDocument; await T.wait(200); await until(() => A() && A().ui && A().ui.panels && A().doc && A().doc.pageInfo && A().split);
+    for (const n of ['alike', 'setcheck', 'replies', 'reviewStamp', 'defects', 'split']) A()[n].ready = true; A().ui.refresh(); await T.wait(250);
+    const side = D().getElementById('side').getBoundingClientRect(), mid = D().querySelector('#side .pans'), m = mid.getBoundingClientRect(), list = [...D().querySelectorAll('#side :is(.pan, #btn-files)')].filter(b => b.getClientRects().length), byName = n => list.find(b => b.getAttribute('aria-label') === n || b.id === n);
+    if (look === 'phone') { ok(!list.length, `${look} ${w} x ${h}: no strip`); continue; }
+    const whole = b => { const r = b.getBoundingClientRect(); return r.top >= side.top - 0.5 && r.bottom <= side.bottom + 0.5 && r.height >= (look === 'pad' ? 43.5 : 24); }, stay = ['Files', 'Overlay', 'Settings'].filter(n => !byName(n) || !whole(byName(n)));
+    const inside = [...mid.children], fits = mid.scrollHeight <= mid.clientHeight + 1, order = inside.map(b => b.getAttribute('aria-label')).join(); mid.scrollTop = 9999; await T.wait(60); const last = inside.at(-1).getBoundingClientRect(), end = last.bottom <= m.bottom + 1 && last.top >= m.top - 1, fades = mid.classList.contains('up'); mid.scrollTop = 0; await T.wait(60); const first = inside[0].getBoundingClientRect().top >= m.top - 1;
+    ok(!stay.length && order === 'Sheets,Layers,Symbols,Properties,Measurements,Defects,Find,Replies' && end && first && (fits || (fades && mid.classList.contains('down'))) && (h < 700 || fits), `${look} ${w} x ${h}: Files, Overlay and Settings are in sight ${stay}, ${fits ? 'and all the others' : `the others scroll (${mid.clientHeight} of ${mid.scrollHeight})`}`);
+    if (!fits) { await A().ui.togglePanel('find'); await T.wait(80); const r = [...mid.children].find(b => b.dataset.panel === 'find').getBoundingClientRect(); ok(r.top >= m.top - 1 && r.bottom <= m.bottom + 1, `${look} ${w} x ${h}: what a key opens is brought into sight`); await A().ui.togglePanel('find'); }
+  }
+  f.remove(); await T.wait(50); }
+
+// ---- what the six stand on (shared.js, shared-hands.js and shared-files.js try each of these out; here they answer, and say so once) ----------------------------------------------
+{ clear(); const WANT = { me: 'set,is,wrote,maybe,claim,fields,ask,sign,credit', job: 'set,firms,setFirm,fill,chips', drafts: 'get,set,drop,list,settle', keeps: 'add,standing,join', work: 'run,stop' };
+  const short = Object.entries(WANT).flatMap(([n, f]) => f.split(',').filter(x => typeof (app[n] || {})[x] !== 'function').map(x => `${n}.${x}`)), own = 'setAway,away,inReach,bringBack,mayDelete,repliedTo,deleteSelected,loadPdfjs,openBytes,dropPassing,isPassing,inView,nextPin'.split(',').filter(x => typeof app[x] !== 'function');
+  ok(!short.length && !own.length && typeof app.ui.toast === 'function' && typeof app.ui.saveFile === 'function' && typeof app.crashed === 'boolean', `all of it is there ${[...short, ...own]}`); equal(app.keeps.all.map(k => k.key), ['scale', 'job', 'forms', 'trades', 'over', 'drafts'], 'what is kept with a drawing besides its markups');
+  const M = kind('rect')[0], heardOf = {}; for (const n of ['me', 'job', 'drafts']) app.on(n, () => { heardOf[n] = (heardOf[n] || 0) + 1; }); const once = (n, fn, what) => { heardOf[n] = 0; listen(); fn(); const k = heardOf[n] + names(n).length; ok(k === what, `${n}: ${what ? 'said once' : 'the same again: nothing is said'} (${k})`); }, was = { name: app.me.name, firm: app.me.firm };
+  once('me', () => app.me.set({ name: 'B. Builder', firm: 'Example Builders' }), 1); once('me', () => app.me.set({ name: 'B. Builder' }), 0); once('job', () => app.job.set({ number: 'EX-9', address: '9 Sample Street', rev: 'B' }), 1); once('job', () => app.job.set({ number: 'EX-9' }), 0);
+  once('job', () => app.job.setFirm('Fire', { firm: 'Example Fire', email: 'x@example.test' }), 1); once('job', () => app.job.setFirm('Fire', { firm: 'Example Fire' }), 0); once('drafts', () => app.drafts.set(`reply:${M.id}`, 'Not yet'), 1); once('drafts', () => app.drafts.set(`reply:${M.id}`, 'Not yet'), 0); once('drafts', () => app.drafts.drop(`reply:${M.id}`), 1);
+  once('pins', () => app.setAway(m => m.type === 'rect', 'Only pins'), 1); ok(app.away(M) && !app.inReach(M), 'what is faded is out of reach'); once('pins', () => app.setAway(null), 1); once('pins', () => app.setAway(null), 0); ok(!app.away(M) && app.inReach(M), 'and back');
+  ok(app.inView(app.doc.pageIndex) && !app.inView(app.doc.pageIndex + 1) && !app.isPassing(app.doc.id), 'the sheet in view is in view, and this drawing is here to stay'); equal([await app.mayDelete([M]), app.repliedTo(M)], [true, false], 'without replies nothing is asked');
+  const got = await app.work.run('Trying', async job => { job.say('Half', 1, 2); await job.breath(); return [app.work.on, job.stopped]; }); equal([got, app.work.on], [['Trying', false], null], 'long work runs, and is over'); equal([typeof app.replies.talk(M), app.replies.talk(M).length], ['object', 0], 'nothing was said');
+  app.me.set(was); clear(); }
 
 // ---- no drawing at all ---------------------------------------------------------------------------------------------------------------------------------------------------
 for (const t of app.tabs.list.filter(t => !t.current)) await app.tabs.close(t.id);

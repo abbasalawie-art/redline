@@ -54,18 +54,21 @@ ok(app.markups.length === 7, `seven markups to work with (${app.markups.map(m =>
 
 /** As long as there is only a stand-in for the overlay (overlay.js) nothing offers one. */
 const LAID = row => (app.overlay.missing ? '' : `${row}, `);
+/** The rows of 0.8: each is there from the moment its part of the program is. */
+const NEW = (part, words) => (app[part].ready ? words : '');
 const ALIGNED = 'Left, Centre, Right, Top, Middle, Bottom | Space across, Space down';
 const SNAPS = 'Snaps on | Endpoint, Midpoint, Intersection, Centre, Quadrant, Perpendicular, Nearest';
 
 // ---- the line at the top ------------------------------------------------------------------------------------------------------------
 if (PC) {
+  const LAST8 = [NEW('defects', 'Defects'), NEW('replies', 'Replies, Next one to answer')].filter(Boolean).join(', ');
   const WANT = {
     File: 'Open, Files on this device | Save, Save as, Export, Flatten into a copy, Text to Word | Back up or restore | Settings',
     Edit: 'Undo, Redo | Cut, Copy, Paste, Paste in place, Duplicate, Delete | Select all | Line up, Group, Ungroup, Order',
-    View: `Fit page, Fit width, Actual size, Zoom in, Zoom out | Files, Sheets, Layers, Symbols, Properties, Measurements, Find, Markups table | ${LAID('Overlay')}Links on this sheet, Snaps, Level and upright | Dark mode`,
-    Document: `Next sheet, Previous sheet, First sheet, Last sheet | Turn clockwise, Turn anticlockwise, Blank page, Add a PDF, Pull out pages, Delete page | ${LAID('Overlay another PDF')}What changed, Bring markups to a new revision, Go on checking`,
-    Markup: 'Select, Lasso | Text, Highlight, Pen, Eraser, Cloud, Cloud+, Callout, Symbols, Image, Snapshot | Line, Arrow, Polyline, Box, Ellipse, Polygon | Signature, Pin | Markups table, Add legend, Excel, Site report',
-    Measure: 'Run, Area, Length, Count, To scale | Drawing scale, Measure something known, Check every sheet | Snaps',
+    View: `Fit page, Fit width, Actual size, Zoom in, Zoom out | Files, Sheets, Layers, Symbols, Properties, Measurements, ${NEW('defects', 'Defects, ')}Find, ${NEW('replies', 'Replies, ')}Markups table | ${NEW('split', 'Two sheets side by side, ')}${LAID('Overlay')}Links on this sheet, Snaps, Level and upright | Dark mode`,
+    Document: `Next sheet, Previous sheet, First sheet, Last sheet | Turn clockwise, Turn anticlockwise, Blank page, Add a PDF, Pull out pages, Delete page | ${LAID('Overlay another PDF')}What changed, Bring markups to a new revision, Go on checking${NEW('setcheck', ' | Check a drawing set')}`,
+    Markup: `Select, Lasso | Text, Highlight, Pen, Eraser, Cloud, Cloud+, Callout, Symbols, Image, Snapshot | Line, Arrow, Polyline, Box, Ellipse, Polygon | Signature, Pin${NEW('reviewStamp', ', Review stamps')} | Markups table, Add legend, Excel, Site report${LAST8 ? ` | ${LAST8}` : ''}`,
+    Measure: `Run, Area, Length, Count, ${NEW('alike', 'Count a symbol, ')}To scale | Drawing scale, Measure something known, Check every sheet | Snaps`,
     Help: `Keyboard shortcuts | Redline ${app.version}`,
   };
   ok($$('#menus [role="menubar"] > [role="menuitem"]').map(b => b.textContent).join() === Object.keys(WANT).join(), 'seven words, in the order of Revu');
@@ -146,11 +149,15 @@ app.setTool('dim'); await T.wait(700); clear();            // it asks about the 
   BASE = [m('k-a', 200, 200), m('k-b', 500, 260), m('k-c', 820, 330, { group: 'g' }), m('k-d', 1100, 400, { group: 'g' }), { ...m('k-t', 0, 0), type: 'text', rect: undefined, text: 'Note', textColor: '#e11d2a', fontSize: 20, border: false, box: { ax: 300, ay: 600, align: 'l', w: 300 } }].map(clone); }
 /** What is not the same in two of those. */
 const differs = (a, b) => { a = JSON.parse(a); b = JSON.parse(b); return Object.keys(a).filter(k => JSON.stringify(a[k]) !== JSON.stringify(b[k])).map(k => `${k} ${JSON.stringify(a[k])}, by the key ${JSON.stringify(b[k])}`).join('; '); };
+/** What 0.8 brings is asked for in other scripts; here it only has to be called. With two sheets there are keys that do nothing with one. */
+const spy8 = () => { spy(app.replies, 'next'); for (const f of ['beside', 'end', 'take']) spy(app.split, f); };
+const two = on => { const { split } = app; if (on && !split.on) { const was = Object.getOwnPropertyDescriptor(split, 'on'); Object.defineProperty(split, 'on', { value: true, configurable: true, writable: true }); one = () => Object.defineProperty(split, 'on', was); } else if (!on && one) { one(); one = null; } };
+let one = null;
 /** The keys as the browser is to press them. */
 const real = k => k.replace(/\+\+$/, '+=').replace(/^\+$/, '=');
 
 if (PC) {
-  spy(app.files, 'openPicker'); spy(app.files, 'save'); spy(app.kit, 'picture'); spy(app, 'copySelected', true); spy(app.ui, 'deliver'); { const was = app.buildPdf; app.buildPdf = async o => { calls.push(`buildPdf ${JSON.stringify(o)}`); return new Uint8Array(3); }; spied.push(() => { app.buildPdf = was; }); }
+  spy8(); spy(app.files, 'openPicker'); spy(app.files, 'save'); spy(app.kit, 'picture'); spy(app, 'copySelected', true); spy(app.ui, 'deliver'); { const was = app.buildPdf; app.buildPdf = async o => { calls.push(`buildPdf ${JSON.stringify(o)}`); return new Uint8Array(3); }; spied.push(() => { app.buildPdf = was; }); }
   for (const f of ['turn', 'blank', 'remove', 'extract', 'addPdf']) spy(app.pagesTool, f);
   let n = 0; const wrong = [], unlisted = [], listed = new Set(app.keys.list.flatMap(d => d[1].map(k => k.replace(/=$/, '+'))));
   await reset(); const todo = [];
@@ -164,7 +171,8 @@ if (PC) {
     await reset(); if (FIRST[k]) FIRST[k](); const before = now(), steps = path.split(' › ');
     await drop(name); if (steps[1]) { await hand.click(row(steps[0]).b); await T.wait(40); }
     const r = row(steps[steps.length - 1]); if (r.off) { wrong.push(`${name} > ${path} is grey`); continue; }
-    await hand.click(r.b); await doing(); const one = now();
+    r.b.scrollIntoView({ block: 'nearest' }); await T.wait(20); await hand.click(r.b);          // (the longest menu does not fit into a low window)
+    await doing(); const one = now();
     await reset(); if (FIRST[k]) FIRST[k](); await hand.key(real(k)); await doing(); const two = now(); n++;
     if (one !== two || one === before) wrong.push(`${name} > ${path} (${k}): ${one === before ? 'nothing changed' : differs(one, two)}`);
   }
@@ -175,12 +183,12 @@ if (PC) {
 }
 
 // ---- F1: every key that works, and none that does not -----------------------------------------------------------------------------------
-{ spy(app.files, 'openPicker'); spy(app.files, 'save'); spy(app.kit, 'picture'); spy(app.kit, 'favourite'); spy(app, 'copySelected', true); spy(app.ui, 'deliver'); spy(app.links, 'back'); spy(app.links, 'forward'); spy(app.search, 'step');
+{ spy8(); spy(app.files, 'openPicker'); spy(app.files, 'save'); spy(app.kit, 'picture'); spy(app.kit, 'favourite'); spy(app, 'copySelected', true); spy(app.ui, 'deliver'); spy(app.links, 'back'); spy(app.links, 'forward'); spy(app.search, 'step');
   { const was = app.buildPdf; app.buildPdf = async () => new Uint8Array(3); spied.push(() => { app.buildPdf = was; }); } for (const f of ['turn', 'blank', 'remove', 'extract', 'addPdf']) spy(app.pagesTool, f);
   const shown = async () => { await hand.key('F1'); await T.wait(80); const t = [...$('sheet').querySelectorAll('table.keys tr')].map(r => [r.cells[0].textContent, [...r.cells[1].querySelectorAll('kbd')].map(k => k.textContent)]); clear(); return t; };
   const list = await shown(), dead = [], said = new Set(list.flatMap(r => r[1])); ok(list.length > 80, `F1 shows ${list.length} things to do with a key`);
   // What each needs before it can do anything.
-  const FIRST = { V: () => app.setTool('rect'), 'Shift+V': () => app.setTool('rect'), F2: () => app.select('k-t'), Enter: () => app.select('k-t'), 'Alt+Z': () => app.select('k-t'), 'Ctrl+Alt+M': () => app.selectMany(['k-a', 'k-b']) };
+  const FIRST = { V: () => app.setTool('rect'), 'Shift+V': () => app.setTool('rect'), F2: () => app.select('k-t'), Enter: () => app.select('k-t'), 'Alt+Z': () => app.select('k-t'), 'Ctrl+Alt+M': () => app.selectMany(['k-a', 'k-b']), 'Ctrl+Shift+2': () => two(true), 'Ctrl+1': () => two(true) };
   let n = 0;
   for (const [group, keys, what, fn] of app.keys.list) {
     if (!fn) continue;
@@ -189,6 +197,7 @@ if (PC) {
       await reset(); if (FIRST[k]) { FIRST[k](); await T.wait(20); } const before = now(); await key(k); await doing(); n++;
       if (now() === before) dead.push(`${k} (${group}: ${what})`);
       if (app.editing) app.commitEdit();
+      two(false);
     }
   }
   ok(!dead.length, `each of them does something when it is pressed (${n} keys)${dead.length ? `: ${dead.join('; ')}` : ''}`);
@@ -214,9 +223,9 @@ if (PC) {
 app.markups = clone(FIRSTS); app.undoStack.length = app.redoStack.length = 0; await app.goPage(0); await ready(); app.viewer.fit(); app.changed(); clear();
 
 // ---- a right-click, or holding a finger -----------------------------------------------------------------------------------------------
-const ORDER = 'Bring forward, Send back, To front, To back', TAIL = 'Save as my own tool, Properties | Delete', HEAD = 'Edit text, Status', CLIP = 'Copy, Cut, Duplicate';
+const ORDER = 'Bring forward, Send back, To front, To back', TAIL = 'Save as my own tool, Properties | Delete', HEAD = `${NEW('replies', 'Reply | ')}Edit text, Status`, CLIP = 'Copy, Cut, Duplicate';
 const SINGLE = `${HEAD} | ${CLIP} | ${ORDER} | ${TAIL}`, SEVERAL = 'Line up | Group, Ungroup | Copy, Cut | Delete';
-const ONSHEET = 'Paste here | Text here, Cloud+ here, Callout here, Pin here | Measure from here | Fit page | Layers, Drawing scale', EMPTY = [1500, 1100];
+const ONSHEET = `Paste here | Text here, Cloud+ here, Callout here, Pin here | Measure from here${PC ? NEW('alike', ', Count all like this') : ''} | Fit page | Layers, Drawing scale`, EMPTY = [1500, 1100];
 {
   const WANT = [[RECT, 'a box', SINGLE], [CLOUD, 'a cloud', SINGLE], [SKETCH, 'a shape to scale', SINGLE], [TEXT, 'a text', SINGLE], [PIN, 'a pin', SINGLE.replace('Edit text', 'Edit note')],
     [COUNT, 'a count', `${HEAD} | Add more, Name | ${CLIP} | ${ORDER} | ${TAIL}`], [DIM, 'a length', `${HEAD} | Calibrate from this | ${CLIP} | ${ORDER} | ${TAIL}`]];
@@ -298,7 +307,7 @@ const ONSHEET = 'Paste here | Text here, Cloud+ here, Callout here, Pin here | M
     // In a text that is being typed the browser's own list has Paste and the spelling.
     app.startEdit(M(TEXT)); await T.wait(60); const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true }); $('editor').dispatchEvent(e); ok(!e.defaultPrevented && !isOpen(), 'in a text that is being typed it is the list of the browser'); app.commitEdit(); clear();
     // From the keyboard.
-    app.select(CLOUD); await key('Shift+F10'); { const b = lists()[0] && lists()[0].getBoundingClientRect(), c = T.c(...bin(CLOUD)); ok(said() === SINGLE && names() === 'Status' && Math.hypot(b.left - c[0], b.top - c[1]) < 3, `Shift+F10: the same on what is picked, the cursor on the first row that can be chosen (${names()})`); } await hand.key('Down'); await hand.key('Down'); ok(names() === 'Cut', 'the arrows go down it'); await hand.key('Esc'); ok(!isOpen() && app.picked().length === 1, 'Esc puts it away, no more'); await key('Menu'); ok(isOpen(), 'the menu key does too'); await hand.key('End'); await hand.key('Enter'); ok(!M(CLOUD), 'and Enter chooses'); app.undo(); clear(); await key('Menu'); ok(said() === ONSHEET, 'with nothing picked it is about the sheet'); clear(); }
+    app.select(CLOUD); await key('Shift+F10'); { const b = lists()[0] && lists()[0].getBoundingClientRect(), c = T.c(...bin(CLOUD)); ok(said() === SINGLE && names() === (app.replies.ready ? 'Reply' : 'Status') && Math.hypot(b.left - c[0], b.top - c[1]) < 3, `Shift+F10: the same on what is picked, the cursor on the first row that can be chosen (${names()})`); } if (app.replies.ready) await hand.key('Down'); await hand.key('Down'); await hand.key('Down'); ok(names() === 'Cut', 'the arrows go down it'); await hand.key('Esc'); ok(!isOpen() && app.picked().length === 1, 'Esc puts it away, no more'); await key('Menu'); ok(isOpen(), 'the menu key does too'); await hand.key('End'); await hand.key('Enter'); ok(!M(CLOUD), 'and Enter chooses'); app.undo(); clear(); await key('Menu'); ok(said() === ONSHEET, 'with nothing picked it is about the sheet'); clear(); }
 }
 
 // ---- holding a finger ---------------------------------------------------------------------------------------------------------------------
@@ -314,6 +323,17 @@ if (!PC) {
   await ask(...EMPTY); { const small = rows().map(r => r.b.getBoundingClientRect()).filter(r => r.height < 44); ok(!small.length && !$$('.menu-key').some(seen), 'every row is 44 high, and there are no keys to read'); } clear();
   ok(JSON.stringify(app.markups) === before, 'none of this changed a markup');
 }
+
+// ---- a list that is longer than the window ------------------------------------------------------------------------------------------------
+{ const many = Array.from({ length: 60 }, (_, i) => ({ title: `Row ${i + 1}`, onclick: () => {} })), edge = () => { const l = lists()[0], c = p => getComputedStyle(l, p).content !== 'none'; return [c('::before'), c('::after')].join(); }, whole = b => { const l = lists()[0].getBoundingClientRect(), r = b.getBoundingClientRect(); return r.top >= l.top + (edge().startsWith('true') ? 20 : 0) && r.bottom <= l.bottom - (edge().endsWith('true') ? 20 : 0); };
+  app.menu.open(many.slice(0, 3), { x: 200, y: 200 }); await T.wait(40); ok(edge() === 'false,false', `a short list has no edge (${edge()})`);
+  app.menu.open(many, { x: 200, y: 20 }); await T.wait(40); ok(edge() === 'false,true', `cut off at the foot, it shows that it goes on (${edge()})`); await shot(`menus-long-${app.look.name}${matchMedia('(prefers-color-scheme: dark)').matches ? '-dark' : ''}`);
+  for (let i = 0; i < 40; i++) await hand.key('Down'); await T.wait(40); ok(edge() === 'true,true' && whole(at()), `in the middle at both ends, and the row the keys are on is not under it (${edge()}, ${names()})`);
+  await hand.key('End'); await T.wait(40); ok(edge() === 'true,false' && whole(at()) && names() === 'Row 60', `at the end only at the head (${edge()}, ${names()})`);
+  // A mouse that only lies there takes no row from the keys when the list goes on under it; moved, it does.
+  if (PC) { app.menu.close(); app.menu.open(many, { x: 200, y: 20 }); await T.wait(40); const r = lists()[0].getBoundingClientRect(), x = r.left + 60, y = r.top + r.height / 2, move = dy => send(mouse('mouseMoved', x, y + dy, { button: 'none', buttons: 0 })), under = () => document.elementFromPoint(x, y).closest('.menu-row'); await move(-3); await move(0); await T.wait(40); ok(at() === under(), `the mouse takes the row it goes to (${names()})`);
+    await hand.key('End'); await T.wait(200); ok(names() === 'Row 60' && under() !== at(), `End goes to the last row, wherever the mouse lies (${names()})`); await hand.key('Up'); await T.wait(60); ok(names() === 'Row 59', `and the keys go on from there (${names()})`); await move(-3); await move(3); await T.wait(40); ok(at() === under(), `moved, the mouse has it again (${names()})`); }
+  app.menu.close(); }
 
 // ---- a markup from Revu that was changed ----------------------------------------------------------------------------------------------------
 { const keep = app.doc.id; await T.fresh('/tests/revu-like.pdf', 'From Revu.pdf'); await ready(); await T.wait(500); clear();

@@ -1,0 +1,148 @@
+/* Defects by trade: the box of a pin (pins.js), the panel (defects.js), the lists for the trades (send-lists.js). */
+
+/* ---- the chips of a trade and of a date ------------------------------------- */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips .chip { height: var(--least); min-width: var(--least); }
+[data-look="pc"] .chips .chip { padding: 0 9px; }
+.pop-chips { width: min(380px, calc(100vw - 34px)); }
+.chip-form { display: inline-flex; gap: 6px; flex: 1 1 220px; }
+.chip-in { flex: 1; min-width: 0; height: var(--least); padding: 0 10px; border: 1px solid var(--rule); border-radius: var(--r2); background: var(--paper); color: var(--ink); font: inherit; font-size: var(--field); }
+.chip-date { position: relative; display: inline-flex; }
+/* The field takes the tap, the chip under it is what one sees. */
+.chip-date input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; border: 0; cursor: pointer; font-size: 16px; }
+.chip-date input:focus + .chip { outline: 2px solid var(--hand); outline-offset: 2px; }
+.late { color: var(--danger); font-weight: 600; }
+
+/* ---- the box of a pin ---------------------------------------------------------- */
+.note-row { display: flex; gap: 8px; margin-bottom: 14px; }
+.note-row .note-in { flex: 1; min-width: 0; margin: 0; min-height: calc(2 * var(--least) + 6px); }
+.note-photo { flex: none; display: flex; flex-direction: column; gap: 6px; }
+.note-photo .btn { flex: 1 0 var(--least); min-height: var(--least); width: calc(var(--least) + 8px); padding: 0; }
+.pin-field { display: flex; gap: 10px; align-items: baseline; margin: 0 0 6px !important; }
+.pin-field b { font-weight: 600; }
+.pin-fields .chips { margin-bottom: 14px; }
+.pin-status .seg.wide { margin-bottom: 6px; }
+.pin-status p { margin: 0 0 10px; }
+/* The buttons a box ends with stay in sight however long it is. */
+.box-foot { position: sticky; bottom: -18px; z-index: 2; margin: 0 calc(-1 * var(--body-x)) -18px !important; padding: 10px var(--body-x) 16px; background: var(--paper); border-top: 1px solid var(--rule-2); }
+/* What is gone to by the keys comes out from under the foot that stands still. */
+.sheet-body:has(.box-foot) { scroll-padding-bottom: 78px; }
+.sheet-body:has(.df-foot) { scroll-padding-bottom: 126px; }
+[data-look="phone"] .box-foot { padding-bottom: 12px; }
+.sheet-body:has(.box-foot) { scroll-padding-bottom: 76px; }          /* the field that is gone to comes out from under them: over a keyboard there is little else to see */
+/* With the keyboard up: as high as what is left over it. */
+#sheet.keyboard[data-dock="box"] { place-items: start center; padding: calc(var(--above, 0px) + 8px) 16px calc(var(--keyboard, 0px) + 8px); }
+[data-look="phone"]:not([data-tall]) #sheet.keyboard .box-foot { position: static; }          /* a phone that lies has room for the field alone then */
+[data-look="phone"]:not([data-tall]) #sheet.keyboard .sheet-body:has(.box-foot) { scroll-padding-bottom: 8px; }
+[data-look="phone"] #sheet.keyboard[data-dock="box"] { place-items: end stretch; padding: calc(var(--above, 0px) + var(--safe-t) + 4px) 0 var(--keyboard, 0px); }
+#sheet.keyboard[data-dock="box"] .sheet-card { max-height: 100%; padding-bottom: 0; }
+[data-look="pad"] #sheet.keyboard[data-dock="side"] { top: max(calc(var(--safe-t) + var(--h-bar) + var(--dock-above)), var(--above, 0px)); bottom: max(calc(var(--safe-b) + var(--h-status) + var(--dock-below, 0px)), var(--keyboard, 0px)); }          /* the panel beside the drawing */
+
+/* ---- the panel -------------------------------------------------------------------- */
+.defects { display: flex; flex-direction: column; min-height: 100%; }
+.df-top { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.df-top .btn { white-space: nowrap; font-weight: 600; }
+.btn.drop { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.btn.drop span { overflow: hidden; text-overflow: ellipsis; }
+/* Four to a row, the number over what it counts: that fits the narrowest panel, and reads as the state of the job. */
+.picks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; margin-inline: -4px; }
+.picks.since { grid-template-columns: repeat(4, auto); margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--rule-2); }
+.pick, .df-since { min-width: 0; min-height: calc(var(--least) + 6px); padding: 3px 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 0; border-radius: var(--r2); background: transparent; font-size: var(--small); line-height: 1.25; white-space: nowrap; }
+.picks.since .pick { min-width: var(--least); white-space: normal; }          /* "To do on 20 Dec" on one line where there is room for it, on two in a panel that was pulled narrow */
+.pick b { font-size: var(--title); font-weight: 600; font-variant-numeric: tabular-nums; }
+.pick[aria-pressed="true"] { background: var(--lit); color: var(--lit-ink); }
+.pick[aria-pressed="true"] b.late { color: inherit; }
+@media (hover: hover) { .pick:hover:not([aria-pressed="true"]), .df-since:hover { background: var(--rule-2); } }
+.df-since { color: var(--ink-2); }
+.df-since span { display: inline-flex; align-items: center; gap: 2px; color: var(--ink); font-size: var(--text); }
+.df-since .ic { width: 12px; height: 12px; }
+.picks.one { display: flex; }
+.picks.one .pick { flex: 1; flex-direction: row; gap: 6px; min-height: var(--least); font-size: var(--text); }
+.df-rows { margin: 4px calc(-1 * var(--body-x)) 0; border-top: 1px solid var(--rule-2); }
+.df-none { margin: 12px 0; }
+.df-all { flex: none; margin: 10px 0; }
+/* Of two hundred lines a dozen are in sight: the others are not laid out, they only take the room they need (without the line under them; tests/features/long-lists.js holds the two heights). */
+.df-line { display: flex; align-items: stretch; border-bottom: 1px solid var(--rule-2); content-visibility: auto; contain-intrinsic-block-size: 55px; }
+[data-look="pc"] .df-line { contain-intrinsic-block-size: 47px; }
+.df-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 7px 0 7px 12px; min-height: var(--least); border: 0; background: transparent; text-align: left; }
+[data-look="pc"] .df-row { padding: 5px 0 5px 9px; gap: 9px; }
+.df-row:last-child { padding-right: var(--body-x) !important; }          /* while ticking there is no button after it */
+.df-row:active, .df-row[aria-pressed="true"] { background: var(--lit); }
+.df-row:focus-visible, .df-fix:focus-visible { outline-offset: -2px; }
+@media (hover: hover) { .df-row:hover:not([aria-pressed="true"]) { background: var(--rule-2); } }
+.df-n { flex: none; min-width: 26px; height: 26px; padding: 0 5px; display: grid; place-items: center; border-radius: 13px; background: var(--c); color: #fff; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+[data-look="pc"] .df-n { min-width: 22px; height: 22px; font-size: 11.5px; }
+/* Not accepted has its cross here as on the drawing: orange beside red is not seen by everybody. */
+.df-n.rejected { position: relative; }
+.df-n.rejected::after { content: "\d7"; position: absolute; right: -4px; bottom: -4px; width: 13px; height: 13px; border: 1.5px solid var(--c); border-radius: 50%; box-sizing: border-box; background: #fff; color: #8a4500; font: 700 11px/9.5px var(--ui); text-align: center; }
+.df-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.df-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.df-note i { color: var(--ink-2); }
+/* Where there is no room for all three it is the sheet that gives way: one sees it on the drawing. The trade is whole on the iPad and the phone. */
+.df-sub { display: flex; overflow: hidden; white-space: nowrap; color: var(--ink-2); font-size: var(--small); }
+.df-sub > span { flex: none; overflow: hidden; text-overflow: ellipsis; }
+.df-sub > .where { flex: 0 1000 auto; min-width: 0; }
+[data-look="pc"] .df-sub > .where { flex: none; max-width: 40%; }          /* the panel is narrow: one of the two is cut, not both */
+[data-look="pc"] .df-sub > .whose { flex: 0 1 auto; min-width: 0; }
+.df-sub > span + span::before { content: "\00b7"; margin: 0 5px; color: var(--ink-2); font-weight: 400; }
+.df-line.done .df-note { color: var(--ink-2); }
+.df-fix { flex: none; width: 48px; display: grid; place-items: center; border: 0; background: transparent; color: var(--off); color: color-mix(in srgb, var(--off) 80%, var(--ink-2)); }          /* it can be pressed: one has to see it */
+[data-look="pc"] .df-fix { width: 34px; }
+.df-fix[aria-pressed="true"] { color: #16a34a; }
+@media (hover: hover) { .df-fix:hover { background: var(--rule-2); } .df-fix:hover:not([aria-pressed="true"]) { color: var(--ink); } }
+.tick { flex: none; width: 20px; height: 20px; display: grid; place-items: center; border: 1.5px solid var(--ink-2); border-radius: 4px; }
+.tick.on { border-color: transparent; background: var(--hand); color: var(--hand-ink); }
+.df-foot { position: sticky; bottom: -14px; margin: auto calc(-1 * var(--body-x)) -14px; padding: 10px var(--body-x); background: var(--paper); border-top: 1px solid var(--rule); }
+[data-look="pc"] .df-foot { bottom: -12px; margin-bottom: -12px; padding-block: 8px; }
+[data-dock="box"] .df-foot { bottom: -18px; margin-bottom: -18px; padding-block: 10px 16px; }
+.df-foot .btn.primary { width: 100%; }
+.df-each { margin: 0 0 8px; color: var(--ink-2); font-size: var(--small); line-height: 1.4; }
+.df-foot .row.tight { flex-wrap: nowrap; margin: 0; }
+.df-foot .row.tight .btn { flex: 1 1 0; }
+.df-say { display: flex; align-items: center; justify-content: space-between; min-height: var(--least); margin-bottom: 6px; }
+.df-say .link { min-height: var(--least); font-size: var(--text); }
+
+/* ---- the lists for the trades --------------------------------------------------------- */
+.send > .muted:first-child { margin-top: 0; }
+.send-rows { margin: 0 calc(-1 * var(--body-x)) 14px; border-block: 1px solid var(--rule-2); }
+.send-one + .send-one, .send-file + .send-file { border-top: 1px solid var(--rule-2); }
+.send-one { padding: 6px var(--body-x); }
+.send-row { display: flex; align-items: center; gap: 12px; }
+.send-tick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: var(--least); }
+.send-tick input { flex: none; margin: 0; width: 22px; height: 22px; accent-color: var(--hand); }
+[data-look="pc"] .send-tick input { width: 16px; height: 16px; }
+.send-what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.send-what b { font-weight: 600; overflow-wrap: anywhere; }
+.send-what .muted { font-size: var(--small); line-height: 1.35; }
+.send-firm { flex: 0 1 auto; max-width: 46%; }
+.send-firm > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.send-firm.none { color: var(--ink-2); }
+.send-state, .send-big { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; margin: 0; font-size: var(--small); }
+.send-one > .send-state { padding-left: 34px; }
+[data-look="pc"] .send-one > .send-state { padding-left: 28px; }
+.send-state .link, .send-big .link, .send-none .link, .send-job .link { min-width: var(--least); min-height: var(--least); margin-left: 0; }
+.send-state[data-state="sent"] > span { color: var(--ink); font-weight: 600; }
+.send-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; margin-top: 8px; }
+[data-look="phone"] .send-fields { grid-template-columns: 1fr; }
+.send-fields .field { margin-bottom: 10px; }
+.send > .send-open { margin: 0 calc(-1 * var(--body-x)) 14px; padding: 12px var(--body-x) 6px; border-block: 1px solid var(--rule-2); }
+.send-none, .send-job { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; margin: 0 0 10px; }
+.send > .seg.wide { margin-bottom: 14px; }
+.send-drawing { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.send-drawing > span { flex: none; font-weight: 600; }
+.send-drawing > .seg.wide { flex: 1; margin: 0; }
+[data-look="phone"] .send-drawing { flex-direction: column; align-items: stretch; gap: 6px; }
+[data-look="phone"] .send-drawing > .seg.wide { flex: none; flex-wrap: nowrap; }
+[data-look="phone"] .send-drawing button { padding: 0 8px; }
+.send-more p { margin: 4px 0 0; }
+.send-more .switch { margin-bottom: 4px; }
+.send > .me-fields { margin-top: 12px; }
+.send-work { position: sticky; bottom: -18px; margin: 0 calc(-1 * var(--body-x)) -18px; padding: 12px var(--body-x) 18px; background: var(--paper); border-top: 1px solid var(--rule-2); }
+.send [inert] { opacity: .5; }
+.send-file { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px var(--body-x); }
+.send-file .send-what { flex: 1 1 200px; }
+.send-file .row.tight { flex: none; margin: 0; }
+.send-file .send-work { position: static; flex: 1 1 100%; margin: 0; padding: 4px 0; border: 0; }
+[data-look="phone"] .send-file .row.tight { flex: 1 1 100%; }
+[data-look="phone"] .send-file .row.tight .btn { flex: 1 1 auto; }
+.send-all { margin-top: 0; }

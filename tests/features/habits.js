@@ -68,7 +68,7 @@ app.setTool('select'); app.select(keepId); app.setTool('lasso'); app.select(keep
 // With nothing half-drawn it deletes what is picked, as before, and in a text it is a letter.
 app.setTool('select'); app.select(keepId); await back(); ok(!app.getMarkup(keepId), 'otherwise it deletes what is picked'); app.undo();
 app.setTool('text'); await press(800, 800); await until(() => app.editing); await T.wait(80); for (const k of 'abc') await hand.key(k); await back(); ok(app.el.editor.value === 'ab' && !!app.editing, `in a text it takes back a letter ("${app.el.editor.value}")`); app.commitEdit(); clear();
-{ const e = app.keys.list.filter(([, k]) => k.includes('Backspace')); ok(e.length === 2 && e.some(([, , w]) => /last point/.test(w)), `the list of keys says so (${e.map(x => x[2]).join(' / ')})`); }
+{ const e = app.keys.list.filter(([, k]) => k.includes('Backspace')); ok(e.length === (app.alike.ready ? 3 : 2) && e.some(([, , w]) => /last point/.test(w)), `the list of keys says so (${e.map(x => x[2]).join(' / ')})`); }
 
 // ---- Calibrate -------------------------------------------------------------------------------------------------------------------------
 const MPP = 0.0254 / 72, wall = 1200 / 25.4 * 72 / 100, sheet = () => $('sheet').textContent, btn = t => [...$('sheet').querySelectorAll('button')].find(b => b.textContent.trim() === t || b.textContent.trim().startsWith(t)), ratio = () => app.scaleOf(0) / MPP;

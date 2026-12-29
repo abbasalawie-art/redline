@@ -32,7 +32,7 @@
 #page-label :is(.sheet-name, .sheet-only) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 [data-look="phone"] #page-label .num { margin-right: 4px; font-size: 19px; }
 [data-look="phone"] #page-label .q { grid-area: 2 / 2; font-size: 13px; line-height: 16px; color: var(--ink-2); white-space: nowrap; }
-[data-look="phone"] #page-label .q::before { content: ", "; white-space: pre; }
+[data-look="phone"] #page-label .q::before { content: " · "; white-space: pre; }          /* after a name that is cut a comma would stand by itself */
 [data-look="phone"] #btn-pages #doc-name { grid-area: 2 / 1; max-width: 100%; font-size: 13px; line-height: 16px; color: var(--ink-2); }
 
 /* ---- the properties ------------------------------------------------------- */
@@ -139,6 +139,8 @@
 .more-list .car { margin-left: auto; transform: rotate(-90deg); }
 .more-list .prop-rule { align-self: stretch; width: auto; height: 1px; margin: 6px 0; }
 .more-list .seg { align-self: flex-start; margin: 4px 8px; }
+/* A choice that is on or off, in words: room for its tick, so that the words do not move. */
+.prop .tick { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; }
 /* Any other number, under the usual ones. */
 .any-number { display: flex; justify-content: flex-start; gap: 8px; }
 .size-pick .any-number input { width: 72px; }

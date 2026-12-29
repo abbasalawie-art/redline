@@ -10,11 +10,16 @@ import { keepOriginals, pdfDateOf } from './foreign-write.js';
 import { readScales } from './scales.js';
 import { takeOff, unmark } from './overlay-pdf.js';
 import { inFile } from './overlay-keep.js';
+import { countWords } from './counted.js';
+import { anyTrades, tradeLine, tradesFor } from './trades.js';
+import { markupFrom, symbolFrom } from './info.js';
+import { addColumns, dropColumns, columnsIn, allColumns, columnData, pinWords, pinFrom } from './pin-columns.js';
 
 const DATA_KEY = 'RedlineData';     // on the main markup: the full Redline record (JSON)
 const PART_KEY = 'RedlinePart';     // on a companion markup (the cloud of a cloud + text)
 const ASSETS_KEY = 'RedlineAssets'; // in the catalog: the pictures and symbols the markups use
 const PAGE_KEY = 'RedlinePage';     // on a page Redline added (photo pages): the pin it belongs to
+const INFO_KEY = 'RedlineInfo';     // in the catalog: what is known of the job beside the markups (JSON, info.js)
 const SCALE_KEY = 'RedlineScale';   // the scale set by hand, in metres to a point: on a page its own, in the catalog the one for every page (0: none)
 
 const LE_NAME = { none: 'None', closed: 'ClosedArrow', open: 'OpenArrow', dot: 'Circle' };
@@ -103,6 +108,46 @@ const parseSpeed = 1500;
 /** The PDF as bytes. Packing the objects makes a smaller file, but past this many the time it takes grows out of hand (a minute at 130 000). Form fields are drawn in fillForm. */
 export const saveDoc = doc => doc.save({ updateFieldAppearances: false, objectsPerTick: 1500, useObjectStreams: doc.context.indirectObjects.size < 60000 });
 
+/** Every object of the PDF that is led to from these. */
+export function reached(PDFLib, pdf, from) {
+  const { PDFRef, PDFDict, PDFArray } = PDFLib, ctx = pdf.context, seen = new Set(), todo = [...from];
+  while (todo.length) {
+    let v = todo.pop();
+    if (v instanceof PDFRef) { if (seen.has(v)) continue; seen.add(v); v = ctx.lookup(v); }
+    // What pdf-lib could not read is kept as it was written: what it leads to is in its bytes.
+    if (v instanceof PDFLib.PDFInvalidObject) for (const [, n, g] of new TextDecoder('latin1').decode(v.data).matchAll(/(\d+)\s+(\d+)\s+R(?![A-Za-z])/g)) todo.push(PDFRef.of(Number(n), Number(g)));
+    if (v && v.dict instanceof PDFDict) v = v.dict;
+    if (v instanceof PDFArray || v instanceof PDFDict) for (const x of v instanceof PDFDict ? v.values() : v.asArray()) todo.push(x);
+  }
+  return seen;
+}
+/** Take out what nothing in the file leads to any more: a sheet that was removed leaves its drawing and its pictures behind. */
+export function tidy(PDFLib, pdf) {
+  const ctx = pdf.context, seen = reached(PDFLib, pdf, Object.values(ctx.trailerInfo));
+  for (const [ref] of ctx.enumerateIndirectObjects()) if (!seen.has(ref)) ctx.delete(ref);
+}
+/** Does this picture have words in it? They stand there as (Hello) Tj, <48656C6C6F> Tj or [(Hel) -20 (lo)] TJ. */
+function says(PDFLib, o) {
+  if (!(o instanceof PDFLib.PDFRawStream) || o.dict.lookup(PDFLib.PDFName.of('Subtype')) !== PDFLib.PDFName.of('Form')) return false;
+  try {
+    const t = new TextDecoder('latin1').decode(PDFLib.decodePDFRawStream(o).decode());
+    return /T[jJ]/.test(t) && [...t.matchAll(/([(<])([^()<>]*)[)>]/g)].some(([, kind, w]) => (kind === '(' ? /\S/.test(w) : /^[\s0]*[1-9A-Fa-f][\s0-9A-Fa-f]*$/.test(w)));
+  } catch { return true; }
+}
+/**
+ * What was said before is often still in a file: a comment that somebody deleted, the picture of a form field with the answer before. Other programs only
+ * write behind it what has changed, and pdf-lib reads all of it and writes it out again. So those that nothing leads to go for good, with what only they
+ * used. Everything else that is left over stays as it came.
+ */
+function forgetDeleted(PDFLib, pdf) {
+  const { PDFName, PDFDict } = PDFLib, N = PDFName.of, ctx = pdf.context, there = new Set();
+  for (const p of pdf.getPages()) { const annots = p.node.Annots(); for (const r of annots ? annots.asArray() : []) there.add(r); }
+  const comment = o => o instanceof PDFDict && o.has(N('Rect')) && o.has(N('Subtype')), all = ctx.enumerateIndirectObjects().filter(([ref, o]) => !there.has(ref) && (comment(o) || (o.dict && o.dict.has(N('BBox')))));
+  if (!all.length) return;
+  const used = reached(PDFLib, pdf, Object.values(ctx.trailerInfo)), gone = all.filter(([ref, o]) => !used.has(ref) && (comment(o) || says(PDFLib, o))).map(([ref]) => ref);
+  if (gone.length) for (const ref of reached(PDFLib, pdf, gone)) if (!used.has(ref)) ctx.delete(ref);
+}
+
 /**
  * Is a PDF that speaks of a lock really locked? The index its end points to has the last word, as in every viewer. Redline 0.5 left the old
  * index of a locked PDF, which says so, in the unlocked copy it wrote (see loadDoc). In doubt: yes.
@@ -157,10 +202,24 @@ function readOddNumbers(PDFLib) {
   };
 }
 
+/** Where a page's list of annotations is none, or has something in it that is no annotation, other programs pass over that. pdf-lib would not take the drawing at all. */
+function tidyLists({ PDFName, PDFArray, PDFDict, PDFNull }, doc) {
+  const key = PDFName.of('Annots'), is = o => !!o && o !== PDFNull;
+  try {
+    for (const { node } of doc.getPages()) {
+      const raw = node.get(key), list = doc.context.lookup(raw);
+      if (list instanceof PDFArray) { for (let i = list.size() - 1; i >= 0; i--) { const o = list.lookup(i); if (is(o) && !(o instanceof PDFDict)) list.remove(i); } }
+      else if (list instanceof PDFDict) node.set(key, doc.context.obj([raw]));
+      else if (is(list)) node.delete(key);
+    }
+  } catch { /* whoever asks for the pages is told what is wrong with them */ }
+  return doc;
+}
+
 export async function loadDoc(PDFLib, bytes, password) {
   readOddNumbers(PDFLib);
   try {
-    return await PDFLib.PDFDocument.load(bytes, { updateMetadata: false, parseSpeed });
+    return tidyLists(PDFLib, await PDFLib.PDFDocument.load(bytes, { updateMetadata: false, parseSpeed }));
   } catch (e) {
     if (!/encrypt/i.test(String(e && e.message))) throw e;
     // "Secured" PDFs usually open without a password: unlock with the empty one unless one was given.
@@ -172,7 +231,7 @@ export async function loadDoc(PDFLib, bytes, password) {
     const { PDFName, PDFInvalidObject } = PDFLib, isIndex = o => (o instanceof PDFInvalidObject ? /\/Type\s*\/XRef\b/.test(new TextDecoder('latin1').decode(o.data)) : !!o.dict && o.dict.get(PDFName.of('Type')) === PDFName.of('XRef'));
     for (const [ref, o] of ctx.enumerateIndirectObjects()) if (isIndex(o)) ctx.delete(ref);
     doc.wasSecured = locked;
-    return doc;
+    return tidyLists(PDFLib, doc);
   }
 }
 
@@ -183,7 +242,7 @@ const roundJson = rounder(100), roundFine = rounder(1e5);
 const utf8 = s => new TextEncoder().encode(s);
 
 /** The words that go with a symbol or a pin in the file. */
-const wordsOf = m => (m.type === 'pin' ? `${m.n}${statusOf(m) !== 'open' ? ` (${PIN_STATUS[statusOf(m)].label})` : ''}${m.note ? `: ${m.note}` : ''}` : m.name || m.says || '');
+const wordsOf = m => (m.type === 'pin' ? pinWords(m) : (m.rs && m.says) || m.name || m.says || '');           // a review stamp says who and when, not only its title
 
 /**
  * Form fields can be on a page without being on the PDF's list of its fields: copying a page from another PDF does not put them there. An
@@ -222,6 +281,22 @@ export function listFields(PDFLib, pdf, added = [], used = []) {
   return [...tops.values()].map(t => t.d);
 }
 
+/** Is there a comment on this page? A link is none, nor is the lettering of AutoCAD (see search.js), and a form field is only drawn when somebody typed into the form. */
+const commented = ({ PDFName, PDFDict, PDFString, PDFHexString }) => page => {
+  const annots = page.node.Annots(), lettering = d => { const t = d.lookup(PDFName.of('T')); return (t instanceof PDFString || t instanceof PDFHexString) && t.decodeText() === 'AutoCAD SHX Text'; };
+  return !!annots && annots.asArray().some((_, i) => { const d = annots.lookup(i), sub = d instanceof PDFDict && d.lookup(PDFName.of('Subtype')); return !!sub && sub !== PDFName.of('Link') && sub !== PDFName.of('Widget') && !lettering(d); });
+};
+
+/** What is hidden in a form is out of it before it is made part of the pages: pdf-lib draws every field, also one that nobody was meant to see. */
+function bareForm(PDFLib, doc, fields) {
+  const { PDFName, PDFDict, PDFNumber } = PDFLib, N = PDFName.of, unseen = d => { const F = d.lookup(N('F')), n = F instanceof PDFNumber ? F.asNumber() : 0; return !!(n & 2) || (n & 36) === 32; };
+  for (const f of fields) for (let w = f.acroField.getWidgets(), i = w.length - 1; i >= 0; i--) if (unseen(w[i].dict)) f.acroField.removeWidget(i);
+  for (const p of doc.getPages()) {
+    const annots = p.node.Annots();
+    for (let i = annots ? annots.size() - 1 : -1; i >= 0; i--) { const d = annots.lookup(i); if (d instanceof PDFDict && d.lookup(N('Subtype')) === N('Widget') && unseen(d)) annots.remove(i); }
+  }
+}
+
 /** Write the form answers into the PDF's own fields. */
 function fillForm(PDFLib, doc, values, font, flatten) {
   let form, fields;
@@ -248,6 +323,7 @@ function fillForm(PDFLib, doc, values, font, flatten) {
           }
         }
         f.setText(text || undefined);
+        f.acroField.dict.delete(PDFLib.PDFName.of('RV'));          // the answer before, with its lettering: Acrobat would go on showing that one
       }
       else if (f instanceof PDFLib.PDFCheckBox) { if (v) f.check(); else f.uncheck(); }
       else if (f instanceof PDFLib.PDFRadioGroup) { if (v) f.select(String(v)); else f.clear(); }
@@ -261,30 +337,44 @@ function fillForm(PDFLib, doc, values, font, flatten) {
     catch (e) { console.warn('form field not drawn:', e && e.message); undrawn.push(f); }
   }
   if (!flatten) return;
+  try { bareForm(PDFLib, doc, fields); } catch (e) { console.warn('hidden form fields not looked for', e && e.message); }
   try {
     for (const f of undrawn) form.acroForm.removeField(f.acroField);          // nothing of it can go on the page: its box stays as it is
     form.flatten({ updateFieldAppearances: false });
   } catch (e) { console.warn('form not flattened', e && e.message); }
 }
 
+/** A markup of Redline's that was changed in another program is that program's now, for good. Redline's own record of it still holds what it said before, where nobody sees it. */
+function dropStale(PDFLib, page) {
+  const { PDFName, PDFDict, PDFString, PDFHexString } = PDFLib, key = PDFName.of(DATA_KEY), annots = page.node.Annots();
+  for (let i = 0; annots && i < annots.size(); i++) try {
+    const d = annots.lookupMaybe(i, PDFDict), raw = d && d.lookupMaybe(key, PDFString, PDFHexString), at = raw && d.lookupMaybe(PDFName.of('M'), PDFString, PDFHexString);
+    if (raw && (at ? at.decodeText() : '') !== JSON.parse(raw.decodeText()).fp.d) d.delete(key);
+  } catch { /* no record of Redline's */ }
+}
+
 /**
- * opts: { font, author, flatten, matrices, password, assets, form, photoPages, title, docId }
+ * opts: { font, author, flatten, matrices, password, assets, form, photoPages, title, docId, info }
  *   font        from text.js makeFont()
  *   matrices    optional per-page view→PDF matrices (from the viewer); worked out from the page if absent
  *   assets      get(id) → { id, kind: 'vec' | 'img', w, h, items | bytes + mime, alpha }
  *   form        { fieldName: value } answers typed into the PDF's form fields
  *   photoPages  add a page at the back for each pin's photo (default true)
  *   registry    the markups the PDF came with (app.doc.revu, see foreign.js): what is in it but not in `markups` was deleted
+ *   trades      the person's list of trades, for Revu to choose from in the column of the pins
  *   docId       the drawing's identity (hex); written as the PDF's ID if the file has none, so later saves stay recognisable
+ *   info        { job: { number, address, rev }, trades: { Electrical: { firm: its name, last, before, saved } } } or null: what goes along so that the next
+ *               device knows it, in the editable copy of the whole drawing only. Never a contact, an e-mail or a phone number: whoever hands it in sees to that
  */
 export async function exportPdf(PDFLib, baseBytes, markups, opts = {}) {
   const { PDFString, PDFHexString, PDFName } = PDFLib;
-  const { font, author = 'Redline', flatten = false, matrices = null, password, assets = null, form = null, photoPages = true, title = '', docId = null, registry = null } = opts;
+  const { font, author = 'Redline', flatten = false, matrices = null, password, assets = null, form = null, photoPages = true, title = '', docId = null, registry = null, info = null } = opts;
   const doc = await loadDoc(PDFLib, baseBytes, password);
   const ctx = doc.context;
   if (docId && /^[0-9a-f]{8,}$/i.test(docId) && !ctx.trailerInfo.ID) ctx.trailerInfo.ID = ctx.obj([PDFHexString.of(docId), PDFHexString.of(docId)]);
   const pages = doc.getPages();
   for (const p of pages) { p.node.delete(PDFName.of(PAGE_KEY)); unmark(PDFLib, p); }       // a photo page or one with an overlay that is still in here is a page like any other
+  for (const p of pages) dropStale(PDFLib, p);
   const helv = ctx.register(ctx.obj({ Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica', Encoding: 'WinAnsiEncoding' }));
   let helvBold = null;              // only in files that use it
   const gsRefs = new Map();
@@ -292,11 +382,13 @@ export async function exportPdf(PDFLib, baseBytes, markups, opts = {}) {
   const date = madeNow();
   const asset = id => (assets && id ? assets.get(id) : null) || null;
 
-  if (form && Object.keys(form).length) fillForm(PDFLib, doc, form, font, flatten);
+  // Is anything in it about to be drawn onto its pages, or hidden on them? If not, a flattened copy has everything the drawing came with, untouched.
+  const answers = !!form && Object.keys(form).length > 0, clears = flatten && (answers || pages.some(commented(PDFLib)));
+  if (answers) fillForm(PDFLib, doc, form, font, flatten);
 
   // Markups the drawing came with: what was not touched stays as it is, the rest is moved, replaced or taken out.
   const matrixOf = i => (matrices && matrices[i]) || viewToPdfMatrix(pages[i].getRotation().angle, pages[i].getCropBox());
-  const theirs = registry && Object.keys(registry).length || markups.some(m => m.review)
+  const theirs = registry && Object.keys(registry).length || markups.some(m => m.review || m.talk)
     ? keepOriginals(PDFLib, doc, registry, markups.filter(m => pages[m.page]), { author, date, matrixOf, flat: flatten }) : null;
   if (theirs) for (const [g, ref] of theirs.leads) leads.set(g, ref);
 
@@ -343,6 +435,8 @@ export async function exportPdf(PDFLib, baseBytes, markups, opts = {}) {
   }
   const rank = new Map(), heads = new Set();       // annotation → its place in the list; the main one of each markup
   const place = (main, all) => { const n = heads.size; heads.add(main); for (const r of all) rank.set(r, n); };
+  // Trade, date and status in columns of their own: only in a drawing that has any, so that others are written as they always were.
+  const columns = !flatten && anyTrades(markups) ? addColumns(PDFLib, doc, tradesFor(opts.trades, markups), markups) : null;
   const shared = new Map(), share = (key, make) => { if (!shared.has(key)) shared.set(key, ctx.register(make())); return shared.get(key); };
 
   for (const m of todo) {
@@ -360,6 +454,7 @@ export async function exportPdf(PDFLib, baseBytes, markups, opts = {}) {
     const shapes = buildShapes(m, font, assets);
     // Measurements and counts are written the way Revu writes its own; everything else part by part.
     const parts = (!flatten && nativeParts(m, shapes, { font })) || shapes.parts;
+    if (!parts.length) continue;          // of a kind that is not known here, out of the backup of a later Redline: it stays on this device
     const mainIdx = parts.some(p => p.main) ? parts.findIndex(p => p.main) : parts.length - 1;
     const refs = parts.map((p, i) => (plan && i === mainIdx ? plan.ref : ctx.nextRef()));
     if (!flatten) place(refId(refs[mainIdx]), refs.map(refId));
@@ -497,7 +592,7 @@ export async function exportPdf(PDFLib, baseBytes, markups, opts = {}) {
       } else if (part.kind === 'stamp' || part.kind === 'pin' || part.kind === 'count' || part.kind === 'legend') {
         d.Subtype = 'Stamp';
         d.Name = part.kind === 'pin' ? 'Pin' : part.kind === 'count' ? 'Count' : part.kind === 'legend' ? 'Legend' : 'Symbol';
-        const note = part.kind === 'count' ? part.total : part.kind === 'legend' ? part.text : wordsOf(m);
+        const note = part.kind === 'count' ? countWords(m) || part.total : part.kind === 'legend' ? part.text : wordsOf(m);
         if (note) d.Contents = PDFHexString.fromText(note);
         if (part.kind === 'stamp' && m.name) subject = m.name;
         if (part.kind === 'count' && m.label) subject = m.label;
@@ -535,11 +630,14 @@ export async function exportPdf(PDFLib, baseBytes, markups, opts = {}) {
       if (m.subj && isMain) subject = m.subj;
       if (subject) d.Subj = PDFHexString.fromText(subject);
       if (isMain && lead) { d.IRT = lead; d.RT = 'Group'; }
-      if (isMain && m.cols) d.BSIColumnData = m.cols.map(t => PDFHexString.fromText(String(t || '')));
+      const cols = columns && m.type === 'pin' ? columnData(m, columns) : m.cols;
+      if (isMain && cols) d.BSIColumnData = cols.map(t => PDFHexString.fromText(String(t || '')));
       const oc = m.oc ? refOf(PDFLib, m.oc) : null, layer = oc && ctx.lookup(oc);
       if (layer instanceof PDFLib.PDFDict && /^\/OC(G|MD)$/.test(String(layer.get(PDFName.of('Type'))))) d.OC = oc;
       if (isMain) {
-        const record = { v: 1, m: plan && m.mpp ? { ...m, ownScale: true } : m, fp: { d: date, r: rect, n: parts.length, v: M.map(v => Math.round(v * 1e4) / 1e4) } };
+        // What was said about it goes into the file as replies of their own (foreign-write.js). They are the only copy from then on, so that what is done to them in Revu counts.
+        const { talk, ...bare } = m, kept = talk ? bare : m;
+        const record = { v: 1, m: plan && m.mpp ? { ...kept, ownScale: true } : kept, fp: { d: date, r: rect, n: parts.length, v: M.map(v => Math.round(v * 1e4) / 1e4) } };
         d[DATA_KEY] = PDFHexString.fromText(JSON.stringify(record, m.mpp ? roundFine : roundJson));
       } else {
         d[PART_KEY] = PDFString.of(m.id);
@@ -582,9 +680,13 @@ export async function exportPdf(PDFLib, baseBytes, markups, opts = {}) {
       const a = used.get(id), wide = a.w >= a.h;
       const [W, H] = wide ? [841.89, 595.28] : [595.28, 841.89], mg = 36;
       const pg = doc.addPage([W, H]);
+      // Some drawings turn or crop every page that does not say otherwise: this one says so.
+      const box = pg.getCropBox();
+      if (pg.getRotation().angle) pg.setRotation(PDFLib.degrees(0));
+      if (box.x || box.y || Math.abs(box.width - W) > 0.01 || Math.abs(box.height - H) > 0.01) pg.setCropBox(0, 0, W, H);
       if (!flatten) pg.node.set(PDFName.of(PAGE_KEY), PDFHexString.fromText(m.id));
       let y = H - mg - 16;
-      const head = `Photo ${m.n}${part}`, state = statusOf(m) !== 'open' ? `  ·  ${PIN_STATUS[statusOf(m)].label}` : '';
+      const head = `Photo ${m.n}${part}`, state = `${statusOf(m) !== 'open' ? `  ·  ${PIN_STATUS[statusOf(m)].label}` : ''}${tradeLine(m) ? `  ·  ${tradeLine(m)}` : ''}`;
       pg.drawText(font.clean(head), { x: mg, y, size: 18, font: cap, color: ink });
       pg.drawText(font.clean(`${title ? `${title}  ·  ` : ''}page ${m.page + 1}${state}`), { x: mg + cap.widthOfTextAtSize(head, 18) + 14, y, size: 11, font: cap, color: grey });
       y -= 8;
@@ -605,11 +707,14 @@ export async function exportPdf(PDFLib, baseBytes, markups, opts = {}) {
     }
     doc.catalog.set(PDFName.of(ASSETS_KEY), ctx.obj(dict));
   }
+  if (!columns) dropColumns(PDFLib, doc);
+  if (info && !flatten) doc.catalog.set(PDFName.of(INFO_KEY), PDFHexString.fromText(JSON.stringify(info))); else if (doc.catalog.has(PDFName.of(INFO_KEY))) doc.catalog.delete(PDFName.of(INFO_KEY));
   if (opts.scale) {
     const set = (d, v) => { if (v == null) d.delete(PDFName.of(SCALE_KEY)); else d.set(PDFName.of(SCALE_KEY), PDFLib.PDFNumber.of(v)); };
     pages.forEach((p, i) => set(p.node, opts.scale.pages[i]));
     set(doc.catalog, opts.scale.def || 0);
   }
+  if (clears) tidy(PDFLib, doc); else forgetDeleted(PDFLib, doc);          // what is no longer to be seen is not in it either: the file of a drawn comment, what another program took out and left behind
   return saveDoc(doc);
 }
 
@@ -623,6 +728,11 @@ function scaleIn(PDFLib, doc, pages) {
   } catch { return null; }
 }
 
+/** What Redline wrote down of the job, as it stands there; null if the file does not say. Whoever takes it asks infoFrom (info.js) what of it can be used. */
+function infoIn(PDFLib, doc) {
+  try { const v = doc.catalog.lookup(PDFLib.PDFName.of(INFO_KEY)), o = v ? JSON.parse(v.decodeText()) : null; return o && typeof o === 'object' ? o : null; } catch { return null; }
+}
+
 const textOfObj = v => { try { return v.decodeText(); } catch { return ''; } };
 
 /**
@@ -632,9 +742,12 @@ const textOfObj = v => { try { return v.decodeText(); } catch { return ''; } };
  * Returns { baseBytes, markups, assets, writable, secured, error }:
  *   baseBytes  the PDF without those markups and without the photo pages Redline added
  *   assets     pictures and symbols the markups use: [{ id, kind, w, h, items | bytes + mime, alpha }]
+ *   by         the name each of those markups has in the file, by id: another person may have made it in Redline (app.me.credit)
  *   foreign    { markups, registry } made elsewhere: read, but left in the file (see foreign.js)
+ *   lockedTalk what was said about markups that are locked (see foreign.js)
  *   vps        the scales written into the drawing, page by page (see scales.js)
  *   scale      the scales set by hand in Redline, { def, pages }, or null if the file does not say
+ *   info       what Redline wrote down of the job, { job, trades }, or null if the file does not say (info.js)
  *   lost       layers in the file that its list of layers leaves out (see ocg.js)
  *   over       the overlays in it, if Redline wrote it with those: { over, files, changed } (see overlay-keep.js), else null
  *   writable   false if the file cannot be written to (viewing still works)
@@ -653,7 +766,7 @@ export async function importPdf(PDFLib, bytes, password, have = null) {
   try { laid = await inFile(PDFLib, doc); } catch (e) { console.warn('the overlay in this PDF could not be read', e && e.message); laid = { stay: new Set(doc.getPages()), over: () => null }; }          // then its pages stay in: nothing is lost
   try { off = takeOff(PDFLib, doc, laid ? laid.stay : undefined); } catch (e) { console.warn('the pages with an overlay stay in', e && e.message); }
   const pages = doc.getPages();
-  const found = [], ids = new Set(), owner = new Map(), store = doc.catalog.lookupMaybe(PDFName.of(ASSETS_KEY), PDFDict);
+  const found = [], ids = new Set(), by = new Map(), owner = new Map(), store = doc.catalog.lookupMaybe(PDFName.of(ASSETS_KEY), PDFDict);
   const known = m => assetIds(m).every(id => (store && store.has(PDFName.of(id))) || (have && have.has(id)));
   let pins = 0;                     // pins with photos, whatever became of them
   const textOf = (d, key) => {
@@ -676,12 +789,13 @@ export async function importPdf(PDFLib, bytes, password, have = null) {
     }
   }
   // Did Revu leave everything about a symbol but its place as Redline wrote it? If not (a comment, a column, a layer, a lock, a turn), it stays the way it is in the file.
-  const plain = t => t.replace(/\r\n?/g, '\n').trim();
+  // A pin in a file with our columns is still the pin when only its comment or what stands in the columns is another: that is what they are there for.
+  const plain = t => t.replace(/\r\n?/g, '\n').trim(), columns = columnsIn(PDFLib, doc), ownColumns = allColumns(columns);
   const asWritten = (d, m) => {
-    const a = reader(PDFLib, ctx, d), cols = a.texts('BSIColumnData'), oc = a.ref('OC');
+    const a = reader(PDFLib, ctx, d), cols = a.texts('BSIColumnData'), oc = a.ref('OC'), pin = m.type === 'pin' && ownColumns;
     return Math.abs(a.num('CA', 1) - (m.opacity ?? 1)) < 0.01 && !(a.num('Rotation', 0) % 360) && !(a.num('F', 0) & 162) && !a.bool('Locked')
-      && plain(a.text('Contents')) === plain(wordsOf(m)) && plain(a.text('Subj')) === plain(m.subj || (m.type === 'stamp' && m.name) || SUBJECT[m.type])
-      && (oc ? refId(oc) : '') === (m.oc || '') && String(cols && cols.some(Boolean) ? cols : '') === String(m.cols || '');
+      && (pin || plain(a.text('Contents')) === plain(wordsOf(m))) && plain(a.text('Subj')) === plain(m.subj || (m.type === 'stamp' && m.name) || SUBJECT[m.type])
+      && (oc ? refId(oc) : '') === (m.oc || '') && (pin || String(cols && cols.some(Boolean) ? cols : '') === String(m.cols || ''));
   };
   const partsOf = (page, id) => written.get(on(page, id)) || [];
   const whole = (page, id, fp, ref) => { const list = partsOf(page, id).filter(p => !p.status); return list.every(p => p.at === fp.d) && (!fp.n || list.length === fp.n - 1) && !added.has(String(ref)); };
@@ -708,6 +822,7 @@ export async function importPdf(PDFLib, bytes, password, have = null) {
       if (!raw) continue;
       try {
         const rec = JSON.parse(raw);
+        if (!markupFrom(rec.m)) continue;          // whoever wrote it, Redline did not: it stays the annotation it is
         // With files or actions Revu hung on it, it stays the markup in the file: they have no place in a record.
         const hung = d.has(PDFName.of('Attachments')) || d.has(PDFName.of('BSIActions'));
         // Only take it back if nothing else has touched it since we wrote it.
@@ -718,7 +833,9 @@ export async function importPdf(PDFLib, bytes, password, have = null) {
         // A symbol or a pin somebody only moved in Revu is still what it was: it goes on being counted, and has its photos.
         const slid = !same && !hung && rec.m && (rec.m.type === 'stamp' || pin) && rec.fp.n === 1 && Math.abs(rect[2] - rect[0] - R0[2] + R0[0]) < 0.05 && Math.abs(rect[3] - rect[1] - R0[3] + R0[1]) < 0.05 && asWritten(d, rec.m);
         if (!(same || slid) || !rec.m || !rec.m.id || (have && !pin && !known(rec.m)) || !whole(page, rec.m.id, rec.fp, annots.get(i))) continue;
-        const m = { ...rec.m, page: pageIdx };
+        const seen = slid && pin && ownColumns ? reader(PDFLib, ctx, d) : null, edited = seen ? pinFrom(rec.m, { cols: seen.texts('BSIColumnData'), words: seen.text('Contents'), at: columns, when: seen.text('M') }) : rec.m;
+        if (!edited) continue;
+        const m = { ...edited, page: pageIdx };
         if (rec.fp.v) follow(m, page, rec.fp.v, d);
         if (slid) { const { V } = geoOf(page.getRotation().angle, { x: 0, y: 0, width: 0, height: 0 }), p = V([0, 0]), q = V([rect[0] - R0[0], rect[1] - R0[1]]); translate(m, q[0] - p[0], q[1] - p[1]); }
         if (ids.has(m.id)) {                          // the sheet was copied in another program: the copy's markups are markups of their own
@@ -732,6 +849,8 @@ export async function importPdf(PDFLib, bytes, password, have = null) {
         }
         found.push(m);
         ids.add(m.id);
+        const name = textOf(d, 'T');
+        if (name) by.set(m.id, name);
         owner.set(d, m.id);
         for (const p of partsOf(page, rec.m.id)) owner.set(p.d, m.id);      // only now: the parts of one that was changed on a copied sheet stay in the file with it
       } catch { /* not ours, or damaged: leave it alone */ }
@@ -779,14 +898,16 @@ export async function importPdf(PDFLib, bytes, password, have = null) {
     if (e) delete e.review;
   }
   delete foreign.joined;
+  const { lockedTalk = [] } = foreign;
+  delete foreign.lockedTalk;
   for (const [id, e] of Object.entries(foreign.registry)) if (!e.own) order.set(id, place.get(e.ref));
   foreign.order = order;
   const scales = () => { try { return readScales(PDFLib, doc); } catch (e) { console.warn('scales not read', e && e.message); return null; } };
-  const scale = scaleIn(PDFLib, doc, kept);
+  const scale = scaleIn(PDFLib, doc, kept), info = infoIn(PDFLib, doc);
   let lost = null;
   try { lost = lostLayers(PDFLib, doc); } catch (e) { console.warn('layers not looked for', e && e.message); }
   const over = off && laid ? laid.over(p => kept.indexOf(p)) : null;
-  if (!found.length && !store && !extra && !off) return { baseBytes: bytes, markups: [], assets: [], foreign, vps: scales(), scale, lost, writable: true, secured };
+  if (!found.length && !store && !extra && !off && !info) return { baseBytes: bytes, markups: [], by, assets: [], foreign, lockedTalk, vps: scales(), scale, info, lost, writable: true, secured };
 
   const doomed = new Set();         // objects only Redline's markups used
   const doom = ref => { if (ref instanceof PDFRef) doomed.add(ref); };
@@ -815,7 +936,7 @@ export async function importPdf(PDFLib, bytes, password, have = null) {
         const n = key => { const v = d.get(PDFName.of(key)); return v && v.asNumber ? v.asNumber() : 0; };
         if (kind && kind.decodeText() === 'vec') {
           const j = JSON.parse(new TextDecoder().decode(PDFLib.decodePDFRawStream(s).decode()));
-          assets.push({ id, kind: 'vec', w: j.w, h: j.h, items: j.items });
+          if (symbolFrom(j)) assets.push({ id, kind: 'vec', w: j.w, h: j.h, items: j.items });
         } else if (kind) {
           const png = kind.decodeText() === 'png';
           assets.push({ id, kind: 'img', mime: png ? 'image/png' : 'image/jpeg', w: n('W'), h: n('H'), bytes: s.contents.slice(), alpha: png });
@@ -897,7 +1018,8 @@ export async function importPdf(PDFLib, bytes, password, have = null) {
     for (let i = 0; annots && i < annots.size(); i++) { const d = annots.lookupMaybe(i, PDFDict); if (d) spare(d.get(PDFName.of('AP'))); }
   }
   for (const ref of doomed) ctx.delete(ref);
+  doc.catalog.delete(PDFName.of(INFO_KEY));
 
   const vps = scales();
-  return { baseBytes: await saveDoc(doc), markups: found, assets, foreign, vps, scale, lost, over, writable: true, secured };
+  return { baseBytes: await saveDoc(doc), markups: found, by, assets, foreign, lockedTalk, vps, scale, info, lost, over, writable: true, secured };
 }

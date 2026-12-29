@@ -74,19 +74,20 @@ export function initDesktop(app) {
 
   // Finished files, by the address of what is in them: Windows asks where one goes, and it counts as handed over only once it is written.
   const out = new Map();
-  /** Hand a finished file to Windows, which asks where to put it. `wrong`: said with the message that it is saved. */
-  function save(file, onDone = null, wrong = '') {
+  /** Hand a finished file to Windows, which asks where to put it. `wrong`: said with the message that it is saved. `onNot`: it was called off, or could not be written.
+   *  The box it was asked for from goes away once it is written; `stay`: that has more to give, or to say of it. */
+  function save(file, onDone = null, wrong = '', onNot = null, stay = false) {
     const url = URL.createObjectURL(file), a = document.createElement('a');
-    out.set(url, { onDone, wrong, from: sheet.firstElementChild });
+    out.set(url, { onDone, onNot, wrong, from: stay ? null : sheet.firstElementChild });
     a.href = url; a.download = file.name;
     document.body.append(a); a.click(); a.remove();
   }
   function written({ uri, name, type }) {
     const x = out.get(uri), good = type === 'saved';
     if (x) { out.delete(uri); URL.revokeObjectURL(uri); }
-    if (!good) return;                         // called off, or the program has said what went wrong: the choices are still open
+    if (!good) return void (x && x.onNot && x.onNot());          // called off, or the program has said what went wrong: the choices are still open
     if (x && x.onDone) x.onDone();
-    if (x && !sheet.hidden && sheet.firstElementChild === x.from) app.ui.closeSheet();
+    if (x && x.from && !sheet.hidden && sheet.firstElementChild === x.from) app.ui.closeSheet();
     app.ui.toast(`Saved to ${name}${x && x.wrong ? `. ${x.wrong}` : ''}`);
   }
 

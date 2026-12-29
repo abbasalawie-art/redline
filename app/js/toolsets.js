@@ -946,6 +946,7 @@ export function makeToolsets(PDFLib) {
     for (const n of raw.notes) lost.add(PLAINER[n] || n);
     if (raw.why.length) return { picture: true, w: raw.w, h: raw.h, mm, asDrawn: true, why: raw.why };
     const { w, h, items } = trim(raw);
+    if (!(Math.max(w, h) <= MAX_SIDE)) throw new Error('size');          // its box was sound, a line of it runs to nowhere
     return { vec: { w, h, items }, w, h, mm, asDrawn: coloured(items) };
   }
 

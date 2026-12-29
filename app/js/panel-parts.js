@@ -91,9 +91,3 @@ if (menu) new MutationObserver(() => { if (menu.hidden && !pressed && due.size) 
 
 /** "3 markups", "1 markup". */
 export const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-/** "24 Dec 2026", as dates are written on this device; nothing if it is not one. With `time` also the hour. */
-export function dayOf(at, time = false) {
-  const d = new Date(at ?? NaN), day = { day: 'numeric', month: 'short', year: 'numeric' };
-  if (Number.isNaN(d.getTime())) return '';
-  return time ? d.toLocaleString(undefined, { ...day, hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString(undefined, day);
-}

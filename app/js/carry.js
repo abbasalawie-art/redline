@@ -3,6 +3,7 @@
 // Three steps. Which sheet of the new PDF is which (matchPages), how far the plan has moved on it, judged by the words
 // both sheets share (lineUp, shiftAt), and then the bar that walks through what was brought over.
 // Everything above initCarry is plain sums, tried out in tests/carry-test.mjs.
+import { name16, isReply } from './talk.js';
 import { icon } from './icons.js';
 import { translate, rotateQuarter, toMiddle, MEASURE_TYPES } from './shapes.js';
 import { clamp, ptsBounds } from './geometry.js';
@@ -323,6 +324,20 @@ export function place(m, fit, a, box = null) {
   if (fit.s !== 1 || fit.look !== 1) resize(m, fit.s, fit.look);
 }
 
+/**
+ * What is still open on a count that Redline made, on the new revision: else its number would look sure there. `at(page, place, own)` says where a place
+ * goes, `own` if it is on the sheet of the count, or null if its sheet is not brought over; another sheet than the count's is then at least named among those not searched.
+ */
+export function stillOpen(alike, page, at, nameOf) {
+  const open = [], left = new Map();
+  for (const o of Array.isArray(alike.open) ? alike.open : []) {
+    const p = (o && o.page) ?? page, to = o && at(p, o, p === page);
+    if (to) open.push({ ...o, ...to }); else if (o && p !== page) left.set(p, (left.get(p) || 0) + 1);
+  }
+  const missed = [...new Set([...(Array.isArray(alike.missed) ? alike.missed : []), ...[...left].map(([p, n]) => `${nameOf(p)} (${plural(n, 'place')} not checked)`)])], { missed: was, ...rest } = alike;
+  return { ...rest, open, ...(missed.length ? { missed } : null) };
+}
+
 /** What a markup points at, when that is not the whole of it: the tip of a leader, the clouded part. */
 export function targetOf(m, bbox) {
   const dot = p => ({ x: p.x, y: p.y, w: 0, h: 0 });
@@ -501,15 +516,21 @@ export function initCarry(app) {
       // layer a markup is on, and its columns.
       if (app.extPics) await app.extPics.ready(app.markups.filter(m => m.type === 'ext'));
       if (app.doc !== doc) return;
-      const list = app.markups.map(app.asSymbol).filter(Boolean).map(({ oc, cols, ...m }) => m);
-      skipped = app.markups.length - list.length;
-      if (!list.length) { app.ui.busy(null); return app.ui.alert('Nothing to bring over', 'The only markups here are stamps or pictures made in Revu, and Redline could not make a picture of them.'); }
+      // What was said about a markup goes with it, each reply under the name and the time it had.
+      const named = new Map(), nameFor = (m, n) => { const id = name16(); if (n.key) named.set(`${m.id}:${n.key}`, id); return id; };
+      const said = m => app.replies.talk(app.getMarkup(m.id) || m).filter(isReply).map(n => ({ id: nameFor(m, n), by: n.by || (n.here ? '' : 'No name'), at: n.made || n.at || '', text: n.text, ...(n.edited ? { edited: n.at } : null) }));
+      // A review stamp says that somebody looked at this revision: nobody has looked at the new one.
+      const signed = app.markups.filter(m => m.rs).length, list = app.markups.filter(m => !m.rs).map(app.asSymbol).filter(Boolean).map(({ oc, cols, talk, ...m }) => { const t = said(m); return t.length ? { ...m, talk: t } : m; });
+      skipped = app.markups.length - signed - list.length;
+      if (!list.length) { app.ui.busy(null); return app.ui.alert('Nothing to bring over', skipped ? 'The only markups here are stamps or pictures made in Revu, and Redline could not make a picture of them.' : 'The only markups here are review stamps. They are about this revision and stay with it.'); }
       const marked = [...new Set(list.map(m => m.page))].filter(p => p >= 0 && p < doc.pageCount).sort((a, b) => a - b);
+      // A count also says what is open on sheets where nothing was counted, and so perhaps nothing is marked.
+      const quiet = [...new Set(list.flatMap(m => ((m.alike && m.alike.open) || []).map(o => o.page ?? m.page)))].filter(p => p >= 0 && p < doc.pageCount && !marked.includes(p));
       const [olds, news] = [await namesIn(doc.pdf), await namesIn(pdf)];
-      await readNumbers(doc.pdf, olds, pdf, news, marked);
+      await readNumbers(doc.pdf, olds, pdf, news, [...marked, ...quiet]);
       if (app.doc !== doc) return;
-      // What stays behind: locked Revu markups are part of the page, and replies hang on the old markup.
-      const stay = { locked: 0, replies: Object.values(doc.revu || {}).reduce((n, e) => n + ((e && e.notes) || []).length, 0) };
+      // What stays behind: locked Revu markups are part of the page.
+      const stay = { locked: 0, signed };
       for (let i = 0; i < doc.pageCount; i++) stay.locked += (await app.annotsOf(i, doc.pdf)).filter(a => a && (a.annotationFlags & 128) && !(a.annotationFlags & 34) && !['Link', 'Widget', 'Popup'].includes(a.subtype) && !(a.titleObj && a.titleObj.str === 'AutoCAD SHX Text')).length;
       const rows = matchPages(olds, news, marked).map(r => ({ ...r, n: list.filter(m => m.page === r.page).length }));
       app.ui.busy(null);
@@ -518,11 +539,12 @@ export function initCarry(app) {
       if (!pairs || app.doc !== doc) return;
 
       app.ui.busy('Lining up the sheets…');
-      plan = await workOut(doc, pdf, list, pairs);
+      const beside = matchPages(olds, news, quiet).filter(r => r.to >= 0 && !r.guess && !pairs.some(p => p.to === r.to));
+      plan = await workOut(doc, pdf, list, [...pairs, ...beside], i => olds[i].no || olds[i].textNo || app.sheets.nameOf(i));
       if (app.doc !== doc) return;
       app.closePdf(pdf);
       pdf = null;
-      await putOn(doc, name, bytes, modified, twin, plan, skipped);
+      await putOn(doc, name, bytes, modified, twin, plan, skipped, named);
     } catch (e) {
       console.error(e);
       if (e && /Password|destroyed|Worker was/i.test(`${e.name} ${e.message}`)) return app.ui.toast('The new revision was not opened');
@@ -567,7 +589,8 @@ export function initCarry(app) {
         h('p', { class: 'muted' }, `${guesses ? 'Check which sheet is which, the ones with a warning first.' : 'Check that each sheet goes to the right one.'} If the plan has moved on the sheet, the markups move with it.`),
         h('div', { class: 'carry-rows' }, rows.map(line)),
         skipped ? h('p', { class: 'muted' }, `${plural(skipped, 'stamp or picture', 'stamps or pictures')} made in Revu could not be read, so ${skipped === 1 ? 'it is' : 'they are'} left out. ${skipped === 1 ? 'It stays' : 'They stay'} on the old drawing.`) : null,
-        stay.locked || stay.replies ? h('p', { class: 'muted' }, `${[stay.locked && plural(stay.locked, 'locked Revu markup'), stay.replies && plural(stay.replies, 'reply', 'replies')].filter(Boolean).join(' and ')} not brought over: only on the old drawing.`) : null,
+        stay.signed ? h('p', { class: 'muted' }, `${plural(stay.signed, 'review stamp')} not brought over: only on the old drawing.`) : null,
+        stay.locked ? h('p', { class: 'muted' }, `${plural(stay.locked, 'locked Revu markup')} not brought over: only on the old drawing.`) : null,
         stay.over ? h('p', { class: 'muted' }, `The ${stay.over > 1 ? 'overlays go' : 'overlay goes'} along too.`) : null,
         h('p', { class: 'muted' }, 'The drawing you have open stays on this device as it is.'),
         h('div', { class: 'row' }, go, h('button', { class: 'btn', onclick: () => app.ui.closeSheet() }, 'Cancel')),
@@ -576,14 +599,15 @@ export function initCarry(app) {
     });
   }
 
-  /** Copies of the markups in their new places. Nothing is changed yet. */
-  async function workOut(doc, pdf, list, pairs) {
-    const out = [];
+  /** Copies of the markups in their new places. Nothing is changed yet. `nameOf`: what a sheet of the old one is called. */
+  async function workOut(doc, pdf, list, pairs, nameOf) {
+    const out = [], counted = new Map(), ways = new Map();              // for each old sheet: where a place on it is on the new one
     for (const { page, to } of pairs) {
       const a = await read(doc.pdf, page), b = await read(pdf, to);
       await breath();
       const fit = lineUp(a.words, b.words, a, b), mine = list.filter(m => m.page === page);
       const made = copies(mine);
+      made.forEach((m, i) => { if (m.alike) counted.set(m, mine[i]); });
       const units = new Map();                                 // a group moves as one, or it would come apart
       made.forEach((m, i) => {
         const key = m.group || m.id, u = units.get(key);
@@ -604,7 +628,21 @@ export function initCarry(app) {
           flat: f.turn || f.s !== 1 ? false : undefined,       // turned or resized: the old sheet cannot simply be laid under it
         };
       }
-      out.push({ page, to, fit, high: b.h, made, units: [...units.values()] });
+      ways.set(page, ({ x, y, r }, own) => {
+        const dot = { type: 'count', pts: [[x, y]] }; place(dot, fit, a);
+        const [px, py] = dot.pts[0], move = shiftAt(fit.ps, { x: px, y: py, w: 0, h: 0 }, fit.W, fit.H, fit.sheet);
+        if (move.how === 'none' && !own) return null;          // with nothing to go by it would point at an empty spot, on a sheet where nobody expects it
+        return { page: to, x: clamp(r2(px + move.dx), 0, b.w), y: clamp(r2(py + move.dy), 0, b.h), ...(r ? { r: r2(r * fit.s) } : null) };
+      });
+      if (made.length) out.push({ page, to, fit, high: b.h, made, units: [...units.values()] });
+    }
+    // Only now is it known which sheets come along. A count that stays behind hands on what it says of other sheets, as when its sheet is deleted (pages.js).
+    const at = (p, o, own) => (ways.has(p) ? ways.get(p)(o, own) : null);
+    for (const [m, was] of counted) m.alike = stillOpen(was.alike, was.page, at, nameOf);
+    for (const g of list.filter(m => m.alike && !ways.has(m.page))) {
+      const next = [...counted.keys()].find(m => m.label === g.label); if (!next) continue;
+      const { open, missed = [] } = stillOpen(g.alike, g.page, at, nameOf), all = [...new Set([...missed, ...(next.alike.missed || [])])];
+      next.alike = { ...next.alike, open: [...open, ...next.alike.open], ...(all.length ? { missed: all } : null) };
     }
     return out;
   }
@@ -628,9 +666,9 @@ export function initCarry(app) {
     return text && ` ${text}`;
   }
 
-  /** Open the new revision as a drawing of its own and add the copies, as one step that undo takes back. */
-  async function putOn(old, name, bytes, modified, twin, plan, skipped) {
-    const was = { id: old.id, name: old.name, scale: JSON.parse(JSON.stringify(old.scale)), job: { ...old.job } };
+  /** Open the new revision as a drawing of its own and add the copies, as one step that undo takes back. `named`: what each reply is called there, by markup and reply. */
+  async function putOn(old, name, bytes, modified, twin, plan, skipped, named) {
+    const was = { id: old.id, name: old.name, scale: JSON.parse(JSON.stringify(old.scale)), stands: app.keeps.standing(old) };
     const over = JSON.parse(JSON.stringify(old.over || null)), layers = over ? oversOf({ over }, app.sumOf(bytes)) : [], oldBytes = old.bytes;
     app.ui.busy('Opening the new revision…');
     if (twin) {
@@ -638,20 +676,20 @@ export function initCarry(app) {
       if (!app.doc || app.doc.id !== twin.id) return;
     } else {
       // Revisions usually have the same file name, and some have the same identity inside. Under a name nobody uses yet
-      // the app opens it as a new drawing without weighing it up against the old one. Its own name goes back on after.
+      // the app opens it as a new drawing without weighing it up against the old one. It has its own name all the same, from the start.
       const for_now = spareName(name, new Set((await store.listDocs().catch(() => [])).map(d => d.name)));
-      await app.openBytes(for_now, bytes, { modified });
-      if (!app.doc || app.doc === old || app.doc.name !== for_now) return;        // it said what was wrong
-      app.doc.name = name;
+      await app.openBytes(for_now, bytes, { modified, called: name });
+      if (!app.doc || app.doc === old || app.doc.id === old.id || app.doc.name !== name) return;        // it said what was wrong
     }
-    const doc = app.doc, covers = await coverToo(over, layers, oldBytes, old, plan), here = new Map(app.markups.map(m => [m.id, m]));
+    // It is up, and its veil went with that. What lies over it can take a while: nobody is to go to another drawing in the middle of this.
+    app.ui.busy('Opening the new revision…');
+    const doc = app.doc, covers = await coverToo(over, layers, oldBytes, old, plan).finally(() => app.ui.busy(null)), here = new Map(app.markups.map(m => [m.id, m]));
     if (app.doc !== doc) return;
     // An id made from an object number (a.12) means nothing in another file: the markup itself has to be the same.
     const already = (id, u) => {
       const m = here.get(id);
       if (!m || !/^a\.\d+$/.test(id)) return !!m;
-      const mine = u.ms[u.was.indexOf(id)], a = app.shapesOf(m).bbox, b = app.shapesOf(mine).bbox;
-      return m.type === mine.type && m.page === mine.page && Math.hypot(a.x - b.x, a.y - b.y) < 2 && Math.hypot(a.w - b.w, a.h - b.h) < 2;
+      return app.sameMark(m, u.ms[u.was.indexOf(id)]);
     };
     let twice = 0;
     // A revision made from an exported copy has these markups on it already.
@@ -673,7 +711,16 @@ export function initCarry(app) {
       const mpp = was.scale.pages[s.page] ?? was.scale.def;
       if (mpp && !doc.scale.def && !doc.scale.pages[s.to]) doc.scale.pages[s.to] = mpp / s.fit.s;
     }
-    if (!doc.job.number && !doc.job.address) doc.job = was.job;
+    // Job, firms, lists and words not sent go along where the new one has nothing of its own. Not the revision: that is what is new.
+    const ids = new Map(sets.flatMap(s => s.units.flatMap(u => u.was.map((id, i) => [id, u.ms[i].id])))), { job, trades, drafts } = was.stands;
+    delete job.rev;
+    for (const t of Object.values(trades)) for (const l of [t.last, t.before, t.saved]) if (l && Array.isArray(l.pins)) l.pins = l.pins.map(([id, ...n]) => [ids.get(id) || id, ...n]);
+    // Words not sent (drafts.js) are for a markup, or for one's own reply on it that is being changed.
+    const wordsFor = key => { const [what, id, of] = key.split(':'), to = ids.get(id); return of ? to && named.has(`${id}:${of}`) && `${what}:${to}:${named.get(`${id}:${of}`)}` : (to || here.has(id)) && `${what}:${to || id}`; };
+    const mine = { ...was.stands, drafts: Object.fromEntries(Object.entries(drafts).map(([k, d]) => [wordsFor(k), d]).filter(([k]) => k)) };
+    const { values } = app.keeps.join({}, mine, app.keeps.standing(doc));
+    for (const k of app.keeps.all) if (['job', 'trades', 'drafts'].includes(k.key)) k.put(doc, values[k.key]);
+    app.emit('job');
     await assets.load(assets.idsOf(added));
     if (app.doc !== doc) return;
 
@@ -779,7 +826,7 @@ export function initCarry(app) {
 
   /** Go to a stop: its page, itself picked, and enough round it to see where it belongs. */
   async function show(s) {
-    const doc = app.doc, c = carried();
+    const { doc, view } = app, c = carried();
     if (!on || !s || !c) return;
     now = s.ids[0];
     c.at = now;
@@ -787,7 +834,7 @@ export function initCarry(app) {
     if (s.page !== doc.pageIndex) {
       await app.goPage(s.page);
       if (app.doc !== doc || !on) return;
-      if (s.page !== doc.pageIndex) return paint();          // gone on already: the bar still says which one is up
+      if (s.page !== doc.pageIndex || app.view !== view) return paint();          // gone on already, or the other half is in hand: the bar still says which one is up
     } else if (under && layKey() !== drawn) app.viewer.refresh();
     if (under) drawn = layKey();
     if (app.tool !== 'select') app.setTool('select');
@@ -827,11 +874,13 @@ export function initCarry(app) {
     app.saveNow();
     await onward();
   }
-  function remove() {
-    const s = at();
+  async function remove() {
+    const s = at(), { doc } = app;
     if (!s) return;
     if (app.editing) app.commitEdit();
     const gone = new Set(s.ids);
+    // What others answered goes with it: asked, as when it is deleted on the drawing.
+    if (app.markups.some(m => gone.has(m.id) && app.repliedTo(m)) && (!(await app.mayDelete(app.markups.filter(m => gone.has(m.id)))) || app.doc !== doc)) return;
     app.pushUndo();
     app.markups = app.markups.filter(m => !gone.has(m.id));
     app.sel = null;
@@ -871,9 +920,10 @@ export function initCarry(app) {
   }
   app.el.stage.addEventListener('pointerup', e => { if (on && !bar.contains(e.target)) setTimeout(follow, 0); });
   app.on('props', () => { if (on) setTimeout(follow, 0); });
-  window.addEventListener('resize', () => { if (on) app.el.stage.style.setProperty('--carrybar', `${bar.offsetHeight}px`); });
+  new ResizeObserver(() => { if (on) app.el.stage.style.setProperty('--carrybar', `${bar.offsetHeight}px`); }).observe(bar);          // also when a half gets narrower beside the other
 
-  async function review() {
+  /** `stay`: with two sheets side by side this one was only taken in hand again. The bar is there, and the sheet stays as it is: a hand may be on it. */
+  async function review(stay = false) {
     if (!app.doc || !stops().length) return;
     const doc = app.doc, c = carried(), list = stops();
     on = true;
@@ -884,6 +934,7 @@ export function initCarry(app) {
     hasOld = !!(c.fromId && await store.getDoc(c.fromId).catch(() => null));
     if (app.doc !== doc || !on) return;
     const first = list.find(s => s.ids.includes(c.at) && isOpen(s)) || list.find(isOpen) || list[0];
+    if (stay) { now = first.ids[0]; return paint(); }
     await inLine(() => show(first));
   }
 
@@ -909,9 +960,10 @@ export function initCarry(app) {
   }
   const layKey = () => JSON.stringify(layFor(app.doc.pageIndex));
 
+  let where = null;             // the sheet it lies under: with two side by side the other one may be in hand by now
   async function underneath() {
     if (!on) return;
-    if (under) { under = false; app.viewer.setCompare(null); return paint(); }
+    if (under) { under = false; where.viewer.setCompare(null); return paint(); }
     const doc = app.doc, c = carried();
     if (!old) {
       app.ui.busy('Opening the old revision…');
@@ -929,11 +981,12 @@ export function initCarry(app) {
     app.compare.stop();         // one overlay at a time
     under = true;
     drawn = layKey();
-    app.viewer.setCompare(old, layFor, () => { under = false; paint(); });
+    where = app.view;
+    where.viewer.setCompare(old, layFor, () => { under = false; paint(); });
     paint();
   }
   function dropOld() {
-    if (under) app.viewer.setCompare(null);
+    if (under) where.viewer.setCompare(null);
     under = false;
     if (old) app.closePdf(old);
     old = null;
@@ -954,10 +1007,11 @@ export function initCarry(app) {
     paint();
   });
   app.on('page', () => {
+    if (under && app.view !== where) { dropOld(); paint(); }
     if (!resume || resume !== app.doc || bringing) return;
     resume = null;
     const doc = app.doc;
-    setTimeout(() => { if (app.doc === doc && !on) review(); }, 0);
+    setTimeout(() => { if (app.doc === doc && !on) review(app.split.on); }, 0);
   });
   app.on('close', () => { dropOld(); on = false; resume = null; paint(); });
 

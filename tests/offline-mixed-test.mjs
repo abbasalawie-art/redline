@@ -47,7 +47,7 @@ async function end() {
   for (let i = 0; i < 12; i++) { await wait(250); try { fs.rmSync(work, { recursive: true, force: true }); break; } catch { /* still letting go */ } }
   console.log(failed ? `${failed} FAILED` : 'all good'); process.exit(failed ? 1 : 0);
 }
-const dog = setTimeout(() => { ok(false, 'gave up after 90 s'); end(); }, 90000);
+const dog = setTimeout(() => { ok(false, 'gave up after 120 s'); end(); }, 120000);
 try {
   let page = null;
   for (let i = 0; i < 80 && !page; i++) { await wait(150); try { page = (await (await fetch(`http://127.0.0.1:${cdp}/json/list`)).json()).find(t => t.type === 'page'); } catch { /* not up yet */ } }
@@ -74,6 +74,12 @@ try {
     if (some[0] === 'js/tabs.js') { const p = path.join(after, 'js/tabs.js'); fs.renameSync(`${p}.x`, p); }
   }
   late = [];
+  // Hardly any room on the device: a part of the new version would only take the last of it from the drawings, at every start anew.
+  const { usage } = await now('navigator.storage.estimate()'), origin = new URL(home).origin;
+  await send('Storage.overrideQuotaForOrigin', { origin, quotaSize: usage + 4e5 });
+  await start('0.0.8');
+  ok(await start('0.0.8') && await now(kept) === '0.0.8 before' && await now('caches.keys().then(k => k.length)') === 1, `no room for it: the version before goes on, and nothing of the new one is left lying (${await now(kept)}; ${await now('navigator.storage.estimate().then(e => e.usage)') - usage} bytes more than before)`);
+  await send('Storage.overrideQuotaForOrigin', { origin });
   await start('0.0.8');
   ok(await start('0.0.9') && await now(look) === 'after', `once the address is whole it moves over (${await now('redline.version')}, ${await now(look)})`);
   ok(await now(kept) === '0.0.9 after', `and one copy is kept, of the new version only (${await now(kept)})`);

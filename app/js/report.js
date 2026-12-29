@@ -5,11 +5,14 @@ import { docx, xlsx, DOCX_MIME, XLSX_MIME } from './office.js';
 import { TOOL_NAME } from './tooldefs.js';
 import { canvasBytes } from './assets.js';
 import { isoOf } from './foreign.js';
+import { today, dayOf, dayText, dateText as day } from './days.js';
+import { anyTrades, tradeOf, dueOf, daysLate, tally, tradesFor, sameTrade } from './trades.js';
+import { isReply } from './talk.js';
+import { countWords, howCounted, openWords } from './counted.js';
 
 const firstLine = s => String(s || '').split('\n')[0];
 const oneLine = s => String(s || '').slice(0, 600).replace(/\s+/g, ' ').trim();
 const restOf = s => String(s || '').split('\n').slice(1).join('\n').trim();
-const day = ts => new Date(ts).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 const NO_SCALE = 'no scale';                               // stands where a figure would, in the table, the panel and every report
 const STATUS_ORDER = ['open', 'rejected', 'fixed'];        // what still needs doing comes first
 
@@ -36,7 +39,7 @@ export function initReport(app) {
 
   /** Read from the file, not drawn here. */
   const fromFile = m => !!app.revu.entryOf(m);
-  const author = m => m.by || (fromFile(m) ? '' : app.prefs.author || '');
+  const author = m => m.by || (fromFile(m) ? '' : app.me.name);
   const pageName = i => (app.sheets.named ? app.sheets.short(i) : `p ${i + 1}`);
   /** What to call a markup: its own subject if it was given one, else the tool that makes it. */
   const kindOf = m => m.subj || (m.type === 'arrow' && m.head === 'none' ? 'Line' : m.type === 'stamp' ? m.name || 'Symbol' : TOOL_NAME[m.type] || m.type);
@@ -72,12 +75,17 @@ export function initReport(app) {
     const figure = !known.length ? NO_SCALE : [fmtLength, fmtArea, String][known[0].kind](sum), note = known.length && missing ? `${missing} without scale` : '';
     return { sum, missing, figure, note, text: note ? `${figure}, ${note}` : figure };
   }
+  /** What a count goes under. Without names, two kinds of thing are told apart by the colour of their ticks, as in the legend: added up they would be a number of nothing. */
+  function countNames(list) {
+    const hues = new Set(list.filter(m => m.type === 'count' && !m.label).map(m => colourName(m.color)));
+    return m => m.label || (hues.size > 1 && colourName(m.color) ? `Counted, ${colourName(m.color).toLowerCase()}` : 'Counted');
+  }
   /** The totals of a list of markups: lengths with runs, areas, and each thing that was counted by itself: [{ name, kind, of, ...sumOf }]. */
   function totalsOf(list) {
-    const named = new Map();
-    for (const m of list) if (m.type === 'count') { const name = m.label || 'Counted'; if (!named.has(name)) named.set(name, []); named.get(name).push(m); }
+    const named = new Map(), nameOf = countNames(list);
+    for (const m of list) if (m.type === 'count') { const name = nameOf(m); if (!named.has(name)) named.set(name, []); named.get(name).push(m); }
     const all = [['Length', 0, list.filter(m => m.type === 'dim' || m.type === 'path')], ['Area', 1, list.filter(m => m.type === 'area')], ...[...named].sort((a, b) => a[0].localeCompare(b[0])).map(([name, of]) => [name, 2, of])];
-    return all.filter(([, , of]) => of.length).map(([name, kind, of]) => ({ name, kind, of, ...sumOf(of) }));
+    return all.filter(([, , of]) => of.length).map(([name, kind, of]) => ({ name, kind, of, ...sumOf(of) })).map(t => { const note = t.kind === 2 ? openWords(t.of).join(', ') : ''; return note ? { ...t, note, text: `${t.figure}, ${note}` } : t; });          // what Redline counted and nobody has looked at
   }
   /** When it was made, or null: markups of version 0.6 do not say. */
   const madeAt = m => { const iso = isoOf(m.made); return iso ? new Date(iso) : null; };
@@ -116,7 +124,7 @@ export function initReport(app) {
   const judged = m => {
     if (!m.review) return false;
     const was = ((app.revu.entryOf(m) || {}).was || {}).review;
-    return !was || was.state !== m.review.state || was.at !== m.review.at || (!!m.review.by && [app.prefs.author, 'Redline'].includes(m.review.by));
+    return !was || was.state !== m.review.state || was.at !== m.review.at || (!!m.review.by && (m.review.by === 'Redline' || app.me.is(m.review.by)));
   };
 
   /** Everything on the drawing (or the part `keep` lets through), sorted into what the list and the report show. */
@@ -125,9 +133,9 @@ export function initReport(app) {
     const pins = all.filter(m => m.type === 'pin').sort((a, b) => a.n - b.n);
     const notes = all.filter(m => TEXT_TYPES.has(m.type) && (m.text || '').trim());
     const measures = all.filter(m => MEASURE_TYPES.has(m.type));
-    const stamps = all.filter(m => m.type === 'stamp' || (m.type === 'ext' && m.why === 'a stamp'));       // those from Revu too, as in the legend
+    const stamps = all.filter(m => (m.type === 'stamp' && !m.rs) || (m.type === 'ext' && m.why === 'a stamp'));       // those from Revu too, as in the legend; a review stamp is no symbol
     const tallies = all.filter(m => m.type === 'count');
-    const rest = all.filter(m => !['pin', 'stamp', 'count'].includes(m.type) && !MEASURE_TYPES.has(m.type) && !(TEXT_TYPES.has(m.type) && (m.text || '').trim()));
+    const rest = all.filter(m => (m.rs || !['pin', 'stamp', 'count'].includes(m.type)) && !MEASURE_TYPES.has(m.type) && !(TEXT_TYPES.has(m.type) && (m.text || '').trim()));
     // name → { total, pages: Map(page → n), kind, of: the markups }: placed symbols and things ticked off with the count tool
     const counts = new Map();
     const add = (name, kind, m, n) => {
@@ -136,14 +144,19 @@ export function initReport(app) {
       counts.set(key, c);
     };
     for (const m of stamps) add(m.type === 'ext' ? m.subj || 'Stamp' : m.name || 'Symbol', 'Symbol', m, 1);
-    for (const m of tallies) add(m.label || 'Counted', 'Counted', m, m.pts.length);
+    const countName = countNames(tallies);
+    for (const m of tallies) add(countName(m), 'Counted', m, m.pts.length);
     const sorted = [...counts.values()].sort((a, b) => a.kind.localeCompare(b.kind) * -1 || a.name.localeCompare(b.name));
     const byStatus = Object.fromEntries(STATUS_ORDER.map(s => [s, pins.filter(m => statusOf(m) === s)]));
     return { all, pins, byStatus, notes, measures, stamps, tallies, rest, counts: sorted };
   }
   const pagesText = c => [...c.pages].sort((a, b) => a[0] - b[0]).map(([p, n]) => `p${p + 1}: ${n}`).join(', ');
   const measureRow = m => { const q = measureOf(m); return !Number.isFinite(q.area ?? q.length) ? [m.type === 'path' ? 'Run' : TOOL_NAME[m.type], NO_SCALE, ''] : m.type === 'sketch' ? ['To scale', q.label, `${(Math.round(q.area * 100) / 100)} m²`] : m.type === 'area' ? [TOOL_NAME.area, q.label, `${q.length.toFixed(2)} m round`] : [m.type === 'path' ? 'Run' : 'Length', q.label, '']; };
-  const statusLine = m => (statusOf(m) === 'open' ? 'Open' : `${PIN_STATUS[statusOf(m)].label}${m.statusAt ? ` ${day(m.statusAt)}` : ''}`);
+  const late = m => { const n = daysLate(m); return n ? `${n} ${n === 1 ? 'day' : 'days'} late` : ''; };
+  const statusLine = m => [statusOf(m) === 'open' ? 'Open' : `${PIN_STATUS[statusOf(m)].label}${m.statusAt ? ` ${day(m.statusAt)}` : ''}`, tradeOf(m), dueOf(m) && `due ${dayText(dueOf(m))}`, late(m)].filter(Boolean).join(' · ');
+  /** How things stand with each trade. None while no pin has a trade or a date: then the report is what it was before there were any. */
+  const TRADES = ['Trade', 'To do', 'Overdue', 'Fixed'];
+  const tradeRows = g => (!anyTrades(g.pins) ? [] : [...tradesFor(app.prefs.trades, g.pins), ''].map(t => [t || 'No trade', g.pins.filter(m => sameTrade(tradeOf(m), t))]).filter(([, of]) => of.length).map(([t, of]) => { const n = tally(of); return [t, n.todo, n.late, n.fixed]; }));
 
   // ---- the list -----------------------------------------------------------
   function open() {
@@ -163,6 +176,7 @@ export function initReport(app) {
       if (list.length > MANY) box.append(h('button', { class: 'btn slim', onclick: e => { e.currentTarget.remove(); box.append(...list.slice(MANY).map(make)); } }, `Show the other ${list.length - MANY}`));
       return box;
     };
+    const left = app.replies.ready ? app.replies.waiting().length : 0;
     const by = m => (fromFile(m) && author(m) ? h('span', { class: 'row-ic' }, author(m)) : null);
     const body = [];
 
@@ -170,8 +184,9 @@ export function initReport(app) {
       h('button', { class: 'btn slim', html: `${icon('doc', 20)}<span>Word report</span>`, onclick: () => build('docx') }),
       h('button', { class: 'btn slim', html: `${icon('doc', 20)}<span>PDF report</span>`, onclick: () => build('pdf') }),
       h('button', { class: 'btn slim', html: `${icon('pages', 20)}<span>Excel</span>`, onclick: () => build('xlsx') }),
-      h('button', { class: 'btn slim', html: `${icon('edit', 20)}<span>Report details</span>`, onclick: details })));
+      h('button', { class: 'btn slim', html: `${icon('edit', 20)}<span>Report details</span>`, onclick: () => details() })));
 
+    if (left) body.push(h('div', { class: 'rp-next' }, h('span', {}, `${left} to answer`), h('button', { class: 'btn slim', html: `<span>Next one</span>${icon('right', 20)}`, 'aria-label': 'Next one to answer', onclick: () => { app.ui.closeSheet({ soft: true }); app.replies.next(); } })));
     if (theirs && theirs < app.markups.length) {
       const chip = (id, label, n) => h('button', { 'aria-pressed': String(who === id), onclick: () => { who = id; open(); } }, `${label} ${n}`);
       body.push(h('div', { class: 'seg wide' }, chip('all', 'All', app.markups.length), chip('here', 'Made here', app.markups.length - theirs), chip('file', 'From Revu', theirs)));
@@ -180,7 +195,7 @@ export function initReport(app) {
 
     if (g.counts.length) {
       const t = h('table', { class: 'counts' }, h('tr', {}, h('th', {}, 'Count'), h('th', {}, 'This page'), h('th', {}, 'Whole drawing')));
-      for (const c of g.counts) t.append(h('tr', {}, h('td', {}, c.name, c.kind === 'Counted' ? h('span', { class: 'muted' }, '  · counted') : null), h('td', {}, String(c.pages.get(here) || 0)), h('td', {}, String(c.total))));
+      for (const c of g.counts) t.append(h('tr', {}, h('td', {}, c.name, c.kind === 'Counted' ? h('span', { class: 'muted' }, `  · ${['counted', ...openWords(c.of)].join(', ')}`) : null), h('td', {}, String(c.pages.get(here) || 0)), h('td', {}, String(c.total))));
       if (g.stamps.length) t.append(h('tr', { class: 'sum' }, h('td', {}, 'All symbols placed'), h('td', {}, String(g.stamps.filter(m => m.page === here).length)), h('td', {}, String(g.stamps.length))));
       body.push(h('h3', {}, 'Counts'), t);
     }
@@ -207,16 +222,17 @@ export function initReport(app) {
   }
 
   // ---- what goes at the top of a report -------------------------------------
-  function details() {
-    const r = app.prefs.report, job = app.doc.job;
+  /** `back`: where Done leads to, for whoever asks from another box. Else it is the list of markups. */
+  function details(back) {
+    const { doc } = app, r = app.prefs.report, job = app.job.now;
     const field = (id, label, value, placeholder) => {
       const input = h('input', { type: 'text', id, value: value || '', placeholder: placeholder || '' });
       return [h('div', { class: 'field' }, h('label', { for: id }, label), input), input];
     };
     const [fTitle, title] = field('rep-title', 'Report title', r.title, 'Site report');
-    const [fJob, jobNo] = field('rep-job', 'Job number', job.number, 'e.g. ES2621');
+    const [fJob, jobNo] = field('rep-job', 'Job number', job.number, 'e.g. 2411');
     const [fAddr, addr] = field('rep-addr', 'Site address or project', job.address, 'e.g. 45 Example St, Sydney');
-    const [fBy, by] = field('rep-by', 'Prepared by', app.prefs.author, 'Your name');
+    const [fBy, by] = field('rep-by', 'Prepared by', app.me.name, 'Your name');
     const [fCo, co] = field('rep-co', 'Company', r.company, '');
     const logoBox = h('div', { class: 'logo-box' });
     const pick = h('input', { type: 'file', accept: 'image/*', hidden: true });
@@ -243,16 +259,17 @@ export function initReport(app) {
     });
     paintLogo();
     const save = () => {
-      r.title = title.value.trim() || 'Site report'; r.company = co.value.trim();
-      app.prefs.author = by.value.trim();
-      job.number = jobNo.value.trim(); job.address = addr.value.trim();
+      r.title = title.value.trim() || 'Site report';
       app.savePrefs();
-      app.saveSoon();
+      app.me.set({ name: by.value, firm: co.value });
+      if (app.doc === doc) app.job.set({ number: jobNo.value, address: addr.value });
     };
+    // A number that is known brings its site: shown at once, so that one sees what will be on the report.
+    jobNo.addEventListener('change', () => { if (app.doc !== doc || addr.value.trim()) return; app.job.set({ number: jobNo.value, address: '' }); addr.value = app.job.now.address; });
     app.ui.openSheet('Report details', [
       h('p', { class: 'muted' }, 'These go at the top of the site report. Job number and address are kept with this drawing; the rest is the same for every report.'),
-      fTitle, fJob, fAddr, fBy, fCo, h('div', { class: 'field' }, h('label', {}, 'Logo'), logoBox),
-      h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => { save(); open(); } }, 'Done')),
+      fTitle, app.job.chips(got => { jobNo.value = got.number; addr.value = got.address; }, () => ({ number: jobNo.value, address: addr.value })), fJob, fAddr, fBy, fCo, h('div', { class: 'field' }, h('label', {}, 'Logo'), logoBox),
+      h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => { save(); if (typeof back === 'function') back(); else open(); } }, 'Done')),
     ], { onClose: save });
   }
 
@@ -271,6 +288,7 @@ export function initReport(app) {
   /** `keep`: only these markups, for the list in Excel; the site report chooses by itself. */
   async function build(kind, { keep } = {}) {
     app.ui.closeSheet({ soft: true });
+    if (!(await app.drafts.settle('export'))) return;
     app.ui.busy('Building report…');
     try {
       // The site report is about what was found on site: markups that came with the file, still as they were, stay out of it.
@@ -278,11 +296,14 @@ export function initReport(app) {
       // But how many there are of a thing is how many are on the drawing, as in the list and the legend: once one is in the report, all are counted.
       if (!(kind === 'xlsx' && keep)) g.counts = gather().counts.filter(c => g.counts.some(x => x.kind === c.kind && x.name === c.name));
       g.stamps = g.counts.filter(c => c.kind === 'Symbol').flatMap(c => c.of);
-      g.judged = kind === 'xlsx' ? [] : app.markups.filter(m => judged(m) && !g.notes.includes(m)).sort((a, b) => a.page - b.page);       // notes have it with their words
-      const told = new Set([...g.judged, ...g.counts.flatMap(c => c.of)]), left = kind === 'xlsx' ? 0 : app.markups.filter(m => app.revu.isGhost(m) && !told.has(m)).length;
+      // What was talked about stands in a list of its own, with every answer, and then not again among the notes or the statuses. Also what came with the file.
+      g.talks = kind === 'xlsx' ? [] : app.markups.filter(m => m.type !== 'pin' && app.replies.count(m) > 0).sort((a, b) => a.page - b.page);
+      if (g.talks.length) g.notes = g.notes.filter(m => !g.talks.includes(m));
+      g.judged = kind === 'xlsx' ? [] : app.markups.filter(m => judged(m) && !g.notes.includes(m) && !g.talks.includes(m)).sort((a, b) => a.page - b.page);       // notes have it with their words
+      const told = new Set([...g.judged, ...g.talks, ...g.counts.flatMap(c => c.of)]), left = kind === 'xlsx' ? 0 : app.markups.filter(m => app.revu.isGhost(m) && !told.has(m)).length;
       const drawing = app.doc.name.replace(/\.pdf$/i, '');
       if (kind === 'xlsx' && g.all.some(m => m.oc)) await readLayers();
-      const when = new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+      const when = dayText(today());
       await assets.load(g.pins.flatMap(photosOf));
       const snaps = new Map();
       if (kind !== 'xlsx' && g.pins.length) {
@@ -292,13 +313,15 @@ export function initReport(app) {
       }
       const photos = g.pins.reduce((n, m) => n + photosOf(m).filter(id => assets.get(id)).length, 0);
       const plural = (n, w) => `${n} ${n === 1 ? w : `${w}s`}`;
+      const talks = kind === 'xlsx' ? g.all.filter(m => m.type !== 'pin' && app.replies.count(m) > 0).length : g.talks.length, waits = (kind === 'xlsx' ? g.all : app.markups).filter(app.replies.waits).length, ticked = g.counts.filter(c => c.kind === 'Counted').flatMap(c => c.of);
       const summary = [
         g.pins.length ? `${plural(g.pins.length, 'pin')} (${STATUS_ORDER.filter(s => g.byStatus[s].length).map(s => `${g.byStatus[s].length} ${PIN_STATUS[s].label.toLowerCase()}`).join(', ')})` : '0 pins',
-        plural(photos, 'photo'), plural(g.stamps.length, 'symbol'), plural(g.measures.length, 'measurement'),
+        plural(photos, 'photo'), plural(g.stamps.length, 'symbol'), ...(ticked.length ? [[`${ticked.reduce((n, m) => n + m.pts.length, 0)} counted`, ...openWords(ticked)].join(', ')] : []), plural(g.measures.length, 'measurement'),
         ...(g.judged.length ? [`${plural(g.judged.length, 'markup')}${allTheirs(g) ? ' from the PDF' : ''} given a status`] : []),
+        ...(talks ? [`${plural(talks, 'comment')} with replies`] : []), ...(waits ? [`${waits} still to answer`] : []),
       ].join(' · ') + (left ? `. ${plural(left, 'markup')} that came with the PDF ${left === 1 ? 'is' : 'are'} not in this report. Excel lists them.` : '');
       const head = [
-        ['Drawing', drawing], ['Job number', job.number], ['Site', job.address], ['Date', when], ['Prepared by', app.prefs.author], ['Company', r.company],
+        ['Drawing', drawing], ['Job number', job.number], ['Site', job.address], ['Date', when], ['Prepared by', app.me.name], ['Company', app.me.firm],
       ].filter(x => x[1]);
       const logo = r.logo ? { bytes: dataUrlBytes(r.logo), mime: 'image/png', w: r.logoW || 300, h: r.logoH || 100 } : null;
       const data = { g, title: r.title || 'Site report', head, logo, snaps, summary };
@@ -315,7 +338,8 @@ export function initReport(app) {
     }
   }
 
-  const countRows = g => g.counts.map(c => [c.name, c.kind === 'Counted' ? 'Counted on the drawing' : 'Symbol placed', c.total, pagesText(c)]);
+  const howOf = c => (c.kind === 'Counted' ? howCounted(c.of) : 'Symbol placed');
+  const countRows = g => g.counts.map(c => [c.name, howOf(c), c.total, pagesText(c)]);
   const pageCell = i => (app.sheets.named ? app.sheets.short(i) : i + 1);
   /** What it says of itself, or how big it is. */
   const saysOf = m => wordsOf(m) || (MEASURE_TYPES.has(m.type) ? measureRow(m)[1] : '');
@@ -327,6 +351,19 @@ export function initReport(app) {
   const allTheirs = g => g.judged.every(m => !(app.revu.entryOf(m) || { own: true }).own);
   const judgedTitle = g => (allTheirs(g) ? 'Status of markups that came with the PDF' : 'Status of markups');
   const JUDGED = ['Page', 'Markup', 'Words', 'Status', 'Set by'];
+
+  // ---- what was said, for the reports (talk.js) ----
+  const lineOf = n => `${[n.by || 'No name', day(n.made || n.at)].filter(Boolean).join(', ')}: ${n.state ? (n.state === 'None' ? 'status taken off' : n.state) : n.text}`;
+  const talkText = m => app.replies.talk(m).map(lineOf).join('\n');
+  const TALK = ['Page', 'Comment', 'Replies', 'Status'], stateOf = m => (m.review && m.review.state !== 'None' ? m.review.state : '');
+  const talkRows = g => g.talks.map(m => [pageCell(m.page), `${saysOf(m) || kindOf(m)}\n${[author(m) || 'No name', day(isoOf(m.made))].filter(Boolean).join(', ')}`, talkText(m), stateOf(m) || (app.replies.waits(m) ? 'To answer' : '')]);
+  /** Every remark and every conversation, a row for each: the list that goes back to whoever looked through the drawings. */
+  const REGISTER = ['No', 'Page', 'Comment', 'By', 'Date', 'Last reply', 'By', 'Date', 'Status', 'Open', 'All of it'];
+  const dated = at => { const d = dayOf(at); return d ? { day: d } : ''; }, clip = s => (s.length > 32000 ? `${s.slice(0, 32000)}…` : s);          // a cell in Excel holds no more
+  const register = g => g.all.filter(m => app.replies.count(m) > 0 || app.replies.waits(m) || (fromFile(m) && m.type !== 'pin' && stateOf(m))).map((m, i) => {
+    const said = app.replies.talk(m).filter(isReply), last = said[said.length - 1], pin = m.type === 'pin';
+    return [i + 1, pageCell(m.page), clip(`${pin ? `Pin ${m.n}. ` : ''}${saysOf(m) || (pin ? 'No note' : kindOf(m))}`), author(m), dated(isoOf(m.made)), last ? clip(last.text) : '', last ? last.by || 'No name' : '', last ? dated(last.made || last.at) : '', pin ? PIN_STATUS[statusOf(m)].label : stateOf(m), app.replies.waits(m) ? 'To answer' : '', said.length > 1 ? clip(talkText(m)) : ''];
+  });
   const picsOf = (m, snaps) => [snaps.get(m.id), ...photosOf(m).map(id => assets.get(id))].filter(Boolean);
 
   // ---- Word ---------------------------------------------------------------
@@ -334,6 +371,8 @@ export function initReport(app) {
     const b = [];
     if (logo) b.push({ img: logo, width: Math.min(5, (2.2 * logo.w) / logo.h) });
     b.push({ h: title, level: 0 }, { table: head.map(([k, v]) => [{ p: k, muted: true }, v]), widths: [3.5, 13] }, { p: summary });
+    const trades = tradeRows(g);
+    if (trades.length) b.push({ h: 'By trade', level: 1 }, { table: [TRADES, ...trades], header: true, widths: [8.5, 2.6, 2.6, 2.8] });
     for (const s of STATUS_ORDER) {
       const list = g.byStatus[s];
       if (!list.length) continue;
@@ -341,6 +380,7 @@ export function initReport(app) {
       for (const m of list) {
         b.push({ h: `${m.n}. ${firstLine(m.note) || 'No note'}`, level: 2 });
         b.push({ p: `${app.sheets.nameOf(m.page)} · ${statusLine(m)}${restOf(m.note) ? `\n${restOf(m.note)}` : ''}`, muted: !restOf(m.note) });
+        if (app.replies.count(m)) b.push({ p: talkText(m) });
         const pics = picsOf(m, snaps);
         for (let i = 0; i < pics.length; i += 2) {
           const pair = pics.slice(i, i + 2).map(p => ({ img: p, width: p.w >= p.h ? 8 : 5.2 }));
@@ -351,8 +391,9 @@ export function initReport(app) {
     if (g.counts.length) b.push({ h: 'Counts', level: 1 }, { table: [['Item', 'How', 'Count', 'Where'], ...countRows(g)], header: true, widths: [6.5, 4, 2, 4] });
     if (g.measures.length) b.push({ h: 'Measurements', level: 1 }, { table: [['Type', 'Value', 'Page'], ...measureRows(g), ...totalRows(g)], header: true, widths: [5, 9, 2.5] });
     if (g.notes.length) b.push({ h: 'Notes on the drawing', level: 1 }, { table: [['Page', 'Markup', 'Note'], ...noteRows(g)], header: true, widths: [2, 3, 11.5] });
+    if (g.talks.length) b.push({ h: 'Comments and replies', level: 1 }, { table: [TALK, ...talkRows(g)], header: true, widths: [2, 5.5, 6.7, 2.3] });
     if (g.judged.length) b.push({ h: judgedTitle(g), level: 1 }, { table: [JUDGED, ...judgedRows(g)], header: true, widths: [2, 3, 6, 2.3, 3.2] });
-    return docx(b, { title, author: app.prefs.author || 'Redline' });
+    return docx(b, { title, author: app.me.name || 'Redline' });
   }
 
   // ---- Excel --------------------------------------------------------------
@@ -363,10 +404,13 @@ export function initReport(app) {
   }
   function excel({ g, head }) {
     const pages = [...new Set([...g.stamps, ...g.tallies].map(m => m.page))].sort((a, b) => a - b);
-    const r3 = v => Math.round(v * 1000) / 1000, sums = totalsOf(g.all).map(t => [['Lengths, m', 'Areas, m²', t.name === 'Counted' ? t.name : `Counted, ${t.name}`][t.kind], t.sum === null ? NO_SCALE : r3(t.sum), t.note]);
+    const r3 = v => Math.round(v * 1000) / 1000, sums = totalsOf(g.all).map(t => [['Lengths, m', 'Areas, m²', t.of.some(m => m.label) ? `Counted, ${t.name}` : t.name][t.kind], t.sum === null ? NO_SCALE : r3(t.sum), t.note]);
+    // Whose a pin is and when it is due, and what was said: only where there is any of it, else the file is as it always was.
+    const whose = anyTrades(g.pins), said = register(g);
     return xlsx([
-      { name: 'Pins', widths: [6, 14, 14, 6, 60, 8], rows: [['No', 'Status', 'Status date', 'Page', 'Note', 'Photos'], ...g.pins.map(m => [m.n, PIN_STATUS[statusOf(m)].label, m.statusAt && statusOf(m) !== 'open' ? day(m.statusAt) : '', pageCell(m.page), m.note || '', photosOf(m).length])] },
-      { name: 'Counts', widths: [36, 22, 8, ...pages.map(() => 9)], rows: [['Item', 'How', 'Total', ...pages.map(p => app.sheets.nameOf(p))], ...g.counts.map(c => [c.name, c.kind === 'Counted' ? 'Counted on the drawing' : 'Symbol placed', c.total, ...pages.map(p => c.pages.get(p) || 0)])] },
+      { name: 'Pins', widths: [6, 14, 14, 6, 60, 8, ...(whose ? [18, 12, 10] : [])], rows: [['No', 'Status', 'Status date', 'Page', 'Note', 'Photos', ...(whose ? ['Trade', 'Due', 'Days late'] : [])], ...g.pins.map(m => [m.n, PIN_STATUS[statusOf(m)].label, m.statusAt && statusOf(m) !== 'open' ? day(m.statusAt) : '', pageCell(m.page), m.note || '', photosOf(m).length,
+        ...(whose ? [tradeOf(m), dueOf(m) ? { day: dueOf(m) } : '', daysLate(m) || ''] : [])])] },
+      { name: 'Counts', widths: [36, 22, 8, ...pages.map(() => 9)], rows: [['Item', 'How', 'Total', ...pages.map(p => app.sheets.nameOf(p))], ...g.counts.map(c => [c.name, howOf(c), c.total, ...pages.map(p => c.pages.get(p) || 0)])] },
       { name: 'Measurements', widths: [12, 12, 8, 14, 18, 12], rows: [['Type', 'Value', 'Unit', 'Perimeter (m)', 'Size', 'Page'], ...g.measures.map(m => {
         const q = measureOf(m), p = pageCell(m.page);
         if (!amountOf(m)) return [m.subj || measureRow(m)[0], NO_SCALE, '', '', '', p];
@@ -375,8 +419,9 @@ export function initReport(app) {
         return [m.subj || (m.type === 'path' ? 'Run' : 'Length'), r3(q.length), 'm', '', '', p];
       })] },
       { name: 'Notes', widths: [6, 12, 80], rows: [['Page', 'Markup', 'Note'], ...noteRows(g)] },
+      ...(said.length ? [{ name: 'Comments', widths: [5, 12, 50, 18, 12, 50, 18, 12, 11, 11, 60], wrap: true, rows: [REGISTER, ...said] }] : []),
       // One line for every markup, so a set marked up in Revu can be sorted and filtered here.
-      { name: 'All markups', widths: [12, 22, 60, 20, 14, 12, 12, 6, 17, 10, 20], rows: [['Page', 'Markup', 'Words', 'Author', 'Status', 'From', 'Measured', 'Unit', 'Date', 'Colour', 'Layer'], ...g.all.map(m => [pageCell(m.page), kindOf(m), saysOf(m), author(m), m.review ? m.review.state : m.type === 'pin' ? PIN_STATUS[statusOf(m)].label : '', fromFile(m) ? 'The PDF' : 'Redline', ...moreCells(m)])] },
+      { name: 'All markups', widths: [12, 22, 60, 20, 14, 12, 12, 6, 17, 10, 20], rows: [['Page', 'Markup', 'Words', 'Author', 'Status', 'From', 'Measured', 'Unit', 'Date', 'Colour', 'Layer'], ...g.all.map(m => [pageCell(m.page), kindOf(m), m.type === 'count' ? countWords(m) || commentOf(m) : saysOf(m), author(m), m.review ? m.review.state : m.type === 'pin' ? PIN_STATUS[statusOf(m)].label : '', fromFile(m) ? 'The PDF' : 'Redline', ...moreCells(m)])] },
       { name: 'Details', widths: [30, 60, 18], rows: [['Detail', 'Value'], ...head, ...sums] },
     ]);
   }
@@ -433,6 +478,8 @@ export function initReport(app) {
     y = Math.min(y, under);
     table(head, [3, 13], false);
     text(summary, { gap: 8 });
+    const trades = tradeRows(g);
+    if (trades.length) { heading('By trade', 15); table([TRADES, ...trades], [8, 2, 2, 2]); }
 
     const colW = (W - 2 * M - 12) / 2;
     const hOf = p => Math.min((colW * p.h) / p.w, 260);
@@ -448,6 +495,7 @@ export function initReport(app) {
         text(`${m.n}. ${firstLine(m.note) || 'No note'}`, { size: 12, f: bold, gap: 1 });
         if (restOf(m.note)) text(restOf(m.note), { gap: 1 });
         text(`${app.sheets.nameOf(m.page)} · ${statusLine(m)}`, { size: 9.5, color: grey, gap: 5 });
+        if (app.replies.count(m)) text(talkText(m), { size: 9.5, gap: 5 });
         for (let i = 0; i < pics.length; i += 2) {
           const pair = pics.slice(i, i + 2), rowH = Math.max(...pair.map(hOf));
           room(rowH + 10);
@@ -463,6 +511,7 @@ export function initReport(app) {
     if (g.counts.length) { heading('Counts', 15); table([['Item', 'How', 'Count', 'Where'], ...countRows(g)], [7, 4.5, 2, 4]); }
     if (g.measures.length) { heading('Measurements', 15); table([['Type', 'Value', 'Page'], ...measureRows(g), ...totalRows(g)], [4, 9, 2]); }
     if (g.notes.length) { heading('Notes on the drawing', 15); table([['Page', 'Markup', 'Note'], ...noteRows(g)], [1.5, 3, 12]); }
+    if (g.talks.length) { heading('Comments and replies', 15); table([TALK, ...talkRows(g)], [1.5, 5.5, 6.8, 2.2]); }
     if (g.judged.length) { heading(judgedTitle(g), 15); table([JUDGED, ...judgedRows(g)], [1.5, 3, 6.5, 2.3, 3.2]); }
     return pdf.save();
   }

@@ -18,7 +18,7 @@
 .tl-find input { flex: 1; min-width: 0; height: 100%; padding: 0 6px 1px 0; border: 0; background: transparent; color: var(--ink); font-size: var(--field); -webkit-user-select: text; user-select: text; }
 .tl-find input:focus { outline: none; }
 .tl-find:focus-within { outline: 2px solid var(--hand); outline-offset: -1px; }
-.tl-who, .tl-st { flex: 0 1 auto; min-width: 60px; max-width: 190px; }
+.tl-who, .tl-st, .tl-tr { flex: 0 1 auto; min-width: 60px; max-width: 190px; }
 .tl-car { color: var(--ink-2); }
 .tl-close { width: 32px; padding: 0; justify-content: center; }
 /* What is measured, added up. Where it has no room in the bar it stands at the foot of the table. */
@@ -55,17 +55,25 @@
 .tl-cell[data-col="status"] { padding: 0 4px; }
 .tl-status { gap: 6px; width: 100%; height: 25px; padding: 0 6px; border: 0; border-radius: var(--r); background: transparent; text-align: left; }
 .tl-sign { color: var(--ink-2); }
+/* How many answers there are; a dot for "No answer yet", a pencil for words that are not sent. */
+.tl-cell[data-col="replies"] { top: 0; padding: 0 4px; }
+.tl-rep { display: flex; align-items: center; gap: 6px; width: 100%; height: 25px; padding: 0 6px; border: 0; border-radius: var(--r); background: transparent; font: inherit; text-align: left; }
+.tl-rep .tl-t { position: relative; top: 1px; }
+.tl-wait { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--carry-warn); }
+.tl-pen { flex: none; color: var(--ink-2); }
+.tl-late { color: var(--danger); }
+[data-days] .tl-time { display: none; }
 .tl-sign:empty { display: none; }
 .tl-sign .ic { stroke-width: 2.2; }
 .tl-col { display: block; width: 14px; height: 14px; margin-top: 5.5px; border-radius: 3px; background: var(--c); box-shadow: inset 0 0 0 1px rgba(20, 32, 28, .28); }
 [data-theme="dark"] .tl-col { box-shadow: inset 0 0 0 1px rgba(237, 243, 240, .3); }
 .tl-row[aria-selected="true"] { background: var(--lit); border-bottom-color: var(--rule); }
-.tl-row[aria-selected="true"] .tl-sign { color: inherit; }
+.tl-row[aria-selected="true"] .tl-sign, .tl-row[aria-selected="true"] .tl-pen { color: inherit; }
 .tl-scroll:focus-visible .tl-row.at { outline: 2px solid var(--hand); outline-offset: -2px; }
 .tl-none { position: absolute; inset: 0; top: 25px; display: flex; align-items: center; justify-content: center; gap: 12px; color: var(--ink-2); pointer-events: none; }
 .tl-none button { pointer-events: auto; }
 @media (hover: hover) {
-  .tl-b:hover:not([aria-pressed="true"], .on), .tl-status:hover, .tl-row[aria-selected="true"] .tl-status:hover { background: var(--rule-2); }
+  .tl-b:hover:not([aria-pressed="true"], .on), .tl-status:hover, .tl-rep:hover, .tl-row[aria-selected="true"] .tl-status:hover, .tl-row[aria-selected="true"] .tl-rep:hover { background: var(--rule-2); }
   .tl-row:not([aria-selected="true"]):hover { background: var(--bar); }
   .tl-h button:hover { color: var(--ink); }
 }
@@ -95,7 +103,8 @@
 [data-look="pad"] .tl-row { height: 44px; }
 [data-look="pad"] .tl-cell { line-height: 43px; }
 [data-look="pad"] .tl-cell.num { font-size: 17px; }
-[data-look="pad"] .tl-status { height: 43px; }
+[data-look="pad"] .tl-status, [data-look="pad"] .tl-rep { height: 43px; }
+[data-look="pad"] .tl-wait { width: 11px; height: 11px; }
 [data-look="pad"] .tl-cell .tl-pic .ic { width: 21px; height: 21px; }
 [data-look="pad"] .tl-none { top: 44px; }
 [data-look="pad"] .tl-foot { height: 32px; line-height: 31px; }
@@ -115,6 +124,19 @@
   [data-look="pad"] .tl-narrow { display: flex; align-items: center; gap: 4px; flex: 1 1 100%; order: 9; min-width: 0; padding-bottom: 4px; }
   [data-look="pad"] .tl-find { flex: 1 1 110px; margin-left: 0; }
 }
+/* With trades there is one list more to find room for: the bar gives way that much sooner. */
+@container table (max-width: 1139px) { #table[data-trades] .tl-act .tl-word { display: none; } #table[data-trades] .tl-act { padding: 0; width: 34px; justify-content: center; } }
+@container table (max-width: 1239px) { [data-look="pad"] #table[data-trades] .tl-act .tl-word { display: none; } }
+@container table (max-width: 879px) {
+  #table[data-trades] .tl-bar { flex-wrap: wrap; }
+  #table[data-trades] .tl-narrow { display: flex; align-items: center; gap: 4px; flex: 1 1 100%; order: 9; min-width: 0; padding-bottom: 4px; }
+  #table[data-trades] .tl-find { flex: 1 1 110px; margin-left: 0; }
+}
+@container table (max-width: 1099px) {
+  [data-look="pad"] #table[data-trades] .tl-bar { flex-wrap: wrap; }
+  [data-look="pad"] #table[data-trades] .tl-narrow { display: flex; align-items: center; gap: 4px; flex: 1 1 100%; order: 9; min-width: 0; padding-bottom: 4px; }
+  [data-look="pad"] #table[data-trades] .tl-find { flex: 1 1 110px; margin-left: 0; }
+}
 /* Beside an open panel in a small window there is one button for the sheets: it says which are listed, and a press changes that. */
 @container table (max-width: 499px) {
   .tl-seg [aria-pressed="false"] { display: none; }
@@ -124,5 +146,8 @@
   .tl-cell.right, .tl-h.right button { padding-right: 14px; }
   .tl-cell[data-col="status"] { padding: 0 2px; }
   .tl-cell .tl-status { padding: 0 2px 0 4px; }
+  :root[data-look] #table[data-trades] .tl-narrow { gap: 0; }
+  :root[data-look] #table[data-trades] .tl-narrow .tl-b { gap: 4px; padding: 0 6px; }
+  :root[data-look] #table[data-trades] .tl-find { flex-basis: 84px; min-width: 84px; margin-right: 2px; }
 }
 @container table (max-width: 439px) { [data-look="pad"] .tl-bar b { display: none; } }

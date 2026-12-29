@@ -8,7 +8,7 @@
 //   ref    the annotation in the PDF; `also` holds its companions (the cloud of a Cloud+)
 //   at     its place among those of its page, the lowest first
 //   was    the record as it was read, for telling whether anything has changed, and for putting it back
-//   notes  the replies and statuses made on it: [{ by, at, text, state, model }]
+//   notes  the replies and statuses made on it: [{ ref, by, at, made, text, state, model, to }]. What is said here since is on the markup (talk.js)
 // and for one of Redline's own markups that somebody replied to in Revu: { own: true, page, notes, replies: ['130R'] }
 import { readForeign, refId } from './foreign.js';
 import { loadDoc } from './pdf-export.js';
@@ -18,9 +18,9 @@ import { pathBounds } from './geometry.js';
 
 /**
  * A record as text, the same whatever order its keys are in. Left out is what never calls for a new drawing of it: its
- * review status, the group it is in, and the picture Redline made of it for moving.
+ * review status, what was said about it, the group it is in, and the picture Redline made of it for moving.
  */
-const APART = new Set(['review', 'group', 'pic']);
+const APART = new Set(['review', 'talk', 'group', 'pic']);
 export function canon(v, top = true) {
   if (Array.isArray(v)) return `[${v.map(x => canon(x, false)).join()}]`;
   if (v && typeof v === 'object') return `{${Object.keys(v).filter(k => v[k] !== undefined && !(top && APART.has(k))).sort().map(k => `${k}:${canon(v[k], false)}`).join()}}`;
@@ -38,9 +38,11 @@ export function initRevu(app) {
   const pures = new WeakMap();
   const pureOf = e => { if (e.pure !== undefined) return e.pure; if (!pures.has(e)) pures.set(e, canon(e.was || {})); return pures.get(e); };
 
-  let hidden = new Map();     // annotation ref → page, for the drawing in view
-  let lifted = new Set();     // unchanged, but drawn here: what lies under them is drawn here, and would cover them
-  const isLifted = m => lifted.has(m.id);
+  // For each open drawing by itself: with two sheets side by side two of them are drawn at the same time.
+  const states = new WeakMap();        // PDF → { hidden: annotation ref → page, lifted: ids that are unchanged, but drawn here: what lies under them is drawn here, and would cover them }
+  const NOTHING = { hidden: new Map(), lifted: new Set() };
+  const state = () => { const pdf = app.doc && app.doc.pdf; if (!pdf) return NOTHING; if (!states.has(pdf)) states.set(pdf, { hidden: new Map(), lifted: new Set() }); return states.get(pdf); };
+  const isLifted = m => state().lifted.has(m.id);
   const meet = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   /** Where something is drawn of a markup without a fill, piece by piece: a cloud does not run into what it only goes round. */
   const piecesOf = m => app.shapesOf(m).parts.flatMap(p => p.items.flatMap(it => {
@@ -55,7 +57,7 @@ export function initRevu(app) {
     });
   }));
   function lift() {
-    lifted = new Set();
+    const lifted = state().lifted = new Set();
     if (!app.doc || !entries()) return;
     const under = new Map(), boxes = new Map(), pieces = new Map();         // page → what is drawn here so far; how large each of those is, and where it is drawn, once it is asked
     const boxOf = m => { if (!boxes.has(m)) boxes.set(m, app.shapesOf(m).bbox); return boxes.get(m); };
@@ -80,8 +82,9 @@ export function initRevu(app) {
   /** Hide the originals that have been changed or deleted, show the ones that are back as they were. */
   function sync(draw = true) {
     const doc = app.doc, r = entries(), want = new Map();
+    if (!doc) return;
     lift();
-    if (!doc) { hidden = want; return; }
+    const st = state(), { lifted, hidden } = st;
     if (r) {
       const byId = new Map(app.markups.map(m => [m.id, m]));
       for (const [id, e] of Object.entries(r)) {
@@ -91,29 +94,30 @@ export function initRevu(app) {
         for (const ref of [e.ref, ...(e.also || [])]) want.set(ref, e.page);
       }
     }
-    const store = doc.pdf.annotationStorage;
-    let here = false, any = false;
-    const inView = page => page === doc.pageIndex || page === app.viewer.shown;
-    for (const [ref, page] of want) if (!hidden.has(ref)) { store.setValue(ref, NO_VIEW); any = true; here = here || inView(page); }
-    for (const [ref, page] of hidden) if (!want.has(ref)) { store.remove(ref); any = true; here = here || inView(page); }
-    hidden = want;
-    if (here && draw) app.viewer.refresh({ anew: true }); else if (any && draw) app.viewer.outdated();      // on other sheets: drawn when they are shown
+    const store = doc.pdf.annotationStorage, pages = new Set();
+    for (const [ref, page] of want) if (!hidden.has(ref)) { store.setValue(ref, NO_VIEW); pages.add(page); }
+    for (const [ref, page] of hidden) if (!want.has(ref)) { store.remove(ref); pages.add(page); }
+    st.hidden = want;
+    // The sheets that are up are drawn again, the others when they are shown.
+    const done = new Set();
+    if (pages.size && draw) for (const v of app.views) if (v.doc === doc) {
+      const { shown } = v.viewer;
+      if (pages.has(v.page) || pages.has(shown)) { v.viewer.refresh({ anew: done.has(shown) ? 'too' : true }); done.add(shown); } else v.viewer.outdated();
+    }
     if (draw) app.extPics.want(app.markups.filter(isLifted));        // a stamp that is drawn here from now on needs its picture
   }
   app.on('doc', () => {
-    hidden = new Map();
     Object.values(entries() || {}).forEach((e, i) => { if (!e.own) e.at ??= i; });      // kept from before `at` was noted: they were read in this order
     sync(false);
   });
   let later = 0;
   app.on('doc', () => { clearTimeout(later); later = setTimeout(adopt, 1200); });
-  app.on('close', () => { hidden = new Map(); clearTimeout(later); });
+  app.on('close', () => clearTimeout(later));
   app.on('change', () => sync());
 
   /** Extra settings for drawing a page of this PDF. */
-  const mine = pdf => !!app.doc && pdf === app.doc.pdf;
   const quiet = new WeakSet();         // PDFs with a reply that pdf.js would draw
-  const renderOptions = pdf => ((hidden.size && mine(pdf)) || quiet.has(pdf) ? { annotationMode: FROM_STORAGE } : {});
+  const renderOptions = pdf => ((states.has(pdf) && states.get(pdf).hidden.size) || quiet.has(pdf) ? { annotationMode: FROM_STORAGE } : {});
   /**
    * A reply is read with its markup, never seen on the sheet: Revu does not draw it, and does not mark it as hidden in the
    * file either, so pdf.js would put its yellow note there. (In a group it is one of the markups, and is drawn.)
@@ -123,7 +127,7 @@ export function initRevu(app) {
   async function prepare(pdf, i) {
     const annots = await app.annotsOf(i, pdf);
     for (const a of annots) if (isReply(a)) { quiet.add(pdf); pdf.annotationStorage.setValue(a.id, NO_VIEW); }
-    if (!mine(pdf) || !(hidden.size || quiet.has(pdf))) return;
+    if (!states.has(pdf) || !(states.get(pdf).hidden.size || quiet.has(pdf))) return;
     for (const a of annots) if (a.subtype === 'Widget') pdf.annotationStorage.setValue(a.id, NO_VIEW);
   }
 
@@ -164,6 +168,7 @@ export function initRevu(app) {
       const d = gone.get(e.ref) || [0, 0];
       if (d[0] || d[1]) translate(m, d[0], d[1]);
       if (was.review) m.review = was.review; else delete m.review;
+      if (was.talk) m.talk = was.talk;
       if (was.group) m.group = was.group; else delete m.group;
     }
     // What was read again takes the place it had in the list (what lies over what); what is new goes on top.
@@ -198,5 +203,5 @@ export function initRevu(app) {
     } catch (e) { console.warn('markups not read', e && e.message); if (still()) doc.revu = {}; }
   }
 
-  app.revu = { isGhost, isLifted, entryOf, renderOptions, prepare, remap, reread, adopt, sync, get hidden() { return hidden.size; } };
+  app.revu = { isGhost, isLifted, entryOf, renderOptions, prepare, remap, reread, adopt, sync, get hidden() { return state().hidden.size; } };
 }

@@ -5,6 +5,8 @@
 // how high it is and which columns there are is kept in app.prefs.table: { open, height, cols }.
 import { icon } from './icons.js';
 import { TOOLS } from './tooldefs.js';
+import { dayText, dateText, timeText } from './days.js';
+import { anyTrades, tradeOf, dueOf, daysLate, tradesFor, sameTrade } from './trades.js';
 
 // Heights: a row, the bar and the heads, and how many rows there are at first. As in table.css.
 // On the iPad there is room for the line at the foot from the start, so that it takes no row away when it comes.
@@ -14,6 +16,8 @@ const DRAWING = 160;                    // at least this much of the drawing sta
 const TWICE = 400;                      // two clicks within this time are a double click, for a finger too
 const COMFORT = 300;                    // the comments have this much before the others have more than their least
 const NARROW = 500;                     // as in table.css: a panel beside it on an iPad held upright
+const DATED = 170;                      // the day and the time, whole
+const SNUG = [1100, 760];               // PC, iPad: narrower than this the columns give way to one another, and one with nothing in it is not there (Replies never is on the iPad while there are none)
 const PAUSE = 250;                      // going down the rows by keyboard: this long on one of another sheet, and the sheet comes up
 
 const ICONS = new Map(TOOLS.flatMap(t => t.tools.map(type => [type, t.icon])));
@@ -24,9 +28,6 @@ const THEIRS = {
 };
 const pictureOf = m => (m.type === 'ext' ? THEIRS[m.why] || 'text' : m.type === 'sig' ? 'sign' : m.type === 'arrow' && m.head === 'none' ? 'line' : ICONS.get(m.type) || 'edit');
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const two = n => String(n).padStart(2, '0');
-const when = d => (d ? `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()} ${two(d.getHours())}:${two(d.getMinutes())}` : '');
 const { compare } = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /** Write only what is new: most of a row stays when the table is drawn again. */
@@ -39,7 +40,8 @@ export function initTable(app) {
 
   // ---- the columns ------------------------------------------------------------
   // One more is one more entry. `width` on the PC and on the iPad, where null leaves it out at first, and so does `none` while it is
-  // true. The one with `rest` takes what is left. If that is little, the others give way down to `least`, in the order of `gives`.
+  // true. One with `when` is there only while that is true, also if it was chosen by hand: a drawing without trades is not asked about them.
+  // The one with `rest` takes what is left. If that is little, the others give way down to `least`, in the order of `gives`.
   // `value` is what stands there, and what the filter looks through; `sort` what it is
   // sorted by, if not that: a number or words, or null for a row that has nothing there. `make` and `show` build a cell and
   // fill it, where it is more than words.
@@ -50,11 +52,30 @@ export function initTable(app) {
     },
     { key: 'sheet', title: 'Sheet', width: [68, 88], least: 60, gives: 5, none: () => see.sheet && el.clientWidth < NARROW, num: true, value: m => app.sheets.short(m.page), sort: m => m.page },
     { key: 'comments', title: 'Comments', least: 88, rest: true, value: m => report.commentOf(m) },
-    { key: 'measured', title: 'Measured', width: [92, 116], least: 92, gives: 8, num: true, right: true, value: m => report.amountText(m), sort: m => { const a = report.amountOf(m); return a && [a.kind, a.value]; } },
-    { key: 'author', title: 'Author', width: [104, null], least: 80, gives: 2, value: m => report.authorOf(m) },
-    { key: 'date', title: 'Date', width: [158, null], least: 122, gives: 1, value: m => when(report.madeAt(m)), sort: m => { const d = report.madeAt(m); return d && d.getTime(); } },
     {
-      key: 'status', title: 'Status', width: [116, 144], least: 106, gives: 6, value: m => statusOf(m).name,
+      key: 'replies', title: 'Replies', width: [64, 76], least: 60, gives: 4.5, none: () => el.clientWidth < NARROW || ((!app.look.pc || el.clientWidth < SNUG[0]) && !app.markups.some(m => { const t = talkOn(m); return t.n || t.waits || t.unsent; })), num: true, value: m => { const { n } = talkOn(m); return n ? String(n) : ''; },
+      sort: m => { const { n, waits, unsent } = talkOn(m); return waits ? [0, n] : n || unsent ? [1, n] : null; },            // what waits for an answer comes first
+      make: () => [h('button', { class: 'tl-rep', tabindex: '-1' }, h('i', { class: 'tl-wait' }), h('span', { class: 'tl-t' }), h('span', { class: 'tl-pen', html: icon('pen', 14) }))],
+      show([b], m, text) {
+        const { n, waits, unsent } = talkOn(m), more = [waits && 'To answer', unsent && 'A reply is not finished'].filter(Boolean);
+        b.firstChild.hidden = !waits; b.lastChild.hidden = !unsent; say(b.children[1], text);
+        b.title = more.join('. '); b.setAttribute('aria-label', [`Replies${n ? `, ${n}` : ''}`, ...more].join(', '));
+      },
+    },
+    { key: 'measured', title: 'Measured', width: [92, 116], least: 92, gives: 8, num: true, right: true, none: () => el.clientWidth < NARROW && !app.markups.some(m => report.amountOf(m)), value: m => report.amountText(m), sort: m => { const a = report.amountOf(m); return a && [a.kind, a.value]; } },
+    { key: 'trade', title: 'Trade', width: [104, null], least: 72, gives: 3.5, when: () => anyTrades(app.markups), value: tradeOf },
+    {
+      key: 'due', title: 'Due', width: [100, 114], least: 84, gives: 5.5, when: () => anyTrades(app.markups), value: m => { const n = daysLate(m); return n ? `${n} ${n === 1 ? 'day' : 'days'} late` : dayText(dueOf(m), { year: false }); }, sort: m => dueOf(m) || null,
+      make: () => [h('span', { class: 'tl-t' })], show([t], m, text) { const late = daysLate(m) > 0; say(t, text); t.classList.toggle('tl-late', late); t.title = late ? `Due ${dayText(dueOf(m), { year: false })}` : ''; },
+    },
+    { key: 'author', title: 'Author', width: [104, null], least: 80, gives: 2, value: m => report.authorOf(m) },
+    {
+      key: 'date', title: 'Date', width: [DATED, null], least: 94, gives: 1, value: m => timeText(report.madeAt(m)), sort: m => { const d = report.madeAt(m); return d && d.getTime(); },
+      // Where there is no room for the time (table.css), the day stands there whole, and resting on it says the rest.
+      make: () => [h('span', { class: 'tl-t' }), h('span', { class: 'tl-time' })], show([day, time], m, text) { const d = dateText(report.madeAt(m)); say(day, d); say(time, text.slice(d.length)); day.title = text; },
+    },
+    {
+      key: 'status', title: 'Status', width: [120, 148], least: 112, gives: 6, value: m => statusOf(m).name,
       make: () => [h('button', { class: 'tl-status', tabindex: '-1', 'aria-haspopup': 'menu' }, h('span', { class: 'tl-sign' }), h('span', { class: 'tl-t' }))],
       show([b], m, text) { picture(b.firstChild, statusOf(m).sign || '', 15); say(b.lastChild, text); b.setAttribute('aria-label', text ? `Status, ${text}` : 'Set a status'); },
     },
@@ -65,7 +86,7 @@ export function initTable(app) {
     { key: 'layer', title: 'Layer', width: [112, null], least: 64, gives: 4, none: () => !app.markups.some(m => m.oc), value: m => report.layerOf(m) },
   ];
   const which = () => (app.look.pc ? 0 : 1);
-  const shown = c => c.always || (pref().cols[c.key] ?? (!!c.rest || (c.width[which()] !== null && !(c.none && c.none()))));
+  const fits = c => !c.when || c.when(), shown = c => c.always || (fits(c) && (pref().cols[c.key] ?? (!!c.rest || (c.width[which()] !== null && !(c.none && c.none())))));
 
   let known = new Map();                // markup → its status: asking looks through all of them, so it is asked once a change
   /** Its status by name and sign. One that Revu gives and Redline does not has only its name; none has neither. */
@@ -77,6 +98,13 @@ export function initTable(app) {
       known.set(m, s);
     }
     return s;
+  }
+
+  let talks = new Map();                // markup → { n: replies, waits: for an answer of ours, unsent: words typed and not sent }, once a change too
+  function talkOn(m) {
+    let t = talks.get(m);
+    if (!t) talks.set(m, (t = { n: app.replies.count(m), waits: app.replies.waits(m), unsent: app.drafts.on(m) }));
+    return t;
   }
 
   // ---- what there is to see ---------------------------------------------------
@@ -93,11 +121,11 @@ export function initTable(app) {
   }
   const field = h('input', { type: 'search', placeholder: 'Filter', 'aria-label': 'Filter the markups', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'done' });
   const drop = (cls, list) => h('button', { class: `tl-b ${cls}`, 'aria-haspopup': 'menu', onclick: e => app.menu.open(list(), e.currentTarget) }, h('span', { class: 'tl-t' }), h('span', { class: 'tl-car', html: icon('caret', 10) }));
-  const byWhom = drop('tl-who', whoRows), byStatus = drop('tl-st', statusRows);
+  const byWhom = drop('tl-who', whoRows), byStatus = drop('tl-st', statusRows), byTrade = drop('tl-tr', tradeRows);
   const act = (pic, name, onclick) => h('button', { class: 'tl-b tl-act', 'aria-label': name, title: name, onclick }, h('span', { class: 'tl-pic', html: icon(pic, 17) }), h('span', { class: 'tl-word' }, name));
   const sums = [h('span', { class: 'tl-sum' }), h('div', { class: 'tl-sum tl-foot' })];
   const bar = h('div', { class: 'tl-bar' }, h('b', {}, 'Markups'), amount, h('div', { class: 'tl-seg', role: 'group', 'aria-label': 'Which sheets' }, allSheets, thisSheet),
-    h('div', { class: 'tl-narrow' }, h('label', { class: 'tl-find' }, h('span', { class: 'tl-pic', html: icon('search', 15) }), field), byWhom, byStatus), sums[0],
+    h('div', { class: 'tl-narrow' }, h('label', { class: 'tl-find' }, h('span', { class: 'tl-pic', html: icon('search', 15) }), field), byWhom, byStatus, byTrade), sums[0],
     act('legend', 'Add legend', () => app.legend.add()), act('table', 'Excel', e => excel(e.currentTarget)), act('doc', 'Site report', e => siteReport(e.currentTarget)),
     h('button', { class: 'tl-b tl-close', 'aria-label': 'Close the table', title: 'Close   Alt+L', html: icon('down', 17), onclick: () => app.table.toggle(false) }));
   const head = h('div', { class: 'tl-head', role: 'row', 'aria-rowindex': '1' }), body = h('div', { class: 'tl-fill', role: 'rowgroup' });
@@ -125,6 +153,7 @@ export function initTable(app) {
     const give = (want, least) => { for (const c of cols.filter(x => x.gives).sort((a, b) => a.gives - b.gives)) { const by = clamp(want - left, 0, wide.get(c) - Math.min(wide.get(c), Math.round(c.least * least))); wide.set(c, wide.get(c) - by); left += by; } };
     if (rest) { give(COMFORT * more, more); if (k && left < rest.least) give(rest.least, 1); wide.set(rest, Math.max(rest.least, left)); }
     el.style.setProperty('--cols', cols.map(c => (c.rest ? `minmax(${wide.get(c)}px, 1fr)` : `${wide.get(c)}px`)).join(' '));
+    el.toggleAttribute('data-days', cols.some(c => c.key === 'date' && wide.get(c) < DATED));
     el.style.setProperty('--wide', `${[...wide.values()].reduce((a, b) => a + b, 0)}px`);
   }
   /** Other columns than before, because of what there is to show or how wide it is: build anew. */
@@ -140,7 +169,8 @@ export function initTable(app) {
   }
 
   // ---- which rows, in which order -----------------------------------------------
-  const see = { sheet: false, words: [], who: 'all', name: '', status: null };
+  // status: by name, '' for none; waits: only what has no answer yet; trade: 'is Fire', 'is ' for pins without one, or 'late' for what is overdue.
+  const ALL = { words: [], who: 'all', name: '', status: null, waits: false, trade: null }, see = { sheet: false, ...ALL };
   let sorted = { key: null, down: false };
   let list = [], place = new Map(), total = 0;          // the rows; markup id → which row it is; how many there are without a filter
   let stale = true, turn = 0;                           // stale: work it out anew. turn: goes up when what stands in the rows may be another
@@ -154,11 +184,14 @@ export function initTable(app) {
   }
   const madeBy = m => see.who === 'all' || (see.who === 'name' ? report.authorOf(m) === see.name : report.fromFile(m) === (see.who === 'file'));
 
+  const ofTrade = m => see.trade === null || (m.type === 'pin' && (see.trade === 'late' ? daysLate(m) > 0 : sameTrade(tradeOf(m), see.trade.slice(3))));
+
   function work() {
     stale = false; turn++;
+    if (see.trade !== null && !anyTrades(app.markups)) see.trade = null;           // the last trade was taken off again: its filter has no button any more
     const { all } = report.gather(), here = app.doc.pageIndex;
     total = all.length;
-    list = all.filter(m => (!see.sheet || m.page === here) && madeBy(m) && (see.status === null || statusOf(m).name === see.status) && see.words.every(w => wordsIn(m).includes(w)));
+    list = all.filter(m => (!see.sheet || m.page === here) && madeBy(m) && (see.status === null || statusOf(m).name === see.status) && (!see.waits || talkOn(m).waits) && ofTrade(m) && see.words.every(w => wordsIn(m).includes(w)));
     const c = cols.find(x => x.key === sorted.key);
     if (c) {
       const by = c.sort || (m => c.value(m) || null), dir = sorted.down ? -1 : 1;
@@ -182,12 +215,15 @@ export function initTable(app) {
     allSheets.setAttribute('aria-pressed', String(!see.sheet));
     thisSheet.setAttribute('aria-pressed', String(see.sheet));
     say(byWhom.firstChild, { all: 'Made by anyone', here: 'Made here', file: 'From Revu' }[see.who] || see.name);
-    say(byStatus.firstChild, see.status === null ? 'Any status' : see.status || 'No status');
+    say(byStatus.firstChild, see.waits ? 'To answer' : see.status === null ? 'Any status' : see.status || 'No status');
+    byTrade.hidden = !anyTrades(app.markups); el.toggleAttribute('data-trades', !byTrade.hidden);
+    say(byTrade.firstChild, see.trade === null ? 'All trades' : see.trade === 'late' ? 'Overdue' : see.trade.slice(3) || 'No trade');
     byWhom.classList.toggle('on', see.who !== 'all');
-    byStatus.classList.toggle('on', see.status !== null);
+    byStatus.classList.toggle('on', see.status !== null || see.waits);
+    byTrade.classList.toggle('on', see.trade !== null);
     nothing.hidden = list.length > 0;
     if (list.length) return;
-    const only = see.sheet && !see.words.length && see.who === 'all' && see.status === null;
+    const only = see.sheet && !see.words.length && see.who === 'all' && see.status === null && !see.waits && see.trade === null;
     nothing.replaceChildren(h('span', {}, !total ? 'No markups on this drawing yet.' : only ? 'No markups on this sheet yet.' : 'Nothing matches the filter.'), total ? h('button', { class: 'tl-b on', onclick: showAll }, 'Show all') : '');
   }
   /** The filter, the order or the sheet is another one: from the top again. What was picked and is not listed any more is let go of: Delete, a status or a colour would take it unseen. */
@@ -203,7 +239,7 @@ export function initTable(app) {
   }
   function showAll() {
     const held = nothing.contains(document.activeElement);
-    Object.assign(see, { sheet: false, words: [], who: 'all', name: '', status: null });
+    Object.assign(see, { sheet: false, ...ALL });
     field.value = '';
     again();
     if (held) grid.focus({ preventScroll: true });
@@ -223,9 +259,15 @@ export function initTable(app) {
   function statusRows() {
     const has = new Map();
     for (const m of report.gather().all) { const s = statusOf(m); if (!has.has(s.name)) has.set(s.name, s); }
-    const some = [...has.values()].filter(s => s.name);
-    return [{ title: 'Any status', ...choose({ status: null }, see.status === null) }, '-', ...some.map(s => ({ title: s.name, icon: s.sign, ...choose({ status: s.name }, see.status === s.name) })),
-      ...(has.has('') && some.length ? ['-', { title: 'No status', ...choose({ status: '' }, see.status === '') }] : [])];
+    const some = [...has.values()].filter(s => s.name), one = status => choose({ status, waits: false }, !see.waits && see.status === status);
+    return [{ title: 'Any status', ...one(null) }, '-', ...some.map(s => ({ title: s.name, icon: s.sign, ...one(s.name) })),
+      ...(has.has('') && some.length ? ['-', { title: 'No status', ...one('') }] : []),
+      ...(see.waits || report.gather().all.some(m => talkOn(m).waits) ? ['-', { title: 'To answer', icon: 'reply', ...choose({ status: null, waits: true }, see.waits) }] : [])];
+  }
+  /** Whose pins are listed. It filters the table and nothing else: fading pins on the drawing is for the panel Defects. */
+  function tradeRows() {
+    const pins = report.gather().pins, of = (title, trade, list) => ({ title, n: list.length, off: !list.length && see.trade !== trade, ...choose({ trade }, see.trade === trade) }), mine = t => pins.filter(m => sameTrade(tradeOf(m), t));
+    return [of('All trades', null, pins), '-', ...tradesFor(app.prefs.trades, pins).filter(t => mine(t).length).map(t => of(t, `is ${t}`, mine(t))), '-', of('No trade', 'is ', mine('')), of('Overdue', 'late', pins.filter(m => daysLate(m) > 0))];
   }
   field.addEventListener('input', () => { see.words = field.value.toLowerCase().split(/\s+/).filter(Boolean); again(); });
 
@@ -287,7 +329,7 @@ export function initTable(app) {
     if (sums[0].dataset.text !== text) {
       for (const s of sums) { s.dataset.text = text; s.replaceChildren(of === several ? h('span', {}, `${several.length} picked `) : '', ...parts.flatMap(t => [h('span', {}, `${t.name} `), h('span', { class: 'num' }, t.text), ' '])); }
     }
-    const now = `${text} ${bar.clientWidth}`;
+    const now = `${text} ${bar.clientWidth} ${byTrade.hidden}`;
     if (fitted !== now) { fitted = now; el.toggleAttribute('data-foot', sums[0].scrollWidth > sums[0].clientWidth); }
   }
 
@@ -334,24 +376,27 @@ export function initTable(app) {
   }
   /** Pick a markup and go to it, to its sheet too. `near`: zoom to it. */
   function go(m, near) {
-    const mine = ++asked;
+    const mine = ++asked, { view } = app;
     clearTimeout(pause);
     pick(() => {
       // Turning the sheet lets go of what is picked, at once: so pick after that, and Delete straight away still finds it.
       if (m.page !== app.doc.pageIndex) turning = Promise.resolve(app.goPage(m.page)).catch(() => {});
       app.select(m.id);
     });
-    turning.then(() => { if (mine === asked && app.doc && app.doc.pageIndex === m.page && app.getMarkup(m.id) === m) { if (near) pick(() => app.reveal(m)); else show(m); } });
+    turning.then(() => { if (mine === asked && app.view === view && app.doc && app.doc.pageIndex === m.page && app.getMarkup(m.id) === m) { if (near) pick(() => app.reveal(m)); else show(m); } });
   }
   const between = (a, b) => list.slice(Math.min(a, b), Math.max(a, b) + 1).map(m => m.id);
   const set = (i, keep) => { spot = i; at = list[i].id; if (!keep || from === null || !place.has(from)) from = at; };
 
   let last = { id: null, t: 0 };
+  // The keys belong to the table, not to the button somebody happened to press in it: Down and Delete go on from that row.
+  body.addEventListener('mousedown', e => { if (e.target.closest('.tl-rep')) { e.preventDefault(); grid.focus({ preventScroll: true }); } });
   body.addEventListener('click', e => {
     const row = pool.find(r => r.el.contains(e.target)), m = row && row.m, more = e.ctrlKey || e.metaKey;
     if (!m) return;
     const by = e.target.closest('.tl-status');
     if (by && !more && !e.shiftKey) { spot = row.i; at = m.id; paint(); return statusList(m, by); }
+    if (app.replies.ready && !more && !e.shiftKey && e.target.closest('.tl-rep')) { set(row.i); go(m); paint(); addUp(); return app.replies.open(m); }
     if (e.shiftKey) { const a = from !== null && place.has(from) ? place.get(from) : row.i; set(row.i, true); pick(() => app.selectMany(between(a, row.i))); } else if (more) { set(row.i); pick(() => app.toggleSelect(m.id)); } else {
       const twice = last.id === m.id && e.timeStamp - last.t < TWICE;
       set(row.i);
@@ -366,7 +411,7 @@ export function initTable(app) {
     app.menu.open(choices.map(c => ({ title: c.name, icon: c.sign, checked: c.id === now, onclick: () => app.setStatus(what, c.id) })), by);
   }
   app.menu.attach(grid, e => {
-    if (head.contains(e.target)) return COLUMNS.filter(c => !c.always).map(c => ({ title: c.title, checked: shown(c), onclick: () => { pref().cols[c.key] = !shown(c); app.savePrefs(); stale = true; build(); draw(); } }));
+    if (head.contains(e.target)) return COLUMNS.filter(c => !c.always && fits(c)).map(c => ({ title: c.title, checked: shown(c), onclick: () => { pref().cols[c.key] = !shown(c); app.savePrefs(); stale = true; build(); draw(); } }));
     // From the keyboard it is the table that is asked, not a row: then it is the row the keys are on.
     const row = pool.find(r => r.el.contains(e.target)), m = row ? row.m : e.target === grid && at !== null ? list[spot] : null;
     if (!m) return null;
@@ -486,13 +531,13 @@ export function initTable(app) {
   }
 
   // ---- when what it shows has changed ----------------------------------------------------------------
-  const outdated = () => { stale = true; known = new Map(); hay = new Map(); later(); };
-  app.on('change', outdated);
+  const outdated = () => { stale = true; known = new Map(); talks = new Map(); hay = new Map(); later(); };
+  for (const what of ['change', 'drafts', 'me']) app.on(what, outdated);
   app.on('page', () => { if (see.sheet) { stale = true; if (!el.hidden) grid.scrollTop = 0; } later(); });
   let docId = null;
   app.on('doc', () => {
     // Another drawing: what was looked for in the last one says nothing here. (The same one comes again when its pages change.)
-    if (app.doc.id !== docId) { docId = app.doc.id; Object.assign(see, { words: [], who: 'all', name: '', status: null }); field.value = ''; at = from = null; spot = 0; grid.scrollTop = 0; }
+    if (app.doc.id !== docId) { docId = app.doc.id; Object.assign(see, ALL); field.value = ''; at = from = null; spot = 0; grid.scrollTop = 0; }
     clearTimeout(pause);
     outdated();
     settle();

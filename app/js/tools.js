@@ -4,7 +4,7 @@ import { normRect, simplify, clamp, polyArea, polyLength, ptsBounds } from './ge
 import { MAX_SCALE } from './viewer.js';
 
 const clone = o => JSON.parse(JSON.stringify(o));
-const KEEP_DRAWING = new Set(['pen', 'hl', 'stamp', 'count']);      // these never drop back to Select
+const KEEP_DRAWING = new Set(['pen', 'hl', 'stamp', 'count']);      // these never drop back to Select, and nor does the pin unless it was asked for
 const MARQUEE = new Set(['snip', 'retype']);               // drag a box that is not itself a markup
 const FOLLOW = new Set(['stamp', 'sig', 'pin']);           // the markup rides under the finger until it is let go
 const OPEN = new Set(['path', 'polyline']);                // tapped-out shapes that do not close
@@ -69,7 +69,7 @@ export function initTools(app) {
   // `two`: done with the second point. `late`: its first point was set before the lines of the drawing had been read.
   let poly = null;
   let counting = null;              // id of the count that taps are adding to
-  let penDown = false, lastPen = 0;
+  let penDown = false, lastPen = -Infinity;
 
   const view = () => app.viewer.view;
   const pagePt = e => app.viewer.toPage(e.clientX, e.clientY);
@@ -82,6 +82,8 @@ export function initTools(app) {
   const tapsPoints = t => t === 'path' || t === 'area' || t === 'polyline' || t === 'polygon' || (t === 'cloud' && app.optionsOf('cloud').shape === 'poly');
   const coalesced = e => { const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : []; return evs.length ? evs : [e]; };
   const hereMarkups = () => app.markups.filter(m => m.page === app.doc.pageIndex);
+  /** Those of them that a loop or a box takes: what is faded lies there for the eye alone. */
+  const inReach = () => hereMarkups().filter(app.inReach);
   const r2 = n => Math.round(n * 100) / 100, r3 = n => Math.round(n * 1000) / 1000;
   const xy = p => ({ x: p.x, y: p.y });
   const measures = m => !!m && MEASURE_TYPES.has(m.type);
@@ -158,7 +160,7 @@ export function initTools(app) {
     const tol = 7 / view().scale;
     let bx = null, by = null;
     for (const o of app.markups) {
-      if (o.page !== app.doc.pageIndex || o.id === skipId || (o.type !== 'stamp' && o.type !== 'pin')) continue;
+      if (o.page !== app.doc.pageIndex || o.id === skipId || app.away(o) || (o.type !== 'stamp' && o.type !== 'pin')) continue;
       const c = centreOf(o), dx = Math.abs(c.x - p.x), dy = Math.abs(c.y - p.y);
       if (dx < tol && (!bx || dx < bx.d)) bx = { d: dx, c };
       if (dy < tol && (!by || dy < by.d)) by = { d: dy, c };
@@ -185,7 +187,7 @@ export function initTools(app) {
   function abortGesture() {
     clearTimeout(holdTimer);
     if (!g) return;
-    if (g.kind === 'draw' || g.kind === 'move' || g.kind === 'lasso' || g.kind === 'box' || g.kind === 'erase') app.clearDraft();
+    if (g.kind === 'draw' || g.kind === 'move' || g.kind === 'lasso' || g.kind === 'box' || g.kind === 'erase' || g.kind === 'alike') app.clearDraft();
     if ((g.kind === 'move' || g.kind === 'handle') && g.moved) {
       const list = g.list || [g.m], origs = g.origs || [g.orig];
       list.forEach((m, i) => { Object.assign(m, clone(origs[i])); app.renderOne(m); });
@@ -286,7 +288,7 @@ export function initTools(app) {
       if (done.hit) app.toggleSelect(done.hit); else app.select(null);
       return;
     }
-    const found = hereMarkups().filter(m => mostlyIn(app.shapesOf(m).bbox, (x, y) => inLoop(x, y, done.pts)));
+    const found = inReach().filter(m => mostlyIn(app.shapesOf(m).bbox, (x, y) => inLoop(x, y, done.pts)));
     if (!found.length) return app.ui.toast('Nothing inside that loop');
     app.selectMany([...app.picked(), ...found].map(m => m.id));
   }
@@ -307,14 +309,18 @@ export function initTools(app) {
       for (let i = 1; i <= steps; i++) {
         const c = { x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps };
         for (const m of hereMarkups()) {
-          if (m.type !== 'pen' && m.type !== 'hl') continue;
+          if ((m.type !== 'pen' && m.type !== 'hl') || app.away(m)) continue;
           const strokes = [m.pts, ...(m.more || [])], cut = strokes.map(s => eraseStroke(s, c, r + m.width / 2));
           if (!cut.some(Boolean)) continue;
+          // Somebody else has written to this one. In the middle of a rub is no time to ask, so it stays.
+          // Nor is it for one with words on it that are typed and not sent: no piece of it would have them.
+          const talked = app.repliedTo(m);
+          if (talked || app.drafts.on(m)) { if (!g.told) { g.told = true; app.ui.toast(`This stroke has ${talked ? 'a reply' : 'an unfinished reply'}. Pick it and delete it.`); } continue; }
           const left = strokes.flatMap((s, j) => cut[j] || [s]);
           theirs = theirs || app.revu.isGhost(m);
           if (!g.hit) { g.hit = true; app.pushUndo(); }
           // What is left of the stroke becomes strokes of its own, as old as it was. Crumbs smaller than the line is wide are dropped.
-          const keep = left.filter(q => polyLength(q, false) > m.width * 0.6).map(q => ({ ...clone(m), more: undefined, id: newId(), pts: q.map(v => [r2(v[0]), r2(v[1])]) }));
+          const keep = left.filter(q => polyLength(q, false) > m.width * 0.6).map((q, i) => ({ ...clone(m), more: undefined, id: newId(), pts: q.map(v => [r2(v[0]), r2(v[1])]), ...(i && m.talk ? { talk: undefined } : null) }));          // what one wrote to it oneself stays with its first piece, and is there once
           app.markups.splice(app.markups.indexOf(m), 1, ...keep);
           const above = app.dropOne(m.id);
           for (const k of keep) app.renderOne(k, { above });
@@ -348,6 +354,14 @@ export function initTools(app) {
     return m;
   }
 
+  /** The pin that is there, under a press with the Pin tool. A small one can be met beside its picture too, as far as a finger or a mouse is inexact. */
+  function pinUnder(e, p) {
+    const s = view().scale, room = (e.pointerType === 'mouse' ? 4 : 11) / s;
+    const off = m => Math.hypot(m.p.x - p.x, m.p.y - p.y), pins = app.markups.filter(m => m.type === 'pin' && m.page === app.doc.pageIndex && !app.away(m)).reverse();
+    // The one that is on top there; else the nearest, since far out two of them stand closer together than a finger is exact.
+    return pins.find(m => off(m) <= 9 * m.k * (m.size || 1)) || pins.filter(m => off(m) <= room).sort((a, b) => off(a) - off(b))[0];
+  }
+
   function startDraw(e, tool) {
     const a = app.snap.takes(tool) ? aim(e) : null, p = a ? xy(a) : onPage(pagePt(e));
     const page = app.doc.pageIndex, k = app.doc.pageInfo.k;
@@ -360,7 +374,7 @@ export function initTools(app) {
       if (!m) { g = { kind: 'none' }; app.kit.signaturePad(); return; }
     } else if (tool === 'pin') {
       const d = app.prefs.tools.pin;
-      m = { id: newId(), made: madeNow(), page, type: 'pin', k, n: app.nextPin(), p, color: d.color, size: d.size ?? 1, opacity: d.opacity ?? 1, note: '', photo: null };
+      m = { id: newId(), made: madeNow(), page, type: 'pin', k, n: app.nextPin(), p, color: d.color, size: d.size ?? 1, opacity: d.opacity ?? 1, note: '', photo: null, ...app.defects.forNew() };
     } else if (MARQUEE.has(tool)) {
       m = { id: 'marquee', page, type: 'rect', k, color: '#2563eb', width: 1.5 / view().scale, opacity: 1, fill: '#2563eb', fillOpacity: 0.12, rect: { x: p.x, y: p.y, w: 0, h: 0 } };
     } else {
@@ -387,7 +401,8 @@ export function initTools(app) {
     g = { kind: 'draw', tool, m, start: p, on: a && a.kind, late: a && lateFor(e, a), sx: e.clientX, sy: e.clientY, free, row: tool === 'stamp' ? Math.max(1, app.prefs.tools.stamp.row || 1) : 1, rowEnd: null, guides: null };
     if (tool === 'stamp' || tool === 'pin') {
       // Even a plain tap clicks into line with the symbols already there.
-      const al = alignTo(p, null);
+      g.over = tool === 'pin' ? pinUnder(e, p) : null;
+      const al = g.over ? { p: g.over.p, guides: [] } : alignTo(p, null);
       if (tool === 'pin') m.p = al.p; else m.rect = { ...m.rect, x: al.p.x - m.rect.w / 2, y: al.p.y - m.rect.h / 2 };
       g.guides = al.guides;
     }
@@ -450,10 +465,13 @@ export function initTools(app) {
     app.snap.show(e, { at: a, q: a.q, m: measures(m) ? m : null, ends: ends.length ? ends : null, lens: touch });
   }
 
-  function finishDraw(e) {
+  /** `at`: asked for at a point of the sheet, from the menu. `once`: and the tool was only taken for it. */
+  function finishDraw(e, { at = false, once = false } = {}) {
     const m = g.m, tool = g.tool, s = view().scale;
     const dragPx = Math.hypot(e.clientX - g.sx, e.clientY - g.sy);
     app.clearDraft();
+    // The Pin tool stays in the hand. Pressed on a pin that is there, it is that one that is meant: another on top of it would hide it.
+    if (g.over && !at && dragPx < 8) return app.pins.open(g.over);
     // A click, or a drag that ended on the point it began on: the line follows until the next click, as in AutoCAD.
     if (TWO.has(tool) && (dragPx < 10 || (m.p1 && Math.hypot(m.p2.x - m.p1.x, m.p2.y - m.p1.y) * s < 2))) return begin(e, { ...g.start, kind: g.on }, g.late);
 
@@ -498,7 +516,8 @@ export function initTools(app) {
       app.ui.hint(app.look.pc ? 'Click where the note goes.' : 'Tap where the note goes.');
       return;
     }
-    if (!app.lock && !KEEP_DRAWING.has(tool)) app.setTool('select');
+    const stays = tool === 'pin' && !once ? app.prefs.tools.pin.stay !== false : app.lock || KEEP_DRAWING.has(tool);          // the padlock of the Pin tool is its `stay`
+    if (!stays) app.setTool('select');
     app.changed();
     if (TEXT_TYPES.has(m.type)) { app.select(m.id); app.startEdit(m, true); }
     else if (m.type === 'pin') { if (app.tool === 'select') app.select(m.id); app.pins.open(m, true); }
@@ -674,11 +693,14 @@ export function initTools(app) {
 
   // ---- pointer events -----------------------------------------------------
 
+  /** The Pencil is down, or was a moment ago: what a finger does now is a palm. */
+  const penNear = () => penDown || performance.now() - lastPen < 350;
+
   function down(e) {
     if (!app.doc || e.target.closest('#editor, .stage-ui')) return;
     if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1) return;
     // Palm rejection: while the Pencil is down (or was a moment ago), ignore fingers.
-    if (e.pointerType === 'touch' && (penDown || performance.now() - lastPen < 350)) return;
+    if (e.pointerType === 'touch' && penNear()) return;
     e.preventDefault();
     // Whoever presses on the drawing goes on there: a button that was pressed before, or the field of a panel, does not keep
     // the keys. (With the line above the browser leaves the cursor where it was.)
@@ -698,11 +720,13 @@ export function initTools(app) {
     pointed = null;
     if (touches().length >= 2) { abortGesture(); startPinch(); return; }
     if (pointers.size > 1 || g) return;
+    if (app.viewer.turning) { g = { kind: 'none' }; return; }          // the sheet asked for is not there yet: whatever is put down now would lie on it as if on the one before
 
     if (e.pointerType === 'mouse' && e.button === 1) { startSelect(e, true); return; }
     if (pendingNote) { g = { kind: 'note', sx: e.clientX, sy: e.clientY }; return; }
     const fingerPans = e.pointerType === 'touch' && app.penSeen && !app.prefs.fingerDraws;
     if (app.tool === 'select') startSelect(e, false);
+    else if (app.tool === 'alike') g = { kind: 'alike', sx: e.clientX, sy: e.clientY, held: pagePt(e), start: onPage(pagePt(e)), pans: fingerPans || app.alike.showing, rect: null, moved: false };
     else if (fingerPans) startSelect(e, true);
     else if (app.tool === 'lasso') startLasso(e);
     else if (app.tool === 'eraser') { g = { kind: 'erase', sx: e.clientX, sy: e.clientY, hit: false, last: null }; eraseTo(e); }
@@ -751,6 +775,15 @@ export function initTools(app) {
     if (g.aiming) return hoverAim(e);
     switch (g.kind) {
       case 'pinch': updatePinch(); break;
+      case 'alike':
+        if (!g.pans) {
+          if (!g.moved && Math.hypot(dxs, dys) < 8) return;
+          g.moved = true;
+          g.rect = normRect(g.start, onPage(pagePt(e)));
+          app.renderDraft(selectDraft({ type: 'rect', rect: g.rect }));
+          break;
+        }
+        // falls through
       case 'pan':
       case 'polytap':
       case 'counttap':
@@ -867,6 +900,13 @@ export function initTools(app) {
       case 'counttap':
         if (done.moved) app.viewer.settle(); else addCount(e);
         break;
+      case 'alike':
+        app.clearDraft();
+        if (done.moved && done.pans) app.viewer.settle();
+        else if (done.moved && Math.max(done.rect.w, done.rect.h) * view().scale > 14) app.alike.box(done.rect);
+        else if (done.moved) app.alike.tap(done.start);                 // a finger that slid a little meant what it came down on
+        else { const p = pagePt(e), q = onPage(p); if (!app.alike.showing || (p.x === q.x && p.y === q.y)) app.alike.tap(q); }          // a press beside the paper adds no mark at its edge
+        break;
       case 'move':
         app.clearDraft();
         if (done.moved) { app.rescale(done.list); app.changed(); }              // it may now sit in a view at another scale
@@ -885,7 +925,7 @@ export function initTools(app) {
         app.clearDraft();
         const r = done.rect;
         if (!r || Math.max(r.w, r.h) * view().scale < 8) break;
-        const found = hereMarkups().filter(m => mostlyIn(app.shapesOf(m).bbox, (x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h));
+        const found = inReach().filter(m => mostlyIn(app.shapesOf(m).bbox, (x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h));
         app.selectMany([...app.picked(), ...found].map(m => m.id));
         break;
       }
@@ -910,11 +950,15 @@ export function initTools(app) {
   function wheel(e) {
     if (!app.doc || e.target.closest('.stage-ui')) return;
     e.preventDefault();
-    const r = stage.getBoundingClientRect();
-    if (e.shiftKey) { const v = view(); app.viewer.setView({ tx: v.tx - e.deltaY, ty: v.ty }, { settle: true }); return; }
+    wheelOn(app.viewer, stage, e);
+  }
+  /** `frame`: what the sheet of this viewer stands in. */
+  function wheelOn(viewer, frame, e) {
+    const r = frame.getBoundingClientRect();
+    if (e.shiftKey) { const v = viewer.view; viewer.setView({ tx: v.tx - e.deltaY, ty: v.ty }, { settle: true }); return; }
     // A pinch on a trackpad arrives as ctrl + wheel, in small steps. One notch of a real wheel with Ctrl held is a large one, and zooms no further than without Ctrl.
     const by = e.ctrlKey ? clamp(e.deltaY * 0.012, -0.22, 0.22) : e.deltaY * 0.0022;
-    app.viewer.zoomAt(Math.exp(-by), e.clientX - r.left, e.clientY - r.top);
+    viewer.zoomAt(Math.exp(-by), e.clientX - r.left, e.clientY - r.top);
   }
 
   /**
@@ -923,8 +967,9 @@ export function initTools(app) {
    * needs more than a click (Cloud+) is only taken; its prompt says what comes next.
    */
   function startAt(tool, p) {
-    if (!app.doc || !app.doc.pageInfo) return;
+    if (!app.doc || !app.doc.pageInfo || app.viewer.turning) return;
     abortGesture();
+    const once = app.tool !== tool;
     app.setTool(tool);
     const points = app.snap.takes(tool) && tool !== 'sketch';
     if (!points && !ONE_CLICK.has(tool)) return;
@@ -932,7 +977,7 @@ export function initTools(app) {
     const e = { clientX: r.left + at.x, clientY: r.top + at.y, pointerType: points && !app.look.pc ? 'touch' : 'mouse' };
     if (points) return begin(e, aim(e));
     startDraw(e, tool);
-    if (g && g.kind === 'draw') finishDraw(e);
+    if (g && g.kind === 'draw') finishDraw(e, { at: true, once });
     g = null;
   }
 
@@ -963,6 +1008,8 @@ export function initTools(app) {
     get counting() { const m = counting ? app.getMarkup(counting) : null; return m && m.type === 'count' ? m : null; },
     get pending() { return pendingNote; }, get tapping() { return !!poly; },
     /** Something is held down on the drawing: a shape being drawn, a markup or a handle being moved. `abort` lets it go as if it had not begun. */
+    /** Is anything pressed on the drawing? `palms`: nothing but fingers, which give way to the Pencil. */
+    get busy() { return pointers.size > 0; }, get palms() { return pointers.size > 0 && [...pointers.values()].every(p => p.type === 'touch'); }, get penNear() { return penNear(); }, wheelOn,
     get dragging() { return !!g && g.kind !== 'none' && g.kind !== 'pinch'; },
   };
 }

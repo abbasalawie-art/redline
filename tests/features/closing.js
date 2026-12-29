@@ -14,6 +14,12 @@ const ready = async () => { await until(() => app.doc && app.doc.pageInfo && !ap
 /** Every way to leave a sheet. */
 const LEAVE = { Esc: () => key('Escape'), 'the cross': () => press('Close'), 'a tap beside it': async () => { $('sheet').click(); await T.wait(60); }, 'another sheet in its place': async () => { app.ui.settingsSheet(); await T.wait(60); app.ui.closeSheet(); } };
 
+// ---- Settings, on a slow device --------------------------------------------------------------------
+{ const s = navigator.storage, own = Object.getOwnPropertyDescriptor(s, 'estimate'), est = s.estimate.bind(s); Object.defineProperty(s, 'estimate', { configurable: true, value: async () => { await T.wait(400); return est(); } });
+  const done = app.ui.settingsSheet(); ok(/^Settings/.test(sheet()), 'Settings is there at once, how much is stored or not'); app.ui.closeSheet(); app.ui.openSheet('Something else', []); await done; await T.wait(100); ok(/^Something else/.test(sheet()), `and does not come up later over what was opened meanwhile (${sheet().slice(0, 40)})`); app.ui.closeSheet();
+  await app.ui.settingsSheet(); ok(/Redline [\d.]+\. \d+\.\d MB used on this device\. PDFs, photos and markups stay on this device\./.test(sheet()), 'how much is stored follows'); app.ui.closeSheet();
+  if (own) Object.defineProperty(s, 'estimate', own); else delete s.estimate; }
+
 // ---- answers in a PDF form -------------------------------------------------------------------------
 await T.fresh('/tests/test-form.pdf', 'Checklist.pdf'); await ready();
 const fields = await app.forms.fieldsOf(0), n = name => fields.findIndex(f => f.name === name), form = () => app.doc.form;

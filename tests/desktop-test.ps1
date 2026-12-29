@@ -5,7 +5,7 @@
 # windows outside the visible screen, takes no focus and asks its questions in a file (desktop/Test.cs). The app's address is played by a small
 # server on this PC, or there is no connection at all; the live site is never asked for anything. Only programs started here are stopped, by number.
 #
-# -Drawings: where the PDFs of the check "save" go. The web engine keeps no link to a file under AppData, so Save after a restart can only be
+# -Drawings: where the PDFs of the checks "save", "tabs", "two sheets" and "drawing set" go. The web engine keeps no link to a file under AppData, so Save after a restart can only be
 # seen with a folder elsewhere; without one that part is left out, and says so.
 # -Far: a PDF outside AppData, for the check "again". It is only read: the page is kept from writing. Without one the test drawing beside this script is
 # taken, if that is outside AppData.
@@ -524,6 +524,52 @@ $checks['tabs'] = {
   Check ((Quit-Redline) -eq 0) 'closed'
 }
 
+$checks['two sheets'] = {
+  # Two sheets side by side in the program: its keys, a drawing in each half, and the same two again after a restart.
+  New-Data 'two'
+  $in = if ($Drawings) { $Drawings } else { "$Work\pdfs\two" }
+  $a = New-Pdf 'E221 Power.pdf' 'test-a1.pdf' $in; $b = New-Pdf 'E222 Lighting.pdf' 'test-2page.pdf' $in
+  $say = "const halves = () => app.views.map((v, i) => (app.view === v ? '>' : '') + v.doc.name.slice(0, 4) + ' ' + (v.page + 1)).join(' | '), calm = () => until(() => !stage.querySelector('#layer.loading') && !app.work.on, 15000);"
+  $press = { param([int]$k, [bool]$ctrl, [bool]$shift) [void][Win]::Key((Get-Window), $k, $ctrl, $shift) }
+  [void](Start-Redline @($a)); [void](Invoke-Page ($js + $say + "ok(await opened('E221 Power.pdf') && !app.split.on, 'one drawing, one sheet'); await cloud(); window.large = devicePixelRatio;"))
+  & $press 0x32 $true $false
+  [void](Invoke-Page ($js + $say + "ok(await until(() => app.split.on && app.views.length === 2) && await calm(), 'Ctrl+2: two sheets side by side (' + halves() + ')'); ok(window.large === devicePixelRatio && visualViewport.scale === 1, 'and the page is not made larger or smaller');"))
+  [void](Invoke-Page 'window.act = app.split.act; ok(true, "one of the two is in hand");'); & $press 0x31 $true $false
+  [void](Invoke-Page ($js + $say + "ok(await until(() => app.split.act !== act), 'Ctrl+1: the other side is in hand (' + halves() + ')');")); & $press 0x31 $true $false
+  [void](Invoke-Page ($js + $say + "ok(await until(() => app.split.act === act), 'and once more: back again');")); & $press 0x32 $true $true
+  [void](Invoke-Page ($js + $say + "ok(await until(() => !app.split.on), 'Ctrl+Shift+2: one sheet again'); ok(app.doc.name === 'E221 Power.pdf' && app.markups.length === 1, 'with its cloud');"))
+  Check ((Start-Second @($b)) -eq 0) 'another PDF by Open with'
+  [void](Invoke-Page ($js + $say + "ok(await opened('E222 Lighting.pdf'), 'it is in view');")); & $press 0x32 $true $false
+  [void](Invoke-Page ($js + $say + @'
+ok(await until(() => app.split.on && app.views.length === 2) && await calm(), `Ctrl+2 there (${halves()})`);
+const first = app.tabs.list.find(t => t.name === 'E221 Power.pdf'); await app.split.beside({ id: first.id, page: 0 }); await calm();
+ok(await until(() => new Set(app.views.map(v => v.doc.name)).size === 2), `a drawing in each half (${halves()})`);
+await app.split.to(app.views.find(v => v.doc.name === 'E222 Lighting.pdf').doc); await wait(200); await app.goPage(1); await calm();
+ok(/>E222 2/.test(halves()), `the second sheet there (${halves()})`); window.was = halves(); await shot('two-sheets');
+'@))
+  Check ([bool](Wait-For { [Win]::Text((Get-Window)) -eq 'E222 Lighting.pdf - Redline' })) 'the title of the window is that of the half in hand'
+  $before = (Invoke-Page ($js + $say + "log('halves ' + halves()); ok(await app.saveNow() !== false, 'kept');")) -split "`n" | Where-Object { $_ -match '^halves ' }
+  Check ((Quit-Redline) -eq 0) 'closed'
+  [void](Start-Redline)
+  $after = (Invoke-Page ($js + $say + "ok(await until(() => app.split.on && app.views.length === 2, 20000) && await calm(), 'after a restart there are two again'); log('halves ' + halves()); await shot('two-sheets-again');")) -split "`n" | Where-Object { $_ -match '^halves ' }
+  Check ($before -and "$before" -eq "$after") "the same two, on the same sheets, with the same one in hand ($after)"
+  Check ([bool](Wait-For { [Win]::Text((Get-Window)) -eq 'E222 Lighting.pdf - Redline' })) 'and the title of the window with it'
+  if ($Drawings) {
+    $sum = { "$((Get-FileHash $a).Hash) $((Get-FileHash $b).Hash)" -split ' ' }; $was = & $sum
+    [void](Invoke-Page ($js + "await cloud();")); & $press 0x53 $true $false
+    [void](Invoke-Page ($js + "ok(await said('Saved to E222 Lighting.pdf'), 'Ctrl+S in the half in hand');"))
+    $now = & $sum; Check ($now[0] -eq $was[0] -and $now[1] -ne $was[1] -and (Get-Asked) -notmatch '(?m)^save as') 'writes into the file of that half only, with no question'
+  } else { Write-Host '      left out: Save after a restart needs a folder for drawings outside AppData (-Drawings)' }
+  & $press 0x31 $true $false
+  [void](Invoke-Page ($js + "ok(await opened('E221 Power.pdf') && app.markups.length === 1, 'Ctrl+1: the other one, with its cloud');")); & $press 0x31 $true $false
+  [void](Invoke-Page ($js + "ok(await opened('E222 Lighting.pdf'), 'and back');")); & $press 0x32 $true $true
+  [void](Invoke-Page ($js + "ok(await until(() => !app.split.on) && app.doc.name === 'E222 Lighting.pdf', 'Ctrl+Shift+2 leaves the one in hand'); await app.saveNow();"))
+  if ((Quit-Redline) -ne 0) { Set-Answers 'Close anyway'; [void](Quit-Redline) }
+  [void](Start-Redline)
+  [void](Invoke-Page ($js + "ok(await opened('E222 Lighting.pdf') && await wait(800) === undefined && !app.split.on, 'and then a restart brings one');"))
+  [void](Quit-Redline)
+}
+
 $checks['closing'] = {
   New-Data 'closing'
   $a = New-Pdf 'closing\E301.pdf'
@@ -603,7 +649,9 @@ const box = () => asks('E311 Power.pdf, E312 Lighting.pdf');
     Close-Window; [void](Invoke-Page ($two + "ok(await box(), 'the question');")); $before = & $native
     Check ((Stop-Engine $type) -ge 1) "$(if ($type) { 'the page' } else { 'the web engine' }) is stopped from outside while it asks"
     Start-Sleep -Milliseconds 1200
-    [void](Invoke-Page ($two + "ok(await until(() => list().includes('E311*') && list().includes('E312*'), 20000) && sheet.hidden, 'it starts again, with everything, and without the question (' + list() + ')');"))
+    # As in "going back": which drawings were open may not be on the disk yet when the whole engine ends. Then they are on the start page, and none has lost anything.
+    $by = if ($type) { '' } else { "await until(() => app.doc || !home.hidden); await app.started; if (!app.doc) { log('from the start page'); for (const n of ['E311 Power.pdf', 'E312 Lighting.pdf']) { app.ui.showHome(true); await click(await until(() => [...home.querySelectorAll('.doc-open')].find(e => e.textContent.includes(n.slice(0, -4))))); await opened(n); } } " }
+    [void](Invoke-Page ($two + $by + "ok(await until(() => list().includes('E311*') && list().includes('E312*'), 20000) && sheet.hidden, 'it starts again, with everything, and without the question (' + list() + ')');"))
     Check (-not $script:main.HasExited -and (& $native) -eq $before) 'the window stays, and nothing else is asked'
     Check ((Quit-Redline) -eq 0) 'closed'
   }
@@ -726,6 +774,8 @@ ok(!sheet.hidden && button('Editable markups') && toast.hidden, 'called off: not
 ok(app.doc.dirty, 'and the drawing does not count as handed over');
 '@))
   Check ((Get-Asked) -match 'save as: E401\.pdf in ') 'the window "Save as" has the name of the drawing'
+  [void](Invoke-Page ($js + "ok(await showSaveFilePicker({ suggestedName: 'Northshore House '.repeat(12) + 'rev 1.2.pdf' }).catch(e => e.name) === 'AbortError', 'a drawing with a name of 215 letters is saved: called off as well');"))
+  Check ((Get-Asked) -match '(?m)^save as: (Northshore House ){8}[^\\]{0,10}\.pdf in ') 'its name is made shorter and is still that of a PDF'
   Set-Answers (Join-Path $out 'Marked up.pdf')
   [void](Invoke-Page ($js + @'
 await click(button('Editable markups'));
@@ -755,6 +805,106 @@ app.backup.make(); ok(await said('Saved to Backup.zip'), 'a backup, also with a 
   } finally { $held.Close() }
   Check (-not (Test-Path (Join-Path $script:folder 'Exports')) -or -not @(Get-ChildItem (Join-Path $script:folder 'Exports') -Recurse -File).Count) 'nothing is left in the data folder'
   [void](Quit-Redline)
+}
+
+# A made-up set of drawings as PDFs of their own, from tests/made-set.mjs. $of: which sheets, and what about them is wrong.
+function New-Set([string]$to, [string]$of) {
+  New-Item -ItemType Directory -Force $to | Out-Null
+  $f = Join-Path $Work 'make-set.mjs'
+  [IO.File]::WriteAllText($f, @'
+import fs from 'node:fs'; import path from 'node:path'; import { pathToFileURL } from 'node:url';
+const [tests, to, of] = process.argv.slice(2), from = f => import(pathToFileURL(path.join(tests, f)));
+const L = await from('../app/vendor/pdf-lib/pdf-lib.esm.min.js'), made = await from('made-set.mjs');
+for (const s of new Function('good', 'return ' + of)(made.goodSet())) fs.writeFileSync(path.join(to, `${s.number}.pdf`), await made.makeSet(L, [s]));
+'@)
+  $out = & node $f $tests $to $of 2>&1 | ForEach-Object { "$_" }
+  if ($LASTEXITCODE) { Check $false "the made-up set was not made: $out" }
+}
+# The files in an Excel workbook, read as Excel would: the words of its sheets.
+function Read-Excel([string]$p) {
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $z = [IO.Compression.ZipFile]::OpenRead($p)
+  try { ($z.Entries | Where-Object { $_.FullName -match '^xl/(worksheets|sharedStrings)' } | ForEach-Object { $r = New-Object IO.StreamReader $_.Open(), ([Text.Encoding]::UTF8); try { $r.ReadToEnd() } finally { $r.Close() } }) -join "`n" } finally { $z.Dispose() }
+}
+
+$checks['drawing set'] = {
+  # The drawing set check in the program: PDFs and a folder chosen in its own windows, both read again after the drawings were plotted anew, and the Excel file.
+  New-Data 'set'
+  $in = if ($Drawings) { Join-Path $Drawings 'Issue C' } else { "$Work\pdfs\Issue C" }; $out = Join-Path $Work 'out set'; New-Item -ItemType Directory -Force $out | Out-Null
+  New-Set $in "good.filter(s => !['E001', 'E103'].includes(s.number))"
+  $box = @'
+const box = () => document.querySelector('.setcheck'), words = e => (e ? e.textContent.replace(/\s+/g, ' ').trim() : ''), found = () => [...document.querySelectorAll('.set-what b')].map(words), sheets = () => app.setcheck.now ? app.setcheck.now.rows.map(r => r.number).join(' ') : '';
+const pressed = async what => { const was = app.setcheck.now, b = button(what); if (!b) return ok(false, `there is no button "${what}" in "${words(sheet)}"`); await click(b); return until(() => app.setcheck.now !== was && document.querySelector('.set-of') && !box().querySelector('.work'), 30000); };
+'@ + "`n"
+  [void](Start-Redline)
+  $own = Invoke-Page ($js + "await until(() => !home.hidden); ok(![window.showOpenFilePicker, window.showDirectoryPicker].some(f => /native code/.test(Function.prototype.toString.call(f))), 'choosing PDFs and a folder are windows of the program, not of the engine');")
+  if ($own -match 'FAIL') { [void](Quit-Redline); return }              # they would come up in front of the person
+  Set-Answers @('', "$in\E101.pdf|$in\E102.pdf|$in\E104.pdf", '', $in)
+  [void](Invoke-Page ($js + $box + @'
+app.setcheck.open(); await wait(200);
+await click(button('Choose PDFs')); await wait(500); ok(button('Choose PDFs') && !app.setcheck.now, 'choosing PDFs, called off: the box is as it was');
+ok(await pressed('Choose PDFs') && sheets() === 'E101 E102 E104', `three PDFs chosen are read (${sheets()})`);
+ok(found().some(t => /E103/.test(t)), `and the gap in their numbers is seen (${found().join(', ')})`);
+await click(button('folder')); await wait(500); ok(sheets() === 'E101 E102 E104', 'choosing a folder, called off: the result is still there');
+ok(await pressed('folder') && sheets() === 'E101 E102 E104 E201 E202 E203 E204 E301', `the folder is read (${sheets()})`);
+ok(/^Issue C,/.test(words(document.querySelector('.set-of'))), `and gives the set its name (${words(document.querySelector('.set-of'))})`); await shot('set-folder');
+'@) -Timeout 120)
+  $q = Get-Asked
+  Check (@($q -split "`n" | Where-Object { $_ -match '^folder: from .*\\Issue C\r?$' }).Count -eq 2) 'the window for a folder starts where the PDFs were'
+  # The sheet that was left out is plotted, one is plotted anew and one goes away.
+  New-Set $in "good.filter(s => s.number === 'E103').concat(good.filter(s => s.number === 'E104').map(s => ({ ...s, project: '16-18 SAMPLE STREET, NEWTOWN' })))"; Remove-Item "$in\E301.pdf"
+  Set-Answers @((Join-Path $out 'Issue C.xlsx'))
+  [void](Invoke-Page ($js + $box + @'
+ok(await pressed('Read again') && sheets() === 'E101 E102 E103 E104 E201 E202 E203 E204', `the folder is looked through again (${sheets()})`);
+ok(!found().some(t => /E103 is not/.test(t)) && app.setcheck.now.rows.find(r => r.number === 'E104').project.startsWith('16-18'), `and every PDF in it is read as it is now (${found().join(', ')})`);
+await click(button('Excel file')); ok(await said('Saved to Issue C.xlsx'), 'the Excel file is saved where it was said'); await shot('set-excel');
+'@) -Timeout 120)
+  Check ((Get-Asked) -match '(?m)^save as: Issue C - drawing set check\.xlsx in ') 'Save as has the name of the set'
+  $x = Join-Path $out 'Issue C.xlsx'
+  if (Test-Path $x) { $t = Read-Excel $x; Check ($t -match 'E103' -and $t -match 'LEVEL 1 LIGHTING LAYOUT' -and $t -notmatch 'E301') 'the workbook has the sheets, as they were read last' } else { Check $false 'there is no workbook' }
+  # One of the PDFs, opened from the list, and plotted anew after that
+  [void](Invoke-Page ($js + $box + @'
+app.setcheck.open(); await wait(300);
+const b = [...document.querySelectorAll('.setcheck button')].filter(x => x.offsetParent && /E104/.test(words(x) + (x.getAttribute('aria-label') || '')))[0]; ok(b, 'a sheet of the list can be gone to'); if (b) { b.scrollIntoView({ block: 'center' }); await wait(200); await click(b); }
+ok(await until(() => app.doc && app.doc.name === 'E104.pdf' && home.hidden, 15000), 'its PDF opens');
+'@) -Timeout 60)
+  Check ((Quit-Redline) -eq 0) 'closed'
+}
+
+$checks['trades'] = {
+  # The lists for the trades: each saved by itself, all in a folder, and a mail, where the person says. A list that is there already stays.
+  New-Data 'trades'
+  $a = New-Pdf 'trades\Northshore House E101-E102.pdf' 'defects.pdf'; $out = Join-Path $Work 'out lists'; New-Item -ItemType Directory -Force $out, "$out\Sent" | Out-Null
+  $set = [IO.File]::ReadAllText((Join-Path $tests 'defects-set.js')) -replace '(?m)^export ', '' -replace "'/js/", "'/redline/js/"
+  [void](Start-Redline @($a))
+  Set-Answers @('', (Join-Path $out 'Fire today.pdf'), '', "$out\Sent")
+  [void](Invoke-Page ($js + "await opened('Northshore House E101-E102.pdf'); { $set`nawait put(app, { photos: false }); }`n" + @'
+await wait(300); ok(app.markups.filter(m => m.type === 'pin').length > 20, 'a drawing with defects of several trades');
+app.defects.lists(['Electrical', 'Fire']); await until(() => !sheet.hidden && document.querySelector('.send')); await wait(200);
+const go = [...document.querySelectorAll('.send .box-foot button.primary, .send button.primary')].find(b => b.offsetParent); await click(go);
+ok(await until(() => document.querySelectorAll('.send-file').length === 2, 60000), 'two lists are made');
+const save = t => document.querySelector(`.send-file[data-trade="${t}"] [data-key$="Save"]`), state = t => (document.querySelector(`.send-file[data-trade="${t}"] [data-state]`) || { dataset: {} }).dataset.state || 'none';
+await click(save('Fire')); await wait(1200); ok(state('Fire') === 'none' && toast.hidden, `Save, called off: the list does not count as saved (${state('Fire')})`);
+await click(save('Fire')); ok(await said('Saved to Fire today.pdf'), 'Save as: the list of one trade'); ok(await until(() => state('Fire') !== 'none', 5000) && state('Electrical') === 'none', `that one counts as saved, the other not (${state('Fire')}, ${state('Electrical')})`);
+const all = document.querySelector('.send-all [data-key^="all"]'); ok(all, 'there is a button for all of them');
+await click(all); await wait(800); ok(state('Electrical') === 'none', 'choosing a folder, called off: nothing was saved');
+await click(all); ok(await said('2 files are in Sent'), `all in a folder (${toast.textContent})`); ok(await until(() => state('Electrical') !== 'none', 5000), 'and then all count as saved'); await shot('lists-saved');
+'@) -Timeout 120)
+  Check ((Get-Asked) -match '(?m)^folder: from ') 'the folder is asked for in the window of the program'
+  $made = @(Get-ChildItem "$out\Sent" -File); Check ($made.Count -eq 2 -and -not @($made | Where-Object { -not (Read-Text $_.FullName).StartsWith('%PDF') }).Count) "two PDFs are in it ($($made.Name -join ', '))"
+  Check ((Read-Text (Join-Path $out 'Fire today.pdf')).StartsWith('%PDF')) 'and the one saved by itself is where it was said'
+  Set-Answers @("$out\Sent", (Join-Path $out 'Fire.eml'))
+  [void](Invoke-Page ($js + @'
+await click(document.querySelector('.send-all [data-key^="all"]')); toast.hidden = true; ok(await said('2 files are in Sent'), 'once more into the same folder');
+const mail = document.querySelector('.send-file[data-trade="Fire"] [data-key$="Mail"]'); await click(mail); ok(await said('it is a mail with the list in it'), `a mail is saved and what to do with it is said (${toast.textContent})`);
+'@) -Timeout 60)
+  $four = @(Get-ChildItem "$out\Sent" -File); Check ($four.Count -eq 4 -and @($four | Where-Object { $_.Name -like '*(2)*' }).Count -eq 2) "a list that is there already is not written over ($($four.Name -join ', '))"
+  Check ((Get-Asked) -match ([regex]::Escape('folder: from ') + '.*' + [regex]::Escape('\Sent'))) 'and the window starts in the folder of the last time'
+  $mail = Read-Text (Join-Path $out 'Fire.eml'); Check ($mail -match '(?m)^X-Unsent: 1' -and $mail -match 'application/pdf') 'the mail is a draft with the PDF in it'
+  # The folder of the last time is gone, and one that cannot be written into
+  Remove-Item "$out\Sent" -Recurse -Force; Set-Answers @('')
+  [void](Invoke-Page ($js + "toast.hidden = true; await click(document.querySelector('.send-all [data-key^=`"all`"]')); await wait(800); ok(toast.hidden && document.querySelector('.send-all'), 'the folder of the last time is gone: the window still comes');"))
+  Check ((Quit-Redline) -eq 0) 'closed'
 }
 
 $checks['late export'] = {
@@ -1185,7 +1335,8 @@ $checks['crash'] = {
   Set-Answers 'Start it again'
   Check ((Stop-Engine '') -eq 1) 'the whole web engine is stopped from outside'
   Start-Sleep -Milliseconds 1200
-  [void](Invoke-Page ($js + "ok(await opened('E801.pdf') && app.markups.length === 1, 'that is mended as well');"))
+  # As in "going back": which drawing was open last may not be on the disk yet when the whole engine ends. Then it is on the start page.
+  [void](Invoke-Page ($js + "await until(() => app.doc || !home.hidden); await app.started; const by = app.doc ? 'by itself' : 'from the start page'; if (!app.doc) await click(await until(() => home.querySelector('.doc-open'))); ok(await opened('E801.pdf') && app.markups.length === 1, 'that is mended as well (' + by + ')');"))
   Check ((Quit-Redline) -eq 0) 'closed'
 }
 

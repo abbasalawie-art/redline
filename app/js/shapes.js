@@ -536,7 +536,7 @@ export function buildShapes(m, font, assets, { bare = false } = {}) {
   }
   // A shape used as a highlighter: the drawing shows through its colour.
   if (m.mult) for (const p of parts) if (p.kind !== 'freetext') for (const it of p.items) if (it.t === 'path' || it.t === 'image') it.blend = 'multiply';
-  const bbox = parts.map(p => p.bbox).reduce(union);
+  const bbox = parts.length ? parts.map(p => p.bbox).reduce(union) : { x: 0, y: 0, w: 0, h: 0 };          // a kind a later Redline made, out of its backup: kept, not drawn, and no reason not to draw the rest
   return { parts, bbox, textBox, handles, k: m.k || 1 };
 }
 
@@ -628,4 +628,7 @@ export function rotateQuarter(m, W, H, mid = null) {
   if (m.pts) m.pts = turn(m.pts);
   if (m.lead) m.lead = turn(m.lead);
   if (m.more) m.more = m.more.map(turn);
+  turnOpen(m, m.page, H);
 }
+/** The places of a count that are still to be looked at turn with the sheet they are on: the first count also has those of sheets where nothing was counted. H as above. */
+export function turnOpen(m, page, H) { if (m.alike && m.alike.open) m.alike = { ...m.alike, open: m.alike.open.map(o => ((o.page ?? m.page) === page ? { ...o, x: H - o.y, y: o.x } : o)) }; }

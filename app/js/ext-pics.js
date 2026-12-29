@@ -56,7 +56,7 @@ export function initExtPics(app) {
       // Redline turns a markup with its page (m.rot). The picture is of how it was before that.
       if (e && e.ref && turns.has(m.page)) m.pic = `${mark()}${e.ref}.${quarter(turns.get(m.page) - (m.rot || 0))}`;
       const what = readId(m.pic);
-      if (what && assets.get(m.pic) && m.page === app.doc.pageIndex) app.renderOne(m);          // made earlier: before the page was turned and turned back, say
+      if (what && assets.get(m.pic) && app.inView(m.page)) app.renderOne(m);          // made earlier: before the page was turned and turned back, say
       if (!what || assets.get(m.pic) || bad.has(m.pic) || jobs.has(m.pic)) continue;
       let done;
       const promise = new Promise(res => { done = res; });
@@ -71,7 +71,7 @@ export function initExtPics(app) {
     jobs.delete(pic);
     if (!asset) bad.add(pic);
     else if (app.doc) {
-      for (const m of app.markups) if (m.pic === pic && m.page === app.doc.pageIndex) app.renderOne(m);
+      for (const m of app.markups) if (m.pic === pic && app.inView(m.page)) app.renderOne(m);
       app.saveSoon();                      // the markups now say which picture is theirs; not a change to the drawing
     }
     if (job) job.done(asset || null);

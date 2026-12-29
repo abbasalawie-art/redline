@@ -1,5 +1,5 @@
 // Writes app/sw.js: the offline cache list, stamped with a fingerprint of every app file.
-// Run it before each upload:  node tools/build-sw.mjs
+// Run it before each upload:  node tools/build-sw.mjs [where to write it, if not there]
 // A changed fingerprint is what tells an installed copy on the iPad to fetch the update.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -48,8 +48,10 @@ async function fetched(file, i) {
 }
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
-    const all = await Promise.all(FILES.map(fetched)), cache = await caches.open(CACHE);
-    await Promise.all(all.map((res, i) => cache.put(FILES[i], res)));
+    const all = await Promise.all(FILES.map(fetched)), there = await caches.has(CACHE), cache = await caches.open(CACHE);
+    // No room on the device for all of them: those that did go in go again. They would stay, and take from the drawings what room is left.
+    const not = (await Promise.allSettled(all.map((res, i) => cache.put(FILES[i], res)))).find(r => r.status === 'rejected');
+    if (not) { if (!there) await caches.delete(CACHE); throw not.reason; }
     await self.skipWaiting();
   })());
 });
@@ -67,13 +69,14 @@ self.addEventListener('activate', event => {
 const TRY = new URL('try', self.location).pathname;
 const isTry = path => path === TRY || path.startsWith(TRY + '/');
 
-// Serve app files from the cache; anything not cached goes to the network.
+// Serve app files from the cache; anything not cached goes to the network. Looked for as asked first: to look without what stands after the
+// question mark Chrome opens every file that is kept, for each one that is asked for, and with 150 of them that was most of the start.
 self.addEventListener('fetch', event => {
   const req = event.request, url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== self.location.origin || isTry(url.pathname)) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const hit = (await cache.match(req, { ignoreSearch: true })) || (req.mode === 'navigate' ? await cache.match('./index.html') : null);
+    const hit = (await cache.match(req)) || (await cache.match(req, { ignoreSearch: true })) || (req.mode === 'navigate' ? await cache.match('./index.html') : null);
     if (hit) return hit;
     const res = await fetch(req);
     if (res.ok) cache.put(req, res.clone());
@@ -81,6 +84,6 @@ self.addEventListener('fetch', event => {
   })());
 });
 `;
-fs.writeFileSync(path.join(appDir, 'sw.js'), sw);
+fs.writeFileSync(process.argv[2] || path.join(appDir, 'sw.js'), sw);
 const bytes = files.reduce((n, f) => n + fs.statSync(path.join(appDir, f)).size, 0);
 console.log(`sw.js written: version ${version}, ${list.length} files, ${(bytes / 1048576).toFixed(1)} MB`);

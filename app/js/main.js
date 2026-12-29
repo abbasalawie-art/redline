@@ -15,6 +15,12 @@ import { PROMPT } from './tooldefs.js';
 import { initEditor } from './editor.js';
 import { initLayout } from './layout.js';
 import { initUI } from './ui.js';
+import { initMe } from './me.js';
+import { initJobs } from './jobs.js';
+import { initKeeps, joinJob, newerTrades } from './keeps.js';
+import { initDrafts, movedTo } from './drafts.js';
+import { infoOf, infoFrom } from './info.js';
+import { initWork } from './work.js';
 import { initKit } from './kit.js';
 import { initPins } from './pins.js';
 import { initForms } from './forms.js';
@@ -41,11 +47,22 @@ import { initOverlay } from './overlay.js';
 import { initTabs } from './tabs.js';
 import { initWindows } from './windows.js';
 import { initTable } from './table.js';
+import { initFindCount } from './find-count.js';
+import { initSetCheck } from './setcheck.js';
+import { initReplies } from './replies.js';
+import { initReviewStamp } from './review-stamp.js';
+import { initDefects } from './defects.js';
+import { tradeOf, dueOf, setPinStatus, ofTrade } from './trades.js';
+import { initSplit, initSplitMenus } from './split.js';
 import { initStatus } from './status.js';
 import { initSide } from './side.js';
 import { initDesktop } from './desktop.js';
+import { initFading } from './fading.js';
+import { initDeleting } from './deleting.js';
+import { initPassing } from './passing.js';
+import { initAlive } from './alive.js';
 
-const VERSION = '0.7.1';
+const VERSION = '0.8.0';
 const asset = p => new URL(p, import.meta.url).href;
 pdfjs.GlobalWorkerOptions.workerSrc = asset('../vendor/pdfjs/pdf.worker.min.mjs');
 
@@ -66,7 +83,7 @@ const TOOL_DEFAULTS = {
   ellipse: { color: RED, fill: null, fillOpacity: 0.25, width: 2, opacity: 1 },
   stamp: { lib: null, scale: 1, rot: 0, mode: 'markup', markColor: RED, altColor: '#db2777', opacity: 1, row: 1 },
   count: { color: '#16a34a', size: 1, label: '' },
-  pin: { color: RED, size: 1, opacity: 1 },
+  pin: { color: RED, size: 1, opacity: 1, trade: '', due: null, stay: true },          // stay: the tool stays in the hand after a pin
   dim: { color: BLUE, width: 1.5, fontSize: 'auto', opacity: 1 },
   path: { color: BLUE, width: 1.5, fontSize: 'auto', opacity: 1 },
   area: { color: BLUE, fill: null, fillOpacity: 0.15, width: 1.5, fontSize: 'auto', opacity: 1 },
@@ -78,7 +95,7 @@ const $ = id => document.getElementById(id);
 const saved = store.loadPrefs();
 const app = {
   version: VERSION, PDFLib, pdfjs, font: makeFont(PDFLib), assets,
-  el: { stage: $('stage'), layer: $('layer'), base: $('base'), detail: $('detail'), svg: $('overlay'), marks: $('marks'), draft: $('draft'), sel: $('sel'), editor: $('editor'), fields: $('fields'), found: $('found') },
+  el: { stage: $('stage'), layer: $('layer'), base: $('base'), detail: $('detail'), svg: $('overlay'), marks: $('marks'), draft: $('draft'), sel: $('sel'), editor: $('editor'), fields: $('fields'), found: $('found'), alike: $('alike') },
   doc: null,              // { id, name, pdf, bytes, pageCount, pageIndex, pageInfo, writable, password, srcSize, form, scale }
   markups: [], tool: 'select', lock: false, editing: null, penSeen: false,
   undoStack: [], redoStack: [],
@@ -94,10 +111,13 @@ setAssets(assets);
 // Things modules can listen for: 'doc' (a drawing has just become app.doc, or its pages were edited; nothing drawn yet),
 // 'pages' (just before that, when pages were added, moved, turned or taken out: { map, turned }; map(old) is the new number
 // or -1, turned is { page, quarters } or null),
+// 'me' (a name, the firm or how one is reached: me.js), 'job' (the job of the drawing, or a firm on it: jobs.js), 'drafts' (words typed and
+// not sent: drafts.js),
 // 'page' (a page is up, markups drawn), 'change' (markups changed, about to be redrawn), 'close' (no drawing is open),
 // 'props' (the options bar is being filled: { m, type, props, actions, act }),
 // 'tool' (another tool is in hand: its id), 'state' (the tool, what is picked, undo or a name may have changed: whatever shows
 // one of them redraws itself), 'view' (the drawing was moved or zoomed), 'layers' (a layer was switched), 'panel' (which panel is open),
+// 'pins' (which pins are drawn faint: app.setAway), 'split' (one sheet or two, or the other half was taken in hand),
 // and 'look', 'table', 'tabs', 'overlay', 'snap' from the modules of those names.
 const heard = new Map();
 app.on = (name, fn) => { heard.set(name, [...(heard.get(name) || []), fn]); };
@@ -121,14 +141,68 @@ app.savePrefs = () => store.savePrefs(app.prefs);
   if (a.lastHead) { if (a.head === 'none') a.head = a.lastHead; delete a.lastHead; }
 }
 
+// ---- the sheets that are up -----------------------------------------------------
+// One, or two side by side (split.js). Each has an entry in app.views: a viewer of its own, the sheet it shows and the markups drawn on it.
+// One of them is in hand (`act`): app.doc, app.markups, app.viewer and #stage are always the ones of that, so whoever knows nothing of a second sheet does
+// the right thing by itself. The other one knows the id of its drawing and the number of its sheet. The drawing itself is app.doc as well, or
+// lies aside like any other that has a tab.
+//
+// Turning a sheet takes time, and in that time the other one can be taken in hand. So whoever waits for something keeps the view it began with
+// (`const mine = app.view`) and goes on with that one: never with app.viewer after an await.
+let hand = null;
+app.views = [];
+/** `el`: the frame it stands in (`stage`) and its layer, base, detail, over, svg and marks. */
+function newView(el) {
+  const v = {
+    el, act: false, id: null, sheet: 0, info: null, goes: 0, going: null, groups: new Map(), said: null,
+    /** Its drawing as the app has it: { doc, markups }. That is `app`, or what lies aside. Null if it is gone. */
+    get of() { return v.act || (app.doc && app.doc.id === v.id) ? app : aside.get(v.id) || null; },
+    get doc() { return v.of && v.of.doc; },
+    get page() { return v.act ? (app.doc ? app.doc.pageIndex : -1) : v.sheet; },
+  };
+  v.viewer = app.newViewer(el, v);
+  return v;
+}
+/** The one in hand. */
+Object.defineProperty(app, 'view', { get: () => hand });
+/** A viewer in these parts of the page. `v`: the entry of app.views that it belongs to. */
+app.newViewer = (el, v = { act: false }) => createViewer(el, view => {
+  if (!v.act) return app.split.moved(v);
+  app.renderSelection();
+  if (app.editing) app.editorReposition();
+  app.emit('view', view);
+}, {
+  options: pdf => ({ ...app.layers.renderOptions(pdf, v.doc || app.doc), ...app.revu.renderOptions(pdf) }),
+  prepare: (pdf, i) => app.revu.prepare(pdf, i),
+  hasFields: app.hasFields,
+  drawn: (what, area) => app.overlay.drawn(what, area, v),
+  PATH: pdfjs.OPS.constructPath,
+  ...(app.split.hooks ? app.split.hooks(v) : {}),
+});
+/** The sheets that are up besides the one in hand: none, or one. */
+const others = () => (app.views.length < 2 ? NOBODY : app.views.filter(v => !v.act));
+const NOBODY = [];
+/** Does a sheet beside the one in hand show this drawing? */
+const beside = id => others().some(v => v.id === id);
+/** Something is worked out for the drawing of a half that is not in hand: for that long, and for nothing that waits, it is app.doc. */
+function asIts(v, fn) {
+  const r = v.of, { doc, markups } = app;
+  if (!r) return;
+  if (r !== app) { app.doc = r.doc; app.markups = r.markups; }
+  try { fn(); } finally { app.doc = doc; app.markups = markups; }
+}
+/** Which of the open drawings a PDF belongs to: { ... } as in app.doc, or null (one that is laid over another, say). */
+app.docOf = pdf => { if (app.doc && app.doc.pdf === pdf) return app.doc; for (const r of aside.values()) if (pdf && r.doc.pdf === pdf) return r.doc; return null; };
+
 // ---- what is picked -----------------------------------------------------------
 // One markup or several. `app.sel` is the id when exactly one is picked, which is all most of the app asks about.
 let picks = [];
 Object.defineProperty(app, 'sel', { get: () => (picks.length === 1 ? picks[0] : null), set: id => { picks = id ? [id] : []; } });
 
 // ---- markups on screen ------------------------------------------------------
-const groups = new Map();
 app.getMarkup = id => app.markups.find(m => m.id === id);
+/** The same markup in two files that number theirs anew: same kind, same sheet, same place. */
+app.sameMark = (m, o) => { const a = app.shapesOf(m).bbox, b = app.shapesOf(o).bbox; return m.type === o.type && m.page === o.page && Math.hypot(a.x - b.x, a.y - b.y) < 2 && Math.hypot(a.w - b.w, a.h - b.h) < 2; };
 app.selected = () => (app.sel ? app.getMarkup(app.sel) || null : null);
 /** Everything that is picked: one markup, several, or none. */
 app.picked = () => picks.map(app.getMarkup).filter(Boolean);
@@ -148,22 +222,53 @@ app.atMarkup = async (m, fn) => {
 app.shapesOf = (m, how) => buildShapes(m, app.font, assets, how);
 const unionBox = (a, b) => { const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y); return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y }; };
 
-/** Draw one markup, or draw it again. `above`: what is to lie right over it, if it is new. `bare`: a measurement without its figure. */
-app.renderOne = (m, { above = null, bare = false } = {}) => {
-  let g = groups.get(m.id);
-  if (!g) { g = el('g', { 'data-id': m.id }); groups.set(m.id, g); app.el.marks.insertBefore(g, above); }
+/** A markup made in Revu that has not been changed here is already in the picture of the page: only its grab areas are needed. */
+const isGhost = m => app.revu.isGhost(m) && (!app.revu.isLifted(m) || !app.layers.isOn(m.oc)) && app.editing !== m.id;
+/** On the sheet of this half. `above`: what is to lie right over it, if it is new. `bare`: a measurement without its figure. */
+function drawOne(v, m, { above = null, bare = false } = {}) {
+  let g = v.groups.get(m.id);
+  if (!g) { g = el('g', { 'data-id': m.id }); v.groups.set(m.id, g); v.el.marks.insertBefore(g, above); }
   g.classList.toggle('editing', app.editing === m.id);
-  // A markup made in Revu that has not been changed here is already in the picture of the page: only its grab areas are needed.
-  drawMarkup(g, app.shapesOf(m, { bare }), { dark: app.darkSheet.on, ghost: app.revu.isGhost(m) && (!app.revu.isLifted(m) || !app.layers.isOn(m.oc)) && app.editing !== m.id });
-};
+  g.classList.toggle('away', app.away(m));
+  drawMarkup(g, app.shapesOf(m, { bare }), { dark: app.darkSheet.on, ghost: isGhost(m) });
+}
+/** Draw one markup, or draw it again. */
+app.renderOne = (m, how) => (app.views.length > 1 && m.page !== hand.page ? restDue(true) : drawOne(hand, m, how));
 /** Take one markup off the screen: it has been removed or replaced. Gives what lies right above it, for renderOne to put something in its place. */
-app.dropOne = id => { const g = groups.get(id), above = g ? g.nextSibling : null; if (g) { g.remove(); groups.delete(id); } return above; };
-app.renderAll = () => {
-  app.el.marks.textContent = '';
-  groups.clear();
-  if (app.doc) for (const m of app.markups) if (m.page === app.doc.pageIndex) app.renderOne(m);
-  app.renderSelection();
-};
+app.dropOne = id => { const { groups } = hand, g = groups.get(id), above = g ? g.nextSibling : null; if (g) { g.remove(); groups.delete(id); } return above; };
+function drawAll(v) {
+  v.el.marks.textContent = '';
+  v.groups.clear();
+  if (app.doc) for (const m of app.markups) if (m.page === v.page) drawOne(v, m);
+}
+function renderHand() { drawAll(hand); app.renderSelection(); }
+app.renderAll = () => { renderHand(); restDue(true); };
+
+// The markups of a sheet that is not in hand: what was done in the other half shows there with the next picture.
+let restIn = 0, restAll = false;
+/** `all`: whether or not a markup itself has changed (a layer, dark or light, a picture that has come). */
+function restDue(all = false) {
+  if (app.views.length < 2) return;
+  restAll ||= all;
+  restIn ||= requestAnimationFrame(restNow);
+}
+function restNow() {
+  if (!restIn) return;
+  cancelAnimationFrame(restIn);
+  const all = restAll;
+  restIn = 0; restAll = false;
+  for (const v of others()) if (!v.viewer.turning) asIts(v, () => renderRest(v, all));          // one that is on its way is drawn when it is there
+}
+const textOf = m => `${isGhost(m) ? 1 : 0}${JSON.stringify(m)}`;
+const saidOf = list => new Map(list.map(m => [m.id, textOf(m)]));
+function renderRest(v, all) {
+  const list = app.markups.filter(m => m.page === v.sheet), said = saidOf(list), was = v.said;
+  v.said = said;
+  const ids = [...v.groups.keys()], same = !all && was && ids.length === list.length && list.every((m, i) => m.id === ids[i]);
+  if (!same) return drawAll(v);
+  for (const m of list) if (was.get(m.id) !== said.get(m.id)) drawOne(v, m);
+}
+app.on('pins', () => restDue(true));
 app.renderSelection = () => {
   const px = 1 / app.viewer.view.scale;
   const ms = app.doc ? app.picked().filter(m => m.page === app.doc.pageIndex) : [];
@@ -184,17 +289,19 @@ app.clearDraft = () => { app.el.draft.textContent = ''; };
 let saveTimer = 0;
 /** A short sum of a file: two versions of a drawing often have the very same number of bytes. */
 function sumOf(b) { let x = 0x811c9dc5, y = b.length | 0; for (let i = 0; i < b.length; i++) { x = Math.imul(x ^ b[i], 16777619); y = (Math.imul(y, 31) + b[i]) | 0; } return `${b.length}.${x >>> 0}.${y >>> 0}`; }
-/** What is stored of a drawing: the one in view, or one that is put aside ({ doc, markups }). */
+/** What is stored of a drawing: the one in view, or one that is put aside ({ doc, markups }). What only some have (store.RARE) is not even named with any other. */
 const metaOf = ({ doc, markups } = app) => ({
   id: doc.id, name: doc.name, updated: Date.now(), pageCount: doc.pageCount, pageIndex: doc.pageIndex,
-  markups, writable: doc.writable, srcSize: doc.srcSize, srcSum: doc.srcSum, form: doc.form, scale: doc.scale, job: doc.job,
+  markups: app.withoutBlank(markups), writable: doc.writable, srcSize: doc.srcSize, srcSum: doc.srcSum, form: doc.form, scale: doc.scale, job: doc.job,
   dirty: !!doc.dirty, handle: doc.handle || undefined, fileTime: doc.fileTime || undefined,
   fp: doc.fp || undefined, changedAt: doc.changedAt || undefined, backAt: doc.backAt || undefined,
   vps: doc.vps || undefined, layers: doc.layers || undefined, lost: doc.lost || undefined, revu: doc.revu || undefined, carried: doc.carried || undefined,
+  ...app.passing.mark(doc.id),
   synced: doc.synced || undefined, apart: doc.apart || undefined, over: doc.over && doc.over.layers ? { ...doc.over, of: doc.pageCount } : doc.over || undefined, overIn: doc.overIn || undefined,          // `of`: overlay.js, the drawing's 'doc'
+  ...Object.fromEntries(store.RARE.filter(k => doc[k]).map(k => [k, doc[k]])),
 });
 let held = null;          // a drawing whose stored copy is newer than what is on screen (a backup is coming in): not to be written over
-app.holdSave = id => { held = id; };
+app.holdSave = id => { held = id; if (id === null) freshen(); };
 const bufferOf = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 let warned = false;       // it has been said that nothing can be kept, and it is still so
 /** The device is full, or its storage cannot be opened. If a second try fails as well that is said once, in a message that stays, as soon as nothing else is open. */
@@ -213,24 +320,42 @@ function warnNotKept() {
  * False if it could not be written; it never rejects.
  */
 function write(r) {
-  const { doc } = r, meta = metaOf(r), pages = doc.loose ? doc.bytes : null;
-  return (pages ? store.saveBoth(meta, bufferOf(pages)) : store.saveDoc(meta))
-    .then(() => { if (pages === doc.bytes) doc.loose = false; doc.stamp = meta.updated; return true; }, err => { console.warn('autosave', err); return false; });
+  const { doc } = r;
+  // Its pages are on their way already: they are not sent a second time. Another state of it follows them, once it is known that they are there. By then it may lie aside, or be in hand again.
+  if (doc.sending && doc.sending === doc.bytes) return doc.next ||= doc.writing.then(() => { doc.next = null; const now = app.doc === doc ? app : aside.get(doc.id); return now && now.doc === doc ? write(now) : true; });
+  const meta = metaOf(r), pages = doc.loose ? doc.bytes : null, instead = pages && doc.instead && !aside.has(doc.instead) ? doc.instead : null;          // (put aside, it stays: something was done to it meanwhile)
+  doc.sending = pages; doc.pending = pages ? null : meta;
+  const slow = pages ? 0 : setTimeout(store.late, 150, meta, doc.stamp || doc.read), over = () => { clearTimeout(slow); if (doc.pending === meta) doc.pending = null; if (doc.sending === pages) doc.sending = null; };
+  return (doc.writing = (pages ? store.saveBoth(meta, bufferOf(pages), instead) : store.saveDoc(meta))
+    .then(() => { over(); return assets.stay(assets.idsOf(meta.markups)); })
+    .then(() => { if (pages === doc.bytes) { doc.loose = false; doc.instead = null; } doc.stamp = meta.updated; return true; }, err => { over(); if (!pages) store.late(meta, doc.stamp || doc.read); console.warn('autosave', err); return false; }));
+}
+/** The page may be gone before the store has done what it is asked for now (store.late). */
+function lastWords() {
+  const all = () => [app, ...aside.values()].filter(r => r.doc && r.doc.pending), left = [...aside.values()].filter(r => !r.kept && !r.saved), behind = saveTimer || left.length || all().length;
+  for (const r of left) keepAside(r);          // a half that has just gone out of hand (takeHand): it would have to wait for the one in hand
+  saveNow();
+  if (behind) for (const r of all()) store.late(r.doc.pending, r.doc.stamp || r.doc.read);
 }
 /** Keep the drawing in view as it stands, and those behind it that found no room before. False if one of them could not be written; it never rejects. */
 async function saveNow() {
-  clearTimeout(saveTimer);
+  clearTimeout(saveTimer); saveTimer = 0;
   let ok = !app.doc || app.doc.id === held || await write(app);
   for (const r of [...aside.values()]) if (ok && !r.kept) ok = await r.saved || aside.get(r.doc.id) !== r || await keepAside(r);
   if (ok) warned = false; else warnNotKept();
   return ok;
 }
-const scheduleSave = () => { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); };
+/** Stored a moment after the first change, and not only once somebody pauses: whoever types a reply or answers one place after the other without a stop loses none of it when the page dies. */
+const scheduleSave = () => { saveTimer ||= setTimeout(saveNow, 300); };
 app.saveSoon = scheduleSave;
 
 /** `backAt` was for the state that it had after an Undo (timeTravel): with it, a change by a clock that is behind would count as that state still. */
-const touched = () => { if (app.doc) { app.doc.dirty = true; app.doc.changedAt = Date.now(); app.doc.backAt = null; } };
-app.changed = () => { touched(); app.emit('change'); app.renderAll(); app.ui.refresh(); scheduleSave(); };
+const touched = () => { if (app.doc) { app.doc.dirty = true; app.doc.changedAt = Date.now(); app.doc.backAt = null; app.passing.stays(app.doc.id); } };
+/** Words are on their way into a markup or a form: they are stored as they come. Whoever listens for changes hears of it when they are done (app.changed). */
+app.typing = () => { touched(); scheduleSave(); };
+/** Asked before the first letter: gives what puts the drawing back as it was beside its file, for words that are what they were in the end. */
+app.untyped = () => { const { doc } = app, { dirty, changedAt, backAt } = doc; return () => { Object.assign(doc, { dirty, changedAt, backAt }); if (app.doc === doc) scheduleSave(); }; };
+app.changed = () => { touched(); app.emit('change'); renderHand(); restDue(); app.ui.refresh(); scheduleSave(); };
 /** Something other than a markup changed (a form answer): remember it, and that the drawing now differs from its file. */
 app.touch = () => { touched(); if (app.doc) app.doc.filed = null; app.ui.refresh(); scheduleSave(); };
 /** The drawing as it stands has just been written to a file or exported. */
@@ -247,6 +372,21 @@ app.stepMarkups = s => { const was = JSON.parse(s); return Array.isArray(was) ? 
 let undone = [];          // what could be redone before the last step was put down
 /** The step that is in the file is noted as it is left: come back to with Undo or Redo, there is nothing to save any more, and the drawing is as old as it was. */
 const leaveStep = () => { const step = stepNow(); if (!app.doc.dirty) app.doc.filed = { step, at: app.doc.changedAt }; return step; };
+/** Is this page before somebody's eyes? */
+app.inView = i => !!app.doc && (i === app.doc.pageIndex || others().some(v => v.sheet === i && v.doc === app.doc));
+/**
+ * The pages on which a step has changed something, if none of them is in view; none if one is. What Redline looks up by itself (the picture of a stamp
+ * out of Revu, the rows of a legend) is no change that the step made.
+ */
+function unseen(was, now) {
+  if (app.doc.pageCount < 2) return [];
+  const own = ({ pic, rows, paper, ...m }) => m, text = m => JSON.stringify(m.type === 'ext' || m.type === 'legend' ? own(m) : m);
+  const byPage = list => { const all = new Map(); for (const m of list) { if (!all.has(m.page)) all.set(m.page, []); all.get(m.page).push(m); } return all; };
+  const a = byPage(was), b = byPage(now), differs = i => { const x = a.get(i) || [], y = b.get(i) || []; return x.length !== y.length || x.some((m, k) => text(m) !== text(y[k])); };
+  const pages = [...new Set([...a.keys(), ...b.keys()])].sort((x, y) => app.inView(y) - app.inView(x) || x - y), found = [];
+  for (const i of pages) if (differs(i)) { if (app.inView(i)) return []; found.push(i); }
+  return found;
+}
 /** A step that is about an overlay alone (`act` in overlay.js says what is in it): the markups are not touched, and it is no change to the drawing. */
 const overStep = over => JSON.stringify({ over, markups: [] });
 /** Put a step down: the drawing as it is now, or what takes back something done to an overlay. Gives the step. */
@@ -260,7 +400,7 @@ app.pushUndo = over => {
 };
 /** The step just put down was for nothing: nothing has changed since. */
 app.dropUndo = () => { app.undoStack.pop(); if (!app.redoStack.length) app.redoStack.push(...undone); undone = []; };
-function timeTravel(from, to) {
+function timeTravel(from, to, done) {
   if (!from.length) return;
   if (app.editing) app.commitEdit();
   app.tools.cancelPending();
@@ -269,6 +409,7 @@ function timeTravel(from, to) {
   const step = from.pop(), was = JSON.parse(step);
   if (was.over) { to.push(overStep(app.overlay.step(was.over))); return app.ui.refresh(); }
   to.push(leaveStep());
+  const before = app.markups;
   app.markups = app.stepMarkups(step);
   const sc = app.doc.scale, old = sc.pages, scaled = was.pages && JSON.stringify([sc.def, old]) !== JSON.stringify([was.def, was.pages]);
   let on = app.doc.pageIndex, many = false;          // the one sheet with another scale, or that there are several
@@ -290,15 +431,20 @@ function timeTravel(from, to) {
   // Nothing on the sheet shows it.
   if (many && !(sc.def && !Object.keys(sc.pages).length)) app.ui.toast('The scale of every page is as it was before');
   else if (scaled) app.ui.toast(`Scale ${app.scales.label(on)} on ${many ? 'every page' : on === app.doc.pageIndex ? 'this page' : app.sheets.nameOf(on)}`);
+  else {
+    const at = unseen(before, app.markups), { doc } = app, name = i => { const s = app.sheets.short(i); return s === String(i + 1) ? `page ${s}` : s; };
+    if (at.length) app.ui.toast(`${done} on ${at.length > 2 ? `${at.length} sheets` : at.map(name).join(' and ')}`, { label: 'Show', go: () => { if (app.split.to(doc, 'to see it')) app.goPage(at[0]); } });
+  }
 }
 // While an overlay is lined up by hand, Undo is about that. Half-way through a shape it takes back its last point.
-app.undo = () => { if (app.overlay && app.overlay.hand.now) app.overlay.hand.undo(); else if (!app.tools.takeBack()) timeTravel(app.undoStack, app.redoStack); };
-app.redo = () => { if (!(app.overlay && app.overlay.hand.now)) timeTravel(app.redoStack, app.undoStack); };
+app.undo = () => { if (app.overlay && app.overlay.hand.now) app.overlay.hand.undo(); else if (!app.tools.takeBack()) timeTravel(app.undoStack, app.redoStack, 'Undone'); };
+app.redo = () => { if (!(app.overlay && app.overlay.hand.now)) timeTravel(app.redoStack, app.undoStack, 'Done again'); };
 
 /** A markup and everything grouped with it. */
 const withGroup = m => (m.group ? app.markups.filter(x => x.group === m.group && x.page === m.page) : [m]);
 function pick(ids) {
   if (ids.length === picks.length && ids.every((id, i) => id === picks[i])) return;
+  app.bringBack(ids.map(app.getMarkup));
   picks = ids;
   app.renderSelection();
   app.ui.refresh();
@@ -322,7 +468,7 @@ app.selectAll = () => {
   if (!app.doc) return;
   if (app.editing) app.commitEdit();
   if (app.tool !== 'select' && app.tool !== 'lasso') app.setTool('select');
-  app.selectMany(app.markups.filter(m => m.page === app.doc.pageIndex).map(m => m.id));
+  app.selectMany(app.markups.filter(m => m.page === app.doc.pageIndex && app.inReach(m)).map(m => m.id));
 };
 app.setTool = t => {
   if (!Object.hasOwn(PROMPT, t)) throw new Error(`There is no tool called "${t}"`);         // a mistake in the program: the next stroke would make a markup nobody can draw
@@ -340,22 +486,29 @@ app.setTool = t => {
   if (MEASURE_TYPES.has(t) && app.doc) app.scales.onMeasure();
   app.emit('tool', t);
 };
+/** At once, as long as nobody else has replied to what is picked. If somebody has it asks first, and gives a promise. */
 app.deleteSelected = () => {
-  if (!picks.length) return;
+  if (!picks.length) return undefined;
   if (app.editing) app.commitEdit();
-  const gone = new Set(app.picked().map(m => m.id));
-  if (!gone.size) return;
-  app.pushUndo();
-  app.markups = app.markups.filter(x => !gone.has(x.id));
-  app.sel = null;
-  app.changed();
+  const list = app.picked(), { doc } = app, ids = new Set(list.map(m => m.id));
+  if (!list.length) return undefined;
+  const go = () => {
+    const left = app.markups.filter(x => !ids.has(x.id));
+    if (left.length === app.markups.length) return;
+    app.pushUndo();
+    app.markups = app.alike.handOn(list, left);
+    picks = picks.filter(id => !ids.has(id));
+    app.changed();
+  };
+  return list.some(app.repliedTo) ? app.mayDelete(list).then(yes => { if (yes && app.doc === doc) go(); }) : go();
 };
 app.nextPin = () => Math.max(0, ...app.markups.filter(m => m.type === 'pin').map(m => m.n || 0)) + 1;
 /**
  * Copies of markups with ids of their own. Copies of a group are a group of their own; pins take the next numbers. A copy of
  * something made in Revu is yours, not its author's; if Redline has no tool for it, the copy is a symbol with its picture.
+ * What was said about the first, what became of it and where Redline had counted it was not about the copy.
  */
-const THEIRS = ['by', 'made', 'review', 'cols', 'oc', 'ownScale'];
+const THEIRS = ['by', 'made', 'review', 'talk', 'alike', 'hist', 'cols', 'oc', 'ownScale'];
 /** A markup Redline has no tool for, as a symbol with its picture. Null while there is no picture; any other markup as it is. */
 app.asSymbol = m => {
   if (m.type !== 'ext') return m;
@@ -363,14 +516,17 @@ app.asSymbol = m => {
   const { pic, why, ...rest } = m;
   return { ...rest, type: 'stamp', sym: pic, name: m.subj || 'Picture', nw: m.rect.w, nh: m.rect.h, rot: m.rot || 0, tint: null };
 };
-function copiesOf(list, page = null) {
+/** A review stamp says who looked at the sheet it is on: nobody else puts it on another one. Says so, and is true, if it is somebody else's. */
+const stampedBy = m => !!m.rs && !app.reviewStamp.ours(m) && (app.ui.toast(`${m.rs.name || m.by ? `The stamp of ${m.rs.name || m.by}` : 'A stamp of somebody else'} cannot be copied. Place one of your own.`), true);
+function copiesOf(list, page = null, moved = false) {
   const groupIds = new Map();
   let pin = app.nextPin();
   const able = list.map(app.asSymbol).filter(Boolean);
   if (able.length < list.length) app.ui.toast('Stamps and pictures from Revu cannot be copied until their picture is ready');
-  return able.map(m => {
+  return able.filter(m => !stampedBy(m)).map(m => {
     const c = JSON.parse(JSON.stringify(m));
     for (const k of THEIRS) delete c[k];
+    if (c.rs) app.reviewStamp.anew(c, moved);
     c.made = madeNow();
     c.id = newId();
     if (page != null) c.page = page;
@@ -395,18 +551,24 @@ app.duplicateSelected = () => {
 };
 
 // ---- copy and paste, nudging, order -------------------------------------------
-let clip = [];
+let clip = [], clipFrom = null;
 /** The markups of a drawing that is open, and those its Undo and Redo could bring back, as far as they can have a picture. */
 const inHand = r => [...r.markups, ...[...r.undo, ...r.redo].filter(s => /"(sym|pic|photos?)":/.test(s)).flatMap(app.stepMarkups)];
 assets.alsoKeep(() => [...clip, ...inHand({ markups: app.markups, undo: app.undoStack, redo: app.redoStack }), ...[...aside.values()].flatMap(inHand)]);
-app.copySelected = () => { const ms = app.picked(); if (ms.length) clip = JSON.parse(JSON.stringify(ms)); return ms.length > 0; };
-app.cutSelected = () => { if (app.copySelected()) app.deleteSelected(); };
+app.copySelected = () => { const ms = app.picked(); if (ms.length) { clip = JSON.parse(JSON.stringify(ms)); clipFrom = app.doc.id; } return ms.length > 0; };
+app.cutSelected = () => { if (!app.picked().some(stampedBy) && app.copySelected()) app.deleteSelected(); };
 Object.defineProperty(app, 'canPaste', { get: () => clip.length > 0 });
 /** Paste what was copied onto the page in view: where it was (`inPlace`), with its middle on a point of the page (`at`), or in the middle of the screen. */
 app.paste = (inPlace, at = null) => {
   if (!clip.length || !app.doc) return;
+  const mine = hand, { doc } = app;
+  if (mine.viewer.turning) return void mine.going.then(() => { if (hand === mine && app.doc === doc) app.paste(inPlace, at); });          // that sheet has not come yet: how large it is, and what is in view of it, is not known
+  putCopies(clip, inPlace, at, clipFrom !== app.doc.id);
+};
+/** `moved`: they come from another drawing. */
+function putCopies(list, inPlace, at, moved) {
   if (app.editing) app.commitEdit();
-  const copies = copiesOf(clip, app.doc.pageIndex);
+  const copies = copiesOf(list, app.doc.pageIndex, moved);
   if (!copies.length) return;
   if (!inPlace) {
     const b = copies.map(c => app.shapesOf(c).bbox).reduce(unionBox), st = app.el.stage.getBoundingClientRect(), v = app.viewer.view, s = app.viewer.size;
@@ -419,7 +581,7 @@ app.paste = (inPlace, at = null) => {
   if (app.tool !== 'select' && app.tool !== 'lasso') app.setTool('select');
   picks = copies.map(c => c.id);
   app.changed();
-};
+}
 let nudged = { step: null, sel: '', at: 0 };
 app.nudge = (dx, dy) => {
   if (!picks.length) return;
@@ -510,7 +672,7 @@ app.spread = dir => {
 };
 app.selectNext = dir => {
   if (!app.doc) return;
-  const list = app.markups.filter(m => m.page === app.doc.pageIndex);
+  const list = app.markups.filter(m => m.page === app.doc.pageIndex && app.inReach(m));
   if (!list.length) return;
   if (app.editing) app.commitEdit();
   // Step on from what is picked now to the next markup that is not part of it (a group counts as one stop).
@@ -545,12 +707,14 @@ const sharedValue = (m, key) => {
   if (key === 'width') return m.width != null && m.type !== 'hl' && m.type !== 'sig' ? Math.round((m.width / m.k) * 100) / 100 : undefined;
   if (key === 'dash') return DASH_TYPES.has(m.type) ? m.dash || 'solid' : undefined;
   if (key === 'opacity') return m.type === 'ext' ? undefined : m.opacity ?? 1;
+  if (key === 'trade' || key === 'due') return m.type !== 'pin' ? undefined : key === 'trade' ? tradeOf(m) : dueOf(m);
   return undefined;
 };
 app.sharedValue = sharedValue;
 /** The note of a Cloud+ out of Revu may have a line of its own. A colour or width chosen here is for the whole of it. */
 function oneLine(m, key) { if (key === 'color') delete m.boxColor; if (key === 'width' && m.boxWidth) delete m.boxWidth; }
 function setShared(ms, key, value) {
+  if (key === 'trade' || key === 'due') return app.defects.change(ms.filter(m => m.type === 'pin'), { [key]: value });
   app.pushUndo();
   for (const m of ms) {
     if (sharedValue(m, key) === undefined) continue;
@@ -573,6 +737,7 @@ app.valueOf = (m, key) => {
   if (key === 'scale') return m.nw ? Math.round((m.rect.w / m.nw) * 100) / 100 : 1;
   if (key === 'rot') return m.rot || 0;
   if (key === 'status') return m.status || 'open';
+  if (key === 'trade' || key === 'due') return sharedValue(m, key) ?? null;
   if (key === 'mode' && m.type === 'stamp') return m.tint ? 'markup' : 'design';
   if (key === 'markColor' && m.type === 'stamp') return m.tint || app.prefs.tools.stamp.markColor;
   if (key === 'size') return m.size ?? 1;
@@ -596,6 +761,8 @@ app.setProp = (key, value) => {
   if (key === 'sketchShape') key = 'shape';
   if (picks.length > 1) return setShared(app.picked(), key, value);
   const m = app.selected();
+  // Whose a pin is and when it is due: changed on that pin alone. What the next pin starts with is chosen with the tool in hand.
+  if (m && (key === 'trade' || key === 'due')) return setShared([m], key, value);
   if (!m && app.toolsets.change(key, value)) return app.ui.refresh();       // a Revu tool in hand: not remembered as the user's own
   // A line is an arrow with no head: its options are remembered for the Line tool, not the Arrow tool.
   const type = m ? (m.type === 'arrow' && m.head === 'none' && key !== 'head' ? 'line' : m.type) : app.tool;
@@ -626,7 +793,7 @@ app.setProp = (key, value) => {
   if (app.editing !== m.id || m.text) app.pushUndo(); else app.keepStart();          // a note with nothing typed in it is not a step to go back to
   const oneColour = !m.border || m.color === m.textColor;
   if (key === 'width') m.width = value * m.k;
-  else if (key === 'status') { m.status = value; m.statusAt = Date.now(); }
+  else if (key === 'status') setPinStatus(m, value);
   else if (key === 'dash') { if (value === 'solid') delete m.dash; else m.dash = value; }
   else if (key === 'bold') { if (value) m.bold = true; else delete m.bold; }
   else if (key === 'talign') { if (value === 'left') delete m.talign; else m.talign = value; }
@@ -689,25 +856,29 @@ async function loadPdfjs(bytes, doc) {
     wasmUrl: asset('../vendor/pdfjs/wasm/'),
     iccUrl: asset('../vendor/pdfjs/iccs/'),
     isEvalSupported: false,
+    ...(doc.worker ? { worker: doc.worker } : {}),
   });
   let known = doc.password, asked = false;          // `known`: it was put away with its tab and is read again
   task.onPassword = give => {
     if (known) { const pw = known; known = null; return give(pw); }
+    if (doc.ask === false) return give(new Error('nobody is asked'));          // it rejects with a PasswordException
     const pw = window.prompt(asked ? 'That password did not work. Try again:' : `${doc.of || 'This PDF'} needs a password:`);
     if (pw == null) { task.destroy(); return; }
     asked = true;
     doc.password = pw;
     give(pw);
   };
+  if (doc.ask === false) task.promise.catch(() => closePdf(task));
   return task.promise;
 }
-app.loadPdfjs = (bytes, lock = { password: app.doc && app.doc.password }) => loadPdfjs(bytes, lock);          // `lock` is given the password that opened it; `of`: what asks for it
+app.loadPdfjs = (bytes, lock = { password: app.doc && app.doc.password }) => loadPdfjs(bytes, lock);          // `lock` is given the password that opened it; `of`: what asks for it; `ask: false`: nobody is asked, and one that is not known rejects; `worker`: a PDFWorker of his own, who opens many one after the other
 app.closePdf = closePdf;
 
 // ---- several drawings open ------------------------------------------------------
 // app.doc is the one in view. The others that have a tab (tabs.js) are put aside as they stand: markups, Undo and Redo, where on the sheet
 // one was looking and the finished picture of it. The last few keep their PDF open and are back at once. Of the others it is closed, and read
 // again from the device; what else there is of them stays until the tab is closed. After a restart a tab is a name, until it is pressed.
+// With two sheets side by side the drawing of the half that is not in hand lies here as well (`beside`): it is up, so none of that is done to it.
 const aside = new Map();          // id → { doc, markups, undo, redo, undone, at (viewer.leave), kept: it is stored as it stands here, saved: the writing of it }, the one left last at the end
 /** How many besides the one in view keep their PDF open. One on an iPad, and none that is very large: it closes a page that takes too much memory. */
 const READY = { pc: 2, touch: 1, most: 40e6 };
@@ -727,7 +898,7 @@ function closeAside(r) {
 }
 /** No more of them ready than there may be; `more`: another is about to be opened. */
 function thin(more = 0) {
-  const ready = [...aside.values()].filter(r => r.doc.pdf), n = Math.max(0, (app.look.pc ? READY.pc : READY.touch) - more);
+  const ready = [...aside.values()].filter(r => r.doc.pdf && !beside(r.doc.id)), n = Math.max(0, (app.look.pc ? READY.pc : READY.touch) - more);
   ready.forEach((r, i) => { if (i < ready.length - n || (!app.look.pc && r.doc.bytes.length > READY.most)) closeAside(r); });
 }
 /** Undo of all that are put aside takes no more room together than that of one drawing may (pushUndo). The oldest steps of the one left longest go first; ten stay of each. */
@@ -737,7 +908,12 @@ function lighten() {
   for (const r of aside.values()) while (all > 4e7 && r.undo.length > 10) all -= r.undo.shift().length;
 }
 /** What was put aside of a drawing is not wanted any more. */
-function forget(id) { const r = aside.get(id); aside.delete(id); if (r) { app.viewer.dropLeft(r.at); closeAside(r); } }
+function forget(id) {
+  const r = aside.get(id);
+  if (r) for (const v of others()) if (v.id === id) v.viewer.setDocument(null);          // it is read anew, or another comes in its place: catchUp
+  aside.delete(id);
+  if (r) { app.viewer.dropLeft(r.at); closeAside(r); }
+}
 
 /** Every drawing that is open, the one in view first: { doc, undo, redo }. */
 app.drawings = () => [...(app.doc ? [{ doc: app.doc, undo: app.undoStack, redo: app.redoStack }] : []), ...aside.values()];
@@ -778,12 +954,15 @@ const docFrom = (meta, bytes) => ({
   apart: meta.apart || null,      // those of them that came in as a second copy
   over: meta.over || null,        // PDFs laid over this one (overlay.js)
   overIn: meta.overIn || null,    // overlays that its file has and this device has not, by name: Save would take them out of the file
+  ...Object.fromEntries(store.RARE.map(k => [k, meta[k] || null])),
   loose: !!meta.loose,            // its pages are not stored yet
+  instead: meta.instead || null,  // the older copy whose place it takes: that goes in the moment this one is stored
   stamp: null,                    // `updated` of what is stored, if that was written here
+  read: meta.updated || 0,        // and of what it was read from
 });
 
 /** Open a drawing and bring it into view. `instead`: the id of an older copy it takes the place of. */
-async function showDoc(meta, bytes, pdf, { instead = null } = {}) {
+async function showDoc(meta, bytes, pdf, { instead = null, over = false } = {}) {
   thin(1);
   const doc = docFrom(meta, bytes);
   doc.pdf = pdf || await loadPdfjs(bytes, doc);
@@ -791,19 +970,21 @@ async function showDoc(meta, bytes, pdf, { instead = null } = {}) {
   doc.pageIndex = clamp(meta.pageIndex || 0, 0, doc.pageCount - 1);
   if (!doc.fp) doc.fp = (doc.pdf.fingerprints || [])[0] || null;
   await assets.load(assets.idsOf(meta.markups));
-  await takeUp({ doc, markups: meta.markups || [], undo: [], redo: [], undone: [], at: null }, instead);
+  app.passing.arrives(doc.id, { doc, markups: meta.markups || [] });
+  await takeUp({ doc, markups: meta.markups || [], undo: [], redo: [], undone: [], at: null }, instead, over);
 }
 
-/** Bring a drawing that is ready into view, in place of the one that is there: that one is put aside. */
-async function takeUp({ doc, markups, undo, redo, undone: undoneThere, at }, instead = null) {
+/** Bring a drawing that is ready into view, in place of the one that is there: that one is put aside. `over`: in the half that is not in hand, or in a new one. */
+async function takeUp({ doc, markups, undo, redo, undone: undoneThere, at }, instead = null, across = false) {
+  if (across) app.split.open();          // from here on that half is the one in hand
   const old = app.doc;
   // While this one was read the hand may have gone on. From here to the change nothing waits, so nothing can fall between the two.
   if (old) letGo();
-  clearTimeout(saveTimer);
+  clearTimeout(saveTimer); saveTimer = 0;
   const over = !!old && (old.id === doc.id || old.id === held || (old.id === instead && !old.dirty));          // it is the same drawing, or this one replaces it
-  if (instead && (over || !old || old.id !== instead)) { app.tabs.swap(instead, doc.id); forget(instead); }
+  if (instead && (over || !old || old.id !== instead)) { app.tabs.swap(instead, doc.id); forget(instead); for (const v of others()) if (v.id === instead) v.id = doc.id; }
   if (old && !over) {
-    const r = { doc: old, markups: app.markups, undo: app.undoStack, redo: app.redoStack, undone, at: app.viewer.leave(), kept: false, saved: null };
+    const r = { doc: old, markups: app.markups, undo: app.undoStack, redo: app.redoStack, undone, at: beside(old.id) ? null : app.viewer.leave(), kept: false, saved: null };
     aside.set(old.id, r);
     keepAside(r).then(ok => { if (!ok) warnNotKept(); });
     lighten();
@@ -814,8 +995,9 @@ async function takeUp({ doc, markups, undo, redo, undone: undoneThere, at }, ins
   app.sel = null; app.undoStack = undo; app.redoStack = redo; undone = undoneThere;
   const inHand = app.tool;
   app.tool = 'select'; app.el.stage.dataset.tool = 'select';
-  if (app.compare) app.compare.stop();
+  if (app.compare) app.compare.stop(hand);
   app.viewer.setDocument(doc.pdf, at);
+  letOld();
   app.search.reset();
   app.forms.reset();
   if (inHand !== app.tool) app.emit('tool', app.tool);           // put down with the old drawing
@@ -824,11 +1006,46 @@ async function takeUp({ doc, markups, undo, redo, undone: undoneThere, at }, ins
   app.ui.closeSheet({ soft: true });
   app.ui.hint(null);
   await app.goPage(doc.pageIndex);
+  catchUp();
   app.prefs.lastDoc = doc.id;
   store.savePrefs(app.prefs);
   if (over && old.pdf) closePdf(old.pdf);
   thin();
 }
+
+/**
+ * The drawing that both halves show has been read anew, or its pages are others now: the half that is not in hand lets go of how it was. It goes
+ * on with what there is as soon as the one in hand has its sheet (catchUp). `map`: where each page went.
+ */
+function letOld(map = null) {
+  for (const v of others()) if (v.doc === app.doc && v.viewer.pdf !== app.doc.pdf) {
+    v.viewer.setDocument(app.doc.pdf);
+    if (v.viewer.comparing) v.viewer.setCompare(null);
+    if (map && map(v.sheet) >= 0) v.sheet = map(v.sheet);
+  }
+}
+/**
+ * A backup has come in. A drawing that lies aside is compared with what is stored when it comes back (bringBack). The one on the other side is up all the
+ * time: if what is stored of it is newer now, it is read anew.
+ */
+const freshen = () => app.views.length > 1 && inTurn(async () => {
+  for (const v of others()) {
+    const r = aside.get(v.id), there = r && await r.saved && await store.getDoc(v.id).catch(() => null);
+    if (!there || there.updated === r.doc.stamp) continue;
+    const buf = await store.loadFile(there.id).catch(() => null);
+    if (!buf) continue;
+    const doc = docFrom({ ...there, handle: await app.tabs.link(there), password: r.doc.password }, new Uint8Array(buf));
+    doc.pdf = await loadPdfjs(doc.bytes, doc);
+    doc.pageCount = doc.pdf.numPages; doc.stamp = there.updated;
+    await assets.load(assets.idsOf(there.markups));
+    if (aside.get(there.id) !== r) { closePdf(doc.pdf); continue; }          // it is in hand by now, or gone
+    forget(there.id);
+    v.sheet = doc.pageIndex = clamp(v.sheet, 0, doc.pageCount - 1);
+    aside.set(doc.id, { doc, markups: there.markups || [], undo: [], redo: [], undone: [], at: null, kept: true, saved: Promise.resolve(true) });
+    catchUp();
+  }
+}).catch(e => console.warn('the other side was not read anew', e));
+function catchUp() { if (others().some(v => !v.doc)) return app.split.end(); for (const v of others()) if (v.doc.pdf && !v.viewer.page && !v.viewer.turning) { v.viewer.setDocument(v.doc.pdf); goTo(v, v.sheet); } }
 
 /** Are the pages of a drawing kept here still under the same numbers in `pdf`, a newer copy of it, in whatever order? Another program may have numbered them anew. */
 async function samePages(kept, pdf) {
@@ -863,11 +1080,14 @@ app.opening = () => queued > 0;
  *   - a different version that is older than the last change made here: carry on with the copy here
  *   - otherwise the file is the newer one and takes the place of the copy here
  * `behind`: one of several; it gets its tab, and the drawing in view stays. `quiet`: whoever calls says what did not open.
+ * `called`: what it is called here, where it is not to be weighed up against another of that name (carry.js).
+ * `passing`: it is only looked at on the way to the next one (passing.js). Then the copy here stays as well, however old it is.
  * False if it would not open, null if that was called off.
  */
-app.openBytes = (name, bytes, { handle = null, modified = 0, behind = false, quiet = false, says = 'Opening…' } = {}) => inTurn(async () => {
+app.openBytes = (name, bytes, { called = name, handle = null, modified = 0, behind = false, quiet = false, passing = false, says = 'Opening…' } = {}) => inTurn(() => assets.bringing(async () => {
   // What is half done in a sheet (a note, an answer, a photo being drawn on) belongs to the drawing on screen: it is kept there first.
   if (!behind) await finish();
+  if (passing) app.passing.begin();
   app.ui.busy(says);
   const sum = sumOf(bytes);
   const probe = { password: undefined };
@@ -908,9 +1128,12 @@ app.openBytes = (name, bytes, { handle = null, modified = 0, behind = false, qui
       if (keep) {
         closePdf(pdf);
         const more = twin && !(twin.dirty ?? (twin.markups || []).length > 0) && (await app.overlay.lacking(twin)).length ? await overlaysAgain(twin.id, bytes, probe.password) : null;          // the file has an overlay that is not here. With changes that are not in the file its sheets may be others by now
+        if (twin) await repliesAgain(twin.id, bytes, probe.password).catch(e => console.warn('replies not read again', e && e.message));
         const pages = async () => (await importPdf(PDFLib, bytes, probe.password)).baseBytes;
-        if (behind) await joinTab((more && await store.getDoc(old.id)) || old, { handle, pages, time: (old.srcSum ? old.srcSum === sum : old.srcSize === bytes.length) ? modified : 1 });
+        if (passing) app.passing.comes(old.id, false); else app.passing.stays(old.id);
+        if (behind) await joinTab(await store.getDoc(old.id).catch(() => null) || old, { handle, pages, time: (old.srcSum ? old.srcSum === sum : old.srcSize === bytes.length) ? modified : 1 });
         else await openStoredNow(old.id, handle, { pages, again: true });
+        if (passing) await app.passing.settle();
         if (!twin && !behind) app.ui.toast('Carried on with the copy on this device');
         if (more && !behind) { const also = app.overlay.tell(more.over ? more : null); app.ui.toast([more.said || (also ? '' : 'Opened again, with the overlay that was missing here'), also ? also.text : ''].filter(Boolean).join(' '), (also && also.act) || undefined); }
         return;
@@ -919,9 +1142,10 @@ app.openBytes = (name, bytes, { handle = null, modified = 0, behind = false, qui
     if (!pdf) pdf = await loadPdfjs(bytes, probe);
     const imp = await importPdf(PDFLib, bytes, probe.password, new Set(await store.assetKeys().catch(() => [])));
     for (const a of imp.assets || []) await assets.put(a);
+    app.me.credit(imp.markups, imp.by);
     const changed = imp.baseBytes !== bytes;
     const meta = {
-      id: newId(), name, pageIndex: 0, markups: imp.markups, writable: imp.writable, password: probe.password, srcSize: bytes.length, srcSum: sum,
+      id: newId(), name: called, pageIndex: 0, markups: imp.markups, writable: imp.writable, password: probe.password, srcSize: bytes.length, srcSum: sum,
       dirty: false, handle, fp: (pdf.fingerprints || [])[0] || null, changedAt: modified || Date.now(),
     };
     // The scale set by hand is in the file. A file from before it was: pick it up from the measurements, which carry theirs.
@@ -944,6 +1168,12 @@ app.openBytes = (name, bytes, { handle = null, modified = 0, behind = false, qui
     if (came && came.over) { meta.over = came.over; laid = { over: came.over, changed: [...new Set([...(laid ? laid.changed : []), ...came.changed])].sort((a, b) => a - b), gone: (laid ? laid.gone : 0) + came.gone, unsure: !!laid && laid.unsure }; }
     meta.vps = imp.vps;
     meta.lost = imp.lost;
+    // Its job, whose trades are on it and what each was given: the file says it, and what the copy that was here knew besides stays known.
+    const info = infoFrom(imp.info), job = joinJob({ mine: before ? before.job : {}, theirs: info.job }).value, trades = newerTrades(before && before.trades, info.trades), there = app.job.firms(job);
+    for (const [t, x] of Object.entries(trades)) { if ((ofTrade(there, t) || {}).firm) delete x.firm; if (!Object.keys(x).length) delete trades[t]; }          // the firm is known on this job
+    if (['number', 'address', 'rev'].some(k => job[k])) meta.job = { number: '', address: '', ...job };
+    if (Object.keys(trades).length) meta.trades = trades;
+    if (imp.lockedTalk && imp.lockedTalk.length) meta.lockedTalk = imp.lockedTalk;
     // Markups made in Revu (or anywhere else): editable here, and left exactly as they are in the file until changed.
     const theirs = imp.foreign ? imp.foreign.markups : [];
     if (imp.foreign) {
@@ -951,18 +1181,26 @@ app.openBytes = (name, bytes, { handle = null, modified = 0, behind = false, qui
       meta.markups = all.sort((a, b) => a.page - b.page || (at.get(a.id) ?? 1e9) - (at.get(b.id) ?? 1e9));
       meta.revu = imp.foreign.registry;
     }
-    await store.saveFile(meta.id, bufferOf(imp.baseBytes)).catch(err => { console.warn('could not keep a copy', err); meta.loose = true; });
-    const instead = replaces && !(behind && app.doc && app.doc.id === replaces.id) ? replaces.id : null;          // two versions picked together, and the first is in view: both stay
+    meta.loose = true;          // the first time it is stored its pages go with it: by themselves nobody would ever find them again, if the page dies before the rest is there
+    // Two versions picked together, and the first is in view: both stay. They also do if there are words on the older one, not sent yet, about something that is not on this one.
+    const { drafts, lost } = replaces ? movedTo(replaces, meta.markups, (m, o) => (m.by || '') === (o.by || '') && app.sameMark(m, o), meta.revu) : {};
+    const instead = replaces && !lost && !passing && !(behind && ((app.doc && app.doc.id === replaces.id) || beside(replaces.id))) ? replaces.id : null;
+    if (instead) { meta.instead = instead; if (Object.keys(drafts).length) meta.drafts = drafts; }
     if (changed) { closePdf(pdf); pdf = null; }
     const word = !imp.writable ? ['View only', 'Redline can show this PDF but cannot write markups into it. Re-save it from Revu, or print it to a new PDF, to mark it up.']
       : imp.secured ? ['This PDF is locked by its author', 'Whoever made it set it to block changes. Redline can still add your markups, but the copy you export will not carry that lock. Only go ahead if you are allowed to mark up this drawing.'] : null;
     if (behind) await putBehind({ ...meta, fileTime: handle ? modified : null }, imp.baseBytes, pdf, { instead, word, laid });
-    else { await showDoc(meta, imp.baseBytes, pdf, { instead }); if (came) await saveNow(); else saveNow(); }
-    if (instead && !aside.has(instead)) { await store.removeDoc(instead).catch(() => {}); assets.sweep(); }
+    else {
+      if (passing) app.passing.comes(meta.id, true);
+      await showDoc(meta, imp.baseBytes, pdf, { instead });
+      await saveNow();
+      if (passing) await app.passing.settle();
+    }
+    if (instead) assets.sweep();
     if (behind) return;
     const said = app.overlay.tell(laid), over = short ? { text: [short, said && said.text].filter(Boolean).join(' '), act: said && said.act } : said;
     if (word) app.ui.alert(...(over ? [word[0], `${word[1]} ${over.text}`] : word));
-    else if (replaces || over) app.ui.toast([replaces ? 'Opened the newer copy of this drawing' : '', over ? over.text : ''].filter(Boolean).join('. '), (over && over.act) || undefined);
+    else if (replaces || over) app.ui.toast([replaces ? `Opened the newer copy of this drawing${lost ? '. The older one stays as well: a reply on it was not finished' : ''}` : '', over ? over.text : ''].filter(Boolean).join('. '), (over && over.act) || undefined);
     else if (imp.markups.length || theirs.length) {
       const n = theirs.length, mine = imp.markups.length;
       app.ui.toast(!n ? `${mine} Redline ${mine === 1 ? 'markup is' : 'markups are'} editable again` : !mine ? `${n} ${n === 1 ? 'markup' : 'markups'} from Revu can be edited here` : `${mine + n} markups can be edited, ${n} of them from Revu`);
@@ -971,8 +1209,8 @@ app.openBytes = (name, bytes, { handle = null, modified = 0, behind = false, qui
     console.error(e);
     if (!quiet) app.ui.alert('That file would not open', e && e.name === 'PasswordException' ? 'A password is needed to open it.' : 'It may not be a PDF, or it may be damaged.');
     return false;
-  } finally { if (came) came.done(); app.ui.busy(null); }
-});
+  } finally { if (passing) app.passing.off(); if (came) came.done(); app.ui.busy(null); }
+}));
 
 /** The overlays that a file had in it, for a drawing that has `had` over it already (fromFile in overlay.js). Null if it had none. */
 const overlaysOf = async (imp, had) => (imp.over ? app.overlay.fromFile(imp.over, had).catch(e => {
@@ -990,6 +1228,19 @@ async function overlaysAgain(id, bytes, password) {
     return came;
   } finally { came.done(); }
 }
+/**
+ * A drawing kept here since before 0.8 knows what was said on it, but not which annotation each of those is, and nothing of locked markups. The very file
+ * it came from tells: from then on one's own replies can be changed.
+ */
+async function repliesAgain(id, bytes, password) {
+  const r = app.doc && app.doc.id === id ? app : aside.get(id), d = r ? r.doc : await store.getDoc(id), bare = e => (e.notes || []).some(n => n && !n.ref);
+  if (!d || !Object.values(d.revu || {}).some(bare)) return;
+  const imp = await importPdf(PDFLib, bytes, password), now = (imp.foreign && imp.foreign.registry) || {}, theirs = new Map(Object.values(now).filter(e => !e.own).map(e => [e.ref, e]));
+  for (const [m, e] of Object.entries(d.revu)) { const n = bare(e) && (e.own ? now[m] && String(now[m].replies) === String(e.replies) && now[m] : theirs.get(e.ref)); if (n && n.notes) e.notes = n.notes; }
+  // Where a locked one lies goes by its sheet: only if no sheet can have been turned or moved here since.
+  if (!d.lockedTalk && !d.dirty && imp.lockedTalk && imp.lockedTalk.length) d.lockedTalk = imp.lockedTalk;
+  if (r === app) await saveNow(); else if (r) await keepAside(r); else await store.saveDoc(d);
+}
 /** The pages of a drawing that is here, as they are stored, or in memory if there was no room for them. */
 async function pagesOf(id) { const { doc } = app.drawings().find(r => r.doc.id === id) || {}; return (doc && doc.loose && doc.bytes) || store.loadFile(id); }
 /** A new drawing that is not to be shown now: it is stored, and waits behind the one in view. `word`, `laid`: what is to be said about it when it is first looked at. */
@@ -1001,6 +1252,7 @@ async function putBehind(meta, bytes, pdf, { instead, word, laid }) {
   if (instead) { app.tabs.swap(instead, doc.id); forget(instead); }
   aside.set(doc.id, r);
   if (!(await keepAside(r))) warnNotKept();
+  app.tabs.linked(doc.id, doc.handle);
   app.tabs.add(doc);
 }
 /** One of several files is a drawing that is here already: it gets its tab, and knows the file it was opened from. */
@@ -1013,6 +1265,7 @@ async function joinTab(d, { handle, pages, time }) {
     const meta = handle ? { ...d, handle, fileTime: time } : d, there = await store.hasFile(d.id);
     if (!there) await store.saveBoth(meta, bufferOf(await pages())); else if (handle) await store.saveDoc(meta);
   }
+  app.tabs.linked(d.id, handle);
   app.tabs.add(doc || (handle ? { ...d, handle } : d));
 }
 
@@ -1020,7 +1273,7 @@ async function joinTab(d, { handle, pages, time }) {
  * Bring back one that was put aside, as it was left. False if there is something newer to show: what is stored was written by somebody else
  * since (a backup that was brought in, another window).
  */
-async function bringBack(r, handle) {
+async function bringBack(r, handle, across = false) {
   const { doc } = r;
   await r.saved;
   if (r.kept) {
@@ -1040,23 +1293,31 @@ async function bringBack(r, handle) {
   }
   await assets.load(assets.idsOf(r.markups));
   if (handle) doc.handle = handle;
-  await takeUp(r);
+  await takeUp(r, null, across);
   const over = app.overlay.tell(r.laid);
   if (r.word) app.ui.alert(...r.word);
   else if (over) app.ui.toast(over.text, over.act);
   return true;
 }
 
-/** `again`: opened from its file while it is open here. `replaced`: what is stored is newer than what is in memory. `stay`: if it does not open, what is in view stays. */
-async function openStoredNow(id, handle = null, { replaced = false, pages = null, again = false, stay = false } = {}) {
+/**
+ * `again`: opened from its file while it is open here. `replaced`: what is stored is newer than what is in memory. `stay`: if it does not open, what is in view stays.
+ * `over`: on the other side (split.js).
+ */
+async function openStoredNow(id, handle = null, { replaced = false, pages = null, again = false, stay = false, over = false } = {}) {
   let known = null;
   if (replaced) forget(id); else await finish();
-  const r = aside.get(id);
+  if (!replaced && beside(id) && app.doc.id !== id) {          // it is up already, on the other side: that side is taken in hand
+    app.split.takeOver();
+    if (handle) { app.doc.handle = handle; saveNow(); }
+    return app.ui.showHome(false);
+  }
+  const r = aside.get(id), { viewer } = app;
   if (!r || !r.doc.pdf) {
     // The picture of the sheet as it was left comes at once. The veil only if it takes longer than a moment.
     $('busy').classList.add('soon');
     app.ui.busy('Opening…');
-    if (r) app.viewer.coverWith(r.at);
+    if (r && !over) viewer.coverWith(r.at);
   }
   try {
     if (!(await app.windows.own(id))) { if (!app.doc) app.ui.showHome(true); return; }
@@ -1066,7 +1327,7 @@ async function openStoredNow(id, handle = null, { replaced = false, pages = null
       app.ui.showHome(false);
       return app.ui.refresh();
     }
-    if (r) { if (await bringBack(r, handle)) return void (handle && saveNow()); forget(id); }
+    if (r) { if (await bringBack(r, handle, over)) return void (handle && saveNow()); forget(id); }
     app.ui.busy('Opening…');
     const [meta, buf] = await Promise.all([store.getDoc(id), store.loadFile(id)]);
     known = meta;
@@ -1074,20 +1335,21 @@ async function openStoredNow(id, handle = null, { replaced = false, pages = null
     if (!buf) meta.loose = true;          // there was no room for its pages; the file it came from has them
     if (handle) meta.handle = handle;
     else meta.handle = await app.tabs.link(meta);        // if there is none, Save asks where
-    await showDoc(meta, buf ? new Uint8Array(buf) : await pages());
+    await showDoc(meta, buf ? new Uint8Array(buf) : await pages(), null, { over });
     if (handle || !buf) saveNow();
   } catch (e) {
     console.error(e);
     app.ui.alert('That file would not open', known ? 'There was no room to store its pages on this device. Open the PDF it came from: your markups are kept and go back onto it.' : 'It is no longer stored on this device.');
     if (!stay || !app.doc) app.ui.showHome(true);
-  } finally { app.viewer.uncover(); app.ui.busy(null); $('busy').classList.remove('soon'); }
+  } finally { viewer.uncover(); app.ui.busy(null); $('busy').classList.remove('soon'); }
 }
 /** Open a drawing kept on this device. `replaced`: what is stored is newer than what is on screen (a backup was brought in). */
-app.openStored = (id, how = {}) => inTurn(async () => { if (how.stay) await workDone(); return openStoredNow(id, null, how); });
+app.openStored = (id, how = {}) => inTurn(async () => { if (how.stay) await workDone(); else app.passing.stays(id); return openStoredNow(id, null, how); });
 
 /** With no drawing in view: the start page is what is left. */
 function putDown() {
-  clearTimeout(saveTimer);
+  if (app.split.on) app.split.end();
+  clearTimeout(saveTimer); saveTimer = 0;
   app.viewer.setDocument(null);
   closePdf(app.doc.pdf);
   app.doc = null; app.markups = []; app.sel = null; app.undoStack = []; app.redoStack = []; undone = [];
@@ -1105,10 +1367,14 @@ app.keepDrawing = id => inTurn(async () => {
   if (!ok) warnNotKept();
   return ok;
 });
+/** The tab of the drawing in hand is being closed while two sheets are side by side: its half goes, and the other one is in hand. */
+app.leaveHalf = id => inTurn(async () => { await finish(); app.split.part(id); });
 /** What was put aside of a drawing is let go of, for good: its Undo goes with it. False if it is not stored as it stands: then it stays. */
 app.dropAside = id => inTurn(async () => {
+  app.split.part(id);
   const r = aside.get(id);
-  if (r && !(await r.saved) && !r.kept) return false;
+  if (r && !(await (r.saved || r.kept || keepAside(r))) && !r.kept) return false;          // straight from one of two halves: nobody has stored it yet
+  await app.passing.shut(id);
   forget(id);
   if (r && r.doc.over) app.overlay.sweep().catch(() => {});          // what Undo might have brought back is not wanted any more
   return true;
@@ -1133,6 +1399,8 @@ app.handOver = async (id, wanted = () => true) => {
   await app.whenFree();
   await inTurn(async () => {
     if (!wanted()) return;
+    app.passing.stays(id);
+    const half = app.split.part(id);
     if (app.doc && app.doc.id === id) {
       const { doc } = app;
       await finish();
@@ -1147,7 +1415,12 @@ app.handOver = async (id, wanted = () => true) => {
       app.ui.toast(`${doc.name} is open in the other window now`);
     } else {
       const r = aside.get(id);
-      if (r && ((await r.saved) || r.kept) && wanted()) forget(id);
+      if (!r) return;
+      let ok = r.kept || await r.saved;
+      if (!ok) { const there = await store.getDoc(id).catch(() => null); ok = (!!there && there.updated !== r.doc.stamp && there.changedAt > (r.doc.changedAt || 0)) || await keepAside(r); }
+      if (!ok || !wanted()) return;
+      forget(id);
+      if (half) app.ui.toast(`${r.doc.name} is open in the other window now`);
     }
   });
 };
@@ -1157,8 +1430,12 @@ app.removeStored = async id => {
   await app.whenFree();
   await inTurn(async () => {
     if (!(await app.windows.own(id))) return;
-    if (app.doc && app.doc.id === id) clearTimeout(saveTimer);
+    app.split.part(id);
+    const { doc } = app.drawings().find(r => r.doc.id === id) || {};
+    if (doc === app.doc) { clearTimeout(saveTimer); saveTimer = 0; }
+    while (doc && (doc.next || doc.sending)) await (doc.next || doc.writing);          // its pages are still on their way, and what was drawn since follows them: that would bring it back
     forget(id);
+    app.passing.stays(id);
     await store.removeDoc(id);
     app.tabs.gone(id);
     if (app.doc && app.doc.id === id) putDown();
@@ -1173,7 +1450,7 @@ app.removeStored = async id => {
  * (its new number, or -1) and `turned` which one was turned, for whoever keeps something else by page. All of it changes at
  * once, when the new pages have been read; if they cannot be, or the drawing has gone meanwhile, nothing does.
  */
-app.replaceBytes = async (bytes, markups, pageIndex, { vps = null, revu = null, lost = null, map = null, turned = null } = {}) => {
+app.replaceBytes = async (bytes, markups, pageIndex, { vps = null, revu = null, lost = null, map = null, turned = null, scale = null, lockedTalk = null } = {}) => {
   const doc = app.doc;
   if (!doc) return;
   if (app.editing) app.commitEdit();
@@ -1184,39 +1461,57 @@ app.replaceBytes = async (bytes, markups, pageIndex, { vps = null, revu = null, 
   touched(); doc.filed = null;
   doc.pageCount = pdf.numPages;
   doc.vps = vps; doc.revu = revu; doc.lost = lost;
+  if (scale) doc.scale = scale;
+  if (lockedTalk) doc.lockedTalk = lockedTalk;
   app.markups = markups;
   app.sel = null; app.undoStack = []; app.redoStack = [];
   app.viewer.setDocument(doc.pdf);
+  letOld(map);
   app.search.reset();
   app.forms.reset();
   doc.pageIndex = clamp(pageIndex, 0, doc.pageCount - 1);           // before anybody hears of it: the old number may be past the end
   if (map) app.emit('pages', { map, turned });
   app.emit('doc', doc);
-  clearTimeout(saveTimer);
-  await store.saveBoth(metaOf({ doc, markups }), bufferOf(bytes)).then(() => { doc.loose = false; }, err => { console.warn('could not keep the new pages', err); doc.loose = true; });
+  clearTimeout(saveTimer); saveTimer = 0;
+  doc.loose = true;          // until they are stored: what is on them now would lie on the pages from before if the page went meanwhile (store.late)
+  await write({ doc, markups });
   closePdf(old);
   if (app.doc !== doc) return;
   await app.goPage(doc.pageIndex);
+  catchUp();
   saveNow();
 };
 
-let goes = 0, going = null;
 /** Show a sheet. Done when it is there, or, if another was asked for in the meantime, when that one is. */
-app.goPage = i => { const n = ++goes; return (going = goNow(i, n)); };
-async function goNow(i, n) {
-  if (app.editing) app.commitEdit();
-  app.tools.cancelPending();
-  const doc = app.doc;
-  doc.pageIndex = clamp(i, 0, doc.pageCount - 1);
-  app.tools.resetCount();
-  app.sel = null;
-  app.el.marks.textContent = ''; groups.clear(); app.el.sel.textContent = '';
-  app.el.fields.textContent = ''; app.el.found.textContent = '';
-  const info = await app.viewer.showPage(doc.pageIndex);
-  if (!info) return n === goes ? undefined : going;          // turned on already: the call that came later does the rest
-  if (app.doc !== doc) return;
+app.goPage = i => goTo(hand, i);
+const goTo = (mine, i) => { const n = ++mine.goes; return (mine.going = goNow(mine, i, n)); };
+/** `mine`: the half that is turned. It stays that one until the sheet is there, whichever is in hand by then. */
+async function goNow(mine, i, n) {
+  const { doc } = mine, page = clamp(i, 0, doc.pageCount - 1);
+  if (mine.act) {
+    if (app.editing) app.commitEdit();
+    app.tools.cancelPending();
+    app.tools.resetCount();
+    app.sel = null;
+    app.el.sel.textContent = '';
+    app.el.fields.textContent = ''; app.el.found.textContent = '';
+  } else mine.el.answers.textContent = '';
+  if (mine.act || doc !== app.doc) doc.pageIndex = page;
+  mine.sheet = page;
+  mine.el.marks.textContent = ''; mine.groups.clear();
+  const info = await mine.viewer.showPage(page);
+  if (!info) return n === mine.goes ? undefined : mine.going;          // turned on already: the call that came later does the rest
+  if (mine.doc !== doc) return;
+  mine.info = info;
+  if (!mine.act) {          // not in hand, or not any more: nothing that is about the one in hand is touched
+    if (doc !== app.doc) { doc.pageInfo = info; Object.assign(mine.of, { kept: false, saved: null }); }          // to be stored: what was written of it before does not count
+    asIts(mine, () => renderRest(mine, true));
+    app.forms.render(mine);
+    app.split.turned(mine);
+    return scheduleSave();
+  }
   doc.pageInfo = info;
-  app.renderAll();
+  renderHand();
   app.forms.render();
   app.search.render();
   app.emit('page', doc.pageIndex);
@@ -1226,8 +1521,9 @@ async function goNow(i, n) {
 
 /** Show a markup: go to its page, select it and bring it to the middle of the screen. */
 app.reveal = async m => {
+  const mine = hand;
   if (m.page !== app.doc.pageIndex) await app.goPage(m.page);
-  if (!app.doc || m.page !== app.doc.pageIndex) return;          // turned on already
+  if (!app.doc || hand !== mine || m.page !== app.doc.pageIndex) return;          // turned on already, or the other half is in hand by now
   if (app.tool !== 'select') app.setTool('select');
   app.select(m.id);
   const b = app.shapesOf(m).bbox, st = app.el.stage.getBoundingClientRect(), v = app.viewer.view;
@@ -1235,15 +1531,95 @@ app.reveal = async m => {
   app.viewer.setView({ scale, tx: st.width / 2 - (b.x + b.w / 2) * scale, ty: st.height / 2 - (b.y + b.h / 2) * scale }, { settle: true });
 };
 
+/**
+ * Take the other half in hand: all that is the app's own (app.doc, app.markups, Undo, app.viewer, #stage) is that one's from here on, and what was in
+ * hand is a sheet beside it. All in one go, so that nothing ever sees one half's drawing with the sheet of the other. `arrange` puts the frames
+ * where they belong. `bare`: something else is shown there next, so nobody is told of what was there.
+ */
+function takeHand(to, arrange, { bare = false } = {}) {
+  const from = hand, r = to.of, { stage, svg, draft } = app.el;
+  if (to === from || !r) return;
+  letGo();
+  app.tools.resetCount();
+  app.clearDraft();
+  app.sel = null;
+  for (const g of [app.el.sel, app.el.found]) g.textContent = '';
+  if (restIn) restNow();
+  Object.assign(from, { id: app.doc.id, sheet: app.doc.pageIndex, info: app.doc.pageInfo, said: null });
+  const frame = to.el.stage;
+
+  from.act = false; to.act = true; hand = to;
+  if (r !== app) {
+    aside.set(from.id, { doc: app.doc, markups: app.markups, undo: app.undoStack, redo: app.redoStack, undone, at: null, kept: false, saved: null });
+    aside.delete(to.id);
+    app.doc = r.doc; app.markups = r.markups; app.undoStack = r.undo; app.redoStack = r.redo; undone = r.undone;
+  }
+  // One that is on its way has no size yet that anybody may go by, as when a drawing has just been opened.
+  Object.assign(app.doc, { pageIndex: to.sheet, pageInfo: to.viewer.turning ? null : to.info });
+
+  // The pictures stay where they are on the screen: each layer goes over to the other frame, and the two frames change places.
+  for (const k of ['layer', 'base', 'detail', 'over', 'marks']) { from.el[k].removeAttribute('id'); to.el[k].id = k; app.el[k] = to.el[k]; }
+  from.el.still.append(from.el.marks);
+  from.el.answers.replaceChildren(...app.el.fields.childNodes);
+  app.el.fields.replaceChildren(...to.el.answers.childNodes);          // at once: the press that takes this half may be on one of them
+  svg.insertBefore(to.el.marks, draft);
+  to.el.still.remove(); to.el.layer.append(svg);
+  from.el.layer.append(from.el.still);
+  stage.prepend(to.el.layer); frame.prepend(from.el.layer);
+  arrange();
+  from.el.stage = frame; to.el.stage = stage;
+  app.viewer = to.viewer;
+  from.viewer.standIn(frame, from.el.still);
+  to.viewer.standIn(stage, svg);
+  // What its markups are like now, so that the first change afterwards draws only what is different: put down when the hand has gone on.
+  setTimeout(() => { if (!from.act && !from.said && !from.viewer.turning && app.views.includes(from)) asIts(from, () => { from.said = saidOf(app.markups.filter(m => m.page === from.sheet)); }); }, 300);
+  // What was drawn on it a moment ago is stored now, as when another drawing comes into view: when its turn comes otherwise the page may have gone. After the hand has gone on.
+  if (r !== app) { const left = aside.get(from.id); setTimeout(() => { if (aside.get(from.id) === left && !left.saved && !left.doc.loose) keepAside(left); }); }
+  if (bare) return;
+
+  if (r !== app) {
+    app.prefs.lastDoc = app.doc.id;
+    app.search.reset();
+    app.emit('doc', app.doc);
+  }
+  if (!to.viewer.turning) {
+    app.renderSelection();
+    app.forms.render();
+    app.search.render();
+    app.emit('page', app.doc.pageIndex);
+  }
+  scheduleSave();
+}
+/** The half that is not in hand goes. If it had a drawing of its own, that is one with a tab like any other from here on. */
+function dropView(v) {
+  const r = v.of;
+  app.compare.stop(v); app.overlay.leave(v);
+  if (r && r !== app) { app.viewer.dropLeft(r.at); r.at = v.viewer.leave(); }
+  v.viewer.setDocument(null);
+  app.views.splice(app.views.indexOf(v), 1);
+  thin();
+}
+
+/** A sheet of a drawing that is open, on the other side: that is the half in hand then. */
+const bring = (doc, page) => inTurn(async () => {
+  await finish();
+  if (app.doc !== doc || !app.split.open()) return;
+  if (app.doc === doc) return app.goPage(page);
+  doc.pageIndex = clamp(page, 0, doc.pageCount - 1);          // that half had a drawing of its own, which is put aside for this one
+  await takeUp(aside.get(doc.id));
+});
+
 app.buildPdf = async ({ flatten = false, photoPages = true, markups = app.markups, bytes = app.doc.bytes } = {}) => {
-  const { password, form, fp, name, revu, scale } = app.doc;       // all of it as it is now: the list and the registry must be of the same moment
+  const { password, form, fp, name, revu, scale, pdf } = app.doc, { viewer } = app;       // all of it as it is now: the list and the registry must be of the same moment
+  const info = markups === app.markups && !flatten ? infoOf({ doc: app.doc, markups, firms: app.job.firms() }) : null;          // only what is the whole drawing and can be carried on with
   const matrices = {};
-  for (const p of new Set(markups.map(m => m.page))) matrices[p] = (await app.viewer.pageInfo(p)).matrix;
+  for (const p of new Set(markups.map(m => m.page))) matrices[p] = (await viewer.pageInfo(p, pdf)).matrix;
   await assets.load(assets.idsOf(markups));
+  app.me.sign(markups);
   return exportPdf(PDFLib, bytes, markups, {
-    font: app.font, author: app.prefs.author || 'Redline', flatten, matrices, password,
+    font: app.font, author: app.me.name || 'Redline', flatten, matrices, password,
     assets, form, photoPages, title: name.replace(/\.pdf$/i, ''), docId: fp,
-    registry: revu, scale: { def: scale.def, pages: { ...scale.pages } },
+    registry: revu, scale: { def: scale.def, pages: { ...scale.pages } }, info, trades: app.prefs.trades,
   });
 };
 app.exportName = (suffix = 'markup', ext = 'pdf') => {
@@ -1253,17 +1629,23 @@ app.exportName = (suffix = 'markup', ext = 'pdf') => {
 
 // ---- start ------------------------------------------------------------------
 async function start() {
-  app.viewer = createViewer(app.el, view => { app.renderSelection(); if (app.editing) app.editorReposition(); app.emit('view', view); }, {
-    options: pdf => ({ ...app.layers.renderOptions(pdf), ...app.revu.renderOptions(pdf) }),
-    prepare: (pdf, i) => app.revu.prepare(pdf, i),
-    hasFields: app.hasFields,
-    drawn: (what, area) => app.overlay.drawn(what, area),
-    PATH: pdfjs.OPS.constructPath,
-  });
+  const known = initAlive(app);          // was it closed for taking too much?
+  initSplit(app, { newView, takeHand, dropView, bring, goTo, putCopies: (list, at, moved) => putCopies(list, false, at, moved) });          // before all others: they ask whether there are two sheets
+  hand = newView({ ...app.el, over: $('over') });
+  hand.act = true;
+  app.views.push(hand);
+  app.viewer = hand.viewer;
   initLayout(app);         // which look, and which button stands where: the others build on it
   initUI(app);
+  initFading(app);
+  initDeleting(app);
   initKeys(app);           // early: the others say here what Esc does in them
   initMenu(app);
+  initMe(app);             // who, which job, what is typed and not sent, what else belongs to a drawing: everybody asks them
+  initJobs(app);
+  initKeeps(app);
+  initDrafts(app);
+  initWork(app);
   initDark(app);           // before anything is drawn on the sheet
   initScales(app);
   initLayers(app);
@@ -1289,10 +1671,17 @@ async function start() {
   initCarry(app);
   initSnap(app);
   initOverlay(app);
+  initPassing(app, { aside, inTurn, forget, metaOf, keepAside });          // before the tabs, which it hands on
   initTabs(app);
   initTable(app);
+  initFindCount(app);
+  initSetCheck(app);
+  initReplies(app);
+  initReviewStamp(app);
+  initDefects(app);
   initStatus(app);
   initMenus(app);
+  initSplitMenus(app);
   initDesktop(app);
   initSide(app);           // last: the panels have said by now what they are called
   initWindows(app);
@@ -1314,9 +1703,12 @@ async function start() {
     if (kit) await app.kit.importFile(kit);
     app.files.openAll(pdfs);
   });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
-  window.addEventListener('pagehide', saveNow);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) lastWords(); });
+  window.addEventListener('pagehide', lastWords);
   store.keepStorage();
+  store.sweep().catch(() => {});
+  await known;
+  const { crashed } = app;
 
   const q = new URLSearchParams(location.search).get('open');     // for testing: ?open=some.pdf on this site
   try {
@@ -1329,6 +1721,7 @@ async function start() {
     } else {
       app.ui.showHome(true);
     }
+    app.split.begin(crashed).catch(e => console.warn('not side by side', e));
   } catch (e) {
     console.error(e);
     app.ui.showHome(true);
@@ -1345,7 +1738,7 @@ async function start() {
  */
 function keepUpToDate() {
   const sw = navigator.serviceWorker, hadOne = !!sw.controller;
-  let shownAt = performance.now(), swapping = false;
+  let shownAt = performance.now(), swapping = false, asking = false;
   sw.register('sw.js').then(reg => {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) return;
@@ -1359,10 +1752,14 @@ function keepUpToDate() {
     if (app.editing) app.commitEdit();
     if (await saveNow()) location.reload(); else swapping = false;          // what is not stored would be gone
   };
+  // Nothing in hand, no box open that would close under a question with what is in it, and no work that would break off.
+  const quiet = () => !app.editing && !app.tools.tapping && !app.tools.pending && !app.ui.boxOpen() && !app.work.on && !app.files.saving && $('busy').hidden;
   sw.addEventListener('controllerchange', async () => {
-    if (!hadOne || swapping) return;          // the very first install: this page already is the newest
-    const quiet = !app.editing && !app.tools.tapping && !app.tools.pending && !app.ui.boxOpen();
-    if (quiet && performance.now() - shownAt < 20000) return swap();
+    if (!hadOne || swapping || asking) return;          // the very first install: this page already is the newest
+    if (quiet() && performance.now() - shownAt < 20000) return swap();
+    asking = true;
+    while (!quiet()) await wait(400);
+    asking = false;
     const pick = await app.ui.choose('Redline has been updated', 'The new version is ready. Everything you have done is kept.', ['Use it now', 'Later']);
     if (pick === 0) swap();
   });

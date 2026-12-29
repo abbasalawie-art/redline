@@ -49,7 +49,8 @@ Looked at how Revu 21 builds its markups on this PC (through the Bluebeam connec
 | Tool Chest: symbols and saved tools | The Symbols tray: legend symbols, your own stickers, stamps, saved tools |
 | Markups list with counts | Markups list with symbol counts, and a site report |
 | Measurements with a page scale | Length, cable run and area, with a scale per page or per drawing |
-| Layers, studio | Left out on purpose |
+| Replies on a markup, stamps, markups columns | Replies that stand in Revu under the markup they answer, review stamps, a pin's trade and date as columns |
+| Studio | Left out on purpose |
 
 ## 4. Features
 
@@ -152,6 +153,29 @@ Ten things found by comparing Redline with Revu 21 and with what real drawing se
 | **Legend with counts** | A table on the sheet of what is placed, always up to date. |
 | **Carry markups over** | Puts the markups on the next revision, moved with the plan, and steps through them. |
 
+### 0.7.0 and 0.7.1 (24 and 25 Dec 2026)
+
+The interface of `docs/design-0.7`: menus, properties bar, panels beside the drawing, tabs, the markups table, snaps on the lines of the drawing, light or dark, and a Windows program with a setup (`desktop/`). 0.7.1 adds the two parts of that design it was without: laying other PDFs over the drawing, and the dark drawing.
+
+### 0.8.0 (built 25 and 26 Dec 2026, released 30 Dec 2026)
+
+Five of the six things approved on 24 Dec 2026. The design is `docs/design-0.8/SPEC.md`; what each does not do is in the README beside what it does.
+
+| Feature | What it does |
+|---|---|
+| **Count a symbol** | Tap one symbol and the others drawn like it are found, on the sheet or in the whole drawing, and compared with the code written beside them. The sure ones are counted, the doubtful ones asked about, sheets that were not searched are named. The result is an ordinary count. |
+| **Drawing set check** | Reads the title blocks of a set, of several PDFs or of a folder, and lists what does not agree: numbers used twice or missing, revisions, dates, titles, project, scale. With the title blocks in question as pictures and a list for Excel. |
+| **Replies and review stamps** | Read and answer what was said about a markup, and go from one that waits to the next. Stamps with name, firm, date and signature, on one sheet or at a clear place on every sheet. |
+| **Defects** | A pin has a trade and a due date and takes both from the one before. A panel with what is to do, overdue, new and fixed since the last visit. A list for each trade, as PDF, Word or Excel, with nothing of the other trades in it, and a note of what was sent. |
+| **Two sheets side by side** | Two sheets of one drawing, or of two, on the PC and the iPad. Each is moved by itself, or both together. |
+
+What several of them share: your name and firm asked once, with the other spellings of it; jobs with number, site, revision and the firms on it, kept on the device; dates written one way; words typed and not finished are kept; long work can be stopped; after a crash nothing heavy starts by itself.
+
+### Still to come
+
+- **OneDrive (0.8.1): parked.** Open a drawing from your own OneDrive on the iPad and save it back there, without going through the Files app. Designed in SPEC 8, with a trial that worked against a made-up OneDrive. It needs two things first: an hour with a try page on the real iPad, which shows which way of saving Safari allows, and a registration of the app with Microsoft. Until then a drawing goes by the Files app and Export, as in the README.
+- What the tries on a real iPad and in Revu bring up (section 7, *Not tried yet*).
+
 ### Later
 
 - Characters outside standard Latin, and text that turns. Both need an embedded font.
@@ -168,7 +192,7 @@ One page with three looks. `layout.js` takes the look from the size of the app a
 
 The tools stand in the order of a Revu strip: Select, Lasso · Text, Highlight, Pen, Eraser, Cloud, Cloud+, Callout, Symbols, Image, Snapshot · Line, Arrow, Polyline, Box, Ellipse, Polygon · Run, Area, Length, Count, To scale, Pin.
 
-A panel (Files, Sheets, Layers, Symbols, Properties, Measurements, Find) stands beside the drawing on the PC and the iPad and stays there; a question or a list stands in a box over it. On the iPhone all of them are boxes, except Layers.
+A panel (Files, Sheets, Layers, Symbols, Properties, Measurements, Defects, Find, Replies) stands beside the drawing on the PC and the iPad and stays there; the check of a count takes the same place while it runs. A question or a list stands in a box over the drawing. On the PC and the iPad two sheets can stand beside each other, one above the other on an upright iPad: one of them is in hand, and everything around the drawing belongs to it. On the iPhone all of them are boxes, except Layers.
 
 What a finger presses is at least 44 px. Light, dark or the same as the device is chosen in Settings.
 
@@ -190,7 +214,8 @@ iPad app/
     css/app.css         colours, type and sizes; the drawing and what floats on it; what stands inside panels and boxes
     css/frame.css       the grid of each look, the panel beside the drawing, boxes, the start page
     css/                one file for each region: menus, bar, tabs, side, rail, status, table, overlay, panels, snap;
-                        toolsets and revu-panel for what stands in them
+                        toolsets and revu-panel for what stands in them; one each for find-count, setcheck, replies, review-stamp,
+                        defects and split
     js/
       main.js           start-up, shared state, undo, opening and saving
       ui.js             puts the parts around the drawing together; boxes and panels, small pop-ups, messages, the prompt, the lines of More
@@ -243,11 +268,32 @@ iPad app/
       foreign-write.js  leaves, moves or replaces them on export
       native-measure.js Revu's own measurements and counts, written and read
       revu.js           which markups are still as they were in the file, and hiding the originals of the others
-      revu-panel.js     status and replies
+      revu-panel.js     status, and the way to the replies
       ext-pics.js       pictures of the markups Redline has no tool for
       toolsets.js       Revu tool sets
       files.js          PC: open a PDF from its folder, save back into it
       keys.js           keyboard shortcuts (Revu's); what Esc steps back from
+      find-count.js     count a symbol: the panel, the check of the doubtful ones, one count for each sheet
+      alike.js, alike-pair.js, alike-picture.js, strokes.js
+                        what a sheet is drawn with; where the same strokes come again; which code belongs to which; scans
+      counted.js        what a count says of the places nobody looked at
+      setcheck.js       drawing set check: the box, the bar on the drawing, the folder
+      blockread.js, setrules.js, setlist.js
+                        a whole title block; what does not agree in a set; the Excel file
+      replies.js, talk.js       the Replies panel; what was said about a markup, by whom
+      review-stamp.js, stampspot.js     review stamps; a clear place on one sheet and on a whole set
+      defects.js, trades.js     defects by trade on the screen; what counts as overdue, new or fixed
+      send-lists.js, trade-lists.js, list-content.js
+                        the lists for the trades: handed over, written as a file, what stands in them
+      bare-sheets.js, off-layers.js     the sheets a trade gets, without what is not for it
+      pin-columns.js    trade, due date and status of a pin as columns of Revu
+      split.js          two sheets side by side
+      me.js, jobs.js, days.js   your name and firm; jobs and their firms; dates
+      drafts.js, keeps.js, info.js
+                        words not finished; what belongs to a drawing besides its markups; what a PDF says of its job
+      work.js, alive.js, passing.js
+                        long work and Stop; after a crash; drawings that are only looked at in passing
+      fading.js, deleting.js    pins that are drawn faint; deleting what others have answered
       store.js          documents, pictures, the tray and settings on the device
       icons.js
     icons/
@@ -265,7 +311,8 @@ Key design choice: **one drawing recipe for screen and file.** `shapes.js` turns
 ```
 id, page, type, color, fill, textColor, width, opacity, fontSize, head, border,
 rect | p1,p2 | pts | tip + box | p, text, k (sheet-size factor)
-symbols: sym (which picture or drawing), name, rot, tint     pins: n, note, photo     measurements: mpp (metres per point)
+symbols: sym (which picture or drawing), name, rot, tint     measurements: mpp (metres per point)
+pins: n, note, photos, status, trade, due     replies written here: talk     review stamps: rs     counts found by Redline: alike
 ```
 
 Coordinates are in page points as displayed (top-left origin), converted to PDF space on export, including rotated pages.
@@ -284,15 +331,17 @@ Coordinates are in page points as displayed (top-left origin), converted to PDF 
 | Rectangle, Ellipse | Square, Circle | Rectangle / Ellipse |
 | Symbol, sticker, stamp | Stamp, subject = the symbol's name | Stamp (counts by subject) |
 | Legend | Stamp, comment = its lines | Stamp |
-| Pin | Stamp, comment = number and note | Stamp |
+| Pin | Stamp, comment = number, trade and date, note; columns Trade, Due and Pin status in `/BSIColumnData` once a pin has a trade or a date | Stamp (the columns have not been seen in Revu yet) |
+| Reply | Text, hidden, `/IRT` = the markup or the reply it answers | A reply under that markup |
+| Review stamp | Stamp, subject = what it says, comment = all its words; lines and letters, no picture | Stamp |
 | Length, Run, Area | Line, PolyLine, Polygon with `/Measure` | Length / Polylength / Area measurement |
 | Sketch to scale | Polygon with `/Measure` | Sketch to scale |
-| Count | One Polygon for each tick, grouped | Count |
+| Count | One Polygon for each tick, grouped. If Redline found them and places are open, the comment says so | Count |
 | Signature | Ink | Pen |
 
 A dashed line is written with `/BS << /S /D /D [...] >>` using exactly one of Revu's six patterns (`[2 2]`, `[3 3]`, `[4 4]`, `[4 3 2 3]`, `[4 3 16 3]`, `[8 4 4 4]`): any other pattern and Revu calls the line solid. Grouped markups point at the first of the group with `/IRT` and `/RT /Group`.
 
-Pictures and symbol drawings that the markups use are kept inside the exported PDF as well, so the file opens on another device with everything editable. Photo pages added at export are taken off again when the file is re-opened, if their pin is still Redline's. A scale set by hand is kept on the page and in the catalog (`RedlineScale`, metres for each point; 0 = none).
+Pictures and symbol drawings that the markups use are kept inside the exported PDF as well, so the file opens on another device with everything editable. Photo pages added at export are taken off again when the file is re-opened, if their pin is still Redline's. A scale set by hand is kept on the page and in the catalog (`RedlineScale`, metres for each point; 0 = none). Once a pin has a trade or a due date the catalog also has the job, the site, the revision and the names of the firms (`RedlineInfo`), never a contact, an e-mail address or a phone number. All fields are listed in SPEC 9.3.
 
 Every markup carries its own drawn appearance, so it looks the same in iOS Files preview, Mail, Acrobat and Revu.
 
@@ -311,11 +360,44 @@ Every markup carries its own drawn appearance, so it looks the same in iOS Files
 - [x] 10. Toolkit: symbols tray, stickers, stamps, saved tools, pins and photos, list and counts, site report, measuring, forms and signing, page tools, find, retype, text to Word
 - [x] 11. Symbol set cut from the company legend (157 symbols, kept in `kits/`, outside git)
 
-### Where it stands (24 Dec 2026)
+### Where it stands (30 Dec 2026)
 
-Version 0.7.0 has the interface of `docs/design-0.7`: menus, properties bar, panels beside the drawing, tabs, the markups table, snaps on the lines of the drawing, light or dark, and a Windows program with a setup (`desktop/`). Version 0.7.1 adds the two parts of that design it was without: laying other PDFs over the drawing, and the dark drawing.
+Work on Redline stops with 0.8.0, as its owner asked. Saving to OneDrive (0.8.1) and the ideas for 0.8.2 are not begun.
 
-Stages 0 to 8, the toolkit (10, 11) and version 3 (section 4) are done. The app is live at <https://abbasalawie-art.github.io/redline/>. Nothing has run on a real iPad yet.
+Stages 0 to 8, the toolkit (10, 11), version 3, 0.7 and 0.8.0 (section 4) are built. The app is live at <https://abbasalawie-art.github.io/redline/>. What of it has not been tried on the real things is under *Not tried yet*.
+
+Version 0.8.0 was checked in three ways:
+
+- **Each part by somebody who had not built it**, in a copy of the project, with the task to break it. What they proved wrong was mended, and most of it has a test of its own now.
+- **On real drawings, where numbers matter.** Counting: 18 sheets by whoever built it, and 18 others by whoever checked it, who tried every code on them. What was counted was held against the codes that are written there. The set check: 2,357 real sheets were read, and 87 of them, nearly each of another design, were compared by eye with their title blocks. The numbers that came of it are in the README and in SPEC 11.
+- **By the scripts in `tests/`**, on the looks of the PC, the iPad and the phone. Drawings, backups and exports of 0.6.1 and 0.7.1 are opened too, and must come out as they did.
+
+In Revu 21.11 the replies and the review stamps of the trial were seen on 24 Dec 2026: the replies stand under the markup they answer, a reply typed there is read here, the stamps can be moved and made larger in one piece.
+
+#### Not tried yet
+
+On a real iPad and iPhone, nothing of 0.8.0:
+
+- two very dense sheets side by side for some minutes: does Safari close the page?
+- Pencil and fingers on both halves, and the keyboard while the iPad stands upright
+- counting: a box drawn with a finger, and how near a fingertip has to be
+- a new pin with the keyboard up: note, camera, calendar and *Done* in reach
+- the share sheet with one list and with six, and the memory six lists take
+- 30 PDFs chosen for the set check, and files that are still in the cloud
+- a stamp on every sheet of a long A1 set
+
+In Revu:
+
+- the columns Trade, Due and Pin status: do they show, and does a change come back?
+- a review stamp and a changed or deleted reply out of the version as it is built now; Print and Flatten there
+
+On the PC:
+
+- the Windows program: choosing a folder for the set check, saving the Excel list
+- the lists for the trades opened in Word and Excel, and the prepared mail in Outlook, the classic one and the new one
+- a folder with files that are only in the cloud, and a PDF with a password in a set
+
+#### Earlier versions
 
 Version 3 (0.6.0) was checked in three ways:
 
@@ -363,4 +445,4 @@ Things that turned out differently from the plan:
 
 - The symbol set was cut from `legend.pdf` plotted on 10 Nov 2026; the legend DWG was edited after that. Re-run `tools/make-kit.py` on a fresh plot if symbols changed.
 - Name and icon. "Redline" is a working name. The name is also in the web address, so changing it later means installing again from the new address.
-- Your markup author name as it should appear in Revu.
+- OneDrive: when the hour on the real iPad and the registration with Microsoft can be done (section 4, *Still to come*).
