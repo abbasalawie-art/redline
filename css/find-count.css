@@ -1,0 +1,104 @@
+/* Count a symbol: the marks on the drawing, and the panel beside it (js/find-count.js). */
+:root { --al-ask: #b23c0a; }
+:root[data-theme="dark"] { --al-ask: #ffa071; }
+
+/* On the paper, which stays white: the same colours in the light and in the dark. */
+#alike { pointer-events: none; }
+#alike .al { fill: none; stroke-width: 2.5px; vector-effect: non-scaling-stroke; }
+#alike .yes { stroke: #16a34a; fill: rgba(22, 163, 74, .16); }
+#alike .ask { stroke: #c2410c; stroke-dasharray: 5 3; fill: rgba(234, 88, 12, .12); }
+#alike .no { stroke: #6b7280; stroke-width: 1.5px; stroke-dasharray: 2 3; }
+#alike .now { stroke-width: 5px; stroke-dasharray: none; }
+#alike .al-ask { fill: #c2410c; font-family: var(--ui); font-weight: 700; paint-order: stroke; stroke: #fff; stroke-width: 1px; }
+#alike .al-pick { fill: none; stroke: #16a34a; stroke-width: 3px; stroke-linecap: round; vector-effect: non-scaling-stroke; opacity: .75; }
+
+.alike { position: relative; display: flex; flex-direction: column; gap: 10px; min-height: 100%; }
+.alike [hidden] { display: none !important; }
+.al-list-of, .al-one { display: flex; flex-direction: column; gap: 10px; flex: 1 0 auto; }
+.al-list-of > div:empty { display: none; }
+.alike p, .alike ul, .alike h2, .alike h3, .al-top h2 { margin: 0; }
+.alike h3 { font-size: var(--small); font-weight: 600; color: var(--ink-2); }
+.al-head { display: flex; align-items: flex-start; gap: 12px; }
+.al-pic { flex: none; width: 44px; height: 44px; display: grid; place-items: center; background: #fff; color: #14201c; border-radius: var(--r2); box-shadow: inset 0 0 0 1px var(--rule); }
+.al-pic path { fill: none; stroke: #14201c; stroke-width: 1.4; stroke-linecap: round; }
+.al-pic path.full { fill: #14201c; stroke: none; }
+.al-pic text { fill: #14201c; font-family: var(--ui); }
+.al-sum { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; min-height: 44px; justify-content: center; }
+.al-n { font-weight: 600; }
+.al-n strong { font: 600 26px/30px var(--num); font-variant-numeric: tabular-nums; margin-right: 2px; }
+.al-warn { color: var(--al-ask); font-weight: 600; }
+.al-notes { display: flex; flex-direction: column; gap: 6px; }
+.al-note { padding: 8px 10px; border-radius: var(--r2); background: var(--bar-2); }
+.al-name { display: flex; align-items: center; gap: 10px; }
+.al-name > span { flex: none; color: var(--ink-2); }
+.alike .line-in { flex: 1; min-width: 0; margin: 0; }
+.alike .seg.wide { flex-wrap: nowrap; margin: 0; }
+.alike .seg.wide button { flex: 1 1 0; padding: 0 6px; }
+
+.al-list { list-style: none; padding: 0; }
+.al-list li { padding: 8px 0; border-bottom: 1px solid var(--rule-2); }
+.al-list li:last-child { border-bottom: 0; }
+.al-line { display: flex; gap: 8px; }
+.al-line > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.al-line b { flex: none; font-variant-numeric: tabular-nums; }
+.al-key { flex: none; width: 12px; height: 12px; margin-top: calc((var(--lead) - 12px) / 2); border-radius: 50%; border: 2px solid #16a34a; background: rgba(22, 163, 74, .25); }
+.al-key.ask { border: 2px dashed var(--al-ask); background: none; }
+.al-key.no { border: 2px dotted var(--ink-2); background: none; }
+.al-ink { display: inline-block; width: 12px; height: 12px; margin: 0 0 -1px 6px; border-radius: 3px; box-shadow: 0 0 0 1px var(--rule); }
+.al-do { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0 20px; }
+.al-do.flat { margin-left: 0; }
+.alike .btn.slim { flex: none; width: auto; }
+.al-do .btn.slim { min-width: var(--least); padding: 0 10px; }
+[data-look="pc"] .al-do:not(.flat) .btn.slim { padding: 0 5px; }                /* Check, Yes to all, No to all: one row in the narrow panel, beside a scroll bar too */
+
+:is(.al-sheets, .al-more) summary { cursor: pointer; min-height: var(--least); display: flex; align-items: center; gap: 9px; list-style: none; font-weight: 600; color: var(--ink-2); }
+:is(.al-sheets, .al-more) summary::-webkit-details-marker { display: none; }
+:is(.al-sheets, .al-more) summary::before { content: ""; flex: none; width: 6px; height: 6px; margin: 0 2px 0 3px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+:is(.al-sheets, .al-more)[open] summary::before { transform: rotate(45deg); }
+.al-by { display: flex; flex-direction: column; gap: 6px; }
+.al-sheets ul { list-style: none; padding: 0; }
+.al-sheets li button { display: flex; gap: 8px; width: 100%; min-height: var(--least); align-items: center; padding: 0 4px; border: 0; border-radius: var(--r); background: none; color: inherit; font: inherit; text-align: left; }
+.al-sheets li button[aria-current] { background: var(--bar-2); }
+.al-sheets li span { flex: 1 1 auto; min-width: 0; }
+.al-sheets li b { font-variant-numeric: tabular-nums; }
+.al-sheets li b.none { font-weight: 400; color: var(--ink-2); }
+@media (hover: hover) { .al-sheets li button:hover { background: var(--rule-2); } }
+
+.al-old { display: flex; gap: 9px; align-items: center; min-height: var(--least); }
+.al-old input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--hand); }
+.al-becomes { list-style: none; padding: 0; font-variant-numeric: tabular-nums; }
+.al-old + .al-becomes, .al-both { padding-left: 27px; }
+.al-becomes li { padding: 1px 0; }
+.al-becomes .stays { color: var(--ink-2); }
+.al-small, .al-help { font-size: var(--small); line-height: calc(var(--lead) - 2px); color: var(--ink-2); }
+
+/* The buttons are always in view, whatever is above them. */
+.al-end { position: sticky; bottom: calc(var(--al-foot, 14px) * -1); z-index: 1; display: flex; flex-wrap: wrap; gap: 8px; margin: auto 0 calc(var(--al-foot, 14px) * -1); padding: 10px 0 var(--al-foot, 14px); background: var(--paper); border-top: 1px solid var(--rule); }
+.sheet-body:has(> .alike), #alikepanel > .alike { scroll-padding-bottom: 92px; }          /* what is gone to by the keys comes out from under it */
+[data-look="pc"] .al-end { --al-foot: 12px; }
+.alike .al-end .btn { flex: 1 1 auto; font-weight: 400; }
+/* Solid green is the tool in hand and nothing else, as in every panel; the button to go on with is the bold one with the dark rim. */
+:is(#sheet[data-dock="side"], #alikepanel) .alike .btn.primary { border: 1.5px solid var(--ink); background: var(--paper); color: var(--ink); font-weight: 600; }
+.alike .btn[aria-pressed="true"] { border-color: var(--hand); background: var(--lit); color: var(--lit-ink); }
+:is(#sheet[data-dock="side"], #alikepanel) .alike .btn.primary[aria-pressed="true"] { border-color: var(--hand); background: var(--lit); color: var(--lit-ink); }
+.al-ask-text { font-weight: 600; }
+.al-yn { display: grid; grid-template-columns: 1fr 1.6fr; gap: 8px; }
+.al-yn.three { grid-template-columns: 1fr 1fr 1fr; }
+.al-yn .btn { width: 100%; }
+
+/* The bar of the long work: in the panel, or on the drawing while another panel stands there. */
+.al-work .work { gap: 10px; }
+#alikework[hidden] { display: none; }          /* else it is as #workbar (app.css) */
+
+/* On the phone it stands on the lower part of the drawing, as the layers do; at the left while the phone lies. */
+#alikepanel { grid-area: stage; z-index: 7; align-self: end; justify-self: stretch; display: flex; flex-direction: column; max-height: 52%; background: var(--paper); border-top: 1px solid var(--rule); outline: 0; }
+#alikepanel[hidden] { display: none; }
+#alikepanel > .alike { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 12px 14px; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.al-top { flex: none; display: flex; align-items: center; padding-left: 12px; }
+.al-top h2 { flex: 1; font-size: var(--title); line-height: 24px; font-weight: 600; }
+:root:not([data-tall]) #alikepanel { align-self: stretch; justify-self: start; width: min(340px, 50%); max-height: none; border: 0; border-right: 1px solid var(--rule); }
+:root[data-look="phone"][data-up="alike"]:not([data-tall]) #app #stage #hint { display: none; }          /* it would lie half under the panel */
+/* What is said meanwhile is said beside the panel, not under it: at the top, where the prompt is, or in the middle of what is left. */
+[data-look="phone"][data-up="alike"][data-tall] #app > #stage > #toast { top: 10px; bottom: auto; z-index: 6; width: calc(100% - 20px); max-width: none; text-align: left; }
+[data-look="phone"][data-up="alike"][data-tall] #stage:has(> #toast:not([hidden])) #hint { visibility: hidden; }          /* its second line looked out from under a message of one */
+:root[data-look="phone"][data-up="alike"]:not([data-tall]) #app > #stage > #toast { left: calc(50% + min(340px, 50%) / 2); max-width: calc(100% - min(340px, 50%) - 24px); }

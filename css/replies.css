@@ -1,0 +1,76 @@
+/* The conversation on a markup (js/replies.js). Its rows are those of revu-panel.css. */
+.rp { display: flex; flex-direction: column; gap: 12px; }
+.rp > div:empty { display: none; }
+.rp .rv-first, .rp .field, .rp .me-fields, .rp .rp-next { margin: 0; }
+/* How many are left and the way to the next stay in sight above a long conversation. (Also in the list of markups: report.js.) */
+.rp-next { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.rp-next > span { color: var(--ink-2); }
+.rp-next .btn { flex: none; }
+.rp-next .btn .ic { width: 18px; height: 18px; }
+.rp > .rp-top:has(> .rp-next) { position: sticky; top: calc(-1 * var(--rp-up, 0px)); z-index: 1; margin: 0 calc(-1 * var(--body-x)); padding: 0 var(--body-x) 8px; margin-bottom: -8px; background: var(--paper); }
+:is(#sheet[data-dock="side"], #waiting) .rp { --rp-up: 10px; }
+:is(#sheet[data-dock="side"], #waiting) .rp > .rp-top:has(> .rp-next) { margin-top: -10px; padding-top: 10px; }
+[data-look="pc"] :is(#sheet[data-dock="side"], #waiting) .rp { --rp-up: 8px; }
+[data-look="pc"] :is(#sheet[data-dock="side"], #waiting) .rp > .rp-top:has(> .rp-next) { margin-top: -8px; padding-top: 8px; }
+[data-look="phone"] .rp { --rp-up: 3px; }
+[data-look="phone"] .rp > .rp-top:has(> .rp-next) { margin-top: -3px; padding-top: 3px; }
+
+/* What gets the cursor comes out from under that bar. */
+.sheet-body:has(> .rp > .rp-top > .rp-next) { scroll-padding: 60px 0 10px; }
+
+.rp-body { display: flex; flex-direction: column; gap: 12px; }
+.rp-body > * { margin: 0; }
+.rp-lock { display: inline-grid; vertical-align: -3px; margin-right: 6px; color: var(--ink-2); }
+.rv-who i { font-style: normal; font-weight: 400; color: var(--ink-2); }
+.rp-to { margin-top: 4px; padding-left: 8px; border-left: 2px solid var(--rule); color: var(--ink-2); font-size: var(--small); overflow-wrap: anywhere; }
+.rp-own { display: flex; gap: 4px; margin: 4px 0 -8px -8px; }
+.rp-own .link, .rp-as .link { min-height: var(--least); padding: 0 8px; margin: 0; }
+.rv-note .note-in { display: block; margin: 8px 0; overflow-y: auto; }
+
+.rp-foot { display: flex; flex-direction: column; gap: 10px; }
+.rp-foot > p { margin: 0 2px; line-height: 1.4; }
+.rp-foot > .btn { align-self: flex-start; }
+.rp-write, .rp-who { display: flex; flex-direction: column; gap: 8px; }
+.rp-who:empty, .rp-as:empty { display: none; }
+.rp-write .note-in { display: block; margin: 0; min-height: 76px; overflow-y: auto; }
+.rp-do { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.rp-do .btn { flex: 0 1 auto; min-width: 84px; }
+:is(#sheet, #waiting) .rp .btn.primary:disabled { background: transparent; border-color: var(--rule-2); color: var(--off); }
+.rp-state { flex: 1 1 150px; min-width: 0; display: flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: var(--small); }
+.rp-do select {
+  flex: 1 1 0; min-width: 0; min-height: var(--press); padding: 0 8px; border: 1px solid var(--rule); border-radius: var(--r2);
+  background: var(--paper); color: var(--ink); font-size: var(--field);
+}
+.rp-as { display: flex; align-items: center; gap: 2px; color: var(--ink-2); font-size: var(--small); overflow-wrap: anywhere; }
+.rp-as b { color: var(--ink); }
+
+/* Nothing is picked */
+.rp-top:has(.rp-ask) { display: flex; flex-direction: column; gap: 8px; }
+.rp-ask { display: flex; align-items: center; justify-content: space-between; gap: 6px 10px; flex-wrap: wrap; padding: 6px 6px 6px 12px; border-radius: var(--r2); background: var(--lit); color: var(--lit-ink); overflow-wrap: anywhere; }
+.rp-ask > span:first-child { flex: 1 1 110px; min-width: 0; }
+.rp-ask .btn { flex: none; color: var(--ink); }
+.rp-yes { flex: none; display: flex; gap: 6px; }
+.rp .seg.wide { margin: 0; }
+.rp .rows { margin: 0; }
+.rp-row { width: 100%; }
+.rp-row .row-main { white-space: normal; }
+.rp-about { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.35; overflow-wrap: anywhere; }
+.rp-row small { display: block; color: var(--ink-2); font-size: var(--small); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-row .rp-lock { margin: 0; }
+.rp-row .rv-chip { margin: 2px 0 0; }
+/* Somebody waits for an answer. */
+.rv-count.turn { color: var(--hand); font-weight: 600; }
+
+/* Locked in Revu: which one it is, on the drawing. */
+.rp-shut { margin: 0 2px; line-height: 1.4; }
+#lockedring { pointer-events: none; }
+#lockedring rect { fill: none; stroke: #2563eb; stroke-width: 2px; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
+
+/* On the phone the markup has to be seen above what is said about it. */
+[data-look="phone"] #sheet[data-dock="box"]:has(.rp) { background: transparent; }
+[data-look="phone"] #sheet[data-dock="box"]:has(.rp) .sheet-card { max-height: min(62%, 560px); box-shadow: var(--shadow); border-top: 1px solid var(--rule); }
+/* With the keyboard up there is little left of a phone: the box one types in and its button come first, and the drawing and the way to the next one after them. */
+[data-look="phone"] #sheet.keyboard[data-dock="box"]:has(.rp) .sheet-card { max-height: 100%; }
+[data-look="phone"] #sheet.keyboard .rp > .rp-top { position: static; }
+/* A message lies over the drawing, not over the words that are being typed. */
+[data-look="phone"][data-up="replies"] #app > #stage > #toast { bottom: auto; top: calc(var(--safe-t) + 62px); }

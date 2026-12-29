@@ -1,0 +1,50 @@
+/* The mark of a snap, its name, the reading while measuring, the magnifier. Sizes for the PC first, then touch. */
+.snap-mark path { fill: none; stroke: var(--snap); stroke-width: 2.6; stroke-linejoin: round; stroke-linecap: round; }
+.snap-mark .behind { stroke: #fff; stroke-width: 5; opacity: .9; }
+.snap-guide { stroke: var(--snap); }
+
+#snaptip, #snapread, #loupe, #loupesay { position: absolute; left: 0; top: 0; z-index: 6; pointer-events: none; white-space: nowrap; }
+#snaptip { padding: 2px 7px 3px; border-radius: 3px; background: var(--snap); color: #fff; font-weight: 600; font-size: 13px; line-height: 17px; }
+
+/* White in the dark too, like the label that takes its place: its colour is that of the markup. */
+#snapread {
+  display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 9px; border-radius: 4px;
+  background: #fff; color: var(--own); box-shadow: 0 0 0 1.5px var(--own);
+}
+#snapread b { font: 600 18px/1 var(--num); font-variant-numeric: tabular-nums; }
+:is(#snapread, #loupesay) i { display: block; color: var(--snap); }
+:is(#snapread, #loupesay) i .ic { stroke-width: 2.8; }
+:root:not([data-look="pc"]) #snapread { height: 36px; border-radius: 6px; padding: 0 11px; }
+:root:not([data-look="pc"]) #snapread b { font-size: 21px; }
+
+/* Dark round the edge in both themes: it lies on white paper in both. The thin light line is for the dark bench beside it. */
+:is(#loupe, #loupesay) { --ring: 0 0 0 2.5px #14201c, 0 0 0 3.5px rgba(255, 255, 255, .55), 0 6px 18px rgba(10, 20, 16, .32); }
+#loupe { width: 148px; height: 148px; border-radius: 50%; overflow: hidden; background: #fff; box-shadow: var(--ring); }
+#loupe > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+#loupe .cross { fill: none; stroke: #14201c; stroke-width: 1.6; }
+#loupe .cross.behind { stroke: #fff; stroke-width: 3.6; opacity: .8; }
+#loupe .dot { fill: #14201c; stroke: #fff; stroke-width: 1; }
+#loupesay {
+  display: flex; align-items: stretch; height: 36px; border-radius: 6px; overflow: hidden; font-weight: 600; font-size: 15px;
+  background: #fff; box-shadow: var(--ring);
+}
+#loupesay span { display: flex; align-items: center; padding: 0 10px 1px 11px; background: var(--snap); color: #fff; }
+#loupesay .v { display: flex; align-items: center; gap: 7px; padding: 0 11px; color: var(--own); }
+#loupesay .v b { font: 600 21px/1 var(--num); font-variant-numeric: tabular-nums; }
+#loupesay.empty { visibility: hidden; }
+:is(#snaptip, #snapread, #loupe, #loupesay, #loupesay span, #loupesay .v)[hidden] { display: none; }
+
+/* An end in hand: the mark shows where it goes, and the handles would lie over it. */
+#stage.aiming #sel { visibility: hidden; }
+/* The bar still has the figure of before: one figure at a time. */
+:root:has(#stage.aiming) #props .tip.strong { visibility: hidden; }
+/* Two points need no Done: only the first can be taken back. */
+#polybar.two .primary { display: none; }
+
+/* ---- in Settings ---- */
+.snapkinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 0 12px; margin: -4px 0 10px 34px; }
+.snapkinds .switch { margin: 0; gap: 9px; }
+.snapkinds .off { color: var(--off); }
+.snap-pic { display: block; color: var(--snap); }
+.snapkinds .off .snap-pic { color: inherit; }
+[data-look="pc"] .snapkinds { margin-left: 28px; }

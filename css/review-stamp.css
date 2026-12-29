@@ -1,0 +1,28 @@
+/* The review stamps (js/review-stamp.js). A stamp is shown on paper, and paper stays white in the dark. */
+.rs-pic { display: grid; place-items: center; }
+.rs-pic svg { display: block; max-width: 100%; height: auto; }
+.rs-who { margin-top: 0; }
+
+/* All of them, to choose from. */
+.rs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin: 10px 0 14px; }
+[data-look="phone"] .rs-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
+.rs-tile { display: grid; place-items: center; min-width: 0; min-height: 96px; padding: 10px; border: 1px solid var(--rule); border-radius: var(--r2); background: #fff; }
+[data-look="phone"] .rs-tile { padding: 6px; min-height: 80px; }
+.rs-tile[aria-pressed="true"] { border-color: var(--hand); box-shadow: 0 0 0 2px var(--hand); }
+.rs-tile.add { gap: 6px; align-content: center; border-style: dashed; background: transparent; color: var(--ink-2); font-size: var(--small); }
+
+/* What is asked before it goes on every sheet: on the phone it takes two lines, and the number of sheets is at its end. */
+.sheet-card:has(.rs-sure) h2 { white-space: normal; padding: 10px 0 6px; }
+
+/* One, as it will look: it stays in view while what stands on it is typed. */
+.rs-live { position: sticky; top: 0; z-index: 1; padding: 12px; margin-bottom: 12px; border: 1px solid var(--rule); border-radius: var(--r2); background: #fff; box-shadow: 0 -4px 0 4px var(--paper); }          /* nothing peeps out between it and the head of the box */
+.rs-live .rs-pic svg { max-height: 24vh; }
+.sheet-body:has(> .rs-live) { scroll-padding: calc(24vh + 40px) 0 70px; }          /* what is gone to by the keys comes out from under it, and from under the buttons */
+#sheet.keyboard .rs-live ~ .box-foot { position: static; }          /* over a keyboard there is room for the picture and the field, not for the buttons too */
+[data-look="phone"] #sheet.keyboard .rs-live { position: static; }          /* and on a phone for the field alone */
+[data-look="phone"] #sheet.keyboard .sheet-body:has(> .rs-live) { scroll-padding: 4px 0 8px; }
+.rs-caps { text-transform: uppercase; }
+.rs-caps::placeholder { text-transform: none; }
+.rs-colours { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.rs-ticks { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0 14px; margin-bottom: 8px; }
+.rs-ticks .switch { margin: 0; }

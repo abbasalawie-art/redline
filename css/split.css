@@ -1,0 +1,99 @@
+/*
+ * Two sheets side by side (js/split.js). #stage is the half in hand; #sheets lies in the same cell of the grid with all the rest: the two headings, the
+ * bar between and #other, the half beside. Both work out where a half stands from the same numbers. data-split (on #app) says how the two stand,
+ * data-half which of them is in hand, --first how much of the room the first one has, --dot how much a dot of the screen is: on half of one every
+ * line of the second sheet would be smeared over two. With one sheet none of this is there.
+ */
+:root { --h-half: 28px; --w-bar: 7px; }
+[data-look="pad"] { --h-half: 44px; --w-bar: 11px; }
+#app[data-split="across"] { --both: (100% - var(--w-split)); }
+#app[data-split="down"] { --both: (100% - var(--w-split) - 2 * var(--h-half)); }
+#app[data-split] { --w-split: var(--w-bar); --part-0: calc(var(--both) * var(--first)); }
+@supports (width: round(1.5px, 1px)) { #app[data-split] { --w-split: round(var(--w-bar), var(--dot, 1px)); --part-0: round(calc(var(--both) * var(--first)), var(--dot, 1px)); } }
+#app[data-split] #stage { --part: var(--part-0); }
+#app[data-split][data-half="1"] #stage { --part: calc(var(--both) - var(--part-0)); }
+#app[data-split="across"] #stage { width: var(--part); height: calc(100% - var(--h-half)); align-self: end; justify-self: start; }
+#app[data-split="across"][data-half="1"] #stage { justify-self: end; }
+#app[data-split="down"] #stage { height: var(--part); align-self: start; margin-top: var(--h-half); }
+#app[data-split="down"][data-half="1"] #stage { align-self: end; margin-top: 0; }
+
+#sheets { grid-area: stage; display: grid; pointer-events: none; }
+#sheets > * { min-width: 0; min-height: 0; pointer-events: auto; }
+[data-split="across"] #sheets {
+  grid-template: "head-0 bar head-1" var(--h-half) "half-0 bar half-1" minmax(0, 1fr) / var(--part-0) var(--w-split) minmax(0, 1fr);
+}
+[data-split="down"] #sheets {
+  grid-template: "head-0" var(--h-half) "half-0" var(--part-0) "bar" var(--w-split) "head-1" var(--h-half) "half-1" minmax(0, 1fr) / minmax(0, 1fr);
+}
+#other { grid-area: half-1; position: relative; overflow: hidden; background: var(--bench); touch-action: none; }
+[data-half="1"] #other { grid-area: half-0; }
+.glass { position: absolute; inset: 0; touch-action: none; }
+#stage:not([data-tool="select"]) ~ #sheets .glass { cursor: crosshair; }
+.still { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.still .marks g.away { opacity: .16; }
+/* What overlay.css says of #over, #stage and #layer, for the half that is not in hand. */
+.over { position: absolute; inset: 0; pointer-events: none; }
+.over:empty { display: none; }
+:root[data-sheet="dark"] #other { background: var(--ground); }
+:root[data-sheet="dark"] #layer, :root[data-sheet="dark"] .layer { background: var(--ground); box-shadow: 0 0 0 1px rgba(255, 255, 255, .2); }
+.still-note {
+  position: absolute; left: 50%; bottom: 12px; max-width: calc(100% - 24px); margin: 0; padding: 8px 14px; transform: translateX(-50%); border: 1px solid var(--line); border-radius: var(--r2);
+  background: var(--panel); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none;
+}
+
+/* Whose sheet it is. The one in hand is tinted, as anything that is on. */
+.half-head { display: flex; align-items: stretch; background: var(--bar-2); color: var(--ink-2); box-shadow: inset 0 -1px 0 var(--rule); white-space: nowrap; container: half / inline-size; }
+.half-head[data-half="0"] { grid-area: head-0; }
+.half-head[data-half="1"] { grid-area: head-1; }
+.half-head.now { background: var(--lit); color: var(--lit-ink); }
+/* Its sheet is being read again for a sharper picture: a line runs along the foot, as where long work does not know how much there is to do. */
+.half-head.rereads { position: relative; overflow: hidden; }
+.half-head.rereads::after { content: ""; position: absolute; left: 0; bottom: 0; width: 30%; height: 3px; background: var(--hand); animation: work-on 1.4s ease-in-out infinite alternate; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .half-head.rereads::after { width: 100%; opacity: .5; animation: none; } }
+/* What does not fit any more wraps to a second line, and that is not to be seen: so each of them is there whole or not at all, and none lies over another. */
+.half-name {
+  flex: 1 1 0; min-width: 0; height: var(--h-half); display: flex; flex-wrap: wrap; align-content: flex-start; align-items: center; gap: 0 8px; padding: 0 12px; overflow: hidden;
+  border: 0; background: transparent; color: inherit; text-align: left; font-weight: 400; line-height: var(--h-half);
+}
+.half-name > * { flex: none; }
+.half-file { display: contents; }
+/* Two drawings: what tells their names apart comes first and is there in full. What they have in common gives way to it, and to the sheet: these grow into the room that is left, up to what they need. */
+.half-first { flex: none; display: flex; align-items: center; gap: 8px; }
+.half-first:has(.all) { flex: 500 1 64px; max-width: max-content; min-width: 0; }
+.half-own { font-weight: 600; white-space: pre; }
+.half-own.all { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.half-common { flex: 1 1 40px; min-width: 0; max-width: max-content; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
+.half-common.only { flex: 500 1 64px; }
+.half-title { flex: 1000 1 40px; min-width: 0; max-width: max-content; overflow: hidden; text-overflow: ellipsis; }
+@container half (max-width: 560px) { .half-common:not(.only) { display: none; } }          /* a word and a half of it say nothing */
+@container half (max-width: 230px) { .half-head .tb.icon:not(:last-child) { display: none; } }          /* pushed that narrow the name counts for more than what can be done with it */
+.half-head.now .half-title { font-weight: 600; }
+.half-head .q { font-variant-numeric: tabular-nums; }
+.half-head .tab-dot { margin: 0; }
+.half-head .tb.icon { width: 32px; height: var(--h-half); border-radius: 0; color: inherit; }
+.half-head .tb.icon .ic { width: 16px; height: 16px; }
+.half-head.now .tb[aria-pressed="true"] { background: var(--paper); }          /* the heading has the usual tint already */
+.half-head .num { font-size: 15px; }
+[data-look="pad"] .half-head .tb.icon { width: 44px; }
+[data-look="pad"] .half-head .tb.icon .ic { width: 20px; height: 20px; }
+[data-look="pad"] .half-head .num { font-size: 17px; }
+
+/* In the list of sheets: the one that stands on the other side. */
+.page-tile[data-beside] canvas { box-shadow: 0 0 0 2px var(--ink-2); }
+.pt-side, .tab-side { flex: none; font-weight: 400; font-size: var(--small); color: var(--ink-2); }
+/* Its drawing among the tabs: up as well, but not the one in hand. */
+.tab.side { max-width: min(440px, 100%); }          /* as wide as the one in hand: the words are not to be taken from its name */
+[data-look="pc"] .tab.side { background: color-mix(in srgb, var(--paper) 45%, transparent); color: var(--ink); }
+[data-look="pad"] .tab.side { background: color-mix(in srgb, var(--bar) 55%, transparent); color: var(--ink); }
+
+/* The bar between: thin to see, wide enough to take hold of. */
+#split-bar { grid-area: bar; position: relative; z-index: 3; background: var(--bar); touch-action: none; box-shadow: inset 1px 0 0 var(--rule), inset -1px 0 0 var(--rule); cursor: col-resize; }
+[data-split="down"] #split-bar { cursor: row-resize; box-shadow: inset 0 1px 0 var(--rule), inset 0 -1px 0 var(--rule); }
+#split-bar::before { content: ""; position: absolute; left: 50%; top: 50%; width: 3px; height: 32px; margin: -16px 0 0 -1.5px; border-radius: 2px; background: var(--ink-2); opacity: .55; }
+[data-split="down"] #split-bar::before { width: 32px; height: 3px; margin: -1.5px 0 0 -16px; }
+/* It is taken hold of beside itself too, but only on the sheets: over a heading it would take a part of the buttons there. For the same reason the bars of a sheet lie on top of it. */
+#split-bar::after { content: ""; position: absolute; inset: var(--h-half) -9px 0; }
+[data-split="down"] #split-bar::after { inset: -14px 0 0; }
+[data-look="pad"] #split-bar::after { inset: var(--h-half) -17px 0; }
+[data-look="pad"] [data-split="down"] #split-bar::after { inset: -25px 0 0; }
+#split-bar:hover::before, #split-bar.held::before { background: var(--hand); opacity: 1; }
